@@ -297,6 +297,11 @@ class QueueRow(QtWidgets.QFrame):
 
     def __init__(self, index, entry, selected=False, expanded=False, parent=None):
         super().__init__(parent)
+        self._bar_state = None
+        self._chip_state = None
+        self._pipeline_len = 0
+        self._texts_timer = None
+        self.stage_line = None
         self.index = index
         self.entry = entry
         self.setObjectName("QueueRow")
@@ -480,7 +485,7 @@ class QueueRow(QtWidgets.QFrame):
             self.expanded = False
         # السهم وقايمة المراحل بيتبنوا كمان وقت البناء؛ لو المراحل اتغيّرت
         # بعد كده بيتحدّثوا هنا، وإلا السهم بيفضل مخفي أو ظاهر غلط.
-        if len(entry.pipeline) != getattr(self, "_pipeline_len", 0):
+        if len(entry.pipeline) != self._pipeline_len:
             self._pipeline_len = len(entry.pipeline)
             self.refresh_stages(entry)
         self._texts()          # وبيعيد معاه الارتفاع وشريط التقدّم ولونه
@@ -507,7 +512,7 @@ class QueueRow(QtWidgets.QFrame):
         # لون الشارة محسوب في الستايل وقت البناء، فلون حالة جديدة لازم يتعاد.
         # إعادة الستايل مش رخيصة (Qt بيعيد تحليلها ويعيد الـpolish)، فبتتعاد
         # لما الحالة تتغيّر بس.
-        if getattr(self, "_chip_state", None) != entry.state:
+        if self._chip_state != entry.state:
             self._chip_state = entry.state
             self.chip.setStyleSheet(chip_style(entry.state))
         # عرض الشارة بيتغيّر مع نص الحالة من غير resize، فالاسم بيتعاد قصه
@@ -572,7 +577,7 @@ class QueueRow(QtWidgets.QFrame):
             value = max(0, min(100, int(entry.progress)))
             if self.progress.value() != value:
                 self.progress.setValue(value)
-        if getattr(self, "_bar_state", None) != entry.state:
+        if self._bar_state != entry.state:
             self._bar_state = entry.state
             self.bar.setStyleSheet("background: %s; border-radius: 2px;"
                                    % STATE_COLORS.get(entry.state,
@@ -741,7 +746,7 @@ class QueueRow(QtWidgets.QFrame):
         وبتنادي عليه بعد ما widgetاته اتمسحت - فبدل الانهيار كان بيطلع
         RuntimeError في اللوج محدش بيقراه.
         """
-        timer = getattr(self, "_texts_timer", None)
+        timer = self._texts_timer
         if timer is None:
             timer = self._texts_timer = QtCore.QTimer(self)
             timer.setSingleShot(True)
@@ -770,7 +775,7 @@ class QueueRow(QtWidgets.QFrame):
             # الخط الجديد بيغيّر القياسات، والقص بيتحسب وقت الرسم: الرسم اللي
             # بعده بيقرا الخط الجديد لوحده، والمطلوب بس إنه يحصل.
             self.name.update()
-        if watched is getattr(self, "stage_line", None) and event.type() in (
+        if watched is self.stage_line and event.type() in (
                 QtCore.QEvent.Show, QtCore.QEvent.Hide):
             self._apply_height()
         return super(QueueRow, self).eventFilter(watched, event)
@@ -817,6 +822,8 @@ class QueuePanel(QtWidgets.QWidget):
 
     def __init__(self, batch, parent=None):
         super().__init__(parent)
+        self.disclosure = None
+        self.progress_widget = None
         self.batch = batch
         self.setObjectName("QueuePanel")
         self.rows = []
@@ -916,7 +923,7 @@ class QueuePanel(QtWidgets.QWidget):
 
     def _place_progress(self):
         """السطر بيتنقل لكارت الملف الحالي، وبيختفي لو مفيش ملف."""
-        widget = getattr(self, "progress_widget", None)
+        widget = self.progress_widget
         if widget is None:
             return
         try:
@@ -973,7 +980,7 @@ class QueuePanel(QtWidgets.QWidget):
         self.clear_btn.setText(tr("queue_clear"))
         self.clear_btn.setToolTip(tr("queue_clear_tip"))
         self.empty.setText(tr("queue_empty"))
-        if getattr(self, "disclosure", None) is not None:
+        if self.disclosure is not None:
             self.disclosure.setText(disclosure_text(self._engine_label(), self._engine_place()))
         self.rebuild()
 
@@ -1077,7 +1084,7 @@ class QueuePanel(QtWidgets.QWidget):
         self.summary_mode.setText(tr(MODE_TEXT.get(self.batch.mode, "mode_transcribe_short")))
         self.summary_states.setText(self._states_line())
         self.footer.setText(footer_text(self._engine_label(), self._engine_place()))
-        if getattr(self, "disclosure", None) is not None:
+        if self.disclosure is not None:
             self.disclosure.setText(disclosure_text(self._engine_label(), self._engine_place()))
 
     def _states_line(self):

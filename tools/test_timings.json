@@ -2505,6 +2505,7 @@
     "tests/test_the_unregister_runs_outside_the_block.py",
     "tests/test_the_ui_language_default.py",
     "tests/test_a_video_opens_in_the_player.py",
-    "tests/test_every_string_key_resolves.py"
+    "tests/test_every_string_key_resolves.py",
+    "tests/test_no_getattr_self.py"
   ]
 }

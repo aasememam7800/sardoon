@@ -47,6 +47,7 @@ class ExportBar(QtWidgets.QWidget):
 
     def __init__(self, parent=None):
         super().__init__(parent)
+        self._queue_empty = False
         self.setObjectName("ExportBar")
         # سطر واحد، والصيغ التمانية في قايمة: الشريط ده كان بيطلب 1367 بكسل
         # على شاشة 1060، والتشيك بوكس لوحده كان 446 منها. القايمة بتحل العرض
@@ -218,7 +219,7 @@ class ExportBar(QtWidgets.QWidget):
             text = "%s  \u00b7  %s" % (text, " + ".join(keys))
         self.export_btn.setText(text)
         self.export_btn.setToolTip(tr("export_no_file")
-                                   if getattr(self, "_queue_empty", False) else text)
+                                   if self._queue_empty else text)
 
     def _export(self):
         # Non-blocking on purpose. exec() cannot return without a human or an
@@ -317,6 +318,7 @@ class Workspace(QtWidgets.QWidget):
 
     def __init__(self, engine, settings, batch, lineset, parent=None):
         super().__init__(parent)
+        self._from_playback = False
         self.engine = engine
         self.settings = settings
         self.batch = batch
@@ -651,7 +653,7 @@ class Workspace(QtWidgets.QWidget):
             self.waveform.set_position(line.start)
             # السطر اللي المستخدم اختاره بإيده هو اللي بيرجّع المشغّل.
             # الاختيار اللي جاي من الفيديو نفسه ما بيرجّعوش.
-            if self.player.follow and not getattr(self, "_from_playback", False):
+            if self.player.follow and not self._from_playback:
                 self.player.seek(line.start)
 
     def refresh_pipeline(self, entry):

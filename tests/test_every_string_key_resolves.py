@@ -125,5 +125,103 @@ class EveryKeyResolves(unittest.TestCase):
                          "the table carries keys nothing reads: %r" % (unused,))
 
 
+DYNAMIC_SITES = {"dc_", "dc_note_", "dc_verdict_"}
+
+
+def dynamic_prefixes():
+    """البادئات اللي بيتعمل منها مفتاح وقت التشغيل: `tr("prefix_%s" % x)`."""
+    found = set()
+    for path, text in sources():
+        if not path.endswith(".py"):
+            continue
+        try:
+            tree = ast.parse(text)
+        except SyntaxError:
+            continue
+        for node in ast.walk(tree):
+            if not isinstance(node, ast.Call):
+                continue
+            name = getattr(node.func, "id", None) or getattr(node.func, "attr", None)
+            # `dc_note_` بيتبني في `_label` مش في `tr` مباشرة، والاتنين بيروحوا
+            # لنفس الجدول، فالاتنين بيتعدّوا.
+            if name not in ("tr", "_label") or not node.args:
+                continue
+            first = node.args[0]
+            if isinstance(first, ast.BinOp) and isinstance(first.op, ast.Mod) \
+               and isinstance(first.left, ast.Constant) and isinstance(first.left.value, str) \
+               and "%" in first.left.value:
+                found.add(first.left.value.split("%")[0])
+    return found
+
+
+class EveryDynamicKeyResolves(unittest.TestCase):
+    """المفتاح اللي بيتعمل من بادئة ما بيمشيش على نفس الفحص.
+
+    `tr("dc_verdict_%s" % verdict)` مش سلسلة مكتوبة، فسكان المفاتيح المكتوبة
+    ما بيشوفهاش - ومفتاح يتشال والقراءة الوحيدة له ديناميكية بيعدّي الاتجاهين
+    والاختبار بيفضل أخضر والواجهة بتعرض اسم المفتاح. و`_label` في
+    pages_tools.py بترجّع المفتاح نفسه لما ما تلاقيهوش، فالمستخدم بيشوف
+    `dc_note_tail_cut` على الشاشة.
+
+    الفحص هنا بيعدّد مواقع البناء الديناميكي (موقع جديد بيفشل لحد ما يتضاف)،
+    وبيقرا القيم اللي كل موقع بيقدر يطلعها من مصدرها: أحكام `delivery_qa`،
+    وملاحظاته المكتوبة `note="..."` في نفس الملف.
+    """
+
+    def test_a_new_dynamic_site_is_declared_before_it_passes(self):
+        self.assertEqual(dynamic_prefixes(), DYNAMIC_SITES,
+                         "a dynamic tr() site was added or removed: the keys it can "
+                         "produce are not covered by the written-key scan")
+
+    def test_every_verdict_the_report_can_carry_has_a_key(self):
+        import delivery_qa
+        values = {delivery_qa.VERDICT_PASS, delivery_qa.VERDICT_FAIL,
+                  delivery_qa.VERDICT_UNVERIFIED, "unverified"}
+        missing = [value for value in sorted(values)
+                   if "dc_verdict_%s" % value not in strings._TABLE]
+        self.assertEqual(missing, [],
+                         "the report can say these verdicts and the interface would "
+                         "show the raw key: %r" % (missing,))
+
+    def test_every_note_the_checks_can_carry_has_a_key(self):
+        import delivery_qa
+        path = os.path.join(ROOT, "delivery_qa.py")
+        with io.open(path, encoding="utf-8") as handle:
+            tree = ast.parse(handle.read())
+        notes = set()
+        for node in ast.walk(tree):
+            if not isinstance(node, ast.Call):
+                continue
+            for keyword in node.keywords:
+                if keyword.arg == "note" and isinstance(keyword.value, ast.Constant) \
+                   and isinstance(keyword.value.value, str):
+                    notes.add(keyword.value.value)
+        # `_note` في pages_tools.py بيسقط على "unknown" لما الملاحظة تبقى فاضية
+        notes.add("unknown")
+        missing = [note for note in sorted(notes)
+                   if "dc_note_%s" % note not in strings._TABLE]
+        self.assertEqual(missing, [],
+                         "a check can carry these notes and the interface would show "
+                         "the raw key: %r" % (missing,))
+
+
+    def test_every_check_the_report_can_name_has_a_title(self):
+        """`dc_%s` بيتبني من معرّف الفحص، والفحص الجديد لازم يبقى له عنوان."""
+        path = os.path.join(ROOT, "delivery_qa.py")
+        with io.open(path, encoding="utf-8") as handle:
+            tree = ast.parse(handle.read())
+        ids = set()
+        for node in ast.walk(tree):
+            if isinstance(node, ast.Call) and getattr(node.func, "id", None) == "_result" \
+               and node.args and isinstance(node.args[0], ast.Constant) \
+               and isinstance(node.args[0].value, str):
+                ids.add(node.args[0].value)
+        missing = [name for name in sorted(ids)
+                   if "dc_%s" % name not in strings._TABLE]
+        self.assertEqual(missing, [],
+                         "these checks have no title, so the report shows the raw key: %r"
+                         % (missing,))
+
+
 if __name__ == "__main__":
     unittest.main()

@@ -146,6 +146,7 @@ class CuePreviewPanel(QtWidgets.QFrame):
 
     def __init__(self, engine, lineset, settings=None, parent=None):
         super(CuePreviewPanel, self).__init__(parent)
+        self.burn_style_provider = None
         self.engine = engine
         self.lineset = lineset
         self.settings = settings if settings is not None else {}
@@ -413,7 +414,7 @@ class CuePreviewPanel(QtWidgets.QFrame):
         return (index, float(line.start), float(line.end), str(line.text))
 
     def _style(self):
-        provider = getattr(self, "burn_style_provider", None)
+        provider = self.burn_style_provider
         if callable(provider):
             try:
                 burn = provider()

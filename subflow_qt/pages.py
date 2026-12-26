@@ -56,6 +56,8 @@ class TranscribePage(QtWidgets.QWidget):
 
     def __init__(self, engine, settings):
         super().__init__()
+        self.result_text = None
+        self.router = None
         self.engine = engine
         self.settings = settings
         self.queue = []
@@ -400,7 +402,7 @@ class TranscribePage(QtWidgets.QWidget):
         others = [os.path.abspath(path) for path in paths
                   if os.path.isfile(path) and not path.lower().endswith(exts)]
         routed = ""
-        if others and callable(getattr(self, "router", None)):
+        if others and callable(self.router):
             routed = self.router(others) or ""
         self._update_count()
         self._update_precheck()
@@ -836,7 +838,7 @@ class TranscribePage(QtWidgets.QWidget):
         سطر طويل (زي سطر الحالات) كان بيتقص. بنحسبه بعد كل تغيير للنص.
         """
         # A queued fit can outlive the QLabel during window teardown.
-        text = getattr(self, "result_text", None)
+        text = self.result_text
         if text is None or not isValid(text):
             return
         width = text.width()
@@ -1092,6 +1094,7 @@ class SettingsPage(QtWidgets.QWidget):
 
     def __init__(self, engine, settings):
         super().__init__()
+        self._pending_glossary = ""
         self.engine = engine
         self.settings = settings
         # خيط استيراد/تصدير الذاكرة: واحد بس في المرة، والأزرار بتتقفل وهو شغال
@@ -1481,7 +1484,7 @@ class SettingsPage(QtWidgets.QWidget):
                 tr("glossary_ready") % os.path.basename(self._pending_glossary))
 
     def _import_glossary(self):
-        path = getattr(self, "_pending_glossary", "")
+        path = self._pending_glossary
         self._pending_glossary = ""
         if not path:
             path, _chosen = QtWidgets.QFileDialog.getOpenFileName(
