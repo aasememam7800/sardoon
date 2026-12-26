@@ -19,6 +19,7 @@ never notice - the video would come out with the timing they asked to have fixed
 import io
 import os
 import sys
+import threading
 import tempfile
 import unittest
 from unittest import mock
@@ -32,6 +33,7 @@ import tkstub  # noqa: E402
 tkstub.install()
 
 import engine  # noqa: E402
+import video_clean as vc  # noqa: E402
 from subflow_qt import stages  # noqa: E402
 from subflow_qt.strings import tr  # noqa: E402
 
@@ -236,6 +238,132 @@ class TheDecisionIsOneFunctionForBothBuilds(unittest.TestCase):
         self.assertEqual(result["srt"], self.srt)
         self.assertFalse(result["missing"])
         self.assertIn("ffsubsync exited 1", result["reason"])
+
+
+class TheEngineAndThePlanAgreeOnTheBurn(unittest.TestCase):
+    """المحرك والخطة بيقروا نفس الحكم: `runplan.burns`.
+
+    قبل كده كان الحكم مكتوب مرتين والاتنين اختلفوا من غير أي تعديل: المحرك
+    بيعتبر `auto_burn` شغال لما المفتاح مش موجود، والخطة كانت بتعتبره مقفول -
+    يعني ملف بلا مفتاح كان بيتحرق والمستخدم بيشوف خطة من غيره.
+    """
+
+    setUp = TheBurnReadsTheSyncedFile.setUp
+    run_it = TheBurnReadsTheSyncedFile.run_it
+
+    def test_a_settings_dict_with_no_auto_burn_key_still_burns_and_the_plan_says_so(self):
+        settings = {"sync_after": True, "auto_flow": True}
+        self.run_it(settings)
+        self.assertEqual(self.burned_from, [self.srt + ".synced.srt"],
+                         "the engine stopped burning by default")
+        self.assertIn(stages.BURN, stages.plan(settings, "transcribe", True),
+                      "the plan says no burn while the run burns")
+
+    def test_an_audio_file_is_not_burned_and_the_plan_says_so(self):
+        with mock.patch.object(engine, "has_video_stream", lambda path: False):
+            self.run_it({"sync_after": True, "auto_burn": True, "auto_flow": True})
+        self.assertEqual(self.burned_from, [], "an audio file was burned")
+        self.assertNotIn(stages.BURN, stages.plan({"auto_burn": True}, "transcribe", False),
+                         "the plan offers a burn on a file the run does not burn")
+
+
+class _NoWindowTk(object):
+    """اللي after_transcribe بيقراه من التطبيق، من غير نافذة Tk."""
+
+    def __init__(self, settings):
+        self.settings = settings
+        self.job = {"cancel": threading.Event()}
+        self.root = None
+        self.statuses = []
+        self.busy = True
+        self.cancelled = False
+        self.burned_file = None
+        self.burn_skipped_audio = False
+        self.tail_skipped = False
+
+    def ui(self, function):
+        function()
+
+    def set_status(self, text, color=None):
+        self.statuses.append(str(text))
+
+    def sync_translate_pair(self, language):
+        pass
+
+    def on_burned_file(self, path):
+        self.burned_file = path
+
+    def start_auto_burn(self):
+        pass
+
+    def stop_auto_burn(self):
+        pass
+
+    auto_style = staticmethod(lambda srt: "")
+
+
+_NoWindowTk.after_transcribe = vc.App.after_transcribe
+_NoWindowTk.current_family = vc.App.current_family
+
+
+class TheTkChainRunsTheSameDecision(unittest.TestCase):
+    """نداء المزامنة في Tk نفسه، مش الدالة لوحدها.
+
+    النداء كان ماشي في الشجرة ومحدش بيشغّله: استبداله بقاموس ما بيعملش مزامنة
+    ساب 100 تست أخضر. التست ده بيشغّل `after_transcribe` الحقيقي، والمزامنة
+    الحقيقية (`sync_for_burn`)، وبيقول على الحرق إيه اللي وصله.
+    """
+
+    def setUp(self):
+        self.folder = tempfile.mkdtemp()
+        self.srt = os.path.join(self.folder, "clip.srt")
+        with io.open(self.srt, "w", encoding="utf-8") as handle:
+            handle.write(SRT)
+        self.video = os.path.join(self.folder, "clip.mp4")
+        with io.open(self.video, "wb") as handle:
+            handle.write(b"video")
+        self.burned_from = []
+        burned = os.path.join(self.folder, "clip_subtitled.mp4")
+
+        def fake_sync(video, srt, on_status=None):
+            target = str(srt) + ".synced.srt"
+            with io.open(target, "w", encoding="utf-8") as handle:
+                handle.write(SRT.replace("00:00:01,000", "00:00:01,400"))
+            return target
+
+        def fake_burn(video, srt, job, on_status, style=None, top=False):
+            self.burned_from.append(srt)
+            return burned
+
+        patcher = mock.patch.multiple(
+            vc, LAST_DETECTED="en", OUT_DIR=self.folder,
+            log=lambda text: None, ui_call=lambda widget, function: function(),
+            has_video_stream=lambda path: True, beep=lambda *args: None,
+            ffsubsync_available=lambda: True, sync_subtitles=fake_sync,
+            burn_subs=fake_burn)
+        patcher.start()
+        self.addCleanup(patcher.stop)
+        self.addCleanup(lambda: __import__("shutil").rmtree(self.folder, ignore_errors=True))
+
+    def app(self, **overrides):
+        settings = {"auto_flow": True, "auto_burn": True, "sync_after": True,
+                    "auto_translate_to": "off", "language": "en"}
+        settings.update(overrides)
+        return _NoWindowTk(settings)
+
+    def test_tk_burns_the_synced_file(self):
+        app = self.app()
+        app.after_transcribe(self.video, self.srt)
+        self.assertEqual(self.burned_from, [self.srt + ".synced.srt"],
+                         "Tk burned the transcript while a synced file existed")
+
+    def test_tk_does_not_sync_when_the_switch_is_off(self):
+        app = self.app(sync_after=False)
+        app.after_transcribe(self.video, self.srt)
+        self.assertEqual(self.burned_from, [self.srt],
+                         "Tk synced while the switch was off")
+        self.assertFalse(os.path.exists(self.srt + ".synced.srt"),
+                         "Tk wrote a synced file with the switch off")
 
 
 if __name__ == "__main__":

@@ -18,6 +18,7 @@ import sys as _sys
 import threading
 
 import brand
+import runplan
 import exports as _exports
 import i18n as _i18n
 import video_clean as _vc
@@ -1624,7 +1625,8 @@ def auto_after(video, srt, settings, on_status, job=None, progress=None,
         out["sync_reason"] = synced["reason"]
         note(AUTO_NOTE_SYNC, step=AUTO_NOTE_SYNC, error=synced["reason"])
 
-    if not has_video_stream(video):
+    has_video_now = has_video_stream(video)
+    if not has_video_now:
         _vc.log("Audio input - skipping the burn step")
         # ملف صوت: مفيش حرق أصلاً، فالحالة تفضل «تم» والملاحظة للشرح بس
         out["notes"].append(AUTO_NOTE_NO_VIDEO)
@@ -1648,7 +1650,9 @@ def auto_after(video, srt, settings, on_status, job=None, progress=None,
             return finish()
         out["notes"].append(AUTO_NOTE_BLOCKED)
         out["state"] = _filestate.state_for(out["notes"])
-    if settings.get("auto_burn", True):
+    # الحكم في runplan.burns، ونفس الحكم هو اللي الخطة بتقراه: مكان واحد،
+    # فالخطة ما تقدرش تعرض حرق على ملف المحرك مش بيحرقه.
+    if runplan.burns(settings, has_video_now):
         # النص اللي بيتحرق بيتقال: ملف بيتحرق بنص المصدر بعد ترجمة وقعت مش
         # زي ملف اتحرق بترجمته، واللي بيقرا السجل لازم يعرف إيه اللي اتحرق.
         source_text = not out["translated"]
