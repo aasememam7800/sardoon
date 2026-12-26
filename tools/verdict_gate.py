@@ -390,10 +390,22 @@ def head_checks(api, head_sha):
                     if run.get("status") == "completed"
                     and run.get("conclusion") not in ("success", "neutral", "skipped"))
     # اللي اتشاف من الأساس: صفر تشغيل مش «مفيش فشل»، ده «مفيش حد سأل».
-    return pending, failed, sorted(newest)
+    return pending, failed, newest
 
 
-def required_contexts(root=None):
+def _read_from_commit(base_sha, path):
+    """ملف من الـcommit اللي الحكم متبني عليه، مش من الشغل المحلي."""
+    try:
+        done = subprocess.run(["git", "show", "%s:%s" % (base_sha, path)],
+                              capture_output=True, text=True, timeout=30)
+    except Exception:
+        return None
+    if done.returncode != 0:
+        return None
+    return done.stdout
+
+
+def required_contexts(base_sha=None, root=None):
     """الفحوص اللي الـruleset بيطلبها على main، من الشجرة نفسها.
 
     `.github/ruleset-baseline.json` هو اللي اتقرا من صفحة إعدادات الـruleset،
@@ -403,13 +415,32 @@ def required_contexts(root=None):
 
     ملف مش مقروء معناها «مش عارفين المطلوب»، ودي بتترفض - مش بتعدّي بصمت.
     """
-    if root is None:
-        root = os.path.join(os.path.dirname(os.path.dirname(
-            os.path.abspath(__file__))), ".github", "ruleset-baseline.json")
+    text = None
+    if root is not None:
+        try:
+            with open(root, encoding="utf-8") as handle:
+                text = handle.read()
+        except OSError:
+            text = None
+    else:
+        # الـworkflow بيعمل sparse checkout لملفات البوابة بس، ومش بيسحب
+        # `.github/ruleset-baseline.json`. قرايته من الشغل المحلي بترجع None
+        # في CI، والبوابة كانت بترفض كل head بسبب كده (رُصدت على #594).
+        if base_sha:
+            text = _read_from_commit(base_sha, ".github/ruleset-baseline.json")
+        if text is None:
+            try:
+                with open(os.path.join(os.path.dirname(os.path.dirname(
+                        os.path.abspath(__file__))), ".github",
+                        "ruleset-baseline.json"), encoding="utf-8") as handle:
+                    text = handle.read()
+            except OSError:
+                text = None
+    if text is None:
+        return None, None
     try:
-        with open(root, encoding="utf-8") as handle:
-            data = json.load(handle)
-    except (OSError, ValueError):
+        data = json.loads(text)
+    except ValueError:
         return None, None
     names = [name for name in (data.get("contexts") or [])
              if name not in GATE_CONTEXTS]
@@ -529,7 +560,7 @@ def collect(api, number, head_sha, issuers, comments=None, lands=None,
     result["pending_checks"] = pending
     result["failed_checks"] = failed
     readiness = result["layers"].get("readiness") or {}
-    expected, set_stamp = required_contexts()
+    expected, set_stamp = required_contexts(base_sha=base_tip)
     result["required_set"] = {
         "source": ".github/ruleset-baseline.json",
         "updated_at": set_stamp,
@@ -548,7 +579,21 @@ def collect(api, number, head_sha, issuers, comments=None, lands=None,
         # «مفيش فحص فاشل» مش نفس «الفحوص عدّت»: head من غير أي تشغيل، أو بتشغيل
         # واحد مش من المطلوب، كان بيعدّي الفحص ده بالصدفة.
         missing = [name for name in expected if name not in seen]
-        if missing:
+        # «موجود» مش «عدّى»: الفحص اللي اتخطّى (skipped) أو اتلغى (cancelled)
+        # موجود في القايمة ومش ناجح.
+        not_run = sorted((name, (seen[name] or {}).get("conclusion") or "no conclusion")
+                         for name in expected
+                         if name in seen
+                         and (seen[name] or {}).get("status") == "completed"
+                         and (seen[name] or {}).get("conclusion") not in ("success", "neutral"))
+        if not_run:
+            readiness["passed"] = False
+            readiness["reason"] = (
+                "readiness cannot pass when a required check did not run: %s. "
+                "A skipped or cancelled check is present on the head and is not "
+                "a pass." % ", ".join("%s concluded %s" % pair for pair in not_run))
+            result["passed"] = False
+        elif missing:
             readiness["passed"] = False
             readiness["reason"] = (
                 "readiness cannot pass when the required set is not on the "
