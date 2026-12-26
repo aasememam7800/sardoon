@@ -369,6 +369,7 @@ class Workspace(QtWidgets.QWidget):
         queue_layout.setContentsMargins(0, 0, 0, 0)
         queue_layout.setSpacing(6)
         queue_layout.addWidget(self.queue, 1)
+        self.queue_layout = queue_layout
         self.watch_slot = QtWidgets.QVBoxLayout()
         self.watch_slot.setContentsMargins(0, 0, 0, 0)
         self.watch_slot.setSpacing(6)
@@ -712,7 +713,15 @@ class Workspace(QtWidgets.QWidget):
         # النسبة مش حكم على المحتوى: زراير الطابور والعمود اللي جنبه بتكبر مع
         # حجم الخط، وsetFixedWidth بتخفي الحد الحقيقي بتاعهم عن التخطيط، فمهما
         # وسّعت النافذة العمود بيفضل على ٣٨٠ واللي جواه بيتقصّ.
-        self.queue.setFixedWidth(max(queue, self.queue.minimumSizeHint().width()))
+        # الطابور المطبق شريط: عرضه عرض الشريط، والباقي بيروح للمساحة. من غير
+        # السطر ده كان setFixedWidth بيرجّعه لعرض العمود الكامل في كل resize،
+        # فالطي بيوفّر طول بس - والعمود مش بيرجع.
+        if self.queue.collapsed():
+            self.queue.setFixedWidth(max(180, self.queue.sizeHint().width()))
+            self.queue_layout.setStretch(0, 0)
+        else:
+            self.queue.setFixedWidth(max(queue, self.queue.minimumSizeHint().width()))
+            self.queue_layout.setStretch(0, 1)
         self.media.setFixedWidth(max(media, self.media.minimumSizeHint().width()))
         # سطح الفيديو بياخد نسبته، وبينزل مع نافذة قصيرة بدل ما يزق اللي تحته
         height = int(max(120, min(180, (media - 20) * 9 / 16.0)))
