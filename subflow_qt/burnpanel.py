@@ -12,6 +12,7 @@ from subtitles import DEFAULT_OUTLINE
 from . import bidi
 from .strings import tr
 from . import frozen
+from . import theme
 from .widgets import button, label
 
 # الستايل بيتكتب بمفاتيحه (color_label، family)، والإعدادات بتتخزن بمفاتيحها
@@ -141,12 +142,36 @@ class BurnSettings(QtWidgets.QFrame):
         root.addLayout(row2)
 
         self._fill()
+        self._one_height_in_both_languages()
         for widget in (self.size, self.color, self.pos, self.outline, self.font):
             widget.currentIndexChanged.connect(lambda _i: self._changed())
         self.retranslate()
 
+    def _card_controls(self):
+        """كل عنصر في الكارت بياخد ارتفاعه من نصه."""
+        names = ("title", "auto_font", "size_label", "size", "color_label", "color",
+                 "pos_label", "pos", "outline_label", "outline", "font_label", "font",
+                 "preset_label", "preset", "preset_save", "preset_delete",
+                 "recheck_btn", "subtitle_edit_btn", "preview_btn", "burn_btn")
+        return [getattr(self, name) for name in names if getattr(self, name, None) is not None]
+
+    def _one_height_in_both_languages(self):
+        """الشريط بنفس الارتفاع في اللغتين، والارتفاع من المحتوى مش من أوسع ليبل.
+
+        كل عنصر هنا كان بيطول ٢ بكسل بالعربي (13->14 و14->15)، وتلات صفوف =
+        ٦ بكسل: الكارت 136 بالعربي و130 بالإنجليزي لنفس المحتوى. يعني الشريط
+        بيتغيّر طوله لما الشخص بيغيّر اللغة، وكل اللي تحته بيتزحزح معاه.
+
+        الحل مش إن العربي ينزل لمقاس اللاتيني - الدرجة العربية قرار تصميم
+        واتقاس - الحل إن الاتنين ياخدوا المقاس الأكبر، فالارتفاع واحد ومش
+        معتمد على اللغة اللي الواجهة فيها.
+        """
+        theme.one_height_in_both_languages(self._card_controls())
+
     # ---------- نصوص ----------
     def retranslate(self):
+        # بعد تغيير اللغة، نفس الارتفاع: العناصر بتاخد المقاس الأكبر في اللغتين.
+        self._one_height_in_both_languages()
         self.title.setText(tr("burn_style"))
         self.recheck_btn.setText(tr("recheck_last"))
         self.subtitle_edit_btn.setText(tr("open_subtitle_edit"))
