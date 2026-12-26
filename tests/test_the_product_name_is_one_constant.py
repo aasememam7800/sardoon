@@ -26,7 +26,7 @@ import brand  # noqa: E402
 
 OLD = "Mihbar"
 NEW = brand.PRODUCT_NAME
-NEW_AR = brand.PRODUCT_NAME_AR
+NEW_AR = brand.PRODUCT_NAME
 SUFFIXES = (".py", ".iss", ".nsi", ".spec", ".bat", ".vbs", ".json")
 SKIP_DIRS = {".git", "__pycache__", "build", "dist", "node_modules"}
 # الملف الوحيد اللي مسموح له يكتب الاسم: هو مصدره.
@@ -103,6 +103,10 @@ def census(root):
         relative = os.path.relpath(path, root).replace(os.sep, "/")
         if relative in SKIP_FILES:
             continue
+        # التستات هي المكان اللي التوقّع بيتكتب فيه كبيانات، فالحرفي فيها مش
+        # عيب: العيب إن الموديول نفسه يكتب الاسم بدل ما يقراه من brand.
+        if relative.startswith("tests/"):
+            continue
         try:
             text = io.open(path, encoding="utf-8").read()
         except UnicodeDecodeError:
@@ -120,7 +124,8 @@ def census(root):
 class TheNameIsOneConstant(unittest.TestCase):
     def test_the_constant_is_the_new_name(self):
         self.assertEqual("Sardoon", brand.PRODUCT_NAME)
-        self.assertEqual("سَردون", brand.PRODUCT_NAME_AR)
+        self.assertFalse(hasattr(brand, "PRODUCT_NAME_AR"),
+                         "a second spelling of the product name is back")
 
     def test_no_module_writes_the_name_as_text(self):
         found = census(ROOT)

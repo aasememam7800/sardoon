@@ -776,8 +776,7 @@ class WorkspaceTest(WorkspaceFixture, unittest.TestCase):
         # على ويندوز، والتست كان بيثبت نسخة مش بيثبت السلوك.
         from subflow_qt import UI_VERSION
         import i18n
-        named = (brand.PRODUCT_NAME_AR if i18n.language() == "ar"
-                 else brand.PRODUCT_NAME)
+        named = brand.PRODUCT_NAME  # الاسم واحد في كل لغة
         self.assertEqual(window.windowTitle(), named + " " + UI_VERSION)
 
     def test_a_fade_runs_and_then_leaves_nothing_behind(self):
