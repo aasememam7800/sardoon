@@ -116,8 +116,13 @@ class WorkspaceTest(WorkspaceFixture, unittest.TestCase):
         window.batch.set_state(1, "review", low=9, rows=412)
         self.app.processEvents()
         rows = window.workspace.queue.rows
-        self.assertEqual(rows[0].height(), 66)                # الفاشل أطول
-        self.assertEqual(rows[1].height(), 54)
+        # الارتفاع بقى من قياسات الخط مش من أرقام مثبّتة (17/17/22/18)، فالصف
+        # الفاشل لازم يبقى أطول من العادي، وكل ليبل لازم ياخد سطر بارتفاع خطه.
+        self.assertGreater(rows[0].height(), rows[1].height())
+        for row in rows:
+            for widget in (row.name, row.meta):
+                self.assertGreaterEqual(widget.height(),
+                                        widget.fontMetrics().height())
         self.assertIn("bad audio track", rows[0].reason.text())
         self.assertTrue(rows[0].retry.isVisible())
         self.assertIn("9", rows[1].chip.text())
