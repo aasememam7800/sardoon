@@ -6,10 +6,14 @@
 المحرك ما بيعملش لها رسالة بتفضل "جايّة" لحد ما تبدأ.
 
 الترتيب هو ترتيب المحرك الحقيقي:
-استخراج الصوت → إزالة الضوضاء → فصل الموسيقى → بناء نسخة الصوت النضيف →
-التفريغ → الترجمة → ضبط التوقيت → الحرق.
+استخراج الصوت → فصل الموسيقى → إزالة الضوضاء → بناء نسخة الصوت النضيف →
+التفريغ → الترجمة → الحرق.
 
 والمرحلة اللي مش جزء من التشغيل الحالي بتتشال من القايمة خالص (مش بتتعرض رمادية).
+"ضبط التوقيت» كان في القايمة دي وبقى برّاها: المزامنة مالهاش نداء في الخط
+التلقائي (بتشتغل من زرار المحرر بس)، والمفتاح اللي كان بيضيفها للخطة
+(`sync_after`) مفيش حاجة بتكتبه في البرنامج كله - فمرحلة كانت هتفضل «جايّة»
+وتتحول «اتخطّت» من غير سبب لو ظهرت أصلًا.
 """
 import time
 
@@ -21,14 +25,19 @@ SEPARATE = "separate"
 CLEAN_VIDEO = "clean_video"
 TRANSCRIBE = "transcribe"
 TRANSLATE = "translate"
-SYNC = "sync"
 BURN = "burn"
 
-ORDER = (AUDIO, DENOISE, SEPARATE, CLEAN_VIDEO, TRANSCRIBE, TRANSLATE, SYNC, BURN)
+ORDER = (AUDIO, SEPARATE, DENOISE, CLEAN_VIDEO, TRANSCRIBE, TRANSLATE, BURN)
+
+# المراحل اللي الخط التلقائي بيعملها فعلًا، بترتيبها. المرحلة ما تدخلش الخطة
+# غير وهي هنا: ده اللي بيمنع مرحلة تتعرض وتفضل «جايّة» لحد آخر الملف وبعدين
+# تتحول «اتخطّت» من غير كلمة - اللي حصل مع «ضبط التوقيت». مرحلة جديدة تدخل
+# هنا لما يكون ليها خطوة في التشغيل التلقائي، مش قبل كده.
+AUTOMATIC = (AUDIO, SEPARATE, DENOISE, CLEAN_VIDEO, TRANSCRIBE, TRANSLATE, BURN)
 
 TITLES = {AUDIO: "stage_audio", DENOISE: "stage_denoise", SEPARATE: "stage_separate",
           CLEAN_VIDEO: "stage_clean_video", TRANSCRIBE: "stage_transcribe",
-          TRANSLATE: "stage_translate", SYNC: "stage_sync", BURN: "stage_burn"}
+          TRANSLATE: "stage_translate", BURN: "stage_burn"}
 
 COMING = "coming"
 RUNNING = "running"
@@ -53,7 +62,6 @@ MESSAGES = {
                  "Transcribing",
                  "Saving the files"),
     TRANSLATE: ("Translating...",),
-    SYNC: ("Syncing the subtitles with the audio...",),
     BURN: ("Burning the subtitles into the video (re-encode, takes time)",),
 }
 
@@ -76,11 +84,11 @@ def plan(settings, mode, has_video=None):
     stages.append(TRANSCRIBE)
     if mode in ("transcribe_translate", "translate"):
         stages.append(TRANSLATE)
-    if settings.get("sync_after"):
-        stages.append(SYNC)
     if settings.get("auto_burn") and may_have_video:
         stages.append(BURN)
-    return stages
+    # الفلتر هو القاعدة: اللي مش في AUTOMATIC مش بيتعرض، حتى لو حاجة فوق
+    # ضافته. مفيش مرحلة بتظهر قبل ما يكون فيه خطوة بتعملها.
+    return [stage for stage in stages if stage in AUTOMATIC]
 
 
 def _lookup():

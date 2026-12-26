@@ -941,7 +941,6 @@ _TABLE = {
     'stage_clean_video': ('بناء نسخة الصوت النضيف', 'Build the clean-audio video'),
     'stage_transcribe': ('التفريغ', 'Transcribe'),
     'stage_translate': ('ترجمة', 'Translate'),
-    'stage_sync': ('ضبط التوقيت', 'Sync the timing'),
     'stage_burn': ('الحرق', 'Burn in'),
     'stage_state_coming': ('جاي', 'coming'),
     'stage_state_running': ('شغال', 'working'),
