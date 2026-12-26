@@ -2186,15 +2186,20 @@ class _ResumedSegments(object):
 
 
 def _resumed_transcribe(model, path, kwargs, saved_rows, duration, ffmpeg):
-    """تفريغ من نقطة الاستكمال، أو من الأول لو مفيش نقطة أو القص فشل."""
+    """تفريغ من نقطة الاستكمال، أو من الأول لو مفيش نقطة أو القص فشل.
+
+    بيرجّع (segments, info, resumed): resumed False معناها إن الموديل فرّغ
+    الملف كله من أوله، فالسطور المحفوظة مالهاش لازمة - لو اتكتبت معاهم
+    المخرج بيبدأ بجزء مكرر من النص.
+    """
     start = float(saved_rows[-1][1]) - CHECKPOINT_OVERLAP if saved_rows else 0.0
     if start <= 0 or duration <= 0:
-        return model.transcribe(path, **kwargs)
+        return model.transcribe(path, **kwargs) + (False,)
     sliced = qc.slice_audio(path, start, duration, ffmpeg=ffmpeg)
     if not sliced:
         log("Could not cut the audio at %.2f s to resume the transcription; "
             "starting it from the beginning" % start)
-        return model.transcribe(path, **kwargs)
+        return model.transcribe(path, **kwargs) + (False,)
     folder, clip = sliced
     try:
         found, info = model.transcribe(clip, **kwargs)
@@ -2203,7 +2208,7 @@ def _resumed_transcribe(model, path, kwargs, saved_rows, duration, ffmpeg):
         raise
     log("Resuming the transcription at %.2f s (%d line(s) are already done)"
         % (start, len(saved_rows)))
-    return _ResumedSegments(folder, found, start, saved_rows), info
+    return _ResumedSegments(folder, found, start, saved_rows), info, True
 
 
 def speech_silences(path):
@@ -2655,7 +2660,7 @@ def _process_one(video, settings, job, on_status, on_progress, on_cue, work, bat
         segments = [CachedSegment(record) for record in cached_transcript.get("segments") or []]
         mixed = bool(cached_transcript.get("mixed"))
         window_langs = list(cached_transcript.get("window_langs") or [])
-        duration = float(cached_transcript.get("duration") or 0) or total_seconds
+        duration = total_seconds or float(cached_transcript.get("duration") or 0)
         info = types.SimpleNamespace(
             duration=duration,
             duration_after_vad=cached_transcript.get("duration_after_vad"),
@@ -2733,12 +2738,18 @@ def _process_one(video, settings, job, on_status, on_progress, on_cue, work, bat
             if LAST_DETECTED:
                 log("Dominant language for translation and burn: %s" % LAST_DETECTED)
         else:
-            segments, info = _resumed_transcribe(model, asr_track, kwargs, saved_rows,
-                                                 total_seconds, tool_path("ffmpeg"))
-            duration = getattr(info, "duration", 0) or 0
-            if saved_rows:
-                # المدة اللي الحكم بيتقاس عليها هي مدة الملف، مش مدة الجزء المكمّل
-                duration = total_seconds
+            segments, info, resumed = _resumed_transcribe(
+                model, asr_track, kwargs, saved_rows, total_seconds, tool_path("ffmpeg"))
+            if saved_rows and not resumed:
+                # الموديل فرّغ من الأول: السطور المحفوظة كانت هتتكتب فوق
+                # التفريغ الجديد وتطلع سطر مكرر في أول الملف.
+                saved_rows = []
+            # المدة اللي الحكم بيتقاس عليها هي مدة الملف، وبتتقاس من الملف
+            # نفسه: محاولة مكمّلة بتفكّ ترميز الذيل بس، فمدة اللي اتفرّغ
+            # مش مدة الملف - وده اللي كان بيخلي الحكم «مش معروف» على كل
+            # محاولة مكمّلة. الـprobe هو الأول، والموديل بديل لما الـprobe
+            # ما يقدرش يقول.
+            duration = total_seconds or getattr(info, "duration", 0) or 0
         # Denoise can erase weak speech before the VAD ever lets Whisper see it.
         # If VAD kept nothing, retry once on the same track before denoising.
         if (not mixed and speech != before_denoise
@@ -2945,8 +2956,13 @@ def _process_one(video, settings, job, on_status, on_progress, on_cue, work, bat
     for item in unfillable:
         log("Cue %d claims %.2f s for text that needs %.2f s"
             % (item["index"] + 1, item["seconds"], item["needed"]))
-    srt_path = os.path.join(OUT_DIR, name + ".srt")
-    txt_path = os.path.join(OUT_DIR, name + ".txt")
+    # تفريغ وقف بدري ما بياخدش الاسم النهائي: اللي اتكتب جزء، والاسم لازم
+    # يقول كده. من غير العلامة دي، المحاولة اللي بعدها بتلاقي الاسم محجوز
+    # فتكتب `name_2` بسطر واحد زي الأول، والملف يبان ناتج جاهز.
+    # «مش معروف» مش «كامل»: الحكم اللي ما اتقررش ما بيديش الاسم النهائي.
+    partial = completeness["verdict"] in ("truncated", "unknown")
+    srt_path = os.path.join(OUT_DIR, name + (".partial" if partial else "") + ".srt")
+    txt_path = os.path.join(OUT_DIR, name + (".partial" if partial else "") + ".txt")
     with atomic_write(srt_path, encoding="utf-8") as handle:
         handle.write(build_srt(fixed_rows))
     with atomic_write(txt_path, encoding="utf-8") as handle:
@@ -2969,7 +2985,9 @@ def _process_one(video, settings, job, on_status, on_progress, on_cue, work, bat
         # يملاه. الاتنين في الملف اللي الشخص بيفتحه بعدين، مش في السجل بس.
         confidence_data["timing_refused"] = list(timing_refused)
         confidence_data["cues_claiming_more_than_their_text"] = list(unfillable)
-        confidence_path = os.path.join(OUT_DIR, name + ".confidence.json")
+        # التقرير بيتكتب جنب الترجمة اللي بيوصفها، مش جنب الاسم النهائي:
+        # القارئ بيشتق مساره من مسار الترجمة، وملف جزئي لازم يلاقي تقريره.
+        confidence_path = os.path.splitext(srt_path)[0] + ".confidence.json"
         with atomic_write(confidence_path, encoding="utf-8") as handle:
             json.dump(confidence_data, handle, ensure_ascii=False, indent=1)
         if confidence_data["needs_review"]:
@@ -2996,9 +3014,21 @@ def _process_one(video, settings, job, on_status, on_progress, on_cue, work, bat
             log("The confidence report could not be written at all:\n"
                 + traceback.format_exc())
 
+    if completeness["verdict"] == "unknown":
+        # مفيش مدة مقاسة: مفيش حكم. الشغل بيتوقف وبيقول السبب بدل ما يسلّم
+        # ملف كامل الشكل ممكن يكون جزء.
+        raise RuntimeError(t(
+            "Could not tell whether the transcript covers the whole file: the "
+            "media duration could not be measured. The partial subtitle was "
+            "saved; run the file again."))
     if completeness["verdict"] == "truncated":
         # الملفات الجزئية محفوظة للفحص، لكن الشغل لا ينتهي "done" ولا
-        # يمر لترجمة/حرق، وكاش العمل يبقى لإعادة محاولة أرخص.
+        # يمر لترجمة/حرق. وكاش التفريغ بيتشال: المحاولة اللي بعده كانت
+        # بتقرا التفريغ المبتور من `transcript.json` وتعيد نفس السطر بدل ما
+        # تشغّل الموديل تاني - والاسم الجديد لوحده ما بيصلّحش حاجة. نقطة
+        # الاستكمال بتفضل، فهي اللي بتخلي المحاولة تكمّل من مكانها.
+        _remove_quietly(transcript_path)
+        _save_checkpoint(video, settings, rows, signals=signals)
         raise RuntimeError(t(
             "Transcription stopped early: last line ends at %.0f s of "
             "%.0f s. The partial subtitle was saved; run the file again.")
@@ -3026,6 +3056,12 @@ def _process_one(video, settings, job, on_status, on_progress, on_cue, work, bat
     if dropped_no_speech:
         note = msg("Skipped %d likely non-speech cue(s)", dropped_no_speech)
         on_status(note)
+    # محاولة كاملة بتشيل الجزء اللي سابته المحاولة المبتورة: ملفين، واحد
+    # فيهم جزء، هو نفس العيب بشكل تاني.
+    for stale in (os.path.join(OUT_DIR, name + ".partial.srt"),
+                  os.path.join(OUT_DIR, name + ".partial.txt"),
+                  os.path.join(OUT_DIR, name + ".partial.confidence.json")):
+        _remove_quietly(stale)
     report(100, None, note)
     return srt_path, txt_path, extras, len(fixed_rows)
 

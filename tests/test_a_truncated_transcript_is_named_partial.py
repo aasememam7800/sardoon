@@ -1,0 +1,161 @@
+# -*- coding: utf-8 -*-
+"""A transcript that stopped early does not take the final name.
+
+F2: a run whose transcript stops well before the end of the file wrote
+`name.srt` like a finished one, and the next run - which resumes from the
+truncated cache - found the name taken and wrote `name_2.srt` with the same one
+line. Two files, both looking finished, and neither is the file.
+
+The fix is in the name and in the marker: a truncated run writes
+`name.partial.srt` and `name.partial.txt`, so the final name is still free, and
+the resume marker says its rows are truncated, so the next attempt knows it is
+continuing a partial rather than reading a result.
+"""
+import io
+import os
+import sys
+import types
+import unittest
+
+os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
+ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+sys.path.insert(0, ROOT)
+sys.path.insert(0, os.path.join(ROOT, "tests"))
+
+sys.path.insert(0, os.path.join(ROOT, "tools"))
+import tkstub  # noqa: E402
+
+tkstub.install()
+
+import resume_marker  # noqa: E402
+import video_clean as vc  # noqa: E402
+from test_suspect_stops_the_chain import _ChainFixture, segment  # noqa: E402
+
+
+class ATruncatedTranscriptIsNamedPartial(_ChainFixture, unittest.TestCase):
+    """A twenty-second file whose transcript stops after the first second.
+
+    The chain fixture carries the real process_one run; TestCase is named here
+    because the static gate resolves inheritance inside the module it reads.
+    """
+
+    def setUp(self):
+        super().setUp()
+        module = sys.modules.get("faster_whisper")
+        model = lambda *args, **kwargs: types.SimpleNamespace(  # noqa: E731
+            transcribe=lambda path, **opts: (
+                iter([segment(0, 1, "the only line")]),
+                types.SimpleNamespace(duration=20, duration_after_vad=20,
+                                      language="en", language_probability=0.9)))
+        self._model = model
+        if module is not None:
+            module.WhisperModel = model
+
+    def run_it(self):
+        with self.assertRaises(RuntimeError):
+            self.transcribe()
+
+    def names(self):
+        return sorted(path.name for path in self.out.iterdir())
+
+    def test_the_partial_does_not_take_the_final_name(self):
+        self.run_it()
+        names = self.names()
+        self.assertIn("input.partial.srt", names)
+        self.assertIn("input.partial.txt", names)
+        self.assertNotIn("input.srt", names,
+                         "a truncated transcript took the name of a finished file")
+
+    def test_a_second_run_does_not_make_a_second_file(self):
+        self.run_it()
+        self.run_it()
+        names = self.names()
+        self.assertEqual([name for name in names if name.startswith("input_2")], [],
+                         "the second run wrote a second file with the same line")
+        self.assertIn("input.partial.srt", names)
+
+    def test_the_truncated_transcript_is_not_kept_for_the_retry(self):
+        # الكاش بجاوب قبل العلامة: من غير ما يتشال، المحاولة اللي بعده بتعيد
+        # نفس السطر من transcript.json ومش بتشغّل الموديل خالص.
+        self.run_it()
+        cache = self.root / "work" / "transcript.json"
+        self.assertFalse(cache.exists(),
+                         "the truncated transcript is still there for the retry")
+        marker = resume_marker.read(str(self.root / "work"), str(self.video))
+        self.assertTrue(marker, "the run kept no marker, so a retry cannot continue")
+        self.assertFalse(marker.get("complete"))
+
+    def test_the_retry_runs_the_model_and_finishes_the_file(self):
+        calls = []
+        self.run_it()
+        self.assertFalse((self.root / "work" / "transcript.json").exists())
+        full = lambda *args, **kwargs: types.SimpleNamespace(  # noqa: E731
+            transcribe=lambda path, **opts: (
+                calls.append(path) or iter([segment(0, 19.9, "the whole file")]),
+                types.SimpleNamespace(duration=20, duration_after_vad=20,
+                                      language="en", language_probability=0.9)))
+        sys.modules["faster_whisper"].WhisperModel = full
+        srt, _txt, _extras, _rows = self.transcribe()
+        self.assertTrue(calls, "the retry never called the model")
+        self.assertEqual(os.path.basename(str(srt)), "input.srt")
+        names = self.names()
+        self.assertIn("input.srt", names)
+        self.assertNotIn("input.partial.srt", names,
+                         "the fragment is still beside the finished file")
+        self.assertNotIn("input.partial.txt", names)
+
+    def test_a_complete_transcript_still_takes_the_final_name(self):
+        self.use_complete_transcript()
+        srt, _txt, _extras, _rows = self.transcribe()
+        self.assertEqual(os.path.basename(str(srt)), "input.srt")
+        self.assertIn("input.srt", self.names())
+
+
+    def test_a_file_with_no_measurable_duration_does_not_get_the_final_name(self):
+        # «مش معروف» مش «كامل»: من غير مدة مقاسة مفيش حكم، ومفيش اسم نهائي
+        model = lambda *args, **kwargs: types.SimpleNamespace(  # noqa: E731
+            transcribe=lambda path, **opts: (
+                iter([segment(0, 1, "the only line")]),
+                types.SimpleNamespace(duration=0, duration_after_vad=0,
+                                      language="en", language_probability=0.9)))
+        sys.modules["faster_whisper"].WhisperModel = model
+        with self.assertRaises(RuntimeError) as caught:
+            self.transcribe()
+        said = vc.t("Could not tell whether the transcript covers the whole file: the "
+                    "media duration could not be measured. The partial subtitle was "
+                    "saved; run the file again.")
+        self.assertEqual(str(caught.exception), said,
+                         "the run did not say why it could not judge the file")
+        names = self.names()
+        self.assertIn("input.partial.srt", names)
+        self.assertNotIn("input.srt", names,
+                         "a run that could not judge the file took the final name")
+
+
+    def test_a_fallback_that_starts_over_does_not_duplicate_the_saved_rows(self):
+        # القص فشل فالموديل فرّغ من الأول: السطور المحفوظة لو اتكتبت معاه
+        # بيطلع سطر مكرر في أول الملف - وده ملف بيبان سليم ومحتواه غلط.
+        from unittest import mock
+        self.run_it()
+        resume_marker.mark(str(self.root / "work"), str(self.video),
+                           vc._checkpoint_identity(str(self.video), self.settings),
+                           1, rows=[[0.0, 1.0, "the only line"]])
+        calls = []
+        full = lambda *args, **kwargs: types.SimpleNamespace(  # noqa: E731
+            transcribe=lambda path, **opts: (
+                calls.append(path) or iter([segment(0, 19.9, "the whole file")]),
+                types.SimpleNamespace(duration=20, duration_after_vad=20,
+                                      language="en", language_probability=0.9)))
+        sys.modules["faster_whisper"].WhisperModel = full
+        with mock.patch.object(vc.qc, "slice_audio", lambda *args, **kwargs: None):
+            srt, _txt, _extras, _rows = self.transcribe()
+        self.assertTrue(calls, "the fallback never called the model")
+        with io.open(srt, encoding="utf-8") as handle:
+            text = handle.read()
+        self.assertNotIn("the only line", text,
+                         "the saved row was written on top of the fresh transcript")
+        self.assertIn("whole", text)
+
+
+if __name__ == "__main__":
+    unittest.main()
