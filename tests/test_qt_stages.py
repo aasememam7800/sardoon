@@ -59,15 +59,19 @@ class MappingTest(unittest.TestCase):
 class PlanTest(unittest.TestCase):
     def test_only_the_stages_this_run_really_runs(self):
         # المزامنة شغالة افتراضيًا، فمرحلتها في الخطة؛ اللي مش شغال بيتشال
-        plan = stages.plan({"demucs": False, "denoise": False}, MODE_TRANSCRIBE)
+        # المزامنة شغالة افتراضيًا، فمرحلتها في الخطة؛ اللي مش شغال بيتشال.
+        # الحرق مقفول هنا بنفسه عشان السؤال عن الفصل والضوضاء مش عنه - وهو
+        # شغال افتراضيًا زي المحرك (شوف runplan.burns).
+        plan = stages.plan({"demucs": False, "denoise": False, "auto_burn": False},
+                           MODE_TRANSCRIBE)
         self.assertEqual(plan, [stages.AUDIO, stages.TRANSCRIBE, stages.SYNC])
-        self.assertEqual(stages.plan({"demucs": False, "denoise": False, "sync_after": False},
-                                     MODE_TRANSCRIBE),
+        self.assertEqual(stages.plan({"demucs": False, "denoise": False, "sync_after": False,
+                                      "auto_burn": False}, MODE_TRANSCRIBE),
                          [stages.AUDIO, stages.TRANSCRIBE])
 
     def test_separation_and_noise_removal_come_in_the_engine_order(self):
-        plan = stages.plan({"demucs": True, "denoise": True, "clean_video": True},
-                           MODE_TRANSCRIBE)
+        plan = stages.plan({"demucs": True, "denoise": True, "clean_video": True,
+                            "auto_burn": False}, MODE_TRANSCRIBE)
         self.assertEqual(plan, [stages.AUDIO, stages.SEPARATE, stages.DENOISE,
                                 stages.CLEAN_VIDEO, stages.TRANSCRIBE, stages.SYNC])
 
@@ -185,7 +189,8 @@ class OutputsTest(unittest.TestCase):
     def test_the_file_plans_its_own_stages(self):
         entry = BatchFile(os.path.join(ROOT, "video_clean.py"))
         # المزامنة ليها تستها لوحدها؛ هنا السؤال عن الفصل
-        pipeline = entry.plan({"demucs": True, "sync_after": False}, MODE_TRANSCRIBE)
+        pipeline = entry.plan({"demucs": True, "sync_after": False, "auto_burn": False},
+                              MODE_TRANSCRIBE)
         self.assertEqual(pipeline.ids(), [stages.AUDIO, stages.SEPARATE, stages.TRANSCRIBE])
         self.assertEqual(entry.stage_message(("Transcribing", ())), stages.TRANSCRIBE)
 

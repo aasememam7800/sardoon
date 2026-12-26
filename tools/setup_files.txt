@@ -59,6 +59,7 @@ tighten.py
 project.py
 langs.py
 filestate.py
+runplan.py
 lang.json
 run.bat
 uninstall.bat
