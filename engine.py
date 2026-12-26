@@ -1614,9 +1614,12 @@ def auto_after(video, srt, settings, on_status, job=None, progress=None,
         out["synced"] = synced["synced"]
         _vc.log("Synced before the burn: " + synced["synced"])
     elif synced["missing"]:
+        # أداة ناقصة مش خطوة وقعت: الرمز بيتسجّل عشان الصف يقول السبب، ومن غير
+        # error - لأن قايمة أخطاء الملف معناها إن حاجة اتجرّبت ووقعت.
         out["sync_missing"] = True
         out["sync_reason"] = synced["reason"]
-        note(AUTO_NOTE_SYNC, step=AUTO_NOTE_SYNC, error=synced["reason"])
+        out["notes"].append(AUTO_NOTE_SYNC)
+        out["state"] = _filestate.state_for(out["notes"])
     elif synced["reason"]:
         out["sync_reason"] = synced["reason"]
         note(AUTO_NOTE_SYNC, step=AUTO_NOTE_SYNC, error=synced["reason"])

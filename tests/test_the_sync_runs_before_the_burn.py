@@ -118,6 +118,8 @@ class TheBurnReadsTheSyncedFile(unittest.TestCase):
                          "a missing tool does not cost the burn")
         self.assertIn("sync", out["notes"])
         self.assertEqual(out["sync_reason"], "ffsubsync is not installed")
+        self.assertEqual(out["errors"], [],
+                         "a tool that is not installed is not a step that failed")
         self.assertTrue(out["sync_missing"], "a missing tool is told apart from a failure")
 
     def test_a_failed_sync_still_burns_and_says_why(self):
