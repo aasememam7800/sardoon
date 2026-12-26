@@ -488,6 +488,8 @@ _TABLE = {
     "setup_demucs_open": ("افتح الحزمة", "Open the pack"),
     "setup_note": ("تقدر تشتغل بأي حاجة موجودة دلوقتي. النافذة دي بتفتح تاني من زرار «التجهيز» تحت.",
                    "You can work with whatever is there now. This window reopens from the Setup button below."),
+    "setup_reserved": ("محجوز للاستكمال: %d ميجا", "Kept for resuming: %d MB"),
+    "setup_reserved_none": ("مفيش حاجة محجوزة للاستكمال", "Nothing is kept for resuming"),
     "burn_no_srt": ("مفيش ترجمة تتحرق: افرّغ الملف الأول أو افتح ملف ترجمة.",
                      "There are no subtitles to burn: transcribe the file first, or open a subtitle file."),
     "editor_tidied": ("اترتّب: %d سطر", "Tidied: %d lines"),

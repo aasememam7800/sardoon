@@ -72,6 +72,12 @@ class SetupPanel(QtWidgets.QDialog):
         self.device_line = label("", "Hint")
         self.device_line.setWordWrap(True)
         root.addWidget(self.device_line)
+        # السطر ده بيقول قد إيه على القرص محجوز للاستكمال: الصوت المستخرج
+        # والشغل المحفوظ اللي ممكن يفضل من غير ما حد شايفه لو المستخدم ما رجعش
+        # للملف. نفس الدالة اللي بتقيس هي اللي بتمسح، فالرقم ما بيكدبش.
+        self.reserved_line = label("", "Hint")
+        self.reserved_line.setWordWrap(True)
+        root.addWidget(self.reserved_line)
         self.note = label("", "Hint")
         self.note.setWordWrap(True)
         root.addWidget(self.note)
@@ -123,6 +129,19 @@ class SetupPanel(QtWidgets.QDialog):
         self._set_model()
         self._set_demucs()
         self._set_device()
+        self._set_reserved()
+
+    def _set_reserved(self):
+        """سطر واحد يقول كام ميجا محجوزة للاستكمال دلوقتي."""
+        try:
+            total = int(self.engine.reserved_bytes())
+        except Exception:
+            self.reserved_line.setText("")
+            return
+        if total <= 0:
+            self.reserved_line.setText(tr("setup_reserved_none"))
+            return
+        self.reserved_line.setText(tr("setup_reserved") % int(round(total / (1024.0 * 1024.0))))
 
     def _set(self, key, ok, detail="", state_text=None, ok_note=""):
         row = self.rows[key]
