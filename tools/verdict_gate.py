@@ -390,7 +390,7 @@ def head_checks(api, head_sha):
                     if run.get("status") == "completed"
                     and run.get("conclusion") not in ("success", "neutral", "skipped"))
     # اللي اتشاف من الأساس: صفر تشغيل مش «مفيش فشل»، ده «مفيش حد سأل».
-    return pending, failed, sorted(newest)
+    return pending, failed, newest
 
 
 def required_contexts(root=None):
@@ -548,7 +548,21 @@ def collect(api, number, head_sha, issuers, comments=None, lands=None,
         # «مفيش فحص فاشل» مش نفس «الفحوص عدّت»: head من غير أي تشغيل، أو بتشغيل
         # واحد مش من المطلوب، كان بيعدّي الفحص ده بالصدفة.
         missing = [name for name in expected if name not in seen]
-        if missing:
+        # «موجود» مش «عدّى»: الفحص اللي اتخطّى (skipped) أو اتلغى (cancelled)
+        # موجود في القايمة ومش ناجح.
+        not_run = sorted((name, (seen[name] or {}).get("conclusion") or "no conclusion")
+                         for name in expected
+                         if name in seen
+                         and (seen[name] or {}).get("status") == "completed"
+                         and (seen[name] or {}).get("conclusion") not in ("success", "neutral"))
+        if not_run:
+            readiness["passed"] = False
+            readiness["reason"] = (
+                "readiness cannot pass when a required check did not run: %s. "
+                "A skipped or cancelled check is present on the head and is not "
+                "a pass." % ", ".join("%s concluded %s" % pair for pair in not_run))
+            result["passed"] = False
+        elif missing:
             readiness["passed"] = False
             readiness["reason"] = (
                 "readiness cannot pass when the required set is not on the "
