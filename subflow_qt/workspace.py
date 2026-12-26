@@ -432,6 +432,9 @@ class Workspace(QtWidgets.QWidget):
         layout.setContentsMargins(10, 8, 10, 8)
         layout.setSpacing(8)
         self.player = PlayerCard()
+        # الحالة المحفوظة هي اللي المفتاح بيقف عليها، مش الافتراضي: كان
+        # بيرجع مفتوح كل إقلاع مهما كان الشخص قافله.
+        self.player.set_follow(bool(self.settings.get("video_follows_line", True)))
         self.player.followChanged.connect(self._follow_changed)
         # الصورة بتتبع الوقت: كل ما المشغّل يتقدّم، السطر اللي تحت المؤشر
         # بيتعرض على الصورة، والقايمة بتتعلّم عليه، والموجة بتتحرك.
@@ -562,6 +565,19 @@ class Workspace(QtWidgets.QWidget):
         self.show_line(index)
 
     def _follow_changed(self, follow):
+        # المفتاح بيتحفظ: مفتاح بيرجع لحالته الافتراضية كل إقلاع مش مفتاح.
+        self.settings["video_follows_line"] = bool(follow)
+        try:
+            saved = self.engine.save_settings(self.settings)
+        except Exception:
+            saved = False
+        if saved is False:
+            # الرفض بيتقال في اللوج، والضغطة نفسها بتشتغل: مفيش حاجة بتتبلع.
+            try:
+                self.engine.log("Settings not saved: video_follows_line=%r"
+                                % (bool(follow),))
+            except Exception:
+                pass
         if follow:
             self._selection(self.lineset.selected)
 
