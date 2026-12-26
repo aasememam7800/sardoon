@@ -958,10 +958,18 @@ class PreflightDialog(QtWidgets.QDialog):
         return not reason
 
     def _start(self):
+        # الفحص بيسأل عن المحرك اللي التشغيل هيمشي بيه، والوضع هو اللي بيحدده.
+        # الكتابة بقت على Start (عشان إلغاء الشاشة يبقى إلغاء)، فالفحص بقى
+        # بيقرا الوضع القديم: تشغيل بوضع «ترجمة» كان بيعدّي الفحص بمحرك وضع
+        # «تفريغ»، والتشغيل يبدأ بمحرك مش متحقق منه. الوضع بيتكتب هنا قبل
+        # السؤال، وبيترجع زي ما كان لو الفحص رفض - فالرفض ما بيسيبش أثر.
+        previous_mode = self.batch.mode
+        self.batch.mode = self.modes.mode
         blocker = self.preset_card._blocked_reason()
         if blocker:
             # نفس الجملة اللي جنب المحرك: مفيش سببين لحالة واحدة، ومفيش
             # تشغيل بيقرا الملف وبعدين يعتذر
+            self.batch.mode = previous_mode
             self.preset_card.engine_reason.setText(blocker)
             self.preset_card.engine_reason.show()
             return
