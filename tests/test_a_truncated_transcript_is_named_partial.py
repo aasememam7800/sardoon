@@ -11,6 +11,7 @@ The fix is in the name and in the marker: a truncated run writes
 the resume marker says its rows are truncated, so the next attempt knows it is
 continuing a partial rather than reading a result.
 """
+import io
 import os
 import sys
 import types
@@ -20,6 +21,11 @@ os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 sys.path.insert(0, ROOT)
 sys.path.insert(0, os.path.join(ROOT, "tests"))
+
+sys.path.insert(0, os.path.join(ROOT, "tools"))
+import tkstub  # noqa: E402
+
+tkstub.install()
 
 import resume_marker  # noqa: E402
 import video_clean as vc  # noqa: E402
@@ -113,11 +119,42 @@ class ATruncatedTranscriptIsNamedPartial(_ChainFixture, unittest.TestCase):
                 types.SimpleNamespace(duration=0, duration_after_vad=0,
                                       language="en", language_probability=0.9)))
         sys.modules["faster_whisper"].WhisperModel = model
-        self.run_it()
+        with self.assertRaises(RuntimeError) as caught:
+            self.transcribe()
+        said = vc.t("Could not tell whether the transcript covers the whole file: the "
+                    "media duration could not be measured. The partial subtitle was "
+                    "saved; run the file again.")
+        self.assertEqual(str(caught.exception), said,
+                         "the run did not say why it could not judge the file")
         names = self.names()
         self.assertIn("input.partial.srt", names)
         self.assertNotIn("input.srt", names,
                          "a run that could not judge the file took the final name")
+
+
+    def test_a_fallback_that_starts_over_does_not_duplicate_the_saved_rows(self):
+        # القص فشل فالموديل فرّغ من الأول: السطور المحفوظة لو اتكتبت معاه
+        # بيطلع سطر مكرر في أول الملف - وده ملف بيبان سليم ومحتواه غلط.
+        from unittest import mock
+        self.run_it()
+        resume_marker.mark(str(self.root / "work"), str(self.video),
+                           vc._checkpoint_identity(str(self.video), self.settings),
+                           1, rows=[[0.0, 1.0, "the only line"]])
+        calls = []
+        full = lambda *args, **kwargs: types.SimpleNamespace(  # noqa: E731
+            transcribe=lambda path, **opts: (
+                calls.append(path) or iter([segment(0, 19.9, "the whole file")]),
+                types.SimpleNamespace(duration=20, duration_after_vad=20,
+                                      language="en", language_probability=0.9)))
+        sys.modules["faster_whisper"].WhisperModel = full
+        with mock.patch.object(vc.qc, "slice_audio", lambda *args, **kwargs: None):
+            srt, _txt, _extras, _rows = self.transcribe()
+        self.assertTrue(calls, "the fallback never called the model")
+        with io.open(srt, encoding="utf-8") as handle:
+            text = handle.read()
+        self.assertNotIn("the only line", text,
+                         "the saved row was written on top of the fresh transcript")
+        self.assertIn("whole", text)
 
 
 if __name__ == "__main__":

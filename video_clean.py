@@ -2186,15 +2186,20 @@ class _ResumedSegments(object):
 
 
 def _resumed_transcribe(model, path, kwargs, saved_rows, duration, ffmpeg):
-    """تفريغ من نقطة الاستكمال، أو من الأول لو مفيش نقطة أو القص فشل."""
+    """تفريغ من نقطة الاستكمال، أو من الأول لو مفيش نقطة أو القص فشل.
+
+    بيرجّع (segments, info, resumed): resumed False معناها إن الموديل فرّغ
+    الملف كله من أوله، فالسطور المحفوظة مالهاش لازمة - لو اتكتبت معاهم
+    المخرج بيبدأ بجزء مكرر من النص.
+    """
     start = float(saved_rows[-1][1]) - CHECKPOINT_OVERLAP if saved_rows else 0.0
     if start <= 0 or duration <= 0:
-        return model.transcribe(path, **kwargs)
+        return model.transcribe(path, **kwargs) + (False,)
     sliced = qc.slice_audio(path, start, duration, ffmpeg=ffmpeg)
     if not sliced:
         log("Could not cut the audio at %.2f s to resume the transcription; "
             "starting it from the beginning" % start)
-        return model.transcribe(path, **kwargs)
+        return model.transcribe(path, **kwargs) + (False,)
     folder, clip = sliced
     try:
         found, info = model.transcribe(clip, **kwargs)
@@ -2203,7 +2208,7 @@ def _resumed_transcribe(model, path, kwargs, saved_rows, duration, ffmpeg):
         raise
     log("Resuming the transcription at %.2f s (%d line(s) are already done)"
         % (start, len(saved_rows)))
-    return _ResumedSegments(folder, found, start, saved_rows), info
+    return _ResumedSegments(folder, found, start, saved_rows), info, True
 
 
 def speech_silences(path):
@@ -2733,8 +2738,12 @@ def _process_one(video, settings, job, on_status, on_progress, on_cue, work, bat
             if LAST_DETECTED:
                 log("Dominant language for translation and burn: %s" % LAST_DETECTED)
         else:
-            segments, info = _resumed_transcribe(model, asr_track, kwargs, saved_rows,
-                                                 total_seconds, tool_path("ffmpeg"))
+            segments, info, resumed = _resumed_transcribe(
+                model, asr_track, kwargs, saved_rows, total_seconds, tool_path("ffmpeg"))
+            if saved_rows and not resumed:
+                # الموديل فرّغ من الأول: السطور المحفوظة كانت هتتكتب فوق
+                # التفريغ الجديد وتطلع سطر مكرر في أول الملف.
+                saved_rows = []
             # المدة اللي الحكم بيتقاس عليها هي مدة الملف، وبتتقاس من الملف
             # نفسه: محاولة مكمّلة بتفكّ ترميز الذيل بس، فمدة اللي اتفرّغ
             # مش مدة الملف - وده اللي كان بيخلي الحكم «مش معروف» على كل
@@ -2976,7 +2985,9 @@ def _process_one(video, settings, job, on_status, on_progress, on_cue, work, bat
         # يملاه. الاتنين في الملف اللي الشخص بيفتحه بعدين، مش في السجل بس.
         confidence_data["timing_refused"] = list(timing_refused)
         confidence_data["cues_claiming_more_than_their_text"] = list(unfillable)
-        confidence_path = os.path.join(OUT_DIR, name + ".confidence.json")
+        # التقرير بيتكتب جنب الترجمة اللي بيوصفها، مش جنب الاسم النهائي:
+        # القارئ بيشتق مساره من مسار الترجمة، وملف جزئي لازم يلاقي تقريره.
+        confidence_path = os.path.splitext(srt_path)[0] + ".confidence.json"
         with atomic_write(confidence_path, encoding="utf-8") as handle:
             json.dump(confidence_data, handle, ensure_ascii=False, indent=1)
         if confidence_data["needs_review"]:

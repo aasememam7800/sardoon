@@ -317,8 +317,8 @@ class ProcessOneCompletenessTests(unittest.TestCase):
                 self.statuses.append,
                 lambda percent, eta, note, busy: self.progress.append(percent))
 
-    def _confidence(self):
-        path = os.path.join(self.vc.OUT_DIR, "clip.confidence.json")
+    def _confidence(self, name="clip"):
+        path = os.path.join(self.vc.OUT_DIR, name + ".confidence.json")
         with open(path, encoding="utf-8") as handle:
             return json.load(handle)
 
@@ -357,8 +357,9 @@ class ProcessOneCompletenessTests(unittest.TestCase):
             os.path.join(self.vc.OUT_DIR, "clip.partial.srt")))
         self.assertFalse(os.path.exists(
             os.path.join(self.vc.OUT_DIR, "clip.srt")))
+        # التقرير بيتكتب جنب الترجمة الجزئية، مش جنب الاسم النهائي
         self.assertEqual(
-            self._confidence()["completeness"]["verdict"], "truncated")
+            self._confidence("clip.partial")["completeness"]["verdict"], "truncated")
         # ...but the job never reports done and the work cache survives
         # so a retry does not re-extract the audio from scratch.
         self.assertNotIn(100, self.progress)
