@@ -110,9 +110,6 @@ class VideoSurface(QtWidgets.QGraphicsView):
             self.player.setVideoOutput(self.video_item)
             self.player.setSource(QtCore.QUrl.fromLocalFile(path))
             self.poster_pending = True
-            # فيديو مفتوح: التشغيل بقى متاح، والتلميح اللي كان بيقول ليه بيتشال.
-            self.play_btn.setEnabled(True)
-            self.play_btn.setToolTip("")
             self.player.mediaStatusChanged.connect(self._on_media_status)
             self._fit_video_item()
         except Exception:
@@ -543,6 +540,12 @@ class PlayerCard(QtWidgets.QWidget):
             self.error.setText("")
             self.error.hide()
             self.surface.set_message("")
+            # فيديو مفتوح: التشغيل بقى متاح، والتلميح اللي كان بيقول ليه بيتشال.
+            # المكان هنا مش جوه attach_video: الزرار بتاع الكارت، والسطح ما
+            # بيعرفوش - والخطأ اللي كان بيتكتب هناك كان بيتبلع في `except`
+            # فبيخلّي كل ملف يفشل في الفتح من غير ما حد يعرف السبب.
+            self.play_btn.setEnabled(True)
+            self.play_btn.setToolTip("")
             self._watch_player()
             # الفيديو بيفتح شغّال: بنطلب التشغيل دلوقتي، وبيبدأ أول ما الملف
             # يبقى جاهز. طلبه بدري على مشغّل لسه بيحمّل بيرجع Paused على 0.
