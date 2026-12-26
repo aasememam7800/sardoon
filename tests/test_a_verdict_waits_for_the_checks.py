@@ -289,6 +289,14 @@ class TheGateCanReadWhatItOpens(unittest.TestCase):
                               "%s does not check out %s, and the gate opens it"
                               % (name, needed))
 
+    def test_every_file_the_gate_opens_is_actually_in_the_tree(self):
+        """القايمة في الـworkflow ما تكفيش: ملف متمسوح من الشجرة بيعدّي الحارس."""
+        missing = [name for name in self.GATE_READS
+                   if not os.path.exists(os.path.join(ROOT, name))]
+        self.assertEqual(missing, [],
+                         "the gate opens files that are not in the tree: %r"
+                         % (missing,))
+
     def test_a_baseline_that_is_not_there_is_unreadable_and_not_empty(self):
         """الغياب لازم يبان كـ«مش عارف المتطلبات»، مش كـ«مفيش متطلبات»."""
         missing, reason = verdict_gate.required_contexts(
