@@ -245,6 +245,12 @@ _TABLE = {
     "state_without_burn": ("تم من غير حرق", "Done without burn"),
     "state_without_translation_and_burn": ("تم من غير ترجمة ولا حرق",
                                            "Done without translation or burn"),
+    "state_without_extras": ("تم، والمخرج الإضافي ناقص",
+                             "Done, but the extra output is missing"),
+    "missing_outputs": ("ناقص: %s", "Missing: %s"),
+    "missing_clean_video": ("النسخة النضيفة", "the clean copy"),
+    "missing_audio_copy": ("نسخة الصوت", "the audio copy"),
+    "missing_extra": ("مخرج إضافي", "an extra output"),
     "state_failed": ("فشل", "Failed"),
     "state_no_speech": ("ملقيناش كلام في الملف", "No speech found in this file"),
     # الشيب في الصف بيفضل قصير: الجملة الطويلة بتاكل مكان اسم الملف، والليبل

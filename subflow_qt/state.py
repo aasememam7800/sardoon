@@ -783,6 +783,7 @@ PHASE_KEYS = {
     "done_without_burn": "state_without_burn",
     "done_without_translation_and_burn": "state_without_translation_and_burn",
     "done_check_tail": "state_check_tail",
+    "done_without_extras": "state_without_extras",
     "failed": "state_failed",
     "done": "state_done",
     "delivery_failed": "state_delivery_failed",

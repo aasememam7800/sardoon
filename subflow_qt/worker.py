@@ -331,6 +331,14 @@ class TranscribeWorker(QtCore.QObject):
                     info["auto_state"] = info["state"]
                     if info.get("tail"):
                         info["state"] = filestate.DONE_CHECK_TAIL
+                    # مخرج إضافي طلبه الشخص وفشل: الحالة بتقوله، مش تسيبه في
+                    # التقرير لوحده. الملف مش موجود على القرص، والصف اللي
+                    # بيقول «تم» بيخلي الشخص يدوّر على حاجة مش موجودة.
+                    missing = engine.output_fallbacks_for(srt)
+                    if missing:
+                        info["missing_outputs"] = list(missing)
+                        info["state"] = filestate.state_with_missing(
+                            info["state"], missing)
                     # النجاح بيتعدّ هنا، مش قبل السلسلة: ملف وقفت سلسلته ما
                     # وصّلش لآخرها، وحسابه نجاح في مكان وفشل في مكان تاني
                     # بيسيب الدفعة تقول حاجتين متضادتين عن ملف واحد.

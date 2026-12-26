@@ -892,6 +892,27 @@ def completeness_for(srt_path):
     return dict(verdict) if isinstance(verdict, dict) else {}
 
 
+def output_fallbacks_for(srt_path):
+    """الخطوات اللي مخرجها الإضافي فشل، من نفس تقرير الثقة.
+
+    الملف الأساسي ممكن يكون خلص، والنسخة النضيفة أو نسخة الصوت مش موجودة.
+    اللي بيقرا التقرير لازم يشوف النقص ده، وإلا الحالة بتقول «تم» عن ملف
+    ناقص حاجة الشخص طلبها.
+    """
+    if not srt_path:
+        return []
+    path = os.path.splitext(str(srt_path))[0] + ".confidence.json"
+    try:
+        with open(path, "r", encoding="utf-8") as handle:
+            data = json.load(handle)
+    except (OSError, ValueError):
+        return []
+    items = (data or {}).get("output_fallbacks") or []
+    if not isinstance(items, list):
+        return []
+    return [str(item.get("step") or "") for item in items if isinstance(item, dict)]
+
+
 def transcription_completeness(rows, duration, audio="", min_speech=3.0,
                                model=None):
     """هل التفريغ غطّى الملف، أم توقف المولّد مبكرًا دون خطأ؟

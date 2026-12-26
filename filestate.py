@@ -19,6 +19,10 @@ DONE_WITHOUT_TRANSLATION_AND_BURN = "done_without_translation_and_burn"
 # التفريغ نفسه مش مضمون: آخر سطر بيخلص قبل نهاية الملف بكتير. الملف اتكتب،
 # فهو مش فشل، بس «تم» لوحدها بتوهم المستخدم إن الشغل كامل.
 DONE_CHECK_TAIL = "done_check_tail"
+# مخرج إضافي طلبه الشخص (نسخة الصوت النضيف أو نسخة الصوت المنفصلة) وفشل:
+# الملف الأساسي خلص، بس الحاجة اللي البرنامج وعد بيها ناقصة، و«تم» لوحدها
+# بتخلي الشخص يدوّر على ملف مش موجود ويحسب إنه هو اللي غلط.
+DONE_WITHOUT_EXTRAS = "done_without_extras"
 NO_SPEECH = "no_speech"
 FAILED = "failed"
 
@@ -30,15 +34,20 @@ NOTE_TRANSLATE = "translate"
 NOTE_TRANSLATE_FAILED = "translate_failed"
 NOTE_MODEL = "model"
 NOTE_BURN = "burn"
+# المخرج الإضافي اتفشل: الملف الأساسي موجود، والملف اللي جانبه مش موجود.
+NOTE_CLEAN = "clean_video"
+NOTE_AUDIO_COPY = "audio_copy"
+NOTE_EXTRAS = (NOTE_CLEAN, NOTE_AUDIO_COPY)
 # الملف أصلًا باللغة المطلوبة: الترجمة مش محتاجة، مش متخطّية ولا فاشلة.
 # الرمز ده بيوصل للواجهة كسبب للصف، ومش بيغيّر الحالة: المخرج فعلًا باللغة
 # المطلوبة، فـ«تم» صح هنا و«تم من غير ترجمة» كذب.
 NOTE_ALREADY = "already"
 
 ALL = (DONE, DONE_WITHOUT_TRANSLATION, DONE_WITHOUT_BURN,
-       DONE_WITHOUT_TRANSLATION_AND_BURN, DONE_CHECK_TAIL, NO_SPEECH, FAILED)
+       DONE_WITHOUT_TRANSLATION_AND_BURN, DONE_CHECK_TAIL, DONE_WITHOUT_EXTRAS,
+       NO_SPEECH, FAILED)
 PARTIAL = (DONE_WITHOUT_TRANSLATION, DONE_WITHOUT_BURN,
-           DONE_WITHOUT_TRANSLATION_AND_BURN)
+           DONE_WITHOUT_TRANSLATION_AND_BURN, DONE_WITHOUT_EXTRAS)
 REVIEW = (DONE_CHECK_TAIL,)
 
 
@@ -64,7 +73,26 @@ def state_for(notes=(), failed=False, check_tail=False):
         return DONE_WITHOUT_TRANSLATION
     if no_burn:
         return DONE_WITHOUT_BURN
+    if any(code in notes for code in NOTE_EXTRAS):
+        # النقص الأكبر بيغلب: ملف من غير ترجمة ولا حرق حالته «من غير ترجمة ولا
+        # حرق» حتى لو النسخة النضيفة ناقصة كمان، والنقص ده بيتبقى في التقرير.
+        # السطر ده بيوصل بس لما مفيش نقص أكبر، فالحالة بتقول الحاجة الوحيدة
+        # اللي ناقصة.
+        return DONE_WITHOUT_EXTRAS
     return DONE
+
+
+def state_with_missing(state, missing=()):
+    """حالة ملف خلص، ومخرج إضافي طلبه الشخص مش موجود.
+
+    النقص الأكبر بيغلب: ملف من غير ترجمة أو من غير حرق بيفضل بحالته، لأن
+    دي حاجة أهم من النسخة النضيفة. التحويل ده بس على «تم» الصريحة.
+    """
+    if not missing:
+        return state
+    if state == DONE:
+        return DONE_WITHOUT_EXTRAS
+    return state
 
 
 def translation_reason(notes=()):

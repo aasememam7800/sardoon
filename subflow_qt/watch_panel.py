@@ -22,7 +22,8 @@ _STATE_LABEL = {"settling": "watch_waiting", "ready": "watch_ready", "running": 
                 filestate.DONE_WITHOUT_TRANSLATION: "state_without_translation",
                 filestate.DONE_WITHOUT_BURN: "state_without_burn",
                 filestate.DONE_WITHOUT_TRANSLATION_AND_BURN: "state_without_translation_and_burn",
-                filestate.DONE_CHECK_TAIL: "state_check_tail", filestate.NO_SPEECH: "state_no_speech",
+                filestate.DONE_CHECK_TAIL: "state_check_tail",
+                filestate.DONE_WITHOUT_EXTRAS: "state_without_extras", filestate.NO_SPEECH: "state_no_speech",
                 filestate.FAILED: "state_failed"}
 
 
