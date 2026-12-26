@@ -111,3 +111,20 @@ class TheTypeScale(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+class TheShippedFontIsReallyThere(unittest.TestCase):
+    """الخط المشحون لازم يكون موجود فعلًا، مش مفترض.
+
+    حارس مقاس التصميم بيفشل على الرَينَر في العربي وبينجح هنا بنفس الـhead:
+    القياس المحلي بخط Noto Sans Arabic بيدّي 1020 بكسل، وبنفس التست بخط بديل
+    (DejaVu Sans) بيدّي 1046 - يعني الفرق كله في الخط المستخدم، مش في التخطيط.
+    """
+
+    def test_the_shipped_family_resolves_after_loading(self):
+        from PySide6 import QtGui, QtWidgets
+        app = QtWidgets.QApplication.instance() or QtWidgets.QApplication([])
+        theme.load_fonts()
+        families = set(QtGui.QFontDatabase.families())
+        self.assertIn("Noto Sans Arabic", families,
+                      "the shipped Arabic family is not available, so every Arabic "
+                      "measurement on this machine is a fallback font's measurement")
