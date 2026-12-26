@@ -58,23 +58,28 @@ class MappingTest(unittest.TestCase):
 
 class PlanTest(unittest.TestCase):
     def test_only_the_stages_this_run_really_runs(self):
+        # المزامنة شغالة افتراضيًا، فمرحلتها في الخطة؛ اللي مش شغال بيتشال
         plan = stages.plan({"demucs": False, "denoise": False}, MODE_TRANSCRIBE)
-        self.assertEqual(plan, [stages.AUDIO, stages.TRANSCRIBE])
+        self.assertEqual(plan, [stages.AUDIO, stages.TRANSCRIBE, stages.SYNC])
+        self.assertEqual(stages.plan({"demucs": False, "denoise": False, "sync_after": False},
+                                     MODE_TRANSCRIBE),
+                         [stages.AUDIO, stages.TRANSCRIBE])
 
     def test_separation_and_noise_removal_come_in_the_engine_order(self):
         plan = stages.plan({"demucs": True, "denoise": True, "clean_video": True},
                            MODE_TRANSCRIBE)
         self.assertEqual(plan, [stages.AUDIO, stages.SEPARATE, stages.DENOISE,
-                                stages.CLEAN_VIDEO, stages.TRANSCRIBE])
+                                stages.CLEAN_VIDEO, stages.TRANSCRIBE, stages.SYNC])
 
     def test_translation_and_burn_join_when_they_are_part_of_the_run(self):
         plan = stages.plan({"auto_burn": True}, MODE_TRANSCRIBE_TRANSLATE)
-        self.assertEqual(plan, [stages.AUDIO, stages.TRANSCRIBE, stages.TRANSLATE, stages.BURN])
+        self.assertEqual(plan, [stages.AUDIO, stages.TRANSCRIBE, stages.TRANSLATE,
+                                stages.SYNC, stages.BURN])
 
     def test_audio_input_has_no_clean_video_or_burn(self):
         plan = stages.plan({"clean_video": True, "auto_burn": True}, MODE_TRANSCRIBE,
                            has_video=False)
-        self.assertEqual(plan, [stages.AUDIO, stages.TRANSCRIBE])
+        self.assertEqual(plan, [stages.AUDIO, stages.TRANSCRIBE, stages.SYNC])
 
 
 class PipelineTest(unittest.TestCase):
@@ -135,6 +140,8 @@ class AutoFlowTest(unittest.TestCase):
         from subflow_qt.window import MainWindow
         engine = FakeEngine()
         settings = engine.load_settings()
+        # المزامنة ليها تستها لوحدها؛ هنا السؤال عن الترجمة
+        settings["sync_after"] = False
         theme.apply(self.app, True, 100)
         window = MainWindow(engine, settings)
         window.show()
@@ -177,7 +184,8 @@ class OutputsTest(unittest.TestCase):
 
     def test_the_file_plans_its_own_stages(self):
         entry = BatchFile(os.path.join(ROOT, "video_clean.py"))
-        pipeline = entry.plan({"demucs": True}, MODE_TRANSCRIBE)
+        # المزامنة ليها تستها لوحدها؛ هنا السؤال عن الفصل
+        pipeline = entry.plan({"demucs": True, "sync_after": False}, MODE_TRANSCRIBE)
         self.assertEqual(pipeline.ids(), [stages.AUDIO, stages.SEPARATE, stages.TRANSCRIBE])
         self.assertEqual(entry.stage_message(("Transcribing", ())), stages.TRANSCRIBE)
 

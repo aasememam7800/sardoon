@@ -7,13 +7,12 @@
 
 الترتيب هو ترتيب المحرك الحقيقي:
 استخراج الصوت → فصل الموسيقى → إزالة الضوضاء → بناء نسخة الصوت النضيف →
-التفريغ → الترجمة → الحرق.
+التفريغ → الترجمة → ضبط التوقيت → الحرق.
 
 والمرحلة اللي مش جزء من التشغيل الحالي بتتشال من القايمة خالص (مش بتتعرض رمادية).
-"ضبط التوقيت» كان في القايمة دي وبقى برّاها: المزامنة مالهاش نداء في الخط
-التلقائي (بتشتغل من زرار المحرر بس)، والمفتاح اللي كان بيضيفها للخطة
-(`sync_after`) مفيش حاجة بتكتبه في البرنامج كله - فمرحلة كانت هتفضل «جايّة»
-وتتحول «اتخطّت» من غير سبب لو ظهرت أصلًا.
+"ضبط التوقيت» بيرجع للقايمة دلوقتي لأن له خطوة في الخط التلقائي: المزامنة
+بتشتغل بعد الترجمة وقبل الحرق لما المفتاح شغال (وهو شغال افتراضيًا)، والحرق
+بياخد النسخة المزامنة والأصل ما بيتلمسش.
 """
 import time
 
@@ -25,19 +24,20 @@ SEPARATE = "separate"
 CLEAN_VIDEO = "clean_video"
 TRANSCRIBE = "transcribe"
 TRANSLATE = "translate"
+SYNC = "sync"
 BURN = "burn"
 
-ORDER = (AUDIO, SEPARATE, DENOISE, CLEAN_VIDEO, TRANSCRIBE, TRANSLATE, BURN)
+ORDER = (AUDIO, SEPARATE, DENOISE, CLEAN_VIDEO, TRANSCRIBE, TRANSLATE, SYNC, BURN)
 
 # المراحل اللي الخط التلقائي بيعملها فعلًا، بترتيبها. المرحلة ما تدخلش الخطة
 # غير وهي هنا: ده اللي بيمنع مرحلة تتعرض وتفضل «جايّة» لحد آخر الملف وبعدين
 # تتحول «اتخطّت» من غير كلمة - اللي حصل مع «ضبط التوقيت». مرحلة جديدة تدخل
 # هنا لما يكون ليها خطوة في التشغيل التلقائي، مش قبل كده.
-AUTOMATIC = (AUDIO, SEPARATE, DENOISE, CLEAN_VIDEO, TRANSCRIBE, TRANSLATE, BURN)
+AUTOMATIC = (AUDIO, SEPARATE, DENOISE, CLEAN_VIDEO, TRANSCRIBE, TRANSLATE, SYNC, BURN)
 
 TITLES = {AUDIO: "stage_audio", DENOISE: "stage_denoise", SEPARATE: "stage_separate",
           CLEAN_VIDEO: "stage_clean_video", TRANSCRIBE: "stage_transcribe",
-          TRANSLATE: "stage_translate", BURN: "stage_burn"}
+          TRANSLATE: "stage_translate", SYNC: "stage_sync", BURN: "stage_burn"}
 
 COMING = "coming"
 RUNNING = "running"
@@ -62,6 +62,7 @@ MESSAGES = {
                  "Transcribing",
                  "Saving the files"),
     TRANSLATE: ("Translating...",),
+    SYNC: ("Syncing the subtitles with the audio...",),
     BURN: ("Burning the subtitles into the video (re-encode, takes time)",),
 }
 
@@ -76,6 +77,7 @@ WANTED = {
     CLEAN_VIDEO: lambda settings, video, mode: bool(settings.get("clean_video")) and video,
     TRANSCRIBE: lambda settings, video, mode: True,
     TRANSLATE: lambda settings, video, mode: mode in ("transcribe_translate", "translate"),
+    SYNC: lambda settings, video, mode: bool(settings.get("sync_after", True)),
     BURN: lambda settings, video, mode: bool(settings.get("auto_burn")) and video,
 }
 
