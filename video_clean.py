@@ -1270,11 +1270,6 @@ def build_srt(rows):
     return "\n".join(blocks)
 
 
-def build_txt(rows):
-    lines = [" ".join(text.split()) for _, _, text in rows]
-    return "\n".join(line for line in lines if line) + "\n"
-
-
 def _transcription_model(settings, chosen, batch, note, working):
     """الموديل: مرة واحدة للدفعة، أو واحد للملف لما مفيش دفعة.
 
@@ -3020,8 +3015,10 @@ def _process_one(video, settings, job, on_status, on_progress, on_cue, work, bat
     txt_path = os.path.join(OUT_DIR, name + (".partial" if partial else "") + ".txt")
     with atomic_write(srt_path, encoding="utf-8") as handle:
         handle.write(build_srt(fixed_rows))
-    with atomic_write(txt_path, encoding="utf-8") as handle:
-        handle.write(build_txt(rows))
+    # النص بيطلع من نفس الكاتب اللي التصدير بيكتب بيه: تعريف واحد للنص، فملف
+    # التفريغ وملف التصدير بنفس البايتات، ومفيش ملف تاني بنفس الكلام بحروف
+    # مختلفة. الصفوف هي اللي في الترجمة نفسها، مش صفوف الموديل الخام.
+    exports.write_txt(txt_path, fixed_rows)
     # إشارات الثقة الحقيقية جنب الترجمة، بلا نسبة مخترعة؛ فشلها لا يوقع الشغل
     try:
         row_signals = [signals[index] if 0 <= index < len(signals) else qc.confidence_signal(None)
