@@ -255,6 +255,39 @@ class TheRequiredSetHasToBeThere(unittest.TestCase):
         self.assertIn("cannot be read", layer["reason"])
 
 
+class TheGateCanReadWhatItOpens(unittest.TestCase):
+    """كل ملف البوابة بتفتحه لازم يكون في sparse checkout بتاع الـworkflow.
+
+    الاختبارات بتشتغل على checkout كامل، فما كانتش هتشوف النقص: #594 رجع
+    أحمر لأن `.github/ruleset-baseline.json` مكانش في القايمة، والبوابة رفضت
+    (بصح) لأنها ما قدرتش تقرا متطلباتها. القايمة في الـworkflow والقايمة في
+    الكود بيفترقوا أول مرة يتغيّر واحد فيهم، فالتست دي هي اللي بتمسك.
+    """
+
+    GATE_READS = (
+        ".github/ruleset-baseline.json",
+        ".github/verdict-issuers.txt",
+        "tools/verdict_gate.py",
+        "tools/verdict_record.py",
+        "docs/review-chain.md",
+    )
+    WORKFLOWS = ("verdict-gate.yml", "verdict-gate-rehearsal.yml")
+
+    def test_every_workflow_that_runs_the_gate_checks_out_every_file_it_opens(self):
+        root = os.path.join(ROOT, ".github", "workflows")
+        for name in self.WORKFLOWS:
+            with open(os.path.join(root, name), encoding="utf-8") as handle:
+                text = handle.read()
+            self.assertIn("sparse-checkout: |", text,
+                          "%s has no sparse checkout to check" % name)
+            block = text.split("sparse-checkout: |", 1)[1]
+            block = block.split("sparse-checkout-cone-mode", 1)[0]
+            for needed in self.GATE_READS:
+                self.assertIn(needed, block,
+                              "%s does not check out %s, and the gate opens it"
+                              % (name, needed))
+
+
 class ARecordFromTheFutureCannotOrderTheLayers(unittest.TestCase):
     """ريكورد بتاريخ لسه ما جاش مش شهادة، والترتيب مايتقررش بساعة.
 
