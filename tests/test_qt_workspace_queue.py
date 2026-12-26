@@ -832,9 +832,14 @@ class ProgressRefreshTest(WorkspaceFixture, unittest.TestCase):
         self.assertGreater(len(row_widths), 200,
                            "the failed-row sweep only reached %d row widths"
                            % len(row_widths))
-        self.assertEqual({FAILED_HEIGHT}, heights,
+        # الارتفاع بقى من المحتوى (الليبلات + سطر الأزرار)، مش من رقم. اللي
+        # لازم يفضل صح إنه ما بيتغيّرش مع العرض، وإنه ما ينزلش تحت أرضية
+        # FAILED_HEIGHT.
+        self.assertEqual(1, len(heights),
                          "the failed row's height changed with the width: %r"
                          % sorted(heights))
+        self.assertGreaterEqual(min(heights), FAILED_HEIGHT,
+                                "the failed row is shorter than its floor")
         self.assertFalse(tight,
                          "%d buttons are narrower than their own text at the "
                          "narrowest widths; the first is %r" % (len(tight), tight[:3]))
