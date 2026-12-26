@@ -885,11 +885,15 @@ class QueuePanel(QtWidgets.QWidget):
         self.add_btn.clicked.connect(self.addRequested.emit)
         self.clear_btn = button("", "Mini")
         self.clear_btn.clicked.connect(self.clearRequested.emit)
+        self.collapse_btn = button("", "Mini")
+        self.collapse_btn.setCheckable(True)
+        self.collapse_btn.toggled.connect(self.set_collapsed)
         head.addWidget(self.title)
         head.addWidget(self.count)
         head.addStretch(1)
         head.addWidget(self.clear_btn)
         head.addWidget(self.add_btn)
+        head.addWidget(self.collapse_btn)
         root.addLayout(head)
 
         # البدء في سطر لوحده تحت رأس القايمة: بعرض العمود كله، فوق الملفات
@@ -950,6 +954,34 @@ class QueuePanel(QtWidgets.QWidget):
         self.batch.fileChanged.connect(self._refresh_one)
         self.retranslate()
         self.rebuild()
+
+    def set_collapsed(self, collapsed):
+        """الطابور بيتطبق لشريط: الأعداد والتقدّم بيفضلوا، والقايمة بتختفي."""
+        self._collapsed = bool(collapsed)
+        if self.collapse_btn.isChecked() != self._collapsed:
+            self.collapse_btn.setChecked(self._collapsed)
+        self.area.setVisible(not self._collapsed)
+        self.empty.setVisible(not self._collapsed and not self.rows)
+        self.disclosure.setVisible(not self._collapsed)
+        self.collapse_btn.setText(tr("queue_expand") if self._collapsed
+                                  else tr("queue_collapse"))
+        self.collapse_btn.setToolTip(tr("queue_expand_tip") if self._collapsed
+                                     else tr("queue_collapse_tip"))
+        if self._collapsed:
+            # الشريط بيتحدّث قبل ما يقفل: الأعداد هي اللي بتقول اللي بيحصل
+            # والقايمة مش موجودة.
+            self.refresh_summary()
+            self.setMaximumWidth(self.minimumSizeHint().width())
+        else:
+            self.setMaximumWidth(16777215)
+
+    def collapsed(self):
+        return bool(getattr(self, "_collapsed", False))
+
+    def _open_for_a_failure(self):
+        """ملف فشل: الشريط بيتفتح لوحده، مش نقطة حمرا في شريط مقفول."""
+        if self.collapsed() and any(entry.state == FAILED for entry in self.batch.files):
+            self.set_collapsed(False)
 
     def add_progress(self, widget):
         """سطر التقدّم بيدخل جوه كارت الملف اللي بيتعالج، تحت اسمه."""
@@ -1021,6 +1053,7 @@ class QueuePanel(QtWidgets.QWidget):
 
     # ---------- بناء ----------
     def rebuild(self):
+        self._open_for_a_failure()
         for row in self.rows:
             row.release_stage_line()
             row.setParent(None)
@@ -1044,6 +1077,7 @@ class QueuePanel(QtWidgets.QWidget):
         الاستبدال كان بيفصل الصف القديم قبل ما الجديد يبان، فكان فيه فراغ
         بيتشاف على الشاشة مع كل تحديث تقدّم، وكان كل تحديث بيتبني من الأول.
         """
+        self._open_for_a_failure()
         if 0 <= index < len(self.rows):
             entry = self.batch.files[index] if index < len(self.batch.files) else None
             if entry is None:
