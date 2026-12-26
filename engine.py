@@ -1603,26 +1603,23 @@ def auto_after(video, srt, settings, on_status, job=None, progress=None,
     # المزامنة بعد الترجمة وقبل الحرق: الترجمة هي اللي بتتحرك مع الصوت، والحرق
     # بياخد النسخة المزامنة. الأصل ما بيتلمسش - بيتكتب `name.synced.srt` جنبه،
     # والحرق بيقرا منها، فاللي الشخص كتبه أو عدّله بيفضل زي ما هو.
-    burn_srt = srt
-    if settings.get("sync_after", True):
-        reason = sync_reason()
-        if reason:
-            out["sync_reason"] = reason
-            out["sync_missing"] = True
-            note(AUTO_NOTE_SYNC, step=AUTO_NOTE_SYNC, error=reason)
-        else:
-            try:
-                synced = sync_with_video(srt, video, on_status=on_status, cancel=cancel)
-            except _vc.Cancelled:
-                raise
-            except Exception as error:
-                log_exception("Automatic syncing failed")
-                out["sync_reason"] = str(error)[:300] or error.__class__.__name__
-                note(AUTO_NOTE_SYNC, step=AUTO_NOTE_SYNC, error=error)
-            else:
-                burn_srt = synced
-                out["synced"] = synced
-                _vc.log("Synced before the burn: " + synced)
+    # القرار في video_clean.sync_for_burn، عشان Tk وQt يقولوا نفس الحاجة:
+    # إحنا هنا بنمرّر بس النسخة اللي عندنا من نداء المزامنة.
+    synced = _vc.sync_for_burn(
+        srt, video, settings, on_status=on_status,
+        run=lambda video_path, srt_path, on_status=None: sync_with_video(
+            srt_path, video_path, on_status=on_status, cancel=cancel))
+    burn_srt = synced["srt"]
+    if synced["synced"]:
+        out["synced"] = synced["synced"]
+        _vc.log("Synced before the burn: " + synced["synced"])
+    elif synced["missing"]:
+        out["sync_missing"] = True
+        out["sync_reason"] = synced["reason"]
+        note(AUTO_NOTE_SYNC, step=AUTO_NOTE_SYNC, error=synced["reason"])
+    elif synced["reason"]:
+        out["sync_reason"] = synced["reason"]
+        note(AUTO_NOTE_SYNC, step=AUTO_NOTE_SYNC, error=synced["reason"])
 
     if not has_video_stream(video):
         _vc.log("Audio input - skipping the burn step")

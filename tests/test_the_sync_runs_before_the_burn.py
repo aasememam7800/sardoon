@@ -70,12 +70,18 @@ class TheBurnReadsTheSyncedFile(unittest.TestCase):
 
         patcher = mock.patch.multiple(
             engine, has_video_stream=lambda path: True,
-            sync_available=lambda: True, sync_reason=lambda: "",
             sync_with_video=fake_sync, burn=fake_burn,
             auto_style=lambda settings, srt: "", log=lambda text: None,
             log_exception=lambda text: None)
         patcher.start()
+        patcher.start() if False else None
         self.addCleanup(patcher.stop)
+        # القرار المشترك بيسأل video_clean عن الأداة، فالتست بيقولها إنها موجودة
+        import video_clean
+        self.vc = video_clean
+        tool = mock.patch.object(video_clean, "ffsubsync_available", lambda: True)
+        tool.start()
+        self.addCleanup(tool.stop)
         self.addCleanup(lambda: __import__("shutil").rmtree(self.folder, ignore_errors=True))
 
     def run_it(self, settings=None):
@@ -106,13 +112,12 @@ class TheBurnReadsTheSyncedFile(unittest.TestCase):
         self.assertEqual(out["synced"], "")
 
     def test_no_ffsubsync_still_burns_and_says_why(self):
-        with mock.patch.object(engine, "sync_available", lambda: False), \
-                mock.patch.object(engine, "sync_reason", lambda: "Install ffsubsync first"):
+        with mock.patch.object(self.vc, "ffsubsync_available", lambda: False):
             out = self.run_it()
         self.assertEqual(self.burned_from, [self.srt],
                          "a missing tool does not cost the burn")
         self.assertIn("sync", out["notes"])
-        self.assertEqual(out["sync_reason"], "Install ffsubsync first")
+        self.assertEqual(out["sync_reason"], "ffsubsync is not installed")
         self.assertTrue(out["sync_missing"], "a missing tool is told apart from a failure")
 
     def test_a_failed_sync_still_burns_and_says_why(self):
@@ -169,6 +174,66 @@ class TheSyncedFileIsARealOutput(unittest.TestCase):
             handle.write(SRT)
         outputs = engine.outputs_for(os.path.join(folder, "input.mp4"), srt=srt)
         self.assertNotIn("synced", [item["kind"] for item in outputs])
+
+
+class TheDecisionIsOneFunctionForBothBuilds(unittest.TestCase):
+    """Tk وQt بيتنادوا نفس القرار، فما ينفعش يقولوا حاجتين."""
+
+    def setUp(self):
+        import video_clean
+        self.vc = video_clean
+        self.folder = tempfile.mkdtemp()
+        self.srt = os.path.join(self.folder, "input.srt")
+        with io.open(self.srt, "w", encoding="utf-8") as handle:
+            handle.write(SRT)
+        self.video = os.path.join(self.folder, "input.mp4")
+        with io.open(self.video, "wb") as handle:
+            handle.write(b"video")
+
+    def tearDown(self):
+        import shutil
+        shutil.rmtree(self.folder, ignore_errors=True)
+
+    def test_a_successful_sync_returns_the_file_the_burn_should_read(self):
+        target = self.srt + ".synced.srt"
+
+        def run(video, srt, on_status=None):
+            with io.open(target, "w", encoding="utf-8") as handle:
+                handle.write(SRT)
+            return target
+
+        with mock.patch.object(self.vc, "ffsubsync_available", lambda: True):
+            result = self.vc.sync_for_burn(self.srt, self.video, {}, run=run)
+        self.assertEqual(result["srt"], target)
+        self.assertEqual(result["synced"], target)
+        self.assertEqual(result["reason"], "")
+        self.assertFalse(result["missing"])
+
+    def test_the_switch_off_returns_the_transcript_and_runs_nothing(self):
+        called = []
+        with mock.patch.object(self.vc, "ffsubsync_available", lambda: True):
+            result = self.vc.sync_for_burn(self.srt, self.video, {"sync_after": False},
+                                           run=lambda *a, **k: called.append(1))
+        self.assertEqual(result["srt"], self.srt)
+        self.assertEqual(called, [], "the sync ran while the switch was off")
+
+    def test_a_missing_tool_is_told_apart_from_a_failure(self):
+        with mock.patch.object(self.vc, "ffsubsync_available", lambda: False):
+            result = self.vc.sync_for_burn(self.srt, self.video, {})
+        self.assertTrue(result["missing"])
+        self.assertEqual(result["srt"], self.srt)
+        self.assertNotIn("pip install", result["reason"],
+                         "the row does not carry an install command")
+
+    def test_a_failure_keeps_the_reason_and_the_transcript(self):
+        def run(video, srt, on_status=None):
+            raise RuntimeError("ffsubsync exited 1")
+
+        with mock.patch.object(self.vc, "ffsubsync_available", lambda: True):
+            result = self.vc.sync_for_burn(self.srt, self.video, {}, run=run)
+        self.assertEqual(result["srt"], self.srt)
+        self.assertFalse(result["missing"])
+        self.assertIn("ffsubsync exited 1", result["reason"])
 
 
 if __name__ == "__main__":
