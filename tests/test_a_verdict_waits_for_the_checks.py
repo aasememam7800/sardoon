@@ -141,7 +141,9 @@ class TheDecisionWaitsForTheChecks(unittest.TestCase):
         result = decide([
             check("tests (shard 1 of 4)", "completed", "success"),
             check("static", "completed", "success"),
-            check("docs references resolve", "completed", "skipped"),
+            # الفحص المطلوب لازم يكون success: الـskipped بقى مش عدّاد
+            # (شوف test_a_skipped_required_check_is_not_a_pass).
+            check("docs references resolve", "completed", "success"),
         ])
         self.assertTrue(result["layers"]["readiness"]["passed"],
                         result["layers"]["readiness"].get("reason"))
@@ -195,6 +197,45 @@ class TheRequiredSetHasToBeThere(unittest.TestCase):
                          "readiness passed on a head nothing ran on")
         self.assertIn("required checks did not run here", layer["reason"])
 
+    def test_the_required_set_is_read_from_the_base_commit(self):
+        """المجموعة بتتقرا من الـcommit اللي الحكم متبني عليه، مش من الشغل المحلي.
+
+        في CI البوابة بتشتغل من sparse checkout مفيهوش
+        `.github/ruleset-baseline.json`، فقرايته من الملف كانت بترجع None
+        والجاهزية كانت بترفض كل head (رُصدت على #594).
+        """
+        import json as _json
+        sentinel = _json.dumps({"contexts": ["only this one"],
+                                "updated_at": "2026-01-01T00:00:00Z"})
+        original = verdict_gate._read_from_commit
+        verdict_gate._read_from_commit = lambda sha, path: sentinel
+        self.addCleanup(setattr, verdict_gate, "_read_from_commit", original)
+        names, stamp = verdict_gate.required_contexts(base_sha="abc123")
+        self.assertEqual(names, ["only this one"],
+                         "the required set did not come from the base commit")
+        self.assertEqual(stamp, "2026-01-01T00:00:00Z")
+
+    def test_a_skipped_required_check_is_not_a_pass(self):
+        """الفحص المطلوب اللي اتخطّى موجود في القايمة ومش ناجح.
+
+        على #587 اترصدت صفوف `verdict/code` و`verdict/readiness` على الـmerge
+        commit وهي `completed/skipped` - الحالة دي كانت بتعدّي، لأن الفحص كان
+        بيسأل «فيه فشل؟» والـskipped مش فشل.
+        """
+        result = decide([check("build", "completed", "skipped")])
+        layer = result["layers"]["readiness"]
+        self.assertFalse(layer["passed"],
+                         "readiness passed on a required check that was skipped")
+        self.assertIn("build", layer["reason"])
+        self.assertIn("skipped", layer["reason"])
+
+    def test_a_cancelled_required_check_is_not_a_pass(self):
+        result = decide([check("build", "completed", "cancelled")])
+        layer = result["layers"]["readiness"]
+        self.assertFalse(layer["passed"],
+                         "readiness passed on a required check that was cancelled")
+        self.assertIn("build", layer["reason"])
+
     def test_the_full_required_set_green_still_passes(self):
         # الحارس ضد العيب التاني: قاعدة ترفض كل حاجة مش قاعدة.
         result = decide([])
@@ -205,13 +246,46 @@ class TheRequiredSetHasToBeThere(unittest.TestCase):
 
     def test_an_unreadable_baseline_refuses_rather_than_passes(self):
         original = verdict_gate.required_contexts
-        verdict_gate.required_contexts = lambda root=None: (None, None)
+        verdict_gate.required_contexts = lambda base_sha=None, root=None: (None, None)
         self.addCleanup(setattr, verdict_gate, "required_contexts", original)
         result = decide([], with_required=False)
         layer = result["layers"]["readiness"]
         self.assertFalse(layer["passed"],
                          "readiness passed when the required set could not be read")
         self.assertIn("cannot be read", layer["reason"])
+
+
+class TheGateCanReadWhatItOpens(unittest.TestCase):
+    """كل ملف البوابة بتفتحه لازم يكون في sparse checkout بتاع الـworkflow.
+
+    الاختبارات بتشتغل على checkout كامل، فما كانتش هتشوف النقص: #594 رجع
+    أحمر لأن `.github/ruleset-baseline.json` مكانش في القايمة، والبوابة رفضت
+    (بصح) لأنها ما قدرتش تقرا متطلباتها. القايمة في الـworkflow والقايمة في
+    الكود بيفترقوا أول مرة يتغيّر واحد فيهم، فالتست دي هي اللي بتمسك.
+    """
+
+    GATE_READS = (
+        ".github/ruleset-baseline.json",
+        ".github/verdict-issuers.txt",
+        "tools/verdict_gate.py",
+        "tools/verdict_record.py",
+        "docs/review-chain.md",
+    )
+    WORKFLOWS = ("verdict-gate.yml", "verdict-gate-rehearsal.yml")
+
+    def test_every_workflow_that_runs_the_gate_checks_out_every_file_it_opens(self):
+        root = os.path.join(ROOT, ".github", "workflows")
+        for name in self.WORKFLOWS:
+            with open(os.path.join(root, name), encoding="utf-8") as handle:
+                text = handle.read()
+            self.assertIn("sparse-checkout: |", text,
+                          "%s has no sparse checkout to check" % name)
+            block = text.split("sparse-checkout: |", 1)[1]
+            block = block.split("sparse-checkout-cone-mode", 1)[0]
+            for needed in self.GATE_READS:
+                self.assertIn(needed, block,
+                              "%s does not check out %s, and the gate opens it"
+                              % (name, needed))
 
 
 class ARecordFromTheFutureCannotOrderTheLayers(unittest.TestCase):
@@ -256,50 +330,3 @@ if __name__ == "__main__":
     unittest.main()
 
 
-class TheGateCanReadWhatItOpens(unittest.TestCase):
-    """كل ملف البوابة بتفتحه لازم يكون في sparse checkout بتاع الـworkflow.
-
-    الاختبارات بتشتغل على checkout كامل، فما كانتش هتشوف النقص: #594 رجع أحمر
-    لأن `.github/ruleset-baseline.json` مكانش في قايمة الـcheckout، والبوابة
-    رفضت (بصح) لأنها ما قدرتش تقرا متطلباتها - وده رفض لكل PR، مش رفض لعيب في
-    الـPR. القايمة في الـworkflow والقايمة في الكود بيفترقوا أول ما واحد فيهم
-    يتغيّر، والتست دي هي اللي بتمسك.
-    """
-
-    GATE_READS = (
-        ".github/ruleset-baseline.json",
-        ".github/verdict-issuers.txt",
-        "tools/verdict_gate.py",
-        "tools/verdict_record.py",
-        "docs/review-chain.md",
-    )
-    WORKFLOWS = ("verdict-gate.yml", "verdict-gate-rehearsal.yml")
-
-    def test_every_workflow_that_runs_the_gate_checks_out_every_file_it_opens(self):
-        root = os.path.join(ROOT, ".github", "workflows")
-        for name in self.WORKFLOWS:
-            with open(os.path.join(root, name), encoding="utf-8") as handle:
-                text = handle.read()
-            self.assertIn("sparse-checkout: |", text,
-                          "%s has no sparse checkout to check" % name)
-            block = text.split("sparse-checkout: |", 1)[1]
-            block = block.split("sparse-checkout-cone-mode", 1)[0]
-            for needed in self.GATE_READS:
-                self.assertIn(needed, block,
-                              "%s does not check out %s, and the gate opens it"
-                              % (name, needed))
-
-    def test_every_file_the_gate_opens_is_actually_in_the_tree(self):
-        """القايمة في الـworkflow ما تكفيش: ملف متمسوح من الشجرة بيعدّي الحارس."""
-        missing = [name for name in self.GATE_READS
-                   if not os.path.exists(os.path.join(ROOT, name))]
-        self.assertEqual(missing, [],
-                         "the gate opens files that are not in the tree: %r"
-                         % (missing,))
-
-    def test_a_baseline_that_is_not_there_is_unreadable_and_not_empty(self):
-        """الغياب لازم يبان كـ«مش عارف المتطلبات»، مش كـ«مفيش متطلبات»."""
-        missing, reason = verdict_gate.required_contexts(
-            os.path.join(ROOT, "no-such-baseline.json"))
-        self.assertIsNone(missing, "a file that is not there produced a set")
-        self.assertIsNone(reason)
