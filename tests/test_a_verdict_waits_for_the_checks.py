@@ -1,0 +1,199 @@
+# -*- coding: utf-8 -*-
+"""A verdict is not decided while the head's checks are still running.
+
+What happened, on a real pull request tonight: both verdict layers completed
+success while one test shard was still running, and that shard failed two and a
+half minutes later. The merge was one click away from being taken on a set of
+checks that was not finished. A gate that can decide on an incomplete set is
+worse than no gate, because everything else trusts it.
+
+Two rules come out of that, and this file holds both:
+
+- the decision waits: while any check on the head is still running, the
+  readiness layer does not pass, and its reason names what it is waiting for;
+- a success does not survive a later failure: once a check on the head has
+  concluded with a failure, the readiness layer does not pass either, even
+  though the records themselves are still valid.
+
+What this does not prove: that the workflow re-decides when a check finishes
+later. That is the trigger half, and it is checked in the workflow's own tests.
+"""
+import datetime
+import json
+import os
+import sys
+import unittest
+
+ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+sys.path.insert(0, os.path.join(ROOT, "tools"))
+
+import verdict_gate  # noqa: E402
+
+HEAD = "85e7603580d81593ffe3a1636d556b11d6ca0c1c"
+BASE = "7d4093f49fc208da88b613893717e1896394c891"
+TRIAL = "34b2ea27c1e0a039314e35aedce623d98f643ae3"
+
+
+def record(layer, comment_id):
+    payload = {
+        "schema": "subflow.verdict/v1", "pr": 582, "layer": layer,
+        "verdict": "approve", "issuer": "aasememam7800",
+        "issued_at": "2026-12-26T16:40:00Z", "head_sha": HEAD,
+        "base_sha": BASE, "tested_merge_sha": TRIAL,
+        "scope": "the guards bundle", "evidence": ["129 tests pass"],
+        "not_tested": ["Windows"],
+    }
+    if layer == "readiness":
+        payload["code_comment_id"] = 1
+    body = ("<!-- subflow-verdict v1\n%s\n-->" % json.dumps(payload))
+    return {"id": comment_id, "body": body + "\n\nThis record names the head it "
+            "binds and the checks it was written on.\n\n\u2014 Aasem Emam, "
+            "written by his assistant",
+            "user": {"login": "aasememam7800"},
+            "created_at": "2026-12-26T16:41:00Z",
+            "html_url": "https://github.com/aasememam7800/sardoon/pull/582#c%d"
+                        % comment_id}
+
+
+class FakeApi(object):
+    """The reads collect() makes, plus the head's check runs."""
+
+    repo = "aasememam7800/sardoon"
+
+    def __init__(self, comments, checks):
+        self._comments = comments
+        self._checks = checks
+
+    def pull(self, number):
+        return {"number": number, "base": {"ref": "main", "sha": BASE},
+                "created_at": "2026-12-26T16:00:00Z"}
+
+    def get(self, path):
+        if path.endswith("/git/ref/heads/main"):
+            return {"object": {"sha": BASE}}
+        if "/check-runs" in path:
+            return {"total_count": len(self._checks), "check_runs": self._checks}
+        raise AssertionError("unexpected read: %s" % path)
+
+    def issue_comments(self, number):
+        return self._comments
+
+    def commit_parents(self, sha):
+        # الـtrial دمج الـhead في الـbase: أول أب هو الـbase والتاني هو الـhead،
+        # والـhead نفسه بيتفرّع من الـbase. ده الشكل اللي `bind` بيتحقق منه.
+        if sha == TRIAL:
+            return [BASE, HEAD]
+        return [BASE]
+
+
+def check(name, status, conclusion=None, check_id=1):
+    return {"id": check_id, "name": name, "status": status,
+            "conclusion": conclusion, "app": {"slug": "github-actions"}}
+
+
+def decide(checks):
+    api = FakeApi([record("code", 1), record("readiness", 2)], checks)
+    return verdict_gate.collect(api, 582, HEAD, {"aasememam7800"},
+                                lands=lambda head, tip: (True, ""))
+
+
+class TheDecisionWaitsForTheChecks(unittest.TestCase):
+
+    def test_a_running_shard_holds_the_readiness_layer(self):
+        result = decide([
+            check("tests (shard 1 of 4)", "in_progress"),
+            check("static", "completed", "success"),
+        ])
+        layer = result["layers"]["readiness"]
+        self.assertFalse(layer["passed"],
+                         "readiness passed while a check was still running")
+        self.assertIn("tests (shard 1 of 4)", layer["reason"],
+                      "the reason does not name the check it is waiting for")
+
+    def test_a_queued_check_holds_it_too(self):
+        result = decide([check("build", "queued")])
+        self.assertFalse(result["layers"]["readiness"]["passed"])
+        self.assertIn("build", result["layers"]["readiness"]["reason"])
+
+    def test_a_failed_check_holds_it_even_though_the_records_are_valid(self):
+        result = decide([
+            check("tests (shard 1 of 4)", "completed", "failure"),
+            check("static", "completed", "success"),
+        ])
+        layer = result["layers"]["readiness"]
+        self.assertFalse(layer["passed"],
+                         "readiness passed on a head whose check had failed")
+        self.assertIn("tests (shard 1 of 4)", layer["reason"])
+
+    def test_every_check_concluded_and_green_lets_it_pass(self):
+        result = decide([
+            check("tests (shard 1 of 4)", "completed", "success"),
+            check("static", "completed", "success"),
+            check("docs references resolve", "completed", "skipped"),
+        ])
+        self.assertTrue(result["layers"]["readiness"]["passed"],
+                        result["layers"]["readiness"].get("reason"))
+
+    def test_the_job_that_decides_is_not_waited_for(self):
+        # الحكم بيتحسب جوّه الجوب ده، وفحصه على الـhead لسه in_progress وهو
+        # بيقرر. لو ما اتستثناش، الجاهزية ما تعدّيش أبدًا - وده كان عيب في أول
+        # head: القايمة كانت فيها اسمين والجوب التالت ناقص.
+        result = decide([
+            check("verdict gate (hands the two layers over)", "in_progress"),
+            check("static", "completed", "success"),
+        ])
+        self.assertTrue(result["layers"]["readiness"]["passed"],
+                        result["layers"]["readiness"].get("reason"))
+
+    def test_the_gates_own_contexts_are_not_waited_for(self):
+        # verdict/code وverdict/readiness هما الفحص اللي بيقرا الريكوردات،
+        # فانتظارهم هنا يعني انتظار الحكم نفسه: لازم يتخطّوا.
+        result = decide([
+            check("verdict/code", "in_progress"),
+            check("verdict/readiness", "in_progress"),
+            check("static", "completed", "success"),
+        ])
+        self.assertTrue(result["layers"]["readiness"]["passed"],
+                        result["layers"]["readiness"].get("reason"))
+
+
+class ARecordFromTheFutureCannotOrderTheLayers(unittest.TestCase):
+    """ريكورد بتاريخ لسه ما جاش مش شهادة، والترتيب مايتقررش بساعة.
+
+    على #583 ريكورد كود اتكتب بـissued_at قدام البوابة، فغلب كل ريكورد حقيقي
+    وأخّر الجاهزية: «الأحدث بيفوز» بقى معناه «اللي ساعته أقدام».
+    """
+
+    def test_a_record_issued_ahead_of_the_gates_clock_is_refused(self):
+        ahead = (datetime.datetime.now(datetime.timezone.utc)
+                 + datetime.timedelta(minutes=10))
+        body = record("code", 3)
+        body["body"] = body["body"].replace("2026-12-26T16:40:00Z",
+                                            ahead.strftime("%Y-%m-%dT%H:%M:%SZ"))
+        api = FakeApi([body, record("readiness", 2)], [])
+        result = verdict_gate.collect(api, 582, HEAD, {"aasememam7800"},
+                                      lands=lambda head, tip: (True, ""))
+        layer = result["layers"]["code"]
+        self.assertFalse(layer["passed"],
+                         "a record from the future was counted as a verdict")
+        self.assertIn("ahead of the gate's own clock", layer["reason"])
+
+    def test_a_record_a_little_behind_the_clock_is_still_counted(self):
+        # فرق ساعة صغير بين اللي بيكتب واللي بيقرا مش غش.
+        just = (datetime.datetime.now(datetime.timezone.utc)
+                - datetime.timedelta(seconds=30))
+        body = record("code", 3)
+        body["body"] = body["body"].replace("2026-12-26T16:40:00Z",
+                                            just.strftime("%Y-%m-%dT%H:%M:%SZ"))
+        # التعليق نفسه بيسبق الريكورد، زي ما بيحصل فعلًا.
+        body["created_at"] = (just - datetime.timedelta(seconds=30)).strftime(
+            "%Y-%m-%dT%H:%M:%SZ")
+        api = FakeApi([body, record("readiness", 2)], [])
+        result = verdict_gate.collect(api, 582, HEAD, {"aasememam7800"},
+                                      lands=lambda head, tip: (True, ""))
+        self.assertTrue(result["layers"]["code"]["passed"],
+                        result["layers"]["code"].get("reason"))
+
+
+if __name__ == "__main__":
+    unittest.main()
