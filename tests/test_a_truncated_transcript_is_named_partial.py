@@ -22,13 +22,16 @@ sys.path.insert(0, ROOT)
 sys.path.insert(0, os.path.join(ROOT, "tests"))
 
 import resume_marker  # noqa: E402
+import video_clean as vc  # noqa: E402
 from test_suspect_stops_the_chain import _ChainFixture, segment  # noqa: E402
 
 
 class ATruncatedTranscriptIsNamedPartial(_ChainFixture, unittest.TestCase):
-    """The chain fixture carries the real process_one run; TestCase is named here
-    because the static gate resolves inheritance inside the module it reads."""
-    """A twenty-second file whose transcript stops after the first second."""
+    """A twenty-second file whose transcript stops after the first second.
+
+    The chain fixture carries the real process_one run; TestCase is named here
+    because the static gate resolves inheritance inside the module it reads.
+    """
 
     def setUp(self):
         super().setUp()
@@ -100,6 +103,21 @@ class ATruncatedTranscriptIsNamedPartial(_ChainFixture, unittest.TestCase):
         srt, _txt, _extras, _rows = self.transcribe()
         self.assertEqual(os.path.basename(str(srt)), "input.srt")
         self.assertIn("input.srt", self.names())
+
+
+    def test_a_file_with_no_measurable_duration_does_not_get_the_final_name(self):
+        # «مش معروف» مش «كامل»: من غير مدة مقاسة مفيش حكم، ومفيش اسم نهائي
+        model = lambda *args, **kwargs: types.SimpleNamespace(  # noqa: E731
+            transcribe=lambda path, **opts: (
+                iter([segment(0, 1, "the only line")]),
+                types.SimpleNamespace(duration=0, duration_after_vad=0,
+                                      language="en", language_probability=0.9)))
+        sys.modules["faster_whisper"].WhisperModel = model
+        self.run_it()
+        names = self.names()
+        self.assertIn("input.partial.srt", names)
+        self.assertNotIn("input.srt", names,
+                         "a run that could not judge the file took the final name")
 
 
 if __name__ == "__main__":

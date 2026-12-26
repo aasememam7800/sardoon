@@ -2655,7 +2655,7 @@ def _process_one(video, settings, job, on_status, on_progress, on_cue, work, bat
         segments = [CachedSegment(record) for record in cached_transcript.get("segments") or []]
         mixed = bool(cached_transcript.get("mixed"))
         window_langs = list(cached_transcript.get("window_langs") or [])
-        duration = float(cached_transcript.get("duration") or 0) or total_seconds
+        duration = total_seconds or float(cached_transcript.get("duration") or 0)
         info = types.SimpleNamespace(
             duration=duration,
             duration_after_vad=cached_transcript.get("duration_after_vad"),
@@ -2735,10 +2735,12 @@ def _process_one(video, settings, job, on_status, on_progress, on_cue, work, bat
         else:
             segments, info = _resumed_transcribe(model, asr_track, kwargs, saved_rows,
                                                  total_seconds, tool_path("ffmpeg"))
-            duration = getattr(info, "duration", 0) or 0
-            if saved_rows:
-                # المدة اللي الحكم بيتقاس عليها هي مدة الملف، مش مدة الجزء المكمّل
-                duration = total_seconds
+            # المدة اللي الحكم بيتقاس عليها هي مدة الملف، وبتتقاس من الملف
+            # نفسه: محاولة مكمّلة بتفكّ ترميز الذيل بس، فمدة اللي اتفرّغ
+            # مش مدة الملف - وده اللي كان بيخلي الحكم «مش معروف» على كل
+            # محاولة مكمّلة. الـprobe هو الأول، والموديل بديل لما الـprobe
+            # ما يقدرش يقول.
+            duration = total_seconds or getattr(info, "duration", 0) or 0
         # Denoise can erase weak speech before the VAD ever lets Whisper see it.
         # If VAD kept nothing, retry once on the same track before denoising.
         if (not mixed and speech != before_denoise
@@ -2948,7 +2950,8 @@ def _process_one(video, settings, job, on_status, on_progress, on_cue, work, bat
     # تفريغ وقف بدري ما بياخدش الاسم النهائي: اللي اتكتب جزء، والاسم لازم
     # يقول كده. من غير العلامة دي، المحاولة اللي بعدها بتلاقي الاسم محجوز
     # فتكتب `name_2` بسطر واحد زي الأول، والملف يبان ناتج جاهز.
-    partial = completeness["verdict"] == "truncated"
+    # «مش معروف» مش «كامل»: الحكم اللي ما اتقررش ما بيديش الاسم النهائي.
+    partial = completeness["verdict"] in ("truncated", "unknown")
     srt_path = os.path.join(OUT_DIR, name + (".partial" if partial else "") + ".srt")
     txt_path = os.path.join(OUT_DIR, name + (".partial" if partial else "") + ".txt")
     with atomic_write(srt_path, encoding="utf-8") as handle:
@@ -3000,6 +3003,13 @@ def _process_one(video, settings, job, on_status, on_progress, on_cue, work, bat
             log("The confidence report could not be written at all:\n"
                 + traceback.format_exc())
 
+    if completeness["verdict"] == "unknown":
+        # مفيش مدة مقاسة: مفيش حكم. الشغل بيتوقف وبيقول السبب بدل ما يسلّم
+        # ملف كامل الشكل ممكن يكون جزء.
+        raise RuntimeError(t(
+            "Could not tell whether the transcript covers the whole file: the "
+            "media duration could not be measured. The partial subtitle was "
+            "saved; run the file again."))
     if completeness["verdict"] == "truncated":
         # الملفات الجزئية محفوظة للفحص، لكن الشغل لا ينتهي "done" ولا
         # يمر لترجمة/حرق. وكاش التفريغ بيتشال: المحاولة اللي بعده كانت
