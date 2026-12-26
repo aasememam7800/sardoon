@@ -6,9 +6,12 @@ name: Verdict gate (rehearsal trigger)
 # lands. `edited` re-runs it when the pull request body changes, which is how
 # a verdict posted as a comment gets re-read without moving the head.
 #
-# It reports the two verdicts the same way the real gate does: as the checks of
-# two jobs named `verdict/code` and `verdict/readiness`, never as check runs
-# created through the API. `checks: write` is gone with that path, and
+# It reports the two verdicts the same way the real gate does - as the checks of
+# two jobs, never as check runs created through the API - but under its OWN
+# names, `rehearsal/verdict/code` and `rehearsal/verdict/readiness`. With the
+# production names it wrote rows on the head it rehearsed against: #603 left red
+# verdict/readiness rows on #594's head at 21:20:43Z, and they read as #594's own
+# state. A rehearsal that makes a real head look blocked is worse than none. `checks: write` is gone with that path, and
 # `actions: write` is not needed here because this trigger cannot see a comment
 # and so can never take the re-run path.
 
@@ -23,10 +26,14 @@ permissions:
   issues: read
 
 concurrency:
-  # Same shape as verdict-gate.yml: the pull request, and the event class, so a
-  # comment run and a gate run for one pull request never cancel each other.
-  group: verdict-gate-${{ github.event.pull_request.number || github.event.issue.number || github.event.merge_group.head_sha || github.run_id }}-${{ github.event_name == 'issue_comment' && 'comment' || 'gate' }}
-  cancel-in-progress: true
+  # Same shape as verdict-gate.yml, and the same reason it is worded that way
+  # there: a run that has started is never cancelled, because the checks a
+  # cancelled run already wrote stay red in a newer suite and a later green
+  # cannot clear them. A waiting run is replaced before it starts and has
+  # written nothing. The group is the head plus the trigger, so no trigger
+  # cancels the run it is re-deciding.
+  group: verdict-gate-${{ github.event.pull_request.head.sha || github.event.check_suite.head_sha || github.event.merge_group.head_sha || github.event.issue.number || github.run_id }}-${{ github.event_name }}
+  cancel-in-progress: false
 
 jobs:
   # Decides, and hands the two verdicts to the jobs below. The decision travels
@@ -125,9 +132,9 @@ jobs:
   # check suite belongs to the default branch, and these two jobs must never
   # report there.
   verdict-code:
-    name: verdict/code
+    name: rehearsal/verdict/code
     needs: verdict
-    if: always() && github.event_name != 'issue_comment'
+    if: always() && github.event_name != 'issue_comment' && needs.verdict.result != 'cancelled'
     runs-on: ubuntu-latest
     timeout-minutes: 5
     steps:
@@ -138,16 +145,16 @@ jobs:
         run: |
           set -euo pipefail
           if [ "${RESULT:-}" = "pass" ]; then
-            echo "verdict/code: pass"
+            echo "rehearsal/verdict/code: pass"
             exit 0
           fi
           echo "::error::verdict/code did not pass (${RESULT:-no decision from the gate}): ${REASON:-the gate produced no decision}"
           exit 1
 
   verdict-readiness:
-    name: verdict/readiness
+    name: rehearsal/verdict/readiness
     needs: verdict
-    if: always() && github.event_name != 'issue_comment'
+    if: always() && github.event_name != 'issue_comment' && needs.verdict.result != 'cancelled'
     runs-on: ubuntu-latest
     timeout-minutes: 5
     steps:
@@ -158,7 +165,7 @@ jobs:
         run: |
           set -euo pipefail
           if [ "${RESULT:-}" = "pass" ]; then
-            echo "verdict/readiness: pass"
+            echo "rehearsal/verdict/readiness: pass"
             exit 0
           fi
           echo "::error::verdict/readiness did not pass (${RESULT:-no decision from the gate}): ${REASON:-the gate produced no decision}"

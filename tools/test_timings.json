@@ -2357,6 +2357,10 @@
   "_unmeasured": [
     "tests/test_a_disabled_control_looks_disabled.py",
     "tests/test_every_control_answers.py",
+    "tests/test_the_probes_answer.py",
+    "tests/test_the_probes_notice_a_removed_handler.py",
+    "tests/test_the_dialog_probes_answer.py",
+    "tests/test_the_controls_say_why.py",
     "tests/test_the_card_writes_on_start.py",
     "tests/test_cancelling_the_card_writes_nothing.py",
     "tests/test_the_name_is_one_word_in_both_languages.py",
