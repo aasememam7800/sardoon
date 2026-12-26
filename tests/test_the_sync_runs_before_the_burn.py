@@ -113,6 +113,7 @@ class TheBurnReadsTheSyncedFile(unittest.TestCase):
                          "a missing tool does not cost the burn")
         self.assertIn("sync", out["notes"])
         self.assertEqual(out["sync_reason"], "Install ffsubsync first")
+        self.assertTrue(out["sync_missing"], "a missing tool is told apart from a failure")
 
     def test_a_failed_sync_still_burns_and_says_why(self):
         def broken(*args, **kwargs):
@@ -141,6 +142,33 @@ class ThePlanHoldsTheStageNowThatItRuns(unittest.TestCase):
         self.assertEqual(stages.TITLES[stages.SYNC], "stage_sync")
         self.assertTrue(tr("stage_sync").strip())
         self.assertTrue(tr("stage_result_synced").strip())
+
+
+class TheSyncedFileIsARealOutput(unittest.TestCase):
+
+    def test_the_outputs_list_names_the_synced_file(self):
+        import tempfile
+        folder = tempfile.mkdtemp()
+        srt = os.path.join(folder, "input.srt")
+        with io.open(srt, "w", encoding="utf-8") as handle:
+            handle.write(SRT)
+        with io.open(srt + ".synced.srt", "w", encoding="utf-8") as handle:
+            handle.write(SRT)
+        outputs = engine.outputs_for(os.path.join(folder, "input.mp4"), srt=srt)
+        kinds = [item["kind"] for item in outputs]
+        self.assertIn("synced", kinds, "the app made a file and hid it")
+        path = [item["path"] for item in outputs if item["kind"] == "synced"][0]
+        self.assertEqual(os.path.basename(path), "input.srt.synced.srt",
+                         "the name is the one the code writes, not a tidier one")
+
+    def test_no_synced_file_means_no_row_for_it(self):
+        import tempfile
+        folder = tempfile.mkdtemp()
+        srt = os.path.join(folder, "input.srt")
+        with io.open(srt, "w", encoding="utf-8") as handle:
+            handle.write(SRT)
+        outputs = engine.outputs_for(os.path.join(folder, "input.mp4"), srt=srt)
+        self.assertNotIn("synced", [item["kind"] for item in outputs])
 
 
 if __name__ == "__main__":

@@ -311,7 +311,14 @@ class TranscribePage(QtWidgets.QWidget):
         self.auto_lang_label.setText(tr("auto_translate"))
         self.auto_burn_cb.setText(tr("auto_burn"))
         self.sync_after_cb.setText(tr("sync_after"))
-        self.sync_after_cb.setToolTip(tr("sync_after_hint"))
+        # أمر التسطيب بيقعد هنا مرة واحدة، جنب المفتاح اللي الشخص بيشتغل
+        # عليه - مش على صف كل ملف، حيث ما يقدرش يعمل حاجة بيه.
+        reason = ""
+        try:
+            reason = str(self.engine.sync_reason() or "")
+        except Exception:
+            reason = ""
+        self.sync_after_cb.setToolTip(tr("sync_after_hint") + (("\n" + reason) if reason else ""))
         self._fill_auto_lang()
         self.start_btn.setText(tr("start"))
         self.cancel_btn.setText(tr("cancel"))

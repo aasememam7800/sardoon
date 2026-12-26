@@ -1467,7 +1467,7 @@ def auto_after(video, srt, settings, on_status, job=None, progress=None,
     on_status = on_status or (lambda text: None)
     progress = progress or (lambda *args: None)
     out = {"srt": srt, "lines": 0, "translated": "", "burned": "", "synced": "",
-           "sync_reason": "", "notes": [],
+           "sync_reason": "", "sync_missing": False, "notes": [],
            "errors": [], "state": _filestate.DONE, "already_in": "", "engine": "",
            "translation": ""}
 
@@ -1608,6 +1608,7 @@ def auto_after(video, srt, settings, on_status, job=None, progress=None,
         reason = sync_reason()
         if reason:
             out["sync_reason"] = reason
+            out["sync_missing"] = True
             note(AUTO_NOTE_SYNC, step=AUTO_NOTE_SYNC, error=reason)
         else:
             try:
@@ -2426,6 +2427,9 @@ def outputs_for(video, srt="", txt="", extras=(), burned=""):
         elif name.endswith("_subtitled.mp4"):
             add("burned", path)
     add("srt", srt)
+    # الملف المزامن مخرج حقيقي: الحرق بيقراه، واللي بيدوّر عليه لازم يلاقيه
+    # في القايمة مش مخبّي جنب الترجمة.
+    add("synced", str(srt or "") + ".synced.srt" if srt else "")
     add("txt", txt)
     add("burned", burned)
     return out
