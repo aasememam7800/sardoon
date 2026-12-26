@@ -57,9 +57,18 @@ import verdict_record as vr  # noqa: E402
 API = "https://api.github.com"
 CHECK_NAMES = {"code": "verdict/code", "readiness": "verdict/readiness"}
 
-# الفحص اللي بيقرا الريكوردات هو نفسه verdict/code وverdict/readiness. انتظارهم
-# هنا معناه انتظار الحكم نفسه: البوابة كانت هتفضل تنتظر نفسها للأبد.
-GATE_CONTEXTS = frozenset(CHECK_NAMES.values())
+# الفحص اللي بيقرا الريكوردات هو نفسه verdict/code وverdict/readiness، والحكم
+# بيتحسب جوّه الجوب اللي اسمه verdict gate (hands the two layers over) - وفحص
+# الجوب ده على الـhead لسه شغال وهو بيقرر. انتظار أي واحد منهم معناه انتظار
+# الحكم نفسه: البوابة كانت هتفضل تنتظر نفسها للأبد. الأسماء التلاتة هنا، وهي
+# نفس التلاتة اللي فرع check_suite في الـworkflow بيستثنيهم.
+GATE_CONTEXTS = frozenset(CHECK_NAMES.values()) | {"verdict gate (hands the two layers over)"}
+
+# ريكورد بتاريخ في المستقبل مش شهادة على وقت لسه ما جاش: الترتيب اللي بيحكم
+# أنهي ريكورد بيكسب (الأحدث بيفوز) بيتقرر بالساعة، وريكورد مكتوب ساعتين قدام
+# البوابة بيغلب كل ريكورد حقيقي وبيخلّي ترتيب الطبقتين مستحيل. التسامح ده عشان
+# فرق ساعة صغير بين اللي بيكتب واللي بيقرا، وبعده الريكورد بيترفض باسمه.
+FUTURE_TOLERANCE_SECONDS = 120
 ISSUER_FILE = ".github/verdict-issuers.txt"
 LAYER_TITLE = {"code": "Code verdict", "readiness": "Readiness verdict"}
 
@@ -400,6 +409,7 @@ def collect(api, number, head_sha, issuers, comments=None, lands=None,
                        "bound to a composition: %s" % (base_ref, error))
     if comments is None:
         comments = api.issue_comments(number)
+    now = datetime.datetime.now(datetime.timezone.utc)
     candidates = []
     problems = []
     unreadable = []
@@ -429,6 +439,23 @@ def collect(api, number, head_sha, issuers, comments=None, lands=None,
                     note = {"comment_id": comment.get("id"), "layers": layers,
                             "message": str(error), "offset": block["start"]}
                     unreadable.append(note)
+                    continue
+                ahead = (validated["_issued"] - now).total_seconds()
+                if ahead > FUTURE_TOLERANCE_SECONDS:
+                    # ريكورد بيشهد على وقت لسه ما جاش. الترتيب بيفوز فيه
+                    # بالساعة، فريكورد من المستقبل بيغلب كل ريكورد حقيقي
+                    # وبيخلّي «الأحدث» بلا معنى - وده اللي حصل على #583.
+                    why_future = ("comment %s: issued_at %s is %d seconds "
+                                  "ahead of the gate's own clock, so this "
+                                  "record attests to a time that has not "
+                                  "happened yet and cannot order the layers"
+                                  % (comment.get("id"), validated["issued_at"],
+                                     int(ahead)))
+                    problems.append(why_future)
+                    unreadable.append({"comment_id": comment.get("id"),
+                                       "layers": [validated.get("layer")],
+                                       "message": why_future,
+                                       "offset": block["start"]})
                     continue
                 why = vr.check_prose(body, validated)
                 if why:

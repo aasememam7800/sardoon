@@ -18,6 +18,7 @@ Two rules come out of that, and this file holds both:
 What this does not prove: that the workflow re-decides when a check finishes
 later. That is the trigger half, and it is checked in the workflow's own tests.
 """
+import datetime
 import json
 import os
 import sys
@@ -133,6 +134,17 @@ class TheDecisionWaitsForTheChecks(unittest.TestCase):
         self.assertTrue(result["layers"]["readiness"]["passed"],
                         result["layers"]["readiness"].get("reason"))
 
+    def test_the_job_that_decides_is_not_waited_for(self):
+        # الحكم بيتحسب جوّه الجوب ده، وفحصه على الـhead لسه in_progress وهو
+        # بيقرر. لو ما اتستثناش، الجاهزية ما تعدّيش أبدًا - وده كان عيب في أول
+        # head: القايمة كانت فيها اسمين والجوب التالت ناقص.
+        result = decide([
+            check("verdict gate (hands the two layers over)", "in_progress"),
+            check("static", "completed", "success"),
+        ])
+        self.assertTrue(result["layers"]["readiness"]["passed"],
+                        result["layers"]["readiness"].get("reason"))
+
     def test_the_gates_own_contexts_are_not_waited_for(self):
         # verdict/code وverdict/readiness هما الفحص اللي بيقرا الريكوردات،
         # فانتظارهم هنا يعني انتظار الحكم نفسه: لازم يتخطّوا.
@@ -143,6 +155,44 @@ class TheDecisionWaitsForTheChecks(unittest.TestCase):
         ])
         self.assertTrue(result["layers"]["readiness"]["passed"],
                         result["layers"]["readiness"].get("reason"))
+
+
+class ARecordFromTheFutureCannotOrderTheLayers(unittest.TestCase):
+    """ريكورد بتاريخ لسه ما جاش مش شهادة، والترتيب مايتقررش بساعة.
+
+    على #583 ريكورد كود اتكتب بـissued_at قدام البوابة، فغلب كل ريكورد حقيقي
+    وأخّر الجاهزية: «الأحدث بيفوز» بقى معناه «اللي ساعته أقدام».
+    """
+
+    def test_a_record_issued_ahead_of_the_gates_clock_is_refused(self):
+        ahead = (datetime.datetime.now(datetime.timezone.utc)
+                 + datetime.timedelta(minutes=10))
+        body = record("code", 3)
+        body["body"] = body["body"].replace("2026-12-26T16:40:00Z",
+                                            ahead.strftime("%Y-%m-%dT%H:%M:%SZ"))
+        api = FakeApi([body, record("readiness", 2)], [])
+        result = verdict_gate.collect(api, 582, HEAD, {"aasememam7800"},
+                                      lands=lambda head, tip: (True, ""))
+        layer = result["layers"]["code"]
+        self.assertFalse(layer["passed"],
+                         "a record from the future was counted as a verdict")
+        self.assertIn("ahead of the gate's own clock", layer["reason"])
+
+    def test_a_record_a_little_behind_the_clock_is_still_counted(self):
+        # فرق ساعة صغير بين اللي بيكتب واللي بيقرا مش غش.
+        just = (datetime.datetime.now(datetime.timezone.utc)
+                - datetime.timedelta(seconds=30))
+        body = record("code", 3)
+        body["body"] = body["body"].replace("2026-12-26T16:40:00Z",
+                                            just.strftime("%Y-%m-%dT%H:%M:%SZ"))
+        # التعليق نفسه بيسبق الريكورد، زي ما بيحصل فعلًا.
+        body["created_at"] = (just - datetime.timedelta(seconds=30)).strftime(
+            "%Y-%m-%dT%H:%M:%SZ")
+        api = FakeApi([body, record("readiness", 2)], [])
+        result = verdict_gate.collect(api, 582, HEAD, {"aasememam7800"},
+                                      lands=lambda head, tip: (True, ""))
+        self.assertTrue(result["layers"]["code"]["passed"],
+                        result["layers"]["code"].get("reason"))
 
 
 if __name__ == "__main__":
