@@ -509,6 +509,18 @@ class PlayerCard(QtWidgets.QWidget):
         self.follow = bool(checked)
         self.followChanged.emit(self.follow)
 
+    def set_follow(self, follow):
+        """حالة المفتاح من غير ما تعدّي على «اتغيّر»: دي قراية مش ضغطة.
+
+        لو مرّت على `_on_follow` كانت كل قراية عند الفتح بتتكتب كأن الشخص
+        ضغط، والقيمة المحفوظة كانت بتتحفظ من غير ما حد يلمسها.
+        """
+        follow = bool(follow)
+        self.follow = follow
+        blocked = self.follow_btn.blockSignals(True)
+        self.follow_btn.setChecked(follow)
+        self.follow_btn.blockSignals(blocked)
+
     def show_cue(self, index, text):
         """السطر المختار بإيد المستخدم: يتعرض فورًا، والاتّباع بيفضل شغال."""
         self._shown = int(index) if index is not None else None
