@@ -144,7 +144,10 @@ class QtUpdaterTests(unittest.TestCase):
         from PySide6 import QtGui
         self.start()
         bare = updater.UpdateNotice.__new__(updater.UpdateNotice)
-        self.assertFalse(hasattr(bare, "window"))
+        # الحالة معرّفة على الكلاس بNone (DECISIONS 36): وبرة من غير __init__
+        # لازم تقرا «مفيش نافذة» مش ترمي. الاختبار كان بيسأل عن غياب السمة،
+        # والغياب نفسه كان هو العيب اللي الفلتر وقع فيه.
+        self.assertIsNone(bare.window)
         self.assertFalse(bare.eventFilter(self.window, QtGui.QShowEvent()))
         # والنافذة بتمسك مرجع قوي للكائن، فالوبرة ما بتتقفلش من تحت الفلتر
         self.assertIs(getattr(self.window, "_update_notice_keepalive", None), self.notice)

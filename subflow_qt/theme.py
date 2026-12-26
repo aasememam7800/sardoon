@@ -13,7 +13,7 @@ LIGHT = dict(bg="#f5f3f1", card="#ffffff", border="#e3ded9", text="#201e1d", mut
              selection="#cfe9e1", side="#ffffff",
              deep="#eeeae6", panel="#ffffff", row="#f7f5f3", row_hover="#efece8",
              border_soft="#e6e1dc", blue="#1f6feb", blue_hover="#1a5fd0",
-             amber="#7a5210", green="#1f7a64", chip_text="#4a453f", disabled_text="#a8a29b",
+             amber="#7a5210", green="#1f7a64", chip_text="#4a453f", disabled_text="#8b857e",
              reason="#a3261f")
 DARK = dict(bg="#151617", card="#1e2022", border="#2d3033", text="#eceae8", muted="#9b9792",
             accent="#35a085", accent_hover="#2b8970", accent_text="#0d1512",
@@ -21,7 +21,7 @@ DARK = dict(bg="#151617", card="#1e2022", border="#2d3033", text="#eceae8", mute
             selection="#24483f", side="#1a1b1d",
             deep="#0d0f11", panel="#14171a", row="#191d21", row_hover="#1d2227",
             border_soft="#23282d", blue="#2f6fed", blue_hover="#3b7bf5",
-            amber="#d9a13b", green="#35a085", chip_text="#8b9299", disabled_text="#5f666d",
+            amber="#d9a13b", green="#35a085", chip_text="#8b9299", disabled_text="#6b7278",
             reason="#f2a29c")
 
 # ويندوز: Segoe UI فيه عربي. الباقي احتياطي لو الخط مش موجود.

@@ -36,6 +36,10 @@ CHECK_EXPIRY_MS = 20000
 
 
 class UpdateNotice(QtCore.QObject):
+    # على الكلاس، مش في __init__: shiboken بيعمل وبرة جديدة من غير __init__
+    # (شوف eventFilter)، وساعتها القراءة المباشرة لازم تلاقي None مش ترمي.
+    window = None
+
     def __init__(self, window, installed, download_dir, log, settings=None,
                  save_settings=None):
         super().__init__(window)
