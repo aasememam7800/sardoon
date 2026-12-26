@@ -2124,7 +2124,9 @@ class MainWindow(QtWidgets.QMainWindow):
             vocals = [item for item in getattr(entry, "outputs", []) if item["kind"] == "vocals"]
             if vocals:
                 separated.result = tr("stage_result_separated") % ("vocals.wav", "music.wav")
-        pipeline.finish_all()
+        # المراحل اللي ما اشتغلتش بتاخد سببها من نفس المكان اللي بيعرف الحكم:
+        # التفريغ اللي وقف بدري بيوقف السلسلة، والصف بيقول كده بدل ما يسكت.
+        stage_defs.finish_with_reasons(pipeline, info)
         try:
             entry.outputs = self.engine.outputs_for(entry.path, srt or entry.srt, txt or entry.txt,
                                                     info.get("extras") or (), auto.get("burned") or "")
