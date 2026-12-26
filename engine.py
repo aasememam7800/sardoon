@@ -607,6 +607,15 @@ def tm_memory():
 
 
 def tm_stats():
+    """عدد مدخلات ذاكرة الترجمة - من غير ما ننشئ الملف لو مش موجود.
+
+    صفحة الترجمة بتسأل السؤال ده كل مرة تتفتح، وtm_memory() بتفتح قاعدة
+    البيانات، والفتح بينشئ tm.sqlite (16 كيلو) حتى لو المستخدم ما ترجمش ولا
+    سطر وما نوىش. الملف مش ناتج ومش إعداد: ملف بيبان في مجلد البيانات من غير
+    سبب. الصفر هنا حقيقة - مفيش ذاكرة - مش تقدير.
+    """
+    if not _TM_HANDLE and not os.path.exists(memory_path()):
+        return {"entries": 0}
     memory = tm_memory()
     return memory.stats() if memory is not None else {"entries": 0}
 
@@ -2104,19 +2113,24 @@ def pdf_available():
         return False
 
 
-def export_subs(path, kind):
-    """srt/ass → vtt أو ass أو ssa أو txt أو docx أو pdf في فولدر الناتج. بيرجّع (المسار، عدد السطور)."""
-    kind = str(kind or "").lower()
-    if kind not in EXPORT_KINDS:
-        raise RuntimeError("unknown export format: %r" % kind)
-    rows = _subtitles.read_subs(path)
-    if not rows:
-        raise RuntimeError(_i18n.t("No subtitle lines in this file."))
-    # المحجوب ما بيتصدّرش: نفس القرار اللي الحرق بياخده، من نفس المستند.
-    rows, blocked = export_rows(path, rows)
-    base = os.path.splitext(os.path.basename(str(path)))[0]
-    os.makedirs(_vc.OUT_DIR, exist_ok=True)
-    target = _vc.unique_path(os.path.join(_vc.OUT_DIR, base + "." + kind))
+def _same_bytes(left, right):
+    """الملفين بنفس البايتات؟ الحجم الأول، وبعدين قطع متساوية."""
+    try:
+        if os.path.getsize(left) != os.path.getsize(right):
+            return False
+        with open(left, "rb") as one, open(right, "rb") as two:
+            while True:
+                first = one.read(65536)
+                if first != two.read(65536):
+                    return False
+                if not first:
+                    return True
+    except OSError:
+        return False
+
+
+def _write_export(kind, target, rows, base):
+    """كتابة صيغة واحدة على المسار اللي اتبعتلها. المسار هنا مؤقت دايمًا."""
     if kind == "vtt":
         _exports.write_vtt(target, rows)
     elif kind == "ass":
@@ -2143,6 +2157,38 @@ def export_subs(path, kind):
         if not pdf_available():
             raise RuntimeError(_i18n.t("PDF export needs one extra library (fpdf2) - run the setup again to install it"))
         _exports.write_pdf(target, rows, title=base)
+
+
+def export_subs(path, kind):
+    """srt/ass → vtt أو ass أو ssa أو txt أو docx أو pdf في فولدر الناتج. بيرجّع (المسار، عدد السطور)."""
+    kind = str(kind or "").lower()
+    if kind not in EXPORT_KINDS:
+        raise RuntimeError("unknown export format: %r" % kind)
+    rows = _subtitles.read_subs(path)
+    if not rows:
+        raise RuntimeError(_i18n.t("No subtitle lines in this file."))
+    # المحجوب ما بيتصدّرش: نفس القرار اللي الحرق بياخده، من نفس المستند.
+    rows, blocked = export_rows(path, rows)
+    base = os.path.splitext(os.path.basename(str(path)))[0]
+    os.makedirs(_vc.OUT_DIR, exist_ok=True)
+    # التصدير من نفس الترجمة مش ملف جديد: بنكتب على مسار مؤقت، وبعد ما
+    # الكتابة تخلص بنقرر. لو اللي موجود بنفس الاسم بايتاته هي هي، مفيش اسم
+    # تاني - واللي بيدوّر على النص بيلاقي ملف واحد بدل `_2` بنفس المحتوى.
+    # ولو المحتوى اتغيّر (الترجمة اتعدلت)، الاتنين بيفضلوا: مش من حق التصدير
+    # يمسح نسخة موجودة بمحتوى مختلف.
+    wanted = os.path.join(_vc.OUT_DIR, base + "." + kind)
+    temp = wanted + ".exporting"
+    try:
+        _write_export(kind, temp, rows, base)
+        if os.path.exists(wanted) and _same_bytes(wanted, temp):
+            _vc._remove_quietly(temp)
+            target = wanted
+        else:
+            target = _vc.unique_path(wanted) if os.path.exists(wanted) else wanted
+            os.replace(temp, target)
+    except BaseException:
+        _vc._remove_quietly(temp)
+        raise
     if blocked:
         _vc.log("Exported: %s (%d blocked line(s) blanked: %s)"
                 % (target, len(blocked), ",".join(str(place + 1) for place in blocked[:5])))
