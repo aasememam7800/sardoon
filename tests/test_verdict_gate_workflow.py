@@ -83,18 +83,26 @@ class TheTwoReportingJobs(unittest.TestCase):
             block = job_block(text, job)
             line = re.search(r"^    if: (.+)$", block, re.MULTILINE)
             self.assertTrue(line, "%s has no condition" % job)
-            self.assertEqual("always() && github.event_name != 'issue_comment'",
+            self.assertEqual("always() && github.event_name != 'issue_comment'"
+                             " && needs.verdict.result != 'cancelled'",
                              line.group(1).strip(),
-                             "%s is gated on something other than the event" % job)
+                             "%s is gated on something other than the event and "
+                             "the one result the deciding job always has" % job)
 
-    def test_no_condition_reads_a_value_from_the_deciding_job(self):
-        # القيمة اللي مش مكتوبة بتتقري كـ''، فمقارنة عليها بتنجح بالغلط.
-        # الـenv بيقرا الـoutputs وده صح؛ الشرط هو اللي ما يصحّش يقراها.
+    def test_no_condition_reads_an_output_from_the_deciding_job(self):
+        # القيمة اللي مش مكتوبة بتتقري كـ''، فمقارنة عليها بتنجح بالغلط. ده اللي
+        # حصل لما الشرط قرا `needs.verdict.outputs.mode`: الجوب اللي بيفشل بدري
+        # ما بيكتبش output، فالشرط كان بيقرا فراغ.
+        #
+        # `needs.verdict.result` مش output: GitHub بيكتبه لكل جوب مهما كان،
+        # وقيمه محصورة (success/failure/cancelled/skipped). الشرط محتاجه عشان
+        # يميّز الجوب اللي اتلغي قبل ما يحكم عن الجوب اللي حكم وفشل - والفرق ده
+        # هو اللي بيمنع أحمر على head ما حدش حكم عليه.
         text = read()
         for job in ("verdict-code", "verdict-readiness"):
             block = job_block(text, job)
             line = re.search(r"^    if: (.+)$", block, re.MULTILINE).group(1)
-            self.assertNotIn("needs.", line,
+            self.assertNotIn("needs.verdict.outputs", line,
                              "%s decides on an output the gate may never write" % job)
 
     def test_a_dispatch_still_reports_a_real_decision(self):
@@ -536,39 +544,52 @@ class ACommentOnAPlainIssue(unittest.TestCase):
 class TheConcurrencyGroup(unittest.TestCase):
     """المسارين ما بيمسحوش بعض، وكل واحد بيخص PR واحد."""
 
-    def test_the_group_names_the_pull_request(self):
-        block = concurrency_block(read())
-        self.assertIn("pull_request.number", block)
-        self.assertIn("issue.number", block)
-
-    def test_the_group_separates_the_two_paths(self):
-        block = concurrency_block(read())
-        self.assertIn("github.event_name == 'issue_comment' && 'comment' || 'gate'",
-                      block)
-
     def test_a_dispatch_gets_its_own_group(self):
         # من غير run_id، كل dispatch بياخد group فاضي مشترك ويقطع التاني.
         block = concurrency_block(read())
         self.assertIn("github.run_id", block)
 
-    def test_a_push_run_still_cancels_the_older_push_run(self):
-        block = concurrency_block(read())
-        line = re.search(r"^  cancel-in-progress: (.+)$", block, re.MULTILINE)
-        self.assertTrue(line, "the concurrency block does not say whether to cancel")
-        expression = line.group(1).strip()
-        self.assertIn("github.event_name != 'issue_comment'", expression,
-                      "a push run must still cancel an older push run, or two "
-                      "decisions for two heads both finish: %r" % expression)
-        self.assertNotIn("true", expression.replace("issue_comment", ""),
-                         "cancel-in-progress is unconditional: a comment run would "
-                         "cancel another comment run and leave red checks in a "
-                         "newer suite that a later green cannot clear: %r" % expression)
+    def test_a_started_run_is_never_cancelled(self):
+        """اللي حصل على #595 و#596: run اتلغى بعد ما بدأ، وساب أحمر على الـhead.
 
-    def test_a_comment_run_never_cancels_another_comment_run(self):
-        """اللي حصل على #398: run ملغي ساب فشل في suite أحدث من اللي عدّاه."""
+        الاتنين اتحكموا في نفس الثانية تقريبًا (19:08:58 اتلغى، 19:09:08 عدّى)،
+        والـrun اللي اتلغى كان بيكتب verdict/code وverdict/readiness فاشلين قبل
+        ما يتلغي. على #398 الأحمر ده مااتمسحش: suite أحدث أخضر ما قدرش يعدّي
+        الفشل اللي suite ملغي كتبه، والدمج اترفض. الحل مش إننا نكتب أحمر بشكل
+        أنضف - الحل إن run بدأ ما يتلغاش أصلًا. الـrun اللي لسه مستني بيتلغي
+        بدل ما يبدأ، وده ما بيسجّلش فحص.
+        """
+        for path in (WORKFLOW, REHEARSAL):
+            block = concurrency_block(read(path))
+            line = re.search(r"^  cancel-in-progress: (.+)$", block, re.MULTILINE)
+            self.assertTrue(line, "%s does not say whether to cancel" % path)
+            self.assertEqual(line.group(1).strip(), "false",
+                             "%s cancels a run that has already started, and the "
+                             "cancelled run writes red checks a later green cannot "
+                             "clear: %r" % (path, line.group(1).strip()))
+
+    def test_every_trigger_has_its_own_group(self):
+        """trigger في group حد تاني بيقطع الـrun اللي هو بيعيد الحكم عليه."""
         block = concurrency_block(read())
-        self.assertNotIn("cancel-in-progress: true", block,
-                         "a comment run cancels another comment run again")
+        group = re.search(r"^  group: (.+)$", block, re.MULTILINE).group(1)
+        self.assertIn("github.event_name", group,
+                      "the group does not separate the triggers, so one trigger "
+                      "cancels another: %r" % group)
+        self.assertIn("pull_request.head.sha", group,
+                      "the group does not name the head, so a run for one head "
+                      "waits behind a run for another: %r" % group)
+        self.assertIn("issue.number", group,
+                      "a comment run has no head in its payload and would share "
+                      "one group with every other comment: %r" % group)
+
+    def test_the_comment_path_never_lands_in_a_gate_run_s_group(self):
+        """#398: run التعليق والـrun اللي هو بيعيده كانوا في group واحد."""
+        block = concurrency_block(read())
+        group = re.search(r"^  group: (.+)$", block, re.MULTILINE).group(1)
+        self.assertNotIn("'comment' || 'gate'", group,
+                         "the group is still built from the two hand-written "
+                         "classes instead of the event that actually triggered "
+                         "it: %r" % group)
 
     def test_the_rehearsal_trigger_uses_the_same_group(self):
         def group_line(text):
@@ -940,22 +961,32 @@ class TheDecidingJob(unittest.TestCase):
         self.assertIn("issue_comment", condition,
                       "the condition does not name the event it is protecting: %r" % condition)
 
-    def test_a_cancelled_decision_is_not_reported_as_a_failed_verdict(self):
+    def test_a_cancelled_decision_writes_no_layer_failure(self):
+        """جوب اتلغي قبل ما يحكم ما كتبش حكم - لا أحمر ولا أخضر.
+
+        الشكل القديم كان بيسجّل `::error::verdict/code issued no verdict`، وده
+        أحمر على الـhead. والأحمر اللي كتبه run ملغي ما بيتشالش بـsuite أخضر
+        أحدث (حدود #398)، فالسطر ده كان بيقفل الدمج على head ما حدش حكم عليه
+        أصلًا. اللي بيتكتب بدل الفشل هو ولا حاجة: الجوب ما بيشتغلش، والـrun
+        اللي عدّى هو اللي بيحكم.
+        """
         text = read()
         for job, layer in (("verdict-code", "code"), ("verdict-readiness", "readiness")):
             block = job_block(text, job)
-            self.assertIn("DECIDED: ${{ needs.verdict.result }}", block,
-                          "%s cannot tell a cancelled decision from a failed one" % job)
-            cancelled = re.search(r'if \[ "\$\{DECIDED:-\}" = "cancelled" \]; then'
-                                  r'.*?exit 1', block, re.DOTALL)
-            self.assertTrue(cancelled,
-                            "%s reports a cancelled decision as a verdict on the code" % job)
-            message = re.search(r'::error::verdict/%s ([^"]+)"' % layer, cancelled.group(0))
-            self.assertTrue(message, "%s has no message for the cancelled case" % job)
-            self.assertIn("no verdict", message.group(1),
-                          "%s does not say that no verdict was issued: %r"
-                          % (job, message.group(1)))
-
+            line = re.search(r"^    if: (.+)$", block, re.MULTILINE)
+            self.assertTrue(line, "%s has no condition, so it runs on a cancelled "
+                                  "decision and reports one" % job)
+            condition = line.group(1).strip()
+            self.assertIn("needs.verdict.result != 'cancelled'", condition,
+                          "%s still runs when the decision was cancelled, and a "
+                          "cancelled job issues no verdict to report: %r"
+                          % (job, condition))
+            self.assertNotIn('= "cancelled"', block,
+                             "%s still has a branch that turns a cancelled "
+                             "decision into a check of its own" % job)
+            self.assertNotIn("::error::verdict/%s issued no verdict" % layer, block,
+                             "%s still writes a failure for a decision it never "
+                             "made" % job)
 
 class APassingContextSaysWhatItCounted(unittest.TestCase):
     """#536: فحص أخضر من غير سبب بيقدر يخبي بلوك مش مقروء.

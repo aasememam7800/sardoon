@@ -23,10 +23,14 @@ permissions:
   issues: read
 
 concurrency:
-  # Same shape as verdict-gate.yml: the pull request, and the event class, so a
-  # comment run and a gate run for one pull request never cancel each other.
-  group: verdict-gate-${{ github.event.pull_request.number || github.event.issue.number || github.event.merge_group.head_sha || github.run_id }}-${{ github.event_name == 'issue_comment' && 'comment' || 'gate' }}
-  cancel-in-progress: true
+  # Same shape as verdict-gate.yml, and the same reason it is worded that way
+  # there: a run that has started is never cancelled, because the checks a
+  # cancelled run already wrote stay red in a newer suite and a later green
+  # cannot clear them. A waiting run is replaced before it starts and has
+  # written nothing. The group is the head plus the trigger, so no trigger
+  # cancels the run it is re-deciding.
+  group: verdict-gate-${{ github.event.pull_request.head.sha || github.event.check_suite.head_sha || github.event.merge_group.head_sha || github.event.issue.number || github.run_id }}-${{ github.event_name }}
+  cancel-in-progress: false
 
 jobs:
   # Decides, and hands the two verdicts to the jobs below. The decision travels
@@ -127,7 +131,7 @@ jobs:
   verdict-code:
     name: verdict/code
     needs: verdict
-    if: always() && github.event_name != 'issue_comment'
+    if: always() && github.event_name != 'issue_comment' && needs.verdict.result != 'cancelled'
     runs-on: ubuntu-latest
     timeout-minutes: 5
     steps:
@@ -147,7 +151,7 @@ jobs:
   verdict-readiness:
     name: verdict/readiness
     needs: verdict
-    if: always() && github.event_name != 'issue_comment'
+    if: always() && github.event_name != 'issue_comment' && needs.verdict.result != 'cancelled'
     runs-on: ubuntu-latest
     timeout-minutes: 5
     steps:
