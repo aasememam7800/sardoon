@@ -2116,6 +2116,21 @@ class MainWindow(QtWidgets.QMainWindow):
             elif "model" in notes or "translate" in notes:
                 translated.state = stage_defs.SKIPPED
                 translated.result = tr("stage_result_skipped")
+        synced = pipeline.get(stage_defs.SYNC)
+        if synced is not None:
+            if auto.get("synced"):
+                # الحركة اللي حصلت من غير ما حد يطلبها: الصف بيقولها باسم
+                # الملف اللي اتكتب فعلًا، والأصل اللي الشخص شايفه لسه زي ما هو.
+                synced.result = tr("stage_result_synced") % os.path.basename(auto["synced"])
+            elif auto.get("sync_missing"):
+                # أداة ناقصة مش عيب في الملف ده: الجملة بتقول السبب، وأمر
+                # التسطيب مكانه جنب المفتاح اللي الشخص بيشتغل عليه.
+                synced.state = stage_defs.SKIPPED
+                synced.result = tr("stage_result_sync_missing")
+            else:
+                reason = str(auto.get("sync_reason") or "")
+                synced.state = stage_defs.SKIPPED
+                synced.result = reason or tr("stage_result_skipped")
         burned = pipeline.get(stage_defs.BURN)
         if burned is not None and auto.get("burned"):
             burned.result = tr("stage_result_ready")

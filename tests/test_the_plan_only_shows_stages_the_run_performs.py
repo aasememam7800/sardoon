@@ -55,22 +55,6 @@ class ThePlanOnlyHoldsStagesTheRunPerforms(unittest.TestCase):
                         self.assertIn(stage_id, stages.AUTOMATIC,
                                       "a planned stage the run does not perform: %r" % (stage_id,))
 
-    def test_the_setting_that_asked_for_the_timing_stage_plans_nothing(self):
-        self.assertNotIn("sync", stages.plan({"sync_after": True}, "transcribe_translate", True),
-                         "there is no automatic sync, so there is no stage for it")
-
-    def test_the_timing_stage_is_not_in_the_vocabulary_at_all(self):
-        # المرحلة اتشالت من القاموس، مش مخفية: مفيش معرف ولا عنوان ولا رسالة
-        self.assertFalse(hasattr(stages, "SYNC"))
-        self.assertNotIn("sync", stages.ORDER)
-        self.assertNotIn("sync", stages.TITLES)
-        self.assertNotIn("sync", stages.MESSAGES)
-
-    def test_the_sync_message_cannot_start_a_stage(self):
-        # المحرك بيبعت الرسالة دي من زرار المحرر؛ لو وصلت لخط تلقائي، مش
-        # هتلاقي مرحلة تعلّمها - والبديل كان مرحلة تفضل «جايّة» للأبد.
-        self.assertEqual(stages.classify("Syncing the subtitles with the audio..."), "")
-
     def test_the_plan_keeps_the_order_the_run_takes(self):
         planned = stages.plan(EVERYTHING, "transcribe_translate", has_video=True)
         self.assertEqual(planned, sorted(planned, key=stages.ORDER.index),

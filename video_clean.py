@@ -1622,6 +1622,61 @@ def reserved_bytes():
     return total
 
 
+def ffsubsync_command(video, srt, target):
+    """أمر المزامنة: جوّه الحزمة البرنامج بينده نفسه، وبرّه بينده موديول ffsubsync."""
+    if FROZEN:
+        return [sys.executable, "--ffsubsync", video, "-i", srt, "-o", target]
+    return [console_python(), "-m", "ffsubsync.ffsubsync", video, "-i", srt, "-o", target]
+
+
+def sync_subtitles(video, srt, job=None, on_status=None):
+    """بيزامن ترجمة مع صوت الفيديو ويرجّع الملف الجديد اللي جنبها.
+
+    من غير واجهة: نفس الأمر اللي زرار المحرر بينفّذه، عشان الخط التلقائي
+    والزرار ما يختلفوش في الحاجة اللي بيتنادوا بيها.
+    """
+    target = str(srt) + ".synced.srt"
+    job = job or {"cancel": threading.Event(), "proc": None}
+    if on_status:
+        on_status("Syncing the subtitles with the audio...")
+    command = ffsubsync_command(video, srt, target)
+    log("Syncing: " + " ".join(command))
+    run_cmd(command, job)
+    if not os.path.exists(target):
+        raise RuntimeError("Sync failed: no output file")
+    return target
+
+
+def sync_for_burn(srt, video, settings, run=None, on_status=None):
+    """القرار الواحد للمزامنة قبل الحرق، في الواجهتين.
+
+    بيرجّع {"srt": الملف اللي الحرق يقراه، "synced": الملف المزامن أو ""،
+    "missing": True لو الأداة مش موجودة، "reason": سبب الفشل أو ""}.
+
+    القاعدة هنا مرة واحدة: المفتاح شغال افتراضيًا؛ الأداة الناقصة مش فشل
+    ومش بتكلّف الحرق؛ الفشل بيتسجّل بسببه والحرق بيكمّل بالترجمة الأصلية؛
+    والأصل ما بيتلمسش - المزامن بيتكتب جنبه.
+    """
+    result = {"srt": srt, "synced": "", "missing": False, "reason": ""}
+    if not (settings or {}).get("sync_after", True):
+        return result
+    if not ffsubsync_available():
+        result["missing"] = True
+        result["reason"] = "ffsubsync is not installed"
+        return result
+    try:
+        synced = (run or sync_subtitles)(video, srt, on_status=on_status)
+    except Cancelled:
+        raise
+    except Exception as error:
+        log("Syncing failed:\n" + traceback.format_exc())
+        result["reason"] = str(error)[:300] or error.__class__.__name__
+        return result
+    result["srt"] = synced
+    result["synced"] = synced
+    return result
+
+
 def take_saved_work(work):
     """بينقل اللي محاولة سابقة سيبته لفولدر التشغيل ده، لو الفيديو هو هو.
 
@@ -4108,6 +4163,12 @@ class App:
                        variable=self.auto_var, command=self.on_auto,
                        bg="#ffffff", fg="#585254", font=("Segoe UI", 10), anchor="e",
                        activebackground="#ffffff", selectcolor="#ffffff").pack(side="right")
+        self.sync_after_var = tk.BooleanVar(value=bool(self.settings.get("sync_after", True)))
+        tk.Checkbutton(auto_row, text=t("Sync the timing with the audio before burning"),
+                       variable=self.sync_after_var, command=self.on_sync_after,
+                       bg="#ffffff", fg="#585254", font=("Segoe UI", 10), anchor="e",
+                       activebackground="#ffffff", selectcolor="#ffffff").pack(side="right",
+                                                                                padx=(0, 12))
         auto_row2 = tk.Frame(outer, bg="#ffffff")
         auto_row2.pack(fill="x", pady=(4, 0))
         tk.Label(auto_row2, text=t("Also translate to"), bg="#ffffff", fg="#251f21",
@@ -4824,6 +4885,11 @@ class App:
         save_settings(self.settings)
         log("Clean-audio video: %s" % self.settings["clean_video"])
 
+    def on_sync_after(self):
+        self.settings["sync_after"] = bool(self.sync_after_var.get())
+        save_settings(self.settings)
+        log("Sync the timing before burning: %s" % self.settings["sync_after"])
+
     def on_auto(self):
         self.settings["auto_flow"] = bool(self.auto_var.get())
         save_settings(self.settings)
@@ -4967,9 +5033,21 @@ class App:
                 if self.job["cancel"].is_set():
                     # الإلغاء وسط الترجمة كان بيكمّل للحرق كأن مفيش حاجة حصلت
                     raise Cancelled()
+        # نفس القرار اللي في الخط التلقائي في Qt: المزامنة بعد الترجمة وقبل
+        # الحرق، والحرق بياخد الملف المزامن، والأصل ما بيتلمسش.
+        sync_result = sync_for_burn(srt_path, video, self.settings,
+                                    on_status=lambda text: self.ui(
+                                        lambda: self.set_status(text)))
+        if sync_result["synced"]:
+            log("Synced before the burn: " + sync_result["synced"])
+        elif sync_result["missing"]:
+            log("Automatic syncing skipped: ffsubsync is not installed")
+        elif sync_result["reason"]:
+            log("Automatic syncing failed: " + sync_result["reason"])
+        burn_srt = sync_result["srt"]
         if not has_video_stream(video):
             log("Audio input - skipping the burn step")
-            # set_status هنا بيتمسح لأن finish بيحط رسالته في نفس الطابور،
+            # set_status هنا بيتمسح لأن finish بيحط رسالته في نفس الطابور,
             # فبنخزّن العلم ورسالة آخر التشغيل هي اللي بتشرح
             if self.settings.get("auto_burn", True):
                 self.burn_skipped_audio = True
@@ -4977,9 +5055,9 @@ class App:
             self.ui(self.start_auto_burn)
             target_path = None
             try:
-                target_path = burn_subs(video, srt_path, self.job,
+                target_path = burn_subs(video, burn_srt, self.job,
                                         lambda text: self.ui(lambda: self.set_status(text)),
-                                        style=self.auto_style(srt_path),
+                                        style=self.auto_style(burn_srt),
                                         top=str(self.settings.get("position", "Bottom")).lower() == "top")
                 log("Burning finished: " + target_path)
                 self.burned_any = True

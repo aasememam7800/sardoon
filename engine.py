@@ -1178,6 +1178,9 @@ AUTO_NOTE_NO_VIDEO = "no_video"
 AUTO_NOTE_BURN = _filestate.NOTE_BURN
 AUTO_NOTE_BLOCKED = "blocked_cues"
 AUTO_NOTE_ALREADY = _filestate.NOTE_ALREADY
+# المزامنة اتطلبت وما حصلتش: السبب بيتكتب في notes وفي out["sync_reason"]،
+# عشان صف المرحلة يقول ليه بدل ما يسكت.
+AUTO_NOTE_SYNC = "sync"
 AUTO_NOTE_TRANSLATE_FAILED = _filestate.NOTE_TRANSLATE_FAILED
 
 
@@ -1463,7 +1466,8 @@ def auto_after(video, srt, settings, on_status, job=None, progress=None,
     cancel = job.get("cancel") or threading.Event()
     on_status = on_status or (lambda text: None)
     progress = progress or (lambda *args: None)
-    out = {"srt": srt, "lines": 0, "translated": "", "burned": "", "notes": [],
+    out = {"srt": srt, "lines": 0, "translated": "", "burned": "", "synced": "",
+           "sync_reason": "", "sync_missing": False, "notes": [],
            "errors": [], "state": _filestate.DONE, "already_in": "", "engine": "",
            "translation": ""}
 
@@ -1596,6 +1600,30 @@ def auto_after(video, srt, settings, on_status, job=None, progress=None,
                 log_exception("Automatic translation failed")
                 note(AUTO_NOTE_TRANSLATE_FAILED, step=AUTO_NOTE_TRANSLATE, error=error)
 
+    # المزامنة بعد الترجمة وقبل الحرق: الترجمة هي اللي بتتحرك مع الصوت، والحرق
+    # بياخد النسخة المزامنة. الأصل ما بيتلمسش - بيتكتب `name.synced.srt` جنبه،
+    # والحرق بيقرا منها، فاللي الشخص كتبه أو عدّله بيفضل زي ما هو.
+    # القرار في video_clean.sync_for_burn، عشان Tk وQt يقولوا نفس الحاجة:
+    # إحنا هنا بنمرّر بس النسخة اللي عندنا من نداء المزامنة.
+    synced = _vc.sync_for_burn(
+        srt, video, settings, on_status=on_status,
+        run=lambda video_path, srt_path, on_status=None: sync_with_video(
+            srt_path, video_path, on_status=on_status, cancel=cancel))
+    burn_srt = synced["srt"]
+    if synced["synced"]:
+        out["synced"] = synced["synced"]
+        _vc.log("Synced before the burn: " + synced["synced"])
+    elif synced["missing"]:
+        # أداة ناقصة مش خطوة وقعت: الرمز بيتسجّل عشان الصف يقول السبب، ومن غير
+        # error - لأن قايمة أخطاء الملف معناها إن حاجة اتجرّبت ووقعت.
+        out["sync_missing"] = True
+        out["sync_reason"] = synced["reason"]
+        out["notes"].append(AUTO_NOTE_SYNC)
+        out["state"] = _filestate.state_for(out["notes"])
+    elif synced["reason"]:
+        out["sync_reason"] = synced["reason"]
+        note(AUTO_NOTE_SYNC, step=AUTO_NOTE_SYNC, error=synced["reason"])
+
     if not has_video_stream(video):
         _vc.log("Audio input - skipping the burn step")
         # ملف صوت: مفيش حرق أصلاً، فالحالة تفضل «تم» والملاحظة للشرح بس
@@ -1629,7 +1657,8 @@ def auto_after(video, srt, settings, on_status, job=None, progress=None,
             _vc.log("Burning the source text: there is no translation for this file")
         on_status(_i18n.t("Burning the subtitles into the video (re-encode, takes time)"))
         try:
-            out["burned"] = burn(video, srt, job, on_status, auto_style(settings, srt),
+            out["burned"] = burn(video, burn_srt, job, on_status,
+                                 auto_style(settings, burn_srt),
                                  top=str(settings.get("position", "Bottom")).lower() == "top")
             _vc.log("Burning finished: " + out["burned"])
         except _vc.Cancelled:
@@ -2398,6 +2427,9 @@ def outputs_for(video, srt="", txt="", extras=(), burned=""):
         elif name.endswith("_subtitled.mp4"):
             add("burned", path)
     add("srt", srt)
+    # الملف المزامن مخرج حقيقي: الحرق بيقراه، واللي بيدوّر عليه لازم يلاقيه
+    # في القايمة مش مخبّي جنب الترجمة.
+    add("synced", str(srt or "") + ".synced.srt" if srt else "")
     add("txt", txt)
     add("burned", burned)
     return out
