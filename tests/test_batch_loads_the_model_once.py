@@ -148,6 +148,9 @@ class RecordingEngine(object):
     def completeness_for(self, srt):
         return {}
 
+    def output_fallbacks_for(self, srt):
+        return []
+
 
 class WorkerBatchTests(unittest.TestCase):
     """العامل هو اللي بيفتح الدفعة: كل ملف في القايمة بياخد نفسها، وبتتقفل في الآخر."""

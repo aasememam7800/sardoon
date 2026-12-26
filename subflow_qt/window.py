@@ -1984,7 +1984,11 @@ class MainWindow(QtWidgets.QMainWindow):
         # حالة المحرك هي الأصل: "تم" بتحصل لو مفيش سبب للمراجعة من المحرك ولا منا
         entry.phase = str(info.get("state") or "")
         entry.tail = dict(info.get("tail") or {})
-        needs_eye = bool(low) or entry.phase in ("done_check_tail",)
+        # مخرج إضافي ناقص بيحتاج عين: الملف اللي الشخص طلبه مش موجود،
+        # وده زي آخر مبتور - الحالة مش «تم» وخلاص.
+        needs_eye = (bool(low)
+                     or entry.phase in tuple(filestate.REVIEW)
+                     + (filestate.DONE_WITHOUT_EXTRAS,))
         if entry.phase == filestate.NO_SPEECH:
             # مفيش كلام في الملف: ده مش «تم» ومش فشل. المحرك قالها بالظبط،
             # والصف بيقولها زي ما هي بدل ما يحسبها من عدّاد فضل صفر.

@@ -96,6 +96,7 @@ import types
 import secrets
 import os
 import resume_marker
+import filestate
 import queue
 
 import atomic_write as _atomic
@@ -1643,6 +1644,31 @@ def _remove_quietly(path):
         diag.swallowed()
 
 
+# الحاويات اللي بنسيب فيها النسخة النضيفة: اللي المصدر فيه بيفضل زي ما هو،
+# ومفيش حاوية بتاخد أي كوديك بالنسخ المباشر غير mkv.
+COPY_CONTAINERS = (".mp4", ".m4v", ".mov", ".mkv", ".webm", ".avi")
+
+
+def clean_copy_suffix(video):
+    """امتداد النسخة النضيفة: نفس حاوية المصدر، وmkv لو المصدر مش معروف."""
+    suffix = os.path.splitext(video or "")[1].lower()
+    return suffix if suffix in COPY_CONTAINERS else ".mkv"
+
+
+def _output_failed(path, fallbacks, step, log_text, on_status, message):
+    """المالك الوحيد لمخرج إضافي فشل: الملف يختفي والحالة تعرف.
+
+    الملف الناقص بالاسم النهائي بيبان كأنه ناتج، واللي بيفتحه بيلاقي حاجة
+    نص مكتوبة. فالفشل بيشيل الملف ويكتب الرمز اللي `filestate` بيقراه، عشان
+    الحالة والملف يتغيّروا مع بعض مش واحد منهم بس.
+    """
+    _remove_quietly(path)
+    fallbacks.append({"step": step, "reason": "failed"})
+    if log_text:
+        log(log_text)
+    on_status(msg(message))
+
+
 def clock_text(seconds):
     """وقت زي الساعة 2:14، من غير كلام مترجم، عشان يتحرك أثناء الشغل."""
     seconds = int(max(0, seconds))
@@ -2398,21 +2424,23 @@ def _process_one(video, settings, job, on_status, on_progress, on_cue, work, bat
     elif settings.get("clean_video"):
         on_status(msg("Building the clean-audio video"))
         report(20)
-        clean_path = os.path.join(OUT_DIR, name + "_clean.mp4")
+        clean_path = os.path.join(OUT_DIR, name + "_clean" + clean_copy_suffix(video))
         try:
             run_cmd([ffmpeg, "-y", "-i", video, "-i", speech,
                      "-map", "0:v:0", "-map", "1:a:0", "-c:v", "copy",
                      "-c:a", "aac", "-b:a", "192k", "-shortest", clean_path], job)
             extras.append(clean_path)
         except Cancelled:
-            # نفس القاعدة: mp4 ناقص بالاسم النهائي بيبان كأنه ناتج
+            # نفس القاعدة: ملف ناقص بالاسم النهائي بيبان كأنه ناتج
             _remove_quietly(clean_path)
             raise
         except Exception:
-            log("Building the clean video failed:\n%s\nLast command: %s" % (
-                traceback.format_exc(), LAST_COMMAND))
-            output_fallbacks.append({"step": "clean_video", "reason": "failed"})
-            on_status(msg("The clean-audio video could not be built, so this file has no clean copy"))
+            _output_failed(
+                clean_path, output_fallbacks, filestate.NOTE_CLEAN,
+                "Building the clean video failed:\n%s\nLast command: %s" % (
+                    traceback.format_exc(), LAST_COMMAND),
+                on_status,
+                "The clean-audio video could not be built, so this file has no clean copy")
 
     if settings.get("audio_only") and not has_video_stream(video):
         # المدخل صوت أصلاً، فنسخة تانية منزوعة الضوضاء منه بتبان أردأ من الأصل
@@ -2423,9 +2451,11 @@ def _process_one(video, settings, job, on_status, on_progress, on_cue, work, bat
             shutil.copyfile(speech, audio_path)
             extras.append(audio_path)
         except Exception:
-            log("Copying the audio failed:\n%s" % traceback.format_exc())
-            output_fallbacks.append({"step": "audio_copy", "reason": "failed"})
-            on_status(msg("The audio copy could not be written, so this file has no separate audio"))
+            _output_failed(
+                audio_path, output_fallbacks, filestate.NOTE_AUDIO_COPY,
+                "Copying the audio failed:\n%s" % traceback.format_exc(),
+                on_status,
+                "The audio copy could not be written, so this file has no separate audio")
 
     note = msg("Loading the transcription model (first time it downloads)")
     on_status(note)

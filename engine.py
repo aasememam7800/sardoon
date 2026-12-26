@@ -109,6 +109,11 @@ def completeness_for(srt_path):
     return _qc.completeness_for(srt_path)
 
 
+def output_fallbacks_for(srt_path):
+    """المخارج الإضافية اللي فشلت، من تقرير الثقة اللي جنب الترجمة."""
+    return _qc.output_fallbacks_for(srt_path)
+
+
 def friendly_error(error):
     return _vc.friendly_error(error)
 
@@ -2326,7 +2331,10 @@ def outputs_for(video, srt="", txt="", extras=(), burned=""):
     add("music", os.path.join(separated, "no_vocals.wav"))
     for path in list(extras or []):
         name = str(path).lower()
-        if name.endswith("_clean.mp4"):
+        # النسخة النضيفة بقت بحاوية المصدر (webm يفضل webm)، فالفحص على
+        # اللاحقة `_clean` والامتداد اللي المصدر بيسمح بيه، مش على mp4 بس.
+        stem, suffix = os.path.splitext(name)
+        if stem.endswith("_clean") and suffix in _vc.COPY_CONTAINERS:
             add("clean_video", path)
         elif name.endswith(".wav"):
             add("audio_copy", path)

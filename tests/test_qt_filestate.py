@@ -42,6 +42,7 @@ class PhaseLabelTest(unittest.TestCase):
             filestate.DONE_WITHOUT_BURN: "state_without_burn",
             filestate.DONE_WITHOUT_TRANSLATION_AND_BURN: "state_without_translation_and_burn",
             filestate.DONE_CHECK_TAIL: "state_check_tail",
+            filestate.DONE_WITHOUT_EXTRAS: "state_without_extras",
             filestate.FAILED: "state_failed",
         }
         for phase, key in cases.items():
@@ -65,10 +66,10 @@ class QueueCountsTest(unittest.TestCase):
         cls.app = QtWidgets.QApplication.instance() or QtWidgets.QApplication([])
         i18n.load()
 
-    def make(self):
+    def make(self, behavior=None):
         from subflow_qt import theme
         from subflow_qt.window import MainWindow
-        engine = FakeEngine()
+        engine = FakeEngine(behavior)
         theme.apply(self.app, True, 100)
         window = MainWindow(engine, engine.load_settings())
         window.show()
@@ -133,6 +134,20 @@ class QueueCountsTest(unittest.TestCase):
         window.workspace.queue.refresh_summary()
         self.assertNotIn(tr("state_partial").split("%")[0].strip(),
                          window.workspace.queue.summary_states.text())
+
+    def test_a_missing_extra_reaches_the_row(self):
+        """مخرج إضافي فشل: الصف بيقولها، مش «تم» وخلاص.
+
+        العيب كان إن الفشل بيتكتب في تقرير الثقة ومحدش بيقراه، فالصف يقول
+        «تم» والشخص يدوّر على نسخة نضيفة مش موجودة.
+        """
+        window = self.make({"output_fallbacks": ["clean_video"]})
+        window.add_paths([make_video(None, "extra.mp4")])
+        window.start_batch()
+        self.assertTrue(wait_until(self.app, lambda: not window.is_busy(), timeout=20))
+        entry = window.batch.files[0]
+        self.assertEqual(entry.phase, filestate.DONE_WITHOUT_EXTRAS)
+        self.assertEqual(entry.state, "review")
 
     def test_a_run_records_the_engine_state_and_a_tail_goes_to_review(self):
         window = self.make()
