@@ -507,6 +507,10 @@ class FakeEngine(object):
         self.pack_running = False
         return True
 
+    def output_fallbacks_for(self, srt):
+        """المخارج الإضافية اللي فشلت، زي اللي المحرك بيقراه من التقرير."""
+        return list(self.behavior.get("output_fallbacks") or [])
+
     def completeness_for(self, srt):
         """حكم اكتمال التفريغ زي اللي المحرك بيكتبه في تقرير الثقة."""
         verdict = self.behavior.get("tail")

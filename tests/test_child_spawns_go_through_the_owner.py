@@ -42,6 +42,7 @@ ALLOWED = {
     ("selftest.py", "run"): (1, "the app self-test running one command and waiting"),
     ("video_clean.py", "probe_audio_offset"): (1, "an ffprobe probe, awaited"),
     ("video_clean.py", "video_track"): (1, "an ffprobe probe, awaited"),
+    ("video_clean.py", "video_codec"): (1, "an ffprobe probe, awaited"),
     ("video_clean.py", "audio_codecs"): (1, "an ffprobe probe, awaited"),
     ("video_clean.py", "chosen_audio_track"): (1, "an ffprobe probe, awaited"),
     ("video_clean.py", "probe_video"): (1, "an ffmpeg probe, awaited"),
