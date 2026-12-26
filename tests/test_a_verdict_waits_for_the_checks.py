@@ -304,6 +304,41 @@ class TheGateCanReadWhatItOpens(unittest.TestCase):
         self.assertIsNone(missing, "a file that is not there produced a set")
         self.assertIsNone(reason)
 
+    def test_the_list_is_derived_from_the_gate_not_kept_by_hand(self):
+        """القايمة اللي فوق مكتوبة بالإيد، والملف الجديد اللي البوابة تفتحه هرب.
+
+        الفحص هنا بيلف على الاتجاه التاني: بيقرا ملفات البوابة نفسها وبيطلّع
+        المسارات اللي بتفتحها، وبيفشل لو واحد منهم مش في القايمة أو مش في
+        sparse checkout. من غير الاتجاه ده، أي تبعية جديدة تتضاف في البوابة بس
+        بتعدّي كل التستات وتفشل في CI زي #594 بالظبط.
+        """
+        import re
+        opened = set()
+        for source in ("tools/verdict_gate.py", "tools/verdict_record.py"):
+            path = os.path.join(ROOT, source)
+            if not os.path.exists(path):
+                continue
+            with open(path, encoding="utf-8") as handle:
+                text = handle.read()
+            for name in re.findall(r"['\"]([\w./-]+\.(?:json|txt|md))['\"]", text):
+                if os.path.exists(os.path.join(ROOT, name)):
+                    opened.add(name)
+        self.assertTrue(opened, "no file paths found in the gate's own code")
+        unknown = sorted(opened - set(self.GATE_READS))
+        self.assertEqual(unknown, [],
+                         "the gate opens files the checked list does not name: %r"
+                         % (unknown,))
+        root = os.path.join(ROOT, ".github", "workflows")
+        for name in self.WORKFLOWS:
+            with open(os.path.join(root, name), encoding="utf-8") as handle:
+                text = handle.read()
+            block = text.split("sparse-checkout: |", 1)[1]
+            block = block.split("sparse-checkout-cone-mode", 1)[0]
+            for needed in sorted(opened):
+                self.assertIn(needed, block,
+                              "%s does not check out %s, and the gate opens it"
+                              % (name, needed))
+
 
 class ARecordFromTheFutureCannotOrderTheLayers(unittest.TestCase):
     """ريكورد بتاريخ لسه ما جاش مش شهادة، والترتيب مايتقررش بساعة.
@@ -347,3 +382,22 @@ if __name__ == "__main__":
     unittest.main()
 
 
+
+class TheDecisionsAreNumberedOnce(unittest.TestCase):
+    """أرقام القرارات متتابعة وبلا تكرار."""
+
+    def test_the_numbers_are_contiguous_and_unique(self):
+        import re
+        path = os.path.join(ROOT, "DECISIONS.md")
+        with open(path, encoding="utf-8") as handle:
+            text = handle.read()
+        numbers = [int(value) for value in re.findall(r"^([0-9]+)\. ", text, re.M)]
+        self.assertTrue(numbers, "no numbered decisions found")
+        duplicates = sorted(n for n in set(numbers) if numbers.count(n) > 1)
+        self.assertEqual(duplicates, [],
+                         "two decisions share a number: %r" % (duplicates,))
+        # التتابع مش الترتيب: ٢٩ و٣٠ قاعدين بعد ٣٥ من دمج أقدم، وده مش تكرار
+        # ولا فجوة - الترتيب في الملف حاجة تانية، والفحص هنا على الأرقام.
+        self.assertEqual(sorted(numbers), list(range(1, max(numbers) + 1)),
+                         "the decisions are not numbered 1..%d: %r"
+                         % (max(numbers), sorted(numbers)))
