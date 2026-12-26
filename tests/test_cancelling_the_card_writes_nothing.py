@@ -63,6 +63,63 @@ class CancelIsARealCancel(WorkspaceFixture, unittest.TestCase):
         self.assertEqual(window.batch.mode, MODE_TRANSLATE,
                          "Start did not apply the mode the card showed")
 
+    def test_a_translate_run_is_refused_when_the_translation_engine_is_missing(self):
+        """الاتجاه الأول: الوضع المخزّن «نسخ فقط» والبطاقة على «ترجمة».
+
+        المحرك مش موجود، والقراية القديمة كانت بتعفيه بإعفاء «نسخ فقط» لأنها
+        بتقرا الوضع المخزّن، فالتشغيل يبدأ ومحرك الترجمة ناقص. الصح إنه يترفض
+        وما يتبعتش طلب بدء.
+        """
+        from subflow_qt.preflight import MODE_TRANSLATE
+        from subflow_qt.state import MODE_TRANSCRIBE
+        window, dialog = self.open_card()
+        folder, (video,) = self.files("clip.mp4")
+        window.add_paths([video])
+        batch = window.batch
+        batch.mode = MODE_TRANSCRIBE
+        batch.engine.engine_run_problem = lambda *rest: "engine_missing"
+        asked = []
+        dialog.startRequested.connect(lambda: asked.append(1))
+        dialog.modes.select(MODE_TRANSLATE)
+        dialog.start_btn.setEnabled(True)
+        dialog.start_btn.click()
+        self.assertEqual(asked, [],
+                         "a translate run started with the translation engine missing")
+
+    def test_a_copy_only_run_is_not_blocked_by_the_missing_engine_of_the_stored_mode(self):
+        """الاتجاه التاني، وهو اللي بيخلي البرنامج يقول لأ لحاجة يقدر عليها.
+
+        الوضع المخزّن «تفريغ + ترجمة» ومحرك الترجمة مش موجود، والشخص اختار «نسخ
+        فقط». النسخ مش محتاج المحرك ده، فالبدء لازم يبقى مفتوح - وعلى الشجرة
+        اللي قبل الفكس الزرار كان بيتقفل ويقول إن المحرك ناقص.
+        """
+        from subflow_qt.preflight import MODE_TRANSCRIBE
+        from subflow_qt.state import MODE_TRANSCRIBE_TRANSLATE
+        window, dialog = self.open_card()
+        folder, (video,) = self.files("clip.mp4")
+        window.add_paths([video])
+        batch = window.batch
+        batch.mode = MODE_TRANSCRIBE_TRANSLATE
+        batch.engine.engine_run_problem = lambda *rest: "engine_missing"
+        asked = []
+        dialog.startRequested.connect(lambda: asked.append(1))
+        dialog.modes.select(MODE_TRANSCRIBE)
+        self.assertTrue(dialog._sync_start_state(),
+                        "the card refused a copy-only run for an engine it does not need")
+        dialog.start_btn.click()
+        self.assertEqual(len(asked), 1, "a copy-only run that needs no engine was not started")
+
+    def test_a_second_press_before_the_run_begins_asks_for_one_run(self):
+        # الشاشة بتفضل مفتوحة لحد آخر _start، فالزرار ممكن يتداس مرتين قبل ما
+        # التشغيل يبدأ. الضغطة التانية مش طلب تاني: الزرار بيتقفل بعد الطلب.
+        window, dialog = self.open_startable_card()
+        asked = []
+        dialog.startRequested.connect(lambda: asked.append(1))
+        dialog.start_btn.click()
+        dialog.start_btn.click()
+        self.assertEqual(len(asked), 1,
+                         "two presses on Start asked for two runs")
+
 
 
 @unittest.skipUnless(HAVE_QT, "PySide6 not installed")
