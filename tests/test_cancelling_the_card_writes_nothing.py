@@ -63,6 +63,27 @@ class CancelIsARealCancel(WorkspaceFixture, unittest.TestCase):
         self.assertEqual(window.batch.mode, MODE_TRANSLATE,
                          "Start did not apply the mode the card showed")
 
+    def test_start_asks_the_engine_of_the_mode_the_person_chose(self):
+        # الفحص بيسأل عن المحرك اللي التشغيل هيمشي بيه، والوضع هو اللي بيحدده.
+        # قبل #586 كان الوضع بيتكتب في اللحظة اللي الشخص بيدوس فيها، فالفحص كان
+        # بيسأل عن محرك الوضع الجديد. لما الكتابة اتأجلت لـStart، الفحص بقى
+        # بيقرا الوضع القديم: بطاقة على «ترجمة» عدّت فحص محرك «تفريغ»، والتشغيل
+        # بدأ بمحرك مش متحقق منه. الرجوع بالفكس بيخلي asked تبقى [1].
+        from subflow_qt.preflight import MODE_TRANSLATE
+        window, dialog = self.open_card()
+        batch = window.batch
+        batch.run_engine = (lambda: "translate-only" if batch.mode == MODE_TRANSLATE
+                            else "local")
+        batch.engine.engine_run_problem = (
+            lambda name, *rest: "no_route" if name == "translate-only" else "")
+        asked = []
+        dialog.startRequested.connect(lambda: asked.append(1))
+        dialog.modes.buttons[MODE_TRANSLATE].click()
+        dialog.start_btn.setEnabled(True)
+        dialog.start_btn.click()
+        self.assertEqual(asked, [],
+                         "Start began a run with an engine the check never saw")
+
 
 
 @unittest.skipUnless(HAVE_QT, "PySide6 not installed")
