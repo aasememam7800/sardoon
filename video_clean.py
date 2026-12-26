@@ -204,6 +204,7 @@ def is_audio(path):
 
 
 _VIDEO_TRACK_CACHE = {}
+_VIDEO_CODEC_CACHE = {}
 
 
 
@@ -1644,15 +1645,127 @@ def _remove_quietly(path):
         diag.swallowed()
 
 
-# الحاويات اللي بنسيب فيها النسخة النضيفة: اللي المصدر فيه بيفضل زي ما هو،
-# ومفيش حاوية بتاخد أي كوديك بالنسخ المباشر غير mkv.
-COPY_CONTAINERS = (".mp4", ".m4v", ".mov", ".mkv", ".webm", ".avi")
+# الحاويات اللي بنسيب فيها النسخة النضيفة، والكوديك اللي كل واحدة بتقبله
+# للصوت اللي بيتكتب (الصوت المنزوع الضوضاء wav، فلازم يتكوّد).
+CONTAINER_AUDIO = {
+    ".mp4": ("aac", "192k"),
+    ".m4v": ("aac", "192k"),
+    ".mov": ("aac", "192k"),
+    ".mkv": ("aac", "192k"),
+    ".avi": ("libmp3lame", "192k"),
+    ".webm": ("libopus", "160k"),
+}
+# كل حاوية والفيديو اللي بتقبله بالنسخ المباشر. اللي مش في القايمة ده بتروح
+# mkv، لأن mkv هي الوحيدة اللي بتاخد أي كوديك بالنسخ.
+CONTAINER_VIDEO = {
+    ".mp4": ("h264", "hevc", "av1", "mpeg4", "vp9"),
+    ".m4v": ("h264", "hevc"),
+    ".mov": ("h264", "hevc", "mpeg4", "prores"),
+    ".avi": ("mpeg4", "h264"),
+    ".webm": ("vp8", "vp9", "av1"),
+}
+COPY_CONTAINERS = tuple(CONTAINER_AUDIO)
+
+
+def video_codec(path):
+    """كوديك الفيديو في الملف، أو None لو ffprobe مش موجود أو مش قادر يقول."""
+    name = str(path or "")
+    try:
+        stat = os.stat(name)
+        key = "%s|%d|%d" % (os.path.abspath(name), stat.st_size, int(stat.st_mtime))
+    except Exception:
+        key = os.path.abspath(name)
+    if key in _VIDEO_CODEC_CACHE:
+        return _VIDEO_CODEC_CACHE[key]
+    codec = None
+    try:
+        probe = tool_path("ffprobe")
+        if probe:
+            done = subprocess.run(
+                [probe, "-v", "error",
+                 "-select_streams", "v:0",
+                 "-show_entries", "stream=codec_name",
+                 "-of", "csv=p=0", name],
+                stdout=subprocess.PIPE, stderr=subprocess.DEVNULL,
+                creationflags=NO_WINDOW, timeout=30)
+            if done.returncode == 0:
+                text = (done.stdout or b"").decode("utf-8", "replace").strip()
+                codec = text.splitlines()[0].strip().lower() if text else None
+    except Exception:
+        log("Could not read the video codec:\n" + traceback.format_exc())
+    _VIDEO_CODEC_CACHE[key] = codec
+    return codec
+
+
+def clean_copy_plan(video):
+    """امتداد النسخة النضيفة وكوديك صوتها: اللي الأمر يقدر يكتبه فعلًا.
+
+    الاسم بيتاخد من حاوية المصدر بس لو الحاوية دي بتاخد كوديك الفيديو بالنسخ
+    وبتاخد الصوت اللي بنكتبه. WebM مش بتاخد AAC (ffmpeg بيخرج 234)، وmov مش
+    بتاخد VP9، فالاتنين بيروحوا mkv. الاختيار ده بيتقاس في تست بيشغّل ffmpeg
+    على webm حقيقي، مش على اسم الدالة.
+    """
+    suffix = os.path.splitext(str(video or ""))[1].lower()
+    codec = video_codec(video)
+    allowed = CONTAINER_VIDEO.get(suffix)
+    if allowed and (codec is None or codec in allowed):
+        audio, rate = CONTAINER_AUDIO[suffix]
+        return suffix, ["-c:a", audio, "-b:a", rate]
+    return ".mkv", ["-c:a", "aac", "-b:a", "192k"]
 
 
 def clean_copy_suffix(video):
-    """امتداد النسخة النضيفة: نفس حاوية المصدر، وmkv لو المصدر مش معروف."""
-    suffix = os.path.splitext(video or "")[1].lower()
-    return suffix if suffix in COPY_CONTAINERS else ".mkv"
+    """امتداد النسخة النضيفة بس، من نفس القرار."""
+    return clean_copy_plan(video)[0]
+
+
+def _build_clean_copy(ffmpeg, video, speech, name, job, on_status, extras, fallbacks):
+    """النسخة النضيفة: اسم محجوز، كتابة على ملف مؤقت، والاسم النهائي بعد النجاح."""
+    suffix, audio_args = clean_copy_plan(video)
+    wanted = os.path.join(OUT_DIR, name + "_clean" + suffix)
+    path, temp = claim_output(wanted)
+    try:
+        run_cmd([ffmpeg, "-y", "-i", video, "-i", speech,
+                 "-map", "0:v:0", "-map", "1:a:0", "-c:v", "copy"]
+                + audio_args + ["-shortest", temp], job)
+        # الاسم النهائي بيتولد بعد نجاح الأمر بس: قتل العملية في النص بيسيب
+        # الملف المؤقت، مش ملف ناقص لابس اسم ناتج جاهز.
+        os.replace(temp, path)
+        extras.append(path)
+        return path
+    except Cancelled:
+        _remove_quietly(temp)
+        raise
+    except Exception:
+        _output_failed(
+            temp, fallbacks, filestate.NOTE_CLEAN,
+            "Building the clean video failed:\n%s\nLast command: %s" % (
+                traceback.format_exc(), LAST_COMMAND),
+            on_status,
+            "The clean-audio video could not be built, so this file has no clean copy")
+        return ""
+
+
+def _copy_audio_output(speech, name, on_status, extras, fallbacks):
+    """نسخة الصوت المنفصلة، بنفس القاعدة: حجز، مؤقت، وبعدين الاسم النهائي."""
+    wanted = os.path.join(OUT_DIR, name + "_audio.wav")
+    path, temp = claim_output(wanted)
+    try:
+        shutil.copyfile(speech, temp)
+        os.replace(temp, path)
+        extras.append(path)
+        return path
+    except Cancelled:
+        # الإلغاء مسار عادي مش فشل، وCancelled وارث من Exception
+        _remove_quietly(temp)
+        raise
+    except Exception:
+        _output_failed(
+            temp, fallbacks, filestate.NOTE_AUDIO_COPY,
+            "Copying the audio failed:\n%s" % traceback.format_exc(),
+            on_status,
+            "The audio copy could not be written, so this file has no separate audio")
+        return ""
 
 
 def _output_failed(path, fallbacks, step, log_text, on_status, message):
@@ -2424,38 +2537,14 @@ def _process_one(video, settings, job, on_status, on_progress, on_cue, work, bat
     elif settings.get("clean_video"):
         on_status(msg("Building the clean-audio video"))
         report(20)
-        clean_path = os.path.join(OUT_DIR, name + "_clean" + clean_copy_suffix(video))
-        try:
-            run_cmd([ffmpeg, "-y", "-i", video, "-i", speech,
-                     "-map", "0:v:0", "-map", "1:a:0", "-c:v", "copy",
-                     "-c:a", "aac", "-b:a", "192k", "-shortest", clean_path], job)
-            extras.append(clean_path)
-        except Cancelled:
-            # نفس القاعدة: ملف ناقص بالاسم النهائي بيبان كأنه ناتج
-            _remove_quietly(clean_path)
-            raise
-        except Exception:
-            _output_failed(
-                clean_path, output_fallbacks, filestate.NOTE_CLEAN,
-                "Building the clean video failed:\n%s\nLast command: %s" % (
-                    traceback.format_exc(), LAST_COMMAND),
-                on_status,
-                "The clean-audio video could not be built, so this file has no clean copy")
+        _build_clean_copy(ffmpeg, video, speech, name, job, on_status,
+                          extras, output_fallbacks)
 
     if settings.get("audio_only") and not has_video_stream(video):
         # المدخل صوت أصلاً، فنسخة تانية منزوعة الضوضاء منه بتبان أردأ من الأصل
         log("Audio input - skipping the separate audio copy")
     elif settings.get("audio_only"):
-        audio_path = os.path.join(OUT_DIR, name + "_audio.wav")
-        try:
-            shutil.copyfile(speech, audio_path)
-            extras.append(audio_path)
-        except Exception:
-            _output_failed(
-                audio_path, output_fallbacks, filestate.NOTE_AUDIO_COPY,
-                "Copying the audio failed:\n%s" % traceback.format_exc(),
-                on_status,
-                "The audio copy could not be written, so this file has no separate audio")
+        _copy_audio_output(speech, name, on_status, extras, output_fallbacks)
 
     note = msg("Loading the transcription model (first time it downloads)")
     on_status(note)

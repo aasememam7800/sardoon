@@ -14,7 +14,10 @@ reads the same step codes out of the report through `qc.output_fallbacks_for`.
 import io
 import json
 import os
+import shutil
+import subprocess
 import sys
+import threading
 import tempfile
 import unittest
 from unittest import mock
@@ -72,28 +75,74 @@ class AFailedExtraLeavesNothingBehind(unittest.TestCase):
                                    "boom", mock.Mock(), "no clean copy")
         self.assertEqual(fallbacks, [{"step": filestate.NOTE_CLEAN, "reason": "failed"}])
 
-    def test_the_clean_copy_call_site_goes_through_the_owner(self):
+    def test_both_extras_go_through_one_owner(self):
         with io.open(os.path.join(ROOT, "video_clean.py"), encoding="utf-8") as handle:
             source = handle.read()
-        self.assertIn("_output_failed(\n                clean_path", source)
-        self.assertIn("clean_copy_suffix(video)", source)
+        self.assertIn("_build_clean_copy(ffmpeg, video, speech, name, job, on_status,", source)
+        self.assertIn("_copy_audio_output(speech, name, on_status, extras, output_fallbacks)", source)
+        self.assertIn("clean_copy_plan(video)", source)
         self.assertNotIn('name + "_clean.mp4"', source)
+        # الاسم النهائي بيتولد بعد نجاح الأمر بس، والاتنين بيمشوا على نفس القاعدة
+        self.assertEqual(source.count("claim_output(wanted)"), 2)
+        self.assertEqual(source.count("os.replace(temp, path)"), 2)
 
+    def test_the_owner_sets_the_status(self):
+        # نص الإصلاح: ملف اختفى من غير رسالة هو نفس العيب اللي البند ده بيقفله
+        status = mock.Mock()
+        video_clean._output_failed(self.path, [], filestate.NOTE_CLEAN,
+                                   "boom", status, "no clean copy")
+        status.assert_called_once()
+        self.assertIn("no clean copy", status.call_args[0][0])
 
-class TheCleanCopyIsStillListed(unittest.TestCase):
-    """قايمة مخارج الملف لازم تعرف النسخة النضيفة بأي حاوية، مش mp4 بس."""
+    def _audio(self):
+        speech = os.path.join(self.folder, "speech.wav")
+        with io.open(speech, "wb") as handle:
+            handle.write(b"x" * 32)
+        return speech
 
-    def test_a_webm_clean_copy_is_listed_as_one(self):
-        import shutil
-        import engine
-        folder = tempfile.mkdtemp()
-        self.addCleanup(shutil.rmtree, folder, True)
-        for name in ("clip_clean.webm", "clip_clean.mkv", "clip_clean.mp4"):
-            path = os.path.join(folder, name)
-            with io.open(path, "wb") as handle:
-                handle.write(b"x" * 16)
-            kinds = [item["kind"] for item in engine.outputs_for("/in/clip.webm", extras=[path])]
-            self.assertIn("clean_video", kinds, name)
+    def test_a_cancelled_audio_copy_is_not_a_failed_output(self):
+        # Cancelled وارث من Exception، فمن غير فرع لوحده بيتحسب فشل مخرج
+        fallbacks, extras, status = [], [], mock.Mock()
+        with mock.patch.object(video_clean, "OUT_DIR", self.folder):
+            with mock.patch("shutil.copyfile", side_effect=video_clean.Cancelled()):
+                with self.assertRaises(video_clean.Cancelled):
+                    video_clean._copy_audio_output(self._audio(), "clip", status, extras, fallbacks)
+        self.assertEqual(fallbacks, [])
+        self.assertEqual(extras, [])
+        self.assertEqual([n for n in os.listdir(self.folder) if n.startswith(".part-")], [])
+
+    def test_a_failed_audio_copy_leaves_no_final_name(self):
+        fallbacks, extras, status = [], [], mock.Mock()
+        with mock.patch.object(video_clean, "OUT_DIR", self.folder):
+            with mock.patch("shutil.copyfile", side_effect=OSError("disk")):
+                video_clean._copy_audio_output(self._audio(), "clip", status, extras, fallbacks)
+        self.assertEqual(fallbacks, [{"step": filestate.NOTE_AUDIO_COPY, "reason": "failed"}])
+        self.assertFalse(os.path.exists(os.path.join(self.folder, "clip_audio.wav")))
+        self.assertEqual([n for n in os.listdir(self.folder) if n.startswith(".part-")], [])
+        status.assert_called_once()
+
+    def test_a_cancelled_clean_copy_is_not_a_failure(self):
+        fallbacks, extras, status = [], [], mock.Mock()
+        with mock.patch.object(video_clean, "OUT_DIR", self.folder):
+            with mock.patch.object(video_clean, "run_cmd", side_effect=video_clean.Cancelled()):
+                with self.assertRaises(video_clean.Cancelled):
+                    video_clean._build_clean_copy("/usr/bin/ffmpeg", "/in/clip.mp4",
+                                                  self._audio(), "clip", mock.Mock(),
+                                                  status, extras, fallbacks)
+        self.assertEqual(fallbacks, [])
+        self.assertEqual(extras, [])
+
+    def test_a_failed_clean_copy_leaves_no_final_name(self):
+        fallbacks, extras, status = [], [], mock.Mock()
+        with mock.patch.object(video_clean, "OUT_DIR", self.folder):
+            with mock.patch.object(video_clean, "run_cmd", side_effect=OSError("ffmpeg")):
+                video_clean._build_clean_copy("/usr/bin/ffmpeg", "/in/clip.mp4",
+                                              self._audio(), "clip", mock.Mock(),
+                                              status, extras, fallbacks)
+        self.assertEqual(fallbacks, [{"step": filestate.NOTE_CLEAN, "reason": "failed"}])
+        self.assertFalse(os.path.exists(os.path.join(self.folder, "clip_clean.mkv")))
+        self.assertFalse(os.path.exists(os.path.join(self.folder, "clip_clean.mp4")))
+        self.assertEqual([n for n in os.listdir(self.folder) if n.startswith(".part-")], [])
 
 
 class TheStateSaysAnExtraIsMissing(unittest.TestCase):
@@ -155,6 +204,69 @@ class TheReportIsReadBack(unittest.TestCase):
             source = handle.read()
         self.assertIn("engine.output_fallbacks_for(srt)", source)
         self.assertIn("state_with_missing", source)
+
+
+class TheCleanCopyIsStillListed(unittest.TestCase):
+    """قايمة مخارج الملف لازم تعرف النسخة النضيفة بأي حاوية، مش mp4 بس."""
+
+    def test_a_webm_clean_copy_is_listed_as_one(self):
+        import engine
+        folder = tempfile.mkdtemp()
+        self.addCleanup(shutil.rmtree, folder, True)
+        for name in ("clip_clean.webm", "clip_clean.mkv", "clip_clean.mp4"):
+            path = os.path.join(folder, name)
+            with io.open(path, "wb") as handle:
+                handle.write(b"x" * 16)
+            kinds = [item["kind"] for item in engine.outputs_for("/in/clip.webm", extras=[path])]
+            self.assertIn("clean_video", kinds, name)
+
+
+class TheContainerIsOneTheCommandCanWrite(unittest.TestCase):
+    """الحاوية بتتقرر بالأمر نفسه: ffmpeg حقيقي على webm حقيقي، مش على اسم الدالة."""
+
+    def setUp(self):
+        self.ffmpeg = video_clean.tool_path("ffmpeg")
+        self.ffprobe = video_clean.tool_path("ffprobe")
+        if not self.ffmpeg or not self.ffprobe:
+            self.skipTest("ffmpeg and ffprobe are needed to prove the container")
+        self.folder = tempfile.mkdtemp()
+        self.addCleanup(shutil.rmtree, self.folder, True)
+        self.webm = os.path.join(self.folder, "clip.webm")
+        made = subprocess.run(
+            [self.ffmpeg, "-y",
+             "-f", "lavfi", "-i", "testsrc=size=64x64:rate=10:duration=1",
+             "-f", "lavfi", "-i", "sine=frequency=440:duration=1",
+             "-c:v", "libvpx-vp9", "-c:a", "libopus", "-shortest", self.webm],
+            capture_output=True)
+        if made.returncode != 0 or not os.path.exists(self.webm):
+            self.skipTest("this ffmpeg cannot make a VP9/Opus webm")
+        self.speech = os.path.join(self.folder, "speech.wav")
+        subprocess.run([self.ffmpeg, "-y", "-f", "lavfi", "-i",
+                        "sine=frequency=440:duration=1", self.speech], capture_output=True)
+
+    def test_a_webm_source_still_gets_a_clean_copy(self):
+        extras, fallbacks = [], []
+        with mock.patch.object(video_clean, "OUT_DIR", self.folder):
+            path = video_clean._build_clean_copy(
+                self.ffmpeg, self.webm, self.speech, "clip",
+                {"cancel": threading.Event()}, mock.Mock(), extras, fallbacks)
+        self.assertEqual(fallbacks, [], "the clean copy failed on a webm source")
+        self.assertTrue(path and os.path.exists(path))
+        self.assertEqual(os.path.splitext(path)[1], ".webm")
+        self.assertEqual(extras, [path])
+        probe = subprocess.run(
+            [self.ffprobe, "-v", "error", "-show_entries", "stream=codec_name",
+             "-of", "csv=p=0", path], capture_output=True, text=True)
+        self.assertEqual(probe.returncode, 0, probe.stderr)
+        self.assertIn("opus", probe.stdout)
+
+    def test_a_container_that_cannot_hold_the_video_goes_to_mkv(self):
+        # mov مش بتاخد VP9: ffmpeg بيخرج 234. القرار بيشوف الكوديك مش الاسم.
+        mov = os.path.join(self.folder, "clip.mov")
+        shutil.copyfile(self.webm, mov)
+        suffix, args = video_clean.clean_copy_plan(mov)
+        self.assertEqual(suffix, ".mkv")
+        self.assertIn("aac", args)
 
 
 if __name__ == "__main__":

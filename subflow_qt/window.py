@@ -276,6 +276,10 @@ class _DownloadBytes(QtCore.QObject):
     read = QtCore.Signal(str, int, int)
 
 
+MISSING_OUTPUT_KEYS = {filestate.NOTE_CLEAN: "missing_clean_video",
+                      filestate.NOTE_AUDIO_COPY: "missing_audio_copy"}
+
+
 class MainWindow(QtWidgets.QMainWindow):
     languageChanged = QtCore.Signal(str)
     folderDropped = QtCore.Signal(str)
@@ -1983,6 +1987,13 @@ class MainWindow(QtWidgets.QMainWindow):
         entry.low = low
         # حالة المحرك هي الأصل: "تم" بتحصل لو مفيش سبب للمراجعة من المحرك ولا منا
         entry.phase = str(info.get("state") or "")
+        # الحالة بتقول «ناقص»، والسطر بيقول إيه الناقص بالظبط: قيمة
+        # بتتكتب وما بتتقراش هي نفس عيب الملف اللي بيعدي من غير ما حد يشوفه.
+        missing = list(info.get("missing_outputs") or [])
+        if missing:
+            entry.error = tr("missing_outputs") % ", ".join(
+                tr(MISSING_OUTPUT_KEYS.get(str(step), "missing_extra"))
+                for step in missing)
         entry.tail = dict(info.get("tail") or {})
         # مخرج إضافي ناقص بيحتاج عين: الملف اللي الشخص طلبه مش موجود،
         # وده زي آخر مبتور - الحالة مش «تم» وخلاص.
