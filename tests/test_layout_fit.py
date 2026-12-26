@@ -33,7 +33,13 @@ except Exception:                                     # pragma: no cover
 
 from test_qt import FakeEngine, make_srt  # noqa: E402
 
-WINDOW_W = 1060
+# مقاس التصميم بقى 1072 مش 1060: العربي على Windows (الرَينَر، run 52010689395،
+# head 0d59694) بيطلب 1058 بكسل محتوى، وسمك الشريط 14 - يعني النافذة لازم تكون
+# 1072. الإنجليزي زي ما هو على المنصتين بالبكسل (1043 على Windows و1042 هنا)،
+# فالفرق كله في عرض العربي تحت Windows. مقاس تصميم أقل من اللي المحتاج بيطلبه
+# على منصة بنشحن لها مش ادعاء، ده رقم غلط.
+DESIGN_WINDOW_W = 1072
+WINDOW_W = DESIGN_WINDOW_W
 WINDOW_H = 760
 # أصغر من كده تراكب مش تراكب: الحدود والظلال بتلمس بعضها
 TOUCH = 2
@@ -1704,3 +1710,26 @@ class LayoutFitTest(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+class TheDesignSizeIsTheWidestMeasuredPlatform(unittest.TestCase):
+    """مقاس التصميم لازم يشيل أكتر منصة بنشحن لها، مش أضيقها.
+
+    العربي على Windows بيطلب 1058 بكسل محتوى (run 52010689395 على head 0d59694،
+    ar 100%: 1058x555 مقابل مقاس 1046x746). الحارس ده بيثبّت القرار: مقاس
+    التصميم ناقص سمك الشريط لازم يكون 1058 على الأقل. لو حد رجّعه لـ1060،
+    التست بيحمر ويقول السبب - مش بيستنى CI على منصة تانية عشان يكتشفه.
+    """
+
+    MEASURED_ARABIC_WINDOWS = 1058
+
+    def test_the_design_size_holds_the_widest_measured_platform(self):
+        app = QtWidgets.QApplication.instance() or QtWidgets.QApplication([])
+        style = app.style()
+        thickness = style.pixelMetric(QtWidgets.QStyle.PM_ScrollBarExtent, None, None)
+        available = WINDOW_W - thickness
+        self.assertGreaterEqual(
+            available, self.MEASURED_ARABIC_WINDOWS,
+            "the design size gives the layout %d px of width, and Arabic on Windows "
+            "needs %d: the design size is a claim about the widest platform we ship "
+            "to, not the narrowest one we happen to measure on"
+            % (available, self.MEASURED_ARABIC_WINDOWS))
