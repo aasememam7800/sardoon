@@ -45,6 +45,16 @@ class CancelIsARealCancel(WorkspaceFixture, unittest.TestCase):
         dialog.start_btn.setEnabled(True)
         return window, dialog
 
+    def test_cancelling_keeps_the_mode_the_batch_already_had(self):
+        from subflow_qt.preflight import MODE_TRANSLATE
+        window, dialog = self.open_card()
+        before = window.batch.mode
+        dialog.modes.buttons[MODE_TRANSLATE].click()
+        dialog.reject()
+        self.assertEqual(window.batch.mode, before,
+                         "Cancel kept the mode the card wrote for a batch that "
+                         "was never started")
+
     def test_starting_writes_the_mode_the_person_chose(self):
         from subflow_qt.preflight import MODE_TRANSLATE
         window, dialog = self.open_startable_card()

@@ -917,19 +917,22 @@ class PreflightDialog(QtWidgets.QDialog):
             self.modes.set_blocked("")
 
     def _on_mode(self, mode):
-        self.batch.mode = mode
-        self._refresh_kept_note()
+        # الشيبس بيغيّر عرض البطاقة بس. القرار بيتكتب على Start، زي كل حاجة
+        # تانية على البطاقة: كان بيكتب `batch.mode` مع كل ضغطة، فإلغاء الشاشة
+        # كان بيسيب وضع تشغيل لعملية ما ابدأتش.
+        self._refresh_kept_note(mode)
 
     def set_protected_lines(self, count, name=""):
         """كام سطر معدّل في الترجمة المفتوحة، واسمها."""
         self.protected_lines = (int(count or 0), str(name or ""))
         self._refresh_kept_note()
 
-    def _refresh_kept_note(self):
+    def _refresh_kept_note(self, mode=None):
         count, name = self.protected_lines
-        translating = self.batch.mode in (MODE_TRANSCRIBE_TRANSLATE,
-                                          MODE_TRANSCRIBE_TRANSLATE_BURN,
-                                          MODE_TRANSLATE)
+        mode = self.batch.mode if mode is None else mode
+        translating = mode in (MODE_TRANSCRIBE_TRANSLATE,
+                               MODE_TRANSCRIBE_TRANSLATE_BURN,
+                               MODE_TRANSLATE)
         if not count or not translating:
             self.kept_note.hide()
             self.kept_note.setText("")
@@ -961,6 +964,9 @@ class PreflightDialog(QtWidgets.QDialog):
             return
         self.preset_card.apply_to_batch()
         self.batch.mode = self.modes.mode
+        self.batch.changed.emit()
+        # ضغطتين على Start كانت بتبعت الطلب مرتين؛ الرفض كان في النافذة تحت.
+        self.start_btn.setEnabled(False)
         self.startRequested.emit()
         self.accept()
 
