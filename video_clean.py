@@ -1556,29 +1556,75 @@ def new_run_work():
     return tempfile.mkdtemp(prefix="run-", dir=runs_root())
 
 
-def sweep_stale_runs():
-    """بيمسح فولدرات التشغيل اللي صاحبها مات من غير ما يقفل.
+def _leftover_in_work(name):
+    """اللي في WORK_DIR وبيتساب لما العملية تتقتل: فولدر حرق، أو شغل محفوظ."""
+    return str(name).startswith("burn-") or name in SAVED_WORK_NAMES
+
+
+def run_leftovers():
+    """كل اللي القتل بيسيبه: فولدرات التشغيل، وفولدرات الحرق، والشغل المحفوظ.
+
+    دالة واحدة للمسح وللقياس، عشان اللي بيتقال للمستخدم في صفحة التجهيز هو
+    نفس اللي بيتشال فعلًا - قايمتين بيتفرّقوا مع الوقت يعني رقم بيكدب.
+    """
+    for folder, wanted in ((runs_root(), None), (WORK_DIR, _leftover_in_work)):
+        try:
+            names = os.listdir(folder)
+        except OSError:
+            continue
+        for name in names:
+            if wanted is not None and not wanted(name):
+                continue
+            yield os.path.join(folder, name)
+
+
+def sweep_stale_runs(now=None):
+    """بيمسح مخلفات التشغيلات اللي ماتت من غير ما تقفل.
 
     التشغيل اللي بيقفل بيمسح فولدره بنفسه (نجح أو فشل)، فالفولدر اللي بيفضل
     معناه إن العملية اتقتلت من بره. من غير المسح ده كل قتل بيسيب نسخة صوت
     كاملة على القرص.
+
+    والقتل بيسيب حاجتين تانيين في WORK_DIR: فولدر الحرق اللي فيه subs.srt،
+    والشغل المحفوظ للاستكمال (الصوت والكاش والتفريغ). الاتنين كانوا بيفضلوا
+    لحد أول تشغيل جديد - ولو المستخدم ما رجعش للملف ده، مفيش أول تشغيل جديد،
+    فالصوت بيفضل على القرص بلا نهاية.
     """
-    try:
-        root = runs_root()
-        now = time.time()
-        for name in os.listdir(root):
-            path = os.path.join(root, name)
+    now = time.time() if now is None else now
+    for path in run_leftovers():
+        try:
+            if now - os.path.getmtime(path) < STALE_RUN_SECONDS:
+                continue
+        except OSError:
+            continue
+        log("Removing what a killed run left behind: " + path)
+        if os.path.isdir(path):
+            shutil.rmtree(path, ignore_errors=True)
+        else:
+            _remove_quietly(path)
+
+
+def reserved_bytes():
+    """قد إيه على القرص محجوز للاستكمال دلوقتي، بالبايت.
+
+    الرقم ده هو اللي صفحة التجهيز بتقوله للمستخدم: الشغل اللي ممكن يتنضف لو
+    خلّى البرنامج سايب ملف وراح، بدل ما يبقى على القرص من غير ما حد شايفه.
+    """
+    total = 0
+    for path in run_leftovers():
+        if os.path.isdir(path):
+            for root, _dirs, files in os.walk(path):
+                for name in files:
+                    try:
+                        total += os.path.getsize(os.path.join(root, name))
+                    except OSError:
+                        continue
+        else:
             try:
-                if now - os.path.getmtime(path) < STALE_RUN_SECONDS:
-                    continue
+                total += os.path.getsize(path)
             except OSError:
                 continue
-            log("Removing a run folder its process left behind: " + path)
-            shutil.rmtree(path, ignore_errors=True)
-    except FileNotFoundError:
-        pass
-    except Exception:
-        diag.swallowed()
+    return total
 
 
 def take_saved_work(work):
@@ -1776,6 +1822,12 @@ def _build_clean_copy(ffmpeg, video, speech, name, job, on_status, extras, fallb
             on_status,
             "The clean-audio video could not be built, so this file has no clean copy")
         return ""
+    except BaseException:
+        # قتل أو قفل في نص الكتابة مش فشل خطوة: المؤقت بيتشال والاستثناء بيكمل
+        # طريقه. من غير الفرع ده الملف المؤقت بيفضل لحد ما الحجز اللي بعده
+        # ينضفه بعد ساعة، والاسم النهائي بياخد `_2` في الوقت ده.
+        _remove_quietly(temp)
+        raise
 
 
 def _copy_audio_output(speech, name, on_status, extras, fallbacks):
@@ -1798,6 +1850,9 @@ def _copy_audio_output(speech, name, on_status, extras, fallbacks):
             on_status,
             "The audio copy could not be written, so this file has no separate audio")
         return ""
+    except BaseException:
+        _remove_quietly(temp)
+        raise
 
 
 def _output_failed(path, fallbacks, step, log_text, on_status, message):
@@ -3212,6 +3267,22 @@ def burn_stream_maps(path):
     return maps + ["-map", "0:a:%d" % place]
 
 
+def _sweep_stale_claim(temp, now=None, max_age=PART_TEMP_AGE):
+    """بيشيل حجز أقدم من ساعة، وبيرجّع True لو شاله.
+
+    العمر هو اللي بيفرّق بين حجز تشغيل شغال دلوقتي وحجز عملية ماتت: الأحدث من
+    ساعة بيتساب زي ما هو، عشان ما نسلبهاش من تشغيل بيكتب فيه.
+    """
+    now = time.time() if now is None else now
+    try:
+        if now - os.path.getmtime(temp) < max_age:
+            return False
+    except OSError:
+        return False
+    _remove_quietly(temp)
+    return True
+
+
 def claim_output(path):
     """بيحجز اسم الناتج قبل الترميز، وبيرجّع (الاسم النهائي، الملف المؤقت).
 
@@ -3231,12 +3302,17 @@ def claim_output(path):
         candidate = path if attempt == 1 else os.path.join(
             folder, "%s_%d%s" % (stem, attempt, ext))
         temp = os.path.join(folder, ".part-" + os.path.basename(candidate))
+        # الحجز اللي سابه قتل قديم مش حجز: من غير المسح ده الاسم النهائي بيفضل
+        # محجوز للأبد، وكل تشغيل بعده بياخد `_2` من غير ما حد يعرف ليه.
+        _sweep_stale_claim(temp)
         try:
             if os.path.exists(candidate):
                 attempt += 1
                 continue
             handle = os.open(temp, os.O_CREAT | os.O_EXCL | os.O_WRONLY, 0o600)
         except FileExistsError:
+            if _sweep_stale_claim(temp):
+                continue  # نفس الاسم تاني، بعد ما الحجز القديم اتشال
             attempt += 1
             continue
         os.close(handle)

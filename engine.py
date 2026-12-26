@@ -1775,6 +1775,14 @@ def check_status():
     return rows
 
 
+def reserved_bytes():
+    """قد إيه على القرص محجوز للاستكمال، بالبايت - نفس قياس المسح."""
+    try:
+        return int(_vc.reserved_bytes())
+    except Exception:
+        return 0
+
+
 def missing_packages():
     """حزم pip الناقصة من قايمة firstrun نفسها (ffmpeg مش منهم: مش بيتسطّب بـpip)."""
     return [package for module, package in required_packages() if not _module_ok(module)]
