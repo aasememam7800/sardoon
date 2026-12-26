@@ -36,9 +36,14 @@ CHECK_EXPIRY_MS = 20000
 
 
 class UpdateNotice(QtCore.QObject):
+    # على الكلاس، مش في __init__: shiboken بيعمل وبرة جديدة من غير __init__
+    # (شوف eventFilter)، وساعتها القراءة المباشرة لازم تلاقي None مش ترمي.
+    window = None
+
     def __init__(self, window, installed, download_dir, log, settings=None,
                  save_settings=None):
         super().__init__(window)
+        self.window = None
         self.window, self.installed, self.download_dir, self.log = window, installed, download_dir, log
         # The switch and the last-check stamp live in the app settings, so they
         # survive a restart. Both are optional so a test can pass a plain dict.
@@ -83,7 +88,7 @@ class UpdateNotice(QtCore.QObject):
         QtCore.QTimer.singleShot(0, self, self.check)
 
     def eventFilter(self, watched, event):
-        window = getattr(self, "window", None)
+        window = self.window
         if window is None:
             # وبرة اتعملت من جديد على كائن C++ لسه عايش: مفيش حالة تتقرا،
             # والصح إن الفلتر يعدّي الحدث مش يرمي.
