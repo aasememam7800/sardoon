@@ -181,7 +181,7 @@ QProgressBar { background: $soft; border: none; border-radius: 6px; height: 12px
                text-align: center; font-size: 1px; color: transparent; }
 QProgressBar::chunk { background: $accent; border-radius: 6px; }
 QPlainTextEdit { background: $input_bg; border: 1px solid $border; border-radius: 10px;
-                 padding: 8px; font-family: "Noto Sans Arabic", Consolas, "DejaVu Sans Mono", monospace; font-size: 13px; }
+                 padding: 8px; font-family: Consolas, "DejaVu Sans Mono", "Noto Sans Arabic", monospace; font-size: 13px; }
 QScrollBar:vertical { background: transparent; width: 10px; margin: 2px; }
 QScrollBar::handle:vertical { background: $border; border-radius: 4px; min-height: 30px; }
 QScrollBar::add-line:vertical, QScrollBar::sub-line:vertical { height: 0; }

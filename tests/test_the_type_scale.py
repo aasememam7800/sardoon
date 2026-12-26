@@ -74,13 +74,39 @@ class TheTypeScale(unittest.TestCase):
         i18n.set_language("ar")
         self.assertEqual(theme.role("body"), theme.ROLE_SCALE["body"][2])
 
-    def test_the_mono_stack_starts_with_the_shipped_family(self):
+    MONOSPACE = ("Consolas", "DejaVu Sans Mono", "Courier New", "monospace")
+
+    def test_the_mono_stack_resolves_to_a_monospaced_face(self):
+        """الـmono لازم يفضل mono: سطر السجل بيعتمد على محاذاة الأعمدة.
+
+        الخط المشحون (Noto Sans Arabic) مش mono، فوضعه أول القايمة بيخلّي
+        QPlainTextEdit يرسم نص بالبروبشنشال - والوقت والمستوى ما بيتحاذوش.
+        العربية تيجي كـfallback بعد عائلات الـmono، مش قبلها.
+        """
+        text = theme._QSS.template + theme._QSS_WORKSPACE.template
+        stacks = [match.group(1).split(",") for match in
+                  re.finditer(r"font-family:\s*([^;]+);", text)]
+        self.assertTrue(stacks, "no font stack in the sheet at all")
+        mono = [stack for stack in stacks
+                if any("mono" in family.lower() or "consolas" in family.lower()
+                       for family in stack)]
+        self.assertTrue(mono, "no monospace stack in the sheet")
+        for stack in mono:
+            first = stack[0].strip().strip('"')
+            self.assertIn(first, self.MONOSPACE,
+                          "the monospace stack starts with %r, so it is not "
+                          "monospaced any more" % first)
+
+    def test_the_interface_stacks_start_with_the_shipped_family(self):
         text = theme._QSS.template + theme._QSS_WORKSPACE.template
         for match in re.finditer(r"font-family:\s*([^;]+);", text):
-            first = match.group(1).split(",")[0].strip().strip('"')
-            self.assertIn(first, ("Noto Sans Arabic", "Segoe UI"),
-                          "a font stack starts with %r, which is not the family the "
-                          "program ships" % first)
+            stack = [part.strip().strip('"') for part in match.group(1).split(",")]
+            if any("mono" in family.lower() or "consolas" in family.lower()
+                   for family in stack):
+                continue
+            self.assertIn(stack[0], ("Noto Sans Arabic", "Segoe UI"),
+                          "an interface stack starts with %r, which is not the "
+                          "family the program ships" % stack[0])
 
 
 if __name__ == "__main__":
