@@ -44,6 +44,36 @@ def concurrency_block(text):
     return text.split("\nconcurrency:", 1)[1].split("\njobs:", 1)[0]
 
 
+class AFinishedSuiteReDecides(unittest.TestCase):
+    """فحص بيخلص بعد الحكم بيغيّر الحكم، والبوابة ما تردش على نفسها.
+
+    على #582 الطبقتين خلصوا أخضر وشارد كان لسه شغال، وفشل بعدها بدقيقتين ونص:
+    نجاح محدش رجع قراه. الـsuite اللي بيخلص بيعيد الحكم على الـPR بتاع الـhead
+    ده، والـsuite اللي كل فحوصه من عند البوابة بيتخطى - وإلا البوابة هتعيد
+    الحكم على نفسها للأبد.
+    """
+
+    def test_a_completed_suite_is_a_trigger(self):
+        text = read()
+        on = text.split("\non:", 1)[1].split("\npermissions:", 1)[0]
+        self.assertIn("check_suite:", on, "a finished suite does not re-decide")
+        self.assertIn("types: [completed]", on)
+
+    def test_a_suite_of_only_the_gates_own_checks_is_skipped(self):
+        text = read()
+        self.assertIn("carries only the gate's own checks", text,
+                      "nothing stops the gate from answering its own checks")
+        self.assertIn("skip=true", text)
+
+    def test_the_suite_names_the_pull_request_it_re_decides(self):
+        text = read()
+        self.assertIn("check_suite.head_sha", text)
+        self.assertIn('select(.state == "open")', text,
+                      "the suite is not resolved to an open pull request")
+        self.assertIn("steps.base.outputs.pr", text,
+                      "the decision is not asked about that pull request")
+
+
 class TheTwoReportingJobs(unittest.TestCase):
     """شرطهم نوع الحدث، مش قيمة جوب تاني."""
 

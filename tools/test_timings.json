@@ -2355,6 +2355,7 @@
     "tests/test_workflow_powershell_parses.py::TheParse.test_the_braced_form_parses": 0.282
   },
   "_unmeasured": [
+    "tests/test_a_verdict_waits_for_the_checks.py",
     "tests/test_a_truncated_transcript_is_named_partial.py",
     "tests/test_a_failed_extra_leaves_no_file.py",
     "tests/test_the_wave_is_computed_off_the_ui_thread.py",
