@@ -197,6 +197,24 @@ class TheRequiredSetHasToBeThere(unittest.TestCase):
                          "readiness passed on a head nothing ran on")
         self.assertIn("required checks did not run here", layer["reason"])
 
+    def test_the_required_set_is_read_from_the_base_commit(self):
+        """المجموعة بتتقرا من الـcommit اللي الحكم متبني عليه، مش من الشغل المحلي.
+
+        في CI البوابة بتشتغل من sparse checkout مفيهوش
+        `.github/ruleset-baseline.json`، فقرايته من الملف كانت بترجع None
+        والجاهزية كانت بترفض كل head (رُصدت على #594).
+        """
+        import json as _json
+        sentinel = _json.dumps({"contexts": ["only this one"],
+                                "updated_at": "2026-01-01T00:00:00Z"})
+        original = verdict_gate._read_from_commit
+        verdict_gate._read_from_commit = lambda sha, path: sentinel
+        self.addCleanup(setattr, verdict_gate, "_read_from_commit", original)
+        names, stamp = verdict_gate.required_contexts(base_sha="abc123")
+        self.assertEqual(names, ["only this one"],
+                         "the required set did not come from the base commit")
+        self.assertEqual(stamp, "2026-01-01T00:00:00Z")
+
     def test_a_skipped_required_check_is_not_a_pass(self):
         """الفحص المطلوب اللي اتخطّى موجود في القايمة ومش ناجح.
 
@@ -228,7 +246,7 @@ class TheRequiredSetHasToBeThere(unittest.TestCase):
 
     def test_an_unreadable_baseline_refuses_rather_than_passes(self):
         original = verdict_gate.required_contexts
-        verdict_gate.required_contexts = lambda root=None: (None, None)
+        verdict_gate.required_contexts = lambda base_sha=None, root=None: (None, None)
         self.addCleanup(setattr, verdict_gate, "required_contexts", original)
         result = decide([], with_required=False)
         layer = result["layers"]["readiness"]
