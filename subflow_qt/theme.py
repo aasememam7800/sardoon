@@ -370,6 +370,48 @@ def scale_css(text, font_scale=100):
 _ARABIC_STEP = {13: 14, 14: 15, 15: 16}
 
 
+def one_height_in_both_languages(widgets):
+    """عناصر الشريط بنفس الارتفاع في اللغتين: المقاس الأكبر (درجة العربي) للاتنين.
+
+    كل عنصر في شريط الحرق وشريط المحرر كان بيطول ٢ بكسل بالعربي (13->14
+    و14->15)، فتلات صفوف = ٦ بكسل: الشريط 136 بالعربي و130 بالإنجليزي لنفس
+    المحتوى، وكل اللي تحته بيتزحزح لما الشخص بيغيّر اللغة.
+
+    الحل مش إن العربي ينزل لمقاس اللاتيني - الدرجة العربية قرار تصميم واتقاس -
+    الحل إن الإنجليزي ياخد نفس المقاس، فالارتفاع واحد ومش معتمد على اللغة.
+    """
+    import i18n
+    arabic = i18n.language() == ARABIC
+    for widget in widgets:
+        # الهدف بيتحسب مرة واحدة لكل عنصر وبيتسجّل عليه. من غير كده النداء
+        # التاني بياخد المقاس اللي إحنا لسه كاتبينه وبيزوّد عليه درجة تانية.
+        target = widget.property("equalHeightPx")
+        if target is None:
+            try:
+                px = widget.font().pixelSize()
+            except AttributeError:
+                continue
+            if px <= 0:
+                continue
+            target = px if arabic else stepped_px(px)
+            widget.setProperty("equalHeightPx", target)
+        try:
+            current = widget.font().pixelSize()
+        except AttributeError:
+            continue
+        if current != target:
+            widget.setStyleSheet("font-size: %dpx;" % target)
+
+
+def stepped_px(px):
+    """المقاس بعد درجة العربي، بغض النظر عن اللغة الحالية.
+
+    بيستخدمه أي عنصر لازم يبقى بنفس الارتفاع في اللغتين: ياخد المقاس الأكبر
+    (درجة العربي) في الاتنين، فمافيش عنصر بيتغيّر حجمه لما الشخص بيغيّر اللغة.
+    """
+    return _ARABIC_STEP.get(px, px)
+
+
 def arabic_step(text):
     """مقاسات الـQSS بدرجة العربي. بيحصل قبل `scale_css` عشان نسبة المستخدم تتحسب فوقه."""
     import i18n

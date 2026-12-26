@@ -14,6 +14,8 @@ import sys
 import tempfile
 import unittest
 
+from subflow_qt import burnpanel
+
 os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 sys.path.insert(0, ROOT)
@@ -1289,6 +1291,28 @@ class LayoutFitTest(unittest.TestCase):
                                     % (lang, panel.view.height()))
             window.workspace._toggle_burn_panel(False)
             self.app.processEvents()
+
+    def test_the_burn_bar_is_one_height_in_both_languages(self):
+        """شريط الحرق بنفس الارتفاع بالعربي والإنجليزي.
+
+        قبل التغيير: كل عنصر في الكارت كان بيطول ٢ بكسل بالعربي (13->14 و14->15)،
+        وتلات صفوف = ٦ بكسل - الكارت 136 بالعربي و130 بالإنجليزي لنفس المحتوى،
+        فكل اللي تحت الشريط بيتزحزح لما الشخص بيغيّر اللغة.
+        """
+        heights = {}
+        for lang in ("en", "ar"):
+            window = self.make(lang, queued=True)
+            window.workspace._toggle_burn_panel(True)
+            for _ in range(4):
+                self.app.processEvents()
+            card = window.findChild(burnpanel.BurnSettings)
+            self.assertIsNotNone(card, "%s: no burn card" % lang)
+            heights[lang] = card.height()
+        self.assertEqual(
+            heights["en"], heights["ar"],
+            "the burn bar is %d px in English and %d px in Arabic: a control that "
+            "changes height with the language moves everything below it"
+            % (heights["en"], heights["ar"]))
 
     def test_the_progress_line_sits_inside_the_file_it_belongs_to(self):
         """سطر التقدّم جوه كارت الملف الشغّال، تحت اسمه — مش فوق الكروت.
