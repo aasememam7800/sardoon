@@ -224,6 +224,13 @@ class _ChevronButton(QtWidgets.QPushButton):
         self.setObjectName("Mini")
         self.setFixedSize(22, 20)
         self.setCursor(QtCore.Qt.PointingHandCursor)
+        # الصف ارتفاعه من محتواه: سياسة رأسية ثابتة، فما بياخدش المساحة اللي
+        # الأب يعرضها عليه.
+        # الرأسي بس: الأفقي بيفضل زي ما كان (الليّ أوت هو اللي بيدي العرض،
+        # والقص بيتحسب عليه).
+        policy = self.sizePolicy()
+        policy.setVerticalPolicy(QtWidgets.QSizePolicy.Fixed)
+        self.setSizePolicy(policy)
 
     def set_down(self, down):
         down = bool(down)
@@ -348,7 +355,6 @@ class QueueRow(QtWidgets.QFrame):
         text.setSpacing(1)
         self.name = ElidedLabel("", "QueueName")
         self.name.setAlignment(QtCore.Qt.AlignLeading | QtCore.Qt.AlignVCenter)
-        self.name.setFixedHeight(17)
         # عرض الليبل ما يتحددش بنصه: لو الليّ أوت بيديه عرض على حسب sizeHint،
         # كتابة نص مقصوص بتصغّر الليبل، فالغرفة اللي القص اتحسب عليها بتكبر
         # عنه والنص بيطلع أوسع منه لفة كاملة (اتقاس على ويندوز: ٧٤ من ٣٢٠
@@ -361,19 +367,16 @@ class QueueRow(QtWidgets.QFrame):
         self.name.installEventFilter(self)
         self.meta = label("", "QueueMeta")
         self.meta.setAlignment(QtCore.Qt.AlignLeading | QtCore.Qt.AlignVCenter)
-        self.meta.setFixedHeight(17)
         # السبب هو محتوى الصف الفاشل، فاللينك مش بياخد من عرضه: اللينك زرار
         # في العمود الجانبي، والسبب بياخد عرض الكارت كله. القص بيحصل وقت
         # الرسم وبالعرض الحقيقي، فالنص اللي بيتخزن كامل واللي بيترسم بيدخل.
         self.reason = ElidedLabel("", "QueueReason", mode=QtCore.Qt.ElideRight)
         self.reason.setAlignment(QtCore.Qt.AlignLeading | QtCore.Qt.AlignVCenter)
-        self.reason.setFixedHeight(22)
         self.reason.hide()
         # أرقام السطور اللي وقعت في الفحص: سطر لوحده تحت الحكم
         self.cues = label("", "QueueCues")
         self.cues.setAlignment(QtCore.Qt.AlignLeading | QtCore.Qt.AlignVCenter)
         self.cues.setTextFormat(QtCore.Qt.PlainText)
-        self.cues.setFixedHeight(18)
         self.cues.hide()
         self.progress = QtWidgets.QProgressBar()
         self.progress.setObjectName("RowProgress")
@@ -383,6 +386,16 @@ class QueueRow(QtWidgets.QFrame):
         self.progress.hide()
         self.stage_line = None
         self._has_stage_line = False
+        # كل ليبل في العمود ده سطر واحد (الاسم والسبب بيتقصّوا، مش بيتلفّوا)،
+        # فارتفاعه من قياسات الخط مش من رقم. الأرقام الثابتة (17/17/22/18)
+        # كانت بتقص العربي لما الخط يكبر، وقياس الخط بيكبر مع اللغة والمقاس
+        # وإعداد المستخدم لوحده.
+        for widget in (self.name, self.meta, self.reason, self.cues):
+            # الرأسي بس: الأفقي في الاسم مقصود (Ignored عشان القص)، وتغييره
+            # بيكسر القياس اللي الاسم اتحسب عليه.
+            policy = widget.sizePolicy()
+            policy.setVerticalPolicy(QtWidgets.QSizePolicy.Fixed)
+            widget.setSizePolicy(policy)
         text.addWidget(self.name)
         text.addWidget(self.meta)
         text.addWidget(self.reason)
@@ -692,9 +705,13 @@ class QueueRow(QtWidgets.QFrame):
         في الصف الفاشل بيتخطى FAILED_HEIGHT، وكان بياكل من ارتفاع المراحل
         فيتقص آخر سطر فيها."""
         text = 0
-        for widget in (self.name, self.meta, self.reason, self.cues, self.progress):
+        for widget in (self.name, self.meta, self.reason, self.cues):
             if not widget.isHidden():
-                text += widget.height() + 1
+                # سطر واحد بارتفاع الخط الحالي، مش height() اللي بيرجّع قياس
+                # الليبل قبل أي layout (وده اللي عمل صف بـ970 بكسل).
+                text += widget.fontMetrics().height() + 1
+        if not self.progress.isHidden():
+            text += self.progress.height() + 1
         side = self.chip.sizeHint().height()
         for widget in (self.retry, self.expand_btn):
             if not widget.isHidden():
@@ -702,6 +719,14 @@ class QueueRow(QtWidgets.QFrame):
         return max(text, side) + 8          # هوامش الجسم 4 فوق و4 تحت
 
     def _apply_height(self):
+        # أقل ارتفاع لكل ليبل = سطر بارتفاع خطه الحالي. من غير كده الليّ أوت
+        # بيدي الليبل أقل من سطر، وآخر جزء من الحروف بيتقص - وده اللي الأرقام
+        # المثبّتة كانت بتخبّيه، مش بتمنعه. بيتحسب كل مرة الارتفاع بيتحسب،
+        # فالخط الجديد (لغة أو مقاس مستخدم) بيوصله.
+        for widget in (self.name, self.meta, self.reason, self.cues):
+            line = widget.fontMetrics().height() + 1
+            if widget.minimumHeight() != line:
+                widget.setMinimumHeight(line)
         base = max(FAILED_HEIGHT if self.failed else ROW_HEIGHT, self._top_height())
         extra = 0
         if self.expanded:
