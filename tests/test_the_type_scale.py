@@ -1,0 +1,87 @@
+# -*- coding: utf-8 -*-
+"""جدول الأدوار هو المصدر، والعربي بياخد درجة أكبر، ومفيش مقاس برّه الجدول.
+
+الواجهة كانت ٤٩ مقاس مكتوب في الـQSS، وكل واحد بيتظبط لوحده. النتيجة إن العربي
+بيطلع أصغر من اللاتيني جنبه (نفس المقاس، خط عربي أرفع) وإن ملف بيغيّر مقاس
+واحد وينسى الباقي. الجدول ده (`theme.ROLE_SCALE`) بيسّمّي كل دور، والحارس هنا
+بيفشل لو حد كتب مقاس مش في الجدول، أو لو درجة العربي بقت أصغر من اللاتيني، أو
+لو الخط المشحون (Noto Sans Arabic) اتشال من مقدمة الـmono.
+"""
+import os
+import re
+import sys
+import unittest
+
+ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+sys.path.insert(0, ROOT)
+
+import i18n  # noqa: E402
+from subflow_qt import theme  # noqa: E402
+
+# مقاس واحد مش دور: ليبل بيتقلّص بـ1px وبيبقى شفاف، مستخدم كآلية مش كنص.
+NOT_A_ROLE = {1}
+
+
+def sizes_in(text):
+    return {int(value) for value in re.findall(r"font-size:\s*(\d+)px", text)}
+
+
+def role_values():
+    values = set()
+    for latin_px, _lw, arabic_px, _aw in theme.ROLE_SCALE.values():
+        values.add(latin_px)
+        values.add(arabic_px)
+    return values
+
+
+class TheTypeScale(unittest.TestCase):
+    def tearDown(self):
+        i18n.set_language("ar")
+
+    def test_every_size_in_the_sheet_is_a_role_value(self):
+        i18n.set_language("en")
+        english = theme.stylesheet(True, 100)
+        stray = sizes_in(english) - role_values() - NOT_A_ROLE
+        self.assertEqual(stray, set(),
+                         "the stylesheet sets sizes that no role names, so the next "
+                         "change cannot find them: %r" % (sorted(stray),))
+
+    def test_the_arabic_sheet_steps_up_and_stays_inside_the_table(self):
+        i18n.set_language("ar")
+        arabic = theme.stylesheet(True, 100)
+        i18n.set_language("en")
+        english = theme.stylesheet(True, 100)
+        self.assertNotEqual(sizes_in(arabic), sizes_in(english),
+                            "Arabic renders at the Latin sizes, which is the defect: "
+                            "the same number is smaller in Arabic")
+        stray = sizes_in(arabic) - role_values() - NOT_A_ROLE
+        self.assertEqual(stray, set(),
+                         "the Arabic step produced sizes outside the table: %r"
+                         % (sorted(stray),))
+
+    def test_arabic_is_never_smaller_than_latin_for_a_role(self):
+        for name, (latin_px, latin_weight, arabic_px, arabic_weight) in \
+                sorted(theme.ROLE_SCALE.items()):
+            self.assertGreaterEqual(arabic_px, latin_px,
+                                    "%s is %dpx in Arabic and %dpx in Latin"
+                                    % (name, arabic_px, latin_px))
+            self.assertGreaterEqual(arabic_weight, latin_weight,
+                                    "%s is lighter in Arabic than in Latin" % name)
+
+    def test_a_role_answers_in_the_language_it_is_asked_in(self):
+        i18n.set_language("en")
+        self.assertEqual(theme.role("body"), theme.ROLE_SCALE["body"][0])
+        i18n.set_language("ar")
+        self.assertEqual(theme.role("body"), theme.ROLE_SCALE["body"][2])
+
+    def test_the_mono_stack_starts_with_the_shipped_family(self):
+        text = theme._QSS.template + theme._QSS_WORKSPACE.template
+        for match in re.finditer(r"font-family:\s*([^;]+);", text):
+            first = match.group(1).split(",")[0].strip().strip('"')
+            self.assertIn(first, ("Noto Sans Arabic", "Segoe UI"),
+                          "a font stack starts with %r, which is not the family the "
+                          "program ships" % first)
+
+
+if __name__ == "__main__":
+    unittest.main()
