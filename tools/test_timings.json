@@ -2355,6 +2355,7 @@
     "tests/test_workflow_powershell_parses.py::TheParse.test_the_braced_form_parses": 0.282
   },
   "_unmeasured": [
+    "tests/test_the_card_writes_on_start.py",
     "tests/test_cancelling_the_card_writes_nothing.py",
     "tests/test_the_name_is_one_word_in_both_languages.py",
     "tests/test_a_verdict_waits_for_the_checks.py",
