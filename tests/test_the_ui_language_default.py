@@ -38,6 +38,18 @@ class TheDefaultLanguageTest(unittest.TestCase):
         self.assertEqual("ar", i18n.settings_language({"ui_language": "ar"}))
         self.assertEqual("ar", i18n.set_language(i18n.settings_language({"ui_language": "ar"})))
 
+    def test_the_shipped_defaults_use_the_same_constant(self):
+        """الإعدادات اللي بتتكتب أول مرة بتحمل نفس الافتراضي، مش حرفي تاني.
+
+        القاموس في video_clean.py كان فيه "ui_language": "en" مكتوبة لوحدها.
+        تغييرها لوحدها كان بيسيب كل التستات خضراء، والملف اللي بيتكتب أول مرة
+        كان بيفضل إنجليزي لو القرار اتغيّر.
+        """
+        import video_clean
+        defaults = video_clean.default_settings()
+        self.assertEqual(i18n.DEFAULT_UI_LANGUAGE, defaults["ui_language"])
+        self.assertEqual(i18n.DEFAULT_UI_LANGUAGE, i18n.settings_language(defaults))
+
     def test_both_interfaces_take_the_default_from_one_place(self):
         """مافيش افتراضي تاني مكتوب في أي من الواجهتين."""
         self.assertIn("i18n.settings_language(self.settings)", _read("video_clean.py"))

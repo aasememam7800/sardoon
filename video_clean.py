@@ -529,7 +529,7 @@ def default_settings():
             "timing": "fast",
             "clean_video": False, "audio_only": False, "denoise": False,
             # اللغة الافتراضية إنجليزي، وأي لغة تانية اختيار من الإعدادات
-            "ui_language": "en", "position": "Bottom", "font_color": "White",
+            "ui_language": i18n.DEFAULT_UI_LANGUAGE, "position": "Bottom", "font_color": "White",
             "translate_engine": translate.DEFAULT_ENGINE, "auto_translate_to": "off",
             "open_output_after": False, "open_output_after_user": False,
             # مفاتيح تجريبية: الافتراضي مقفول، فالسلوك زي ما هو
