@@ -47,6 +47,7 @@ class ExportBar(QtWidgets.QWidget):
 
     def __init__(self, parent=None):
         super().__init__(parent)
+        self._queue_empty = False
         self.setObjectName("ExportBar")
         # سطر واحد، والصيغ التمانية في قايمة: الشريط ده كان بيطلب 1367 بكسل
         # على شاشة 1060، والتشيك بوكس لوحده كان 446 منها. القايمة بتحل العرض
@@ -122,10 +123,24 @@ class ExportBar(QtWidgets.QWidget):
         layout.addWidget(self.log_btn)
         layout.addWidget(self.style_btn)
         self.retranslate()
+        # الشريط بيتعمل قبل ما الطابور يتحمّل: الحالة الأولى «مفيش ملف».
+        self.set_queue_empty(True)
 
     def set_running(self, running):
         """بيبان زرار الإيقاف بس وقت الشغل، وبيختفي أول ما يخلص."""
         self.stop_btn.setVisible(bool(running))
+
+    def set_queue_empty(self, empty):
+        """طابور فاضي: مفيش حاجة تتصدّر، فالزرار بيتقفل وبيقول ليه.
+
+        الزرار كان بيفتح نافذة التصدير كاملة ويسأل عن الصيغة، وبعدها يقول
+        مفيش ملف - ضغطة على زرار شغّال بتنتهي برسالة إن مفيش حاجة تعملها.
+        الحالة بتتخزن عشان `retranslate` و`_refresh_label` ما يرجّعوش الزرار
+        مفتوح من غير ما يعرفوا.
+        """
+        self._queue_empty = bool(empty)
+        self.export_btn.setEnabled(not self._queue_empty)
+        self._refresh_label()
 
     def retranslate(self):
         self.stop_btn.setText(tr("stop_word"))
@@ -203,7 +218,8 @@ class ExportBar(QtWidgets.QWidget):
         if keys:
             text = "%s  \u00b7  %s" % (text, " + ".join(keys))
         self.export_btn.setText(text)
-        self.export_btn.setToolTip(text)
+        self.export_btn.setToolTip(tr("export_no_file")
+                                   if self._queue_empty else text)
 
     def _export(self):
         # Non-blocking on purpose. exec() cannot return without a human or an
@@ -302,6 +318,7 @@ class Workspace(QtWidgets.QWidget):
 
     def __init__(self, engine, settings, batch, lineset, parent=None):
         super().__init__(parent)
+        self._from_playback = False
         self.engine = engine
         self.settings = settings
         self.batch = batch
@@ -518,7 +535,15 @@ class Workspace(QtWidgets.QWidget):
         self.preset_chip.setText(preset.name or tr("preset_none"))
         self.preset_chip.setToolTip(tr("preset_chip_hint"))
         self.mode_chip.setText(tr(MODE_KEYS.get(self.batch.mode, "mode_transcribe_chip")))
+        # شيبس الوضع بتفتح شاشة «قبل البدء»، والشاشة دي عن تشغيل. من غير ملفات
+        # مفيش تشغيل، فالزرار بيتقفل وبيقول ليه بدل ما يبقى ضغطة من غير رد.
+        has_files = bool(getattr(self.batch, "files", ()))
+        self.mode_chip.setEnabled(has_files)
+        self.mode_chip.setToolTip(
+            tr("mode_chip_hint") if has_files else tr("why_start_empty"))
         self.export_bar.set_path(preset.out_dir or self._default_out())
+        # نفس الحالة اللي شيبس الوضع بتقراها: من غير ملفات مفيش حاجة تتصدّر.
+        self.export_bar.set_queue_empty(not has_files)
         self.refresh_counts()
         self.player.set_style(self._style())
         self.detail.set_style(self._style())
@@ -628,7 +653,7 @@ class Workspace(QtWidgets.QWidget):
             self.waveform.set_position(line.start)
             # السطر اللي المستخدم اختاره بإيده هو اللي بيرجّع المشغّل.
             # الاختيار اللي جاي من الفيديو نفسه ما بيرجّعوش.
-            if self.player.follow and not getattr(self, "_from_playback", False):
+            if self.player.follow and not self._from_playback:
                 self.player.seek(line.start)
 
     def refresh_pipeline(self, entry):

@@ -13,7 +13,7 @@ LIGHT = dict(bg="#f5f3f1", card="#ffffff", border="#e3ded9", text="#201e1d", mut
              selection="#cfe9e1", side="#ffffff",
              deep="#eeeae6", panel="#ffffff", row="#f7f5f3", row_hover="#efece8",
              border_soft="#e6e1dc", blue="#1f6feb", blue_hover="#1a5fd0",
-             amber="#7a5210", green="#1f7a64", chip_text="#4a453f",
+             amber="#7a5210", green="#1f7a64", chip_text="#4a453f", disabled_text="#a8a29b",
              reason="#a3261f")
 DARK = dict(bg="#151617", card="#1e2022", border="#2d3033", text="#eceae8", muted="#9b9792",
             accent="#35a085", accent_hover="#2b8970", accent_text="#0d1512",
@@ -21,7 +21,7 @@ DARK = dict(bg="#151617", card="#1e2022", border="#2d3033", text="#eceae8", mute
             selection="#24483f", side="#1a1b1d",
             deep="#0d0f11", panel="#14171a", row="#191d21", row_hover="#1d2227",
             border_soft="#23282d", blue="#2f6fed", blue_hover="#3b7bf5",
-            amber="#d9a13b", green="#35a085", chip_text="#8b9299",
+            amber="#d9a13b", green="#35a085", chip_text="#8b9299", disabled_text="#5f666d",
             reason="#f2a29c")
 
 # ويندوز: Segoe UI فيه عربي. الباقي احتياطي لو الخط مش موجود.
@@ -149,6 +149,8 @@ QPushButton#HeaderChip { background: $panel; border: 1px solid $border_soft; bor
 QPushButton#HeaderChip:hover { background: $row_hover; }
 QPushButton#HeaderChip:pressed { background: $selection; }
 QPushButton#HeaderChip[mode="true"] { color: $green; }
+QPushButton#HeaderChip:disabled { color: $disabled_text; border-color: $border_soft; background: $panel; }
+QPushButton#HeaderChip[mode="true"]:disabled { color: $disabled_text; }
 QWidget#QueuePanel, QWidget#LinesPanel, QWidget#MediaPanel { background: $panel;
     border: 1px solid $border_soft; border-radius: 12px; }
 QLabel#PanelTitle { font-size: 15px; font-weight: 700; }
@@ -169,12 +171,12 @@ QPushButton#Mini { background: transparent; border: 1px solid $border_soft; bord
                    padding: 3px 9px; font-size: 13px; color: $text; }
 QPushButton#Mini:hover { background: $row_hover; }
 QPushButton#Mini:pressed { background: $selection; padding-top: 4px; padding-bottom: 2px; }
-QPushButton#Mini:disabled { color: $chip_text; border-color: $border_soft; }
+QPushButton#Mini:disabled { color: $disabled_text; border-color: $border_soft; }
 QToolButton#Mini { background: transparent; border: 1px solid $border_soft; border-radius: 7px;
                    padding: 3px 9px; font-size: 13px; color: $text; }
 QToolButton#Mini:hover { background: $row_hover; }
 QToolButton#Mini:pressed { background: $selection; padding-top: 4px; padding-bottom: 2px; }
-QToolButton#Mini:disabled { color: $chip_text; border-color: $border_soft; }
+QToolButton#Mini:disabled { color: $disabled_text; border-color: $border_soft; }
 QPushButton#Mini[role="undo"]:disabled { color: $chip_text; border-color: transparent; background: transparent; }
 QProgressBar#RowProgress { background: #101418; border: 1px solid #2f363d; border-radius: 3px;
                            height: 6px; font-size: 1px; color: transparent; }
