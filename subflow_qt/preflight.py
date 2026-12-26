@@ -393,7 +393,7 @@ class PresetCard(QtWidgets.QFrame):
         self.engine_reason.setText(text)
         self.engine_reason.setVisible(bool(text))
 
-    def _blocked_reason(self):
+    def _blocked_reason(self, mode=None):
         """سبب منع البدء: نفس السؤال اللي التشغيل بيسأله، عن نفس المحرك.
 
         التشغيل بيمشي بمحرك البطاقة، فالسؤال بيتسأل عنه هو: محرك النسخة دي
@@ -401,6 +401,7 @@ class PresetCard(QtWidgets.QFrame):
         مفيش مسار محلي للزوج ده. السؤال التاني (engine_blocker) مش بيسأل عن
         الموديل الناقص، فالبطاقة كانت بتسمح بالبدء والملف يتوقف بعدها.
         """
+        mode = self.batch.mode if mode is None else mode
         ask = getattr(self.batch.engine, "engine_run_problem", None)
         if not callable(ask):
             return self._reason_text("blocker")
@@ -416,7 +417,7 @@ class PresetCard(QtWidgets.QFrame):
             if named:
                 return named
         if (str(code or "") in ("engine_missing", "models_missing")
-                and self.batch.mode == MODE_TRANSCRIBE):
+                and mode == MODE_TRANSCRIBE):
             # نسخ فقط: التشغيل ده مش بيترجم، فمحرك الترجمة مش شرط للبدء.
             # قفله هنا كان هيقفل شغل مالهوش علاقة بالترجمة.
             return ""
@@ -943,22 +944,41 @@ class PreflightDialog(QtWidgets.QDialog):
         self.kept_note.setText(tr("translate_keep_edits") % (name or tr("this_file"), count))
         self.kept_note.show()
 
+    def _blocker_for_the_chosen_mode(self):
+        """المنع بيتسأل عن الوضع اللي الشخص اختاره، مش عن الوضع المخزّن.
+
+        الكتابة على الـbatch بقت في Start (عشان إلغاء الشاشة يبقى إلغاء)، فسؤال
+        المحرك عن `batch.mode` بقى بيسأل عن وضع قديم: تشغيل بوضع «ترجمة» عدّى
+        فحص محرك وضع «تفريغ» وابتدى بمحرك محدش سأل عنه، وزرار البدء كان بيقول
+        «مفتوح» لوضع التشغيل هيرفضه. والقراية القديمة بتقطع في الاتجاهين:
+        تشغيل «ترجمة» عدّى الفحص بإعفاء «نسخ فقط» وابتدى ومحرك الترجمة ناقص،
+        وتشغيل «نسخ فقط» اتقفل بسبب محرك هو مش محتاجه. الوضع بيتمرر كوسيط
+        للسؤال - الـbatch ما بيتلمسش خالص، فالضمان اللي #586 بناه (الإلغاء ما
+        بيكتبش حاجة) بيفضل في إيد اللي بيكتب، مش في إيد finally.
+        """
+        try:
+            return self.preset_card._blocked_reason(self.modes.mode) or ""
+        except Exception:
+            return ""
+
     def _sync_start_state(self):
         """زرار البدء المقفول بيقول ليه: تلميحه هو السبب، مش صمت."""
         reason = ""
         if not self.batch.files:
             reason = tr("start_no_files")
         else:
-            try:
-                reason = self.preset_card._blocked_reason() or ""
-            except Exception:
-                reason = ""
+            reason = self._blocker_for_the_chosen_mode()
         self.start_btn.setEnabled(not reason)
         self.start_btn.setToolTip(reason)
         return not reason
 
     def _start(self):
-        blocker = self.preset_card._blocked_reason()
+        # الفحص بيسأل عن المحرك اللي التشغيل هيمشي بيه، والوضع هو اللي بيحدده.
+        # الكتابة بقت على Start (عشان إلغاء الشاشة يبقى إلغاء)، فالفحص بقى
+        # بيقرا الوضع القديم: تشغيل بوضع «ترجمة» كان بيعدّي الفحص بمحرك وضع
+        # «تفريغ»، والتشغيل يبدأ بمحرك مش متحقق منه. الوضع بيتكتب هنا قبل
+        # السؤال، وبيترجع زي ما كان لو الفحص رفض - فالرفض ما بيسيبش أثر.
+        blocker = self._blocker_for_the_chosen_mode()
         if blocker:
             # نفس الجملة اللي جنب المحرك: مفيش سببين لحالة واحدة، ومفيش
             # تشغيل بيقرا الملف وبعدين يعتذر
