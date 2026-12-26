@@ -11,6 +11,7 @@
 # بيشتغل قبل أي حاجة تانية: لو ملف من ملفات البرنامج ناقص، بنقول اسمه ومساره
 # في رسالة واضحة وبنقف. مفيش إعادة تشغيل ذاتية ومفيش خروج صامت.
 import brand
+import runplan
 import os as _os
 import diag  # noqa: E402
 import events  # noqa: E402
@@ -5049,9 +5050,10 @@ class App:
             log("Audio input - skipping the burn step")
             # set_status هنا بيتمسح لأن finish بيحط رسالته في نفس الطابور,
             # فبنخزّن العلم ورسالة آخر التشغيل هي اللي بتشرح
-            if self.settings.get("auto_burn", True):
+            # نفس الحكم اللي الخطة والمحرك بيقراوه، من runplan.burns
+            if runplan.burns(self.settings, False):
                 self.burn_skipped_audio = True
-        elif self.settings.get("auto_burn", True):
+        elif runplan.burns(self.settings, True):
             self.ui(self.start_auto_burn)
             target_path = None
             try:
