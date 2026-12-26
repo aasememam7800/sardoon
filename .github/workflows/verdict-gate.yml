@@ -56,25 +56,36 @@ permissions:
   actions: write
 
 concurrency:
-  # One decision per pull request at a time, and the two paths do not cancel
-  # each other. A comment re-runs the pull_request_target run for the same
-  # head, so putting both paths in one group let a comment cancel the very run
-  # it was about to re-run: the re-run then found no completed run and the
-  # deciding job failed on the default branch. The group carries the event
-  # class as well as the pull request, so a comment only supersedes an older
-  # comment and a push only supersedes an older run of the gate.
-  # `github.run_id` is the last resort so a dispatch, which has no pull request
-  # and no merge group, gets its own group instead of sharing an empty one.
-  group: verdict-gate-${{ github.event.pull_request.number || github.event.issue.number || github.event.merge_group.head_sha || github.run_id }}-${{ github.event_name == 'issue_comment' && 'comment' || 'gate' }}
-  # A comment run must not cancel another comment run. Cancelling one leaves
-  # its two verdict checks red in a check suite that is NEWER than the run that
-  # supersedes it, and GitHub resolves a required context per suite, not per
-  # check: on #398 the green suite (139722257777, 01:27:39Z) could not clear the
-  # failures the cancelled suite (139725167947, 01:26:57Z) had already written,
-  # and the merge was refused with "2 of 9 required status checks are failing"
-  # until that cancelled run was re-run. A push still cancels an older push run,
-  # because a moved head makes the older decision worthless rather than wrong.
-  cancel-in-progress: ${{ github.event_name != 'issue_comment' }}
+  # One decision per head at a time, and no trigger ever cancels another.
+  #
+  # Cancelling a run does not remove the checks it already wrote. It leaves
+  # them red in a check suite that is NEWER than the run which supersedes it,
+  # and GitHub resolves a required context per suite, not per check: on #398
+  # the green suite (139722257777, 01:27:39Z) could not clear the failures the
+  # cancelled suite (139725167947, 01:26:57Z) had already written, and the
+  # merge was refused with "2 of 9 required status checks are failing" until
+  # that cancelled run was re-run by hand.
+  #
+  # That was still happening, to the gate itself: on #595 two
+  # pull_request_target runs for the same head started ten seconds apart
+  # (51994799531 at 19:08:58Z, 51994821026 at 19:09:08Z), the first was
+  # cancelled, and the cancelled run's two verdict jobs wrote failures on a
+  # head nobody had decided yet. #596 hit the same thing at 19:36:52Z.
+  #
+  # So nothing in flight is cancelled here. A run that has started always
+  # finishes and always reports its own decision; a run still waiting is
+  # replaced by GitHub before it starts, and a run that never started has
+  # written no checks. The group is the head plus the event that triggered it:
+  # a comment re-runs the pull_request_target run for the same head, and
+  # sharing a group with it is what let the comment cancel the run it was
+  # about to re-run; a check suite re-decides the pull request whose head it
+  # belongs to and must not cancel the decision it is re-deciding. Keying by
+  # head also means a run for one head never queues behind a run for another,
+  # so a moved head still gets its decision without waiting for the old one.
+  # `github.run_id` is the last resort for a trigger that names no head and no
+  # pull request, so it gets its own group instead of sharing an empty one.
+  group: verdict-gate-${{ github.event.pull_request.head.sha || github.event.check_suite.head_sha || github.event.merge_group.head_sha || github.event.issue.number || github.run_id }}-${{ github.event_name }}
+  cancel-in-progress: false
 
 jobs:
   # Decides, and hands the two verdicts to the jobs below. It no longer posts
@@ -413,6 +424,14 @@ jobs:
   # purpose, because turning every error into a warning would be a way of
   # saying the gate ran when it did not.
   #
+  # A cancelled decision is excluded too, and for the same reason as a
+  # comment: these two jobs report a verdict, and a deciding job that was
+  # cancelled before it decided issued none. Reporting that as a failure put a
+  # red on the head that no later green could clear - the #398 trap above, this
+  # time written by the gate against itself on #595 and #596. Excluding the
+  # cancelled case writes neither a failure nor a pass: the job does not run,
+  # and the run that survives decides and reports for this head.
+  #
   # `workflow_dispatch` is NOT excluded, and that is deliberate. A dispatch takes
   # a `ref`, so it can be run on the pull request's own branch, and then its two
   # checks land on that head. A `skipped` check satisfies a required status
@@ -424,14 +443,13 @@ jobs:
   verdict-code:
     name: verdict/code
     needs: verdict
-    if: always() && github.event_name != 'issue_comment'
+    if: always() && github.event_name != 'issue_comment' && needs.verdict.result != 'cancelled'
     runs-on: ubuntu-latest
     timeout-minutes: 5
     steps:
       - name: verdict/code
         env:
           RESULT: ${{ needs.verdict.outputs.code }}
-          DECIDED: ${{ needs.verdict.result }}
           REASON: ${{ needs.verdict.outputs.code_reason }}
           EVENT: ${{ github.event_name }}
           HEAD: ${{ needs.verdict.outputs.head || github.event.pull_request.head.sha }}
@@ -462,24 +480,19 @@ jobs:
             echo "verdict/code: pass"
             exit 0
           fi
-          if [ "${DECIDED:-}" = "cancelled" ]; then
-            echo "::error::verdict/code issued no verdict: the decision was cancelled, so nothing was judged for this head - re-run the cancelled gate run rather than reading this as a verdict on the code"
-            exit 1
-          fi
           echo "::error::verdict/code did not pass (${RESULT:-no decision from the gate}): ${REASON:-the gate produced no decision}"
           exit 1
 
   verdict-readiness:
     name: verdict/readiness
     needs: verdict
-    if: always() && github.event_name != 'issue_comment'
+    if: always() && github.event_name != 'issue_comment' && needs.verdict.result != 'cancelled'
     runs-on: ubuntu-latest
     timeout-minutes: 5
     steps:
       - name: verdict/readiness
         env:
           RESULT: ${{ needs.verdict.outputs.readiness }}
-          DECIDED: ${{ needs.verdict.result }}
           REASON: ${{ needs.verdict.outputs.readiness_reason }}
           EVENT: ${{ github.event_name }}
           HEAD: ${{ needs.verdict.outputs.head || github.event.pull_request.head.sha }}
@@ -506,10 +519,6 @@ jobs:
             echo "::notice title=verdict/readiness counted::verdict/readiness: pass - ${REASON:-the gate produced no decision}"
             echo "verdict/readiness: pass"
             exit 0
-          fi
-          if [ "${DECIDED:-}" = "cancelled" ]; then
-            echo "::error::verdict/readiness issued no verdict: the decision was cancelled, so nothing was judged for this head - re-run the cancelled gate run rather than reading this as a verdict on the code"
-            exit 1
           fi
           echo "::error::verdict/readiness did not pass (${RESULT:-no decision from the gate}): ${REASON:-the gate produced no decision}"
           exit 1
