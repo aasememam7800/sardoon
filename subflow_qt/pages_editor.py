@@ -74,6 +74,8 @@ class EditorPage(QtWidgets.QWidget):
 
     def __init__(self, engine, settings):
         super().__init__()
+        self._shortcuts_installed = False
+        self.burn_style_provider = None
         self.engine = engine
         self.settings = settings
         self.path = ""
@@ -614,7 +616,7 @@ class EditorPage(QtWidgets.QWidget):
 
     def _style_for_preview(self):
         """نفس الستايل اللي الحرق هيستخدمه: من صفحة الحرق لو موجودة."""
-        provider = getattr(self, "burn_style_provider", None)
+        provider = self.burn_style_provider
         if callable(provider):
             try:
                 burn = provider()
@@ -1062,7 +1064,7 @@ class EditorPage(QtWidgets.QWidget):
     def install_shortcuts(self):
         # مرة واحدة: استدعاء تاني بيعمل اختصارين بنفس المفتاح، وQt بيعتبرهم
         # غامضين وما بينفّذش ولا واحد فيهم.
-        if getattr(self, "_shortcuts_installed", False):
+        if self._shortcuts_installed:
             return
         self._shortcuts_installed = True
         for keys, slot in ((QtGui.QKeySequence.Save, self.save),

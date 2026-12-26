@@ -208,6 +208,8 @@ class TranslatePage(_ToolPage):
 
     def __init__(self, engine, settings):
         super().__init__(engine, settings)
+        self._blocked_cues = 0
+        self._last_offer = ""
         self.missing = []
         self.last_output = ""
         self._blocked_cues = 0
@@ -342,7 +344,7 @@ class TranslatePage(_ToolPage):
         self.use_last_btn.setVisible(bool(self._last_offer) and not self.picker.path())
 
     def _use_last(self):
-        if getattr(self, "_last_offer", ""):
+        if self._last_offer:
             self.picker.set_path(self._last_offer)
 
     def _swap(self):
@@ -415,7 +417,7 @@ class TranslatePage(_ToolPage):
         return text
 
     def _after_change(self):
-        self.use_last_btn.setVisible(bool(getattr(self, "_last_offer", "")) and not self.picker.path())
+        self.use_last_btn.setVisible(bool(self._last_offer) and not self.picker.path())
         src, dst, name = self.from_box.currentData(), self.to_box.currentData(), self.engine_box.currentData()
         self.missing = []
         self.download_btn.hide()
@@ -657,7 +659,7 @@ class TranslatePage(_ToolPage):
         self._blocked_cues = int(value[4]) if len(value) > 4 else 0
         self.last_output = target
         lines = [tr("translate_done") % count + "\n" + os.path.basename(target)]
-        if getattr(self, "_blocked_cues", 0):
+        if self._blocked_cues:
             # سطر محتاج تصليح، مش ملف فشل: العدد والخطوة اللي بعدها
             lines.append(tr("translate_blocked_cues") % self._blocked_cues)
         lines.extend(self._merge_lines(report))

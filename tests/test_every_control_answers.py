@@ -321,10 +321,23 @@ def _labels(window):
 
 
 def probe_opens_export_options(test, window, widget, app):
+    """طابور فاضي: الزرار مقفول وبيقول ليه. ولما يتعرض متاح، الضغطة بتفتح النافذة.
+
+    الپروب ده كان بيضغط ويستنى نافذة التصدير تظهر. بعد ما الزرار بقى مقفول على
+    طابور فاضي، الضغطة على زرار مقفول مالهاش معنى - فاللي بيتقاس هو الحالتين:
+    مقفول بسبب مكتوب، ومتاح بيفتح. الحالة التانية هي اللي بتفشل لو المعالج
+    اتفصل، عشان كده الپروب بيعرض الزرار متاح بنفسه قبل ما يدوس.
+    """
+    if widget.isEnabled():
+        return (False, "Export is offered with nothing in the queue")
+    if not widget.toolTip().strip():
+        return (False, "Export is unavailable and does not say why")
     before = _labels(window)
+    widget.setEnabled(True)
     widget.click()
     app.processEvents()
     after = _labels(window)
+    widget.setEnabled(False)
     opened = [text for text in after if text not in before]
     return (bool(opened), "expected the export options to appear, nothing changed")
 
@@ -417,10 +430,29 @@ def probe_opens_preflight(test, window, widget, app):
 
 
 def probe_play_flips(test, window, widget, app):
+    """بلا فيديو الزرار مش متاح، والضغطة عليه بترجّعه مش متاح وتقول ليه.
+
+    الپروب ده كان بيضغط ويستنى النص يتغيّر. بعد ما بقى الزرار متاح بس لما
+    يكون فيه حاجة تتشغّل، الضغطة على زرار متاح بلا فيديو مالهاش معنى - فبقى
+    اللي بيتقاس هو رد الفعل نفسه: الزرار بيعرض نفسه متاح (زي ما بيحصل لو
+    الفيديو قفل تحت إيده)، والضغطة بترجّعه مقفول ومعاها السبب. لو المعالج
+    اتفصل، الزرار بيفضل متاح والپروب بيفشل.
+    """
+    if widget.isEnabled():
+        return (False, "the play button is offered with no video open")
+    if not widget.toolTip().strip():
+        return (False, "the play button is unavailable and does not say why")
     before = widget.text()
+    widget.setEnabled(True)
     widget.click()
     app.processEvents()
-    return (widget.text() != before, "expected the play button to change, it stayed %r" % before)
+    if widget.isEnabled():
+        return (False, "the play button answered a press with no video to play")
+    if not widget.toolTip().strip():
+        return (False, "the play button went back to unavailable and stopped saying why")
+    if widget.text() != before:
+        return (False, "the play button claims %r with nothing playing" % widget.text())
+    return (True, "")
 
 
 def probe_flags_the_line(test, window, widget, app):
@@ -511,9 +543,6 @@ PROBES = {
 
 @unittest.skipUnless(HAVE_QT, "PySide6 not installed")
 class DefectsTheInventoryFound(WorkspaceFixture, unittest.TestCase):
-    # معلَّم مش مُصلَّح: control defect, interface block: Clear queue stays enabled on an empty queue and does nothing, silently.
-    # بيتشال في نفس الـPR اللي بيصلّحه، والقايمة تحت بتتأكد.
-    @unittest.expectedFailure
     def test_clear_queue_is_disabled_when_there_is_nothing_to_clear(self):
         _engine, window = self.make(lang="en")
         button = window.workspace.queue.clear_btn
@@ -529,21 +558,23 @@ class DefectsTheInventoryFound(WorkspaceFixture, unittest.TestCase):
                         "Find / Replace does not open on an empty editor: the line guard runs "
                         "before the find branch in run_editor_action")
 
-    # معلَّم مش مُصلَّح: control defect, interface block: Export and Burn stay enabled with no file in the queue, and Export opens the whole dialog before it says there is nothing to export.
-    # بيتشال في نفس الـPR اللي بيصلّحه، والقايمة تحت بتتأكد.
-    @unittest.expectedFailure
     def test_burn_and_export_is_disabled_with_no_file(self):
         _engine, window = self.make(lang="en")
-        self.assertFalse(window.workspace.export_bar.export_btn.isEnabled(),
-                         "Burn and export is enabled with no file open; it opens the export "
-                         "dialog and only then says there is no file")
+        bar = window.workspace.export_bar
+        self.assertFalse(bar.export_btn.isEnabled(),
+                         "Burn and export is enabled with no file in the queue")
+        self.assertTrue(bar.export_btn.toolTip().strip(),
+                        "Burn and export is disabled with nothing to export and does not say why")
 
-    # معلَّم مش مُصلَّح: control defect, interface block: Play with no video flips to the pause glyph and claims a run that never started.
-    # بيتشال في نفس الـPR اللي بيصلّحه، والقايمة تحت بتتأكد.
-    @unittest.expectedFailure
     def test_play_with_no_video_does_not_claim_to_be_playing(self):
+        # مفيش فيديو: الزرار مقفول من الأول وبيقول ليه، ومهما اتداس ما بيقولش
+        # إنه بيشتغل. الضغطة على زرار مقفول مش إجراء، والرسالة في التلميح.
         _engine, window = self.make(lang="en")
         player = window.workspace.player
+        self.assertFalse(player.play_btn.isEnabled(),
+                         "Play is enabled with no video open")
+        self.assertTrue(player.play_btn.toolTip().strip(),
+                        "Play is disabled with no video and does not say why")
         player.play_btn.click()
         self.app.processEvents()
         self.assertFalse(player.playing,
@@ -564,21 +595,16 @@ class DefectsTheInventoryFound(WorkspaceFixture, unittest.TestCase):
         self.assertFalse(again.workspace.player.follow,
                          "the follow toggle is not saved: it starts on again after a restart")
 
-    # معلَّم مش مُصلَّح: control defect, interface block: Flag does nothing and says nothing when no line is selected.
-    # بيتشال في نفس الـPR اللي بيصلّحه، والقايمة تحت بتتأكد.
-    @unittest.expectedFailure
     def test_the_flag_button_says_why_with_no_line(self):
+        # Flag من غير سطر: مش متاح، والسبب مكتوب في التلميح - بدل ما يبقى
+        # زرار شغال وضغطته من غير رد.
         _engine, window = self.make(lang="en")
         detail = window.workspace.detail
-        before = window.workspace.lines.strip_text.text()
-        detail.flag_btn.click()
-        self.app.processEvents()
-        self.assertNotEqual(window.workspace.lines.strip_text.text(), before,
-                            "Flag does nothing and says nothing when no line is selected")
+        self.assertFalse(detail.flag_btn.isEnabled(),
+                         "Flag is enabled with no line selected")
+        self.assertTrue(detail.flag_btn.toolTip().strip(),
+                        "Flag is unavailable with no line and does not say why")
 
-    # معلَّم مش مُصلَّح: control defect, interface block: the mode chip does nothing on an empty queue and does not say why.
-    # بيتشال في نفس الـPR اللي بيصلّحه، والقايمة تحت بتتأكد.
-    @unittest.expectedFailure
     def test_the_mode_chip_says_why_with_an_empty_queue(self):
         _engine, window = self.make(lang="en")
         chip = window.workspace.mode_chip
@@ -634,37 +660,34 @@ class DefectsTheInventoryFound(WorkspaceFixture, unittest.TestCase):
                          "cancelling the before-you-start screen leaves the source language it "
                          "wrote into the batch and the queue: %r -> %r" % (before, window.batch.preset.src))
 
-    # معلَّم مش مُصلَّح: control defect, interface block: the six line actions (merge, split, delete, protect, accept, flag) do nothing and say nothing with no line selected.
-    # بيتشال في نفس الـPR اللي بيصلّحه، والقايمة تحت بتتأكد.
-    @unittest.expectedFailure
     def test_a_line_tool_with_no_line_says_why(self):
+        # الستة اللي بيحتاجوا سطر: merge وsplit وdelete وprotect وaccept في
+        # الشريط والقايمة، وflag في كارت التفاصيل (اتصلح قبله). كلهم مقفولين
+        # بلا سطر، وكل واحد بيقول ليه.
         _engine, window = self.make(lang="en")
         lines = window.workspace.lines
-        before = lines.strip_text.text()
-        lines.tool_buttons["merge"][0].click()
-        self.app.processEvents()
-        self.assertNotEqual(lines.strip_text.text(), before,
-                            "Merge with next does nothing and says nothing when no line is selected")
+        for name in ("merge", "split"):
+            widget = lines.tool_buttons[name][0]
+            self.assertFalse(widget.isEnabled(),
+                             "%s is offered with no line selected" % name)
+            self.assertTrue(widget.toolTip().strip(),
+                            "%s is disabled with no line and does not say why" % name)
+        for name in ("delete", "protect", "accept"):
+            action = lines.menu_actions[name][0]
+            self.assertFalse(action.isEnabled(),
+                             "%s is offered with no line selected" % name)
+            self.assertTrue(action.toolTip().strip(),
+                            "%s is disabled with no line and does not say why" % name)
+        # واللي ما بيحتاجش سطر بيفضل متاح
+        self.assertTrue(lines.tool_buttons["add"][0].isEnabled(),
+                        "Add a line was disabled although it needs no line")
 
 
 if __name__ == "__main__":
     unittest.main()
 
 
-MARKED_AS_DEFECTS = {
-    "DefectsTheInventoryFound.test_burn_and_export_is_disabled_with_no_file":
-        'control defect, interface block: Export and Burn stay enabled with no file in the queue, and Export opens the whole dialog before it says there is nothing to export',
-    "DefectsTheInventoryFound.test_play_with_no_video_does_not_claim_to_be_playing":
-        'control defect, interface block: Play with no video flips to the pause glyph and claims a run that never started',
-    "DefectsTheInventoryFound.test_clear_queue_is_disabled_when_there_is_nothing_to_clear":
-        'control defect, interface block: Clear queue stays enabled on an empty queue and does nothing, silently',
-    "DefectsTheInventoryFound.test_the_flag_button_says_why_with_no_line":
-        'control defect, interface block: Flag does nothing and says nothing when no line is selected',
-    "DefectsTheInventoryFound.test_a_line_tool_with_no_line_says_why":
-        'control defect, interface block: the six line actions (merge, split, delete, protect, accept, flag) do nothing and say nothing with no line selected',
-    "DefectsTheInventoryFound.test_the_mode_chip_says_why_with_an_empty_queue":
-        'control defect, interface block: the mode chip does nothing on an empty queue and does not say why',
-}
+MARKED_AS_DEFECTS = {}
 
 
 class TheMarkedSetIsOneList(unittest.TestCase):

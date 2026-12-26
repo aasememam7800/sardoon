@@ -2355,6 +2355,7 @@
     "tests/test_workflow_powershell_parses.py::TheParse.test_the_braced_form_parses": 0.282
   },
   "_unmeasured": [
+    "tests/test_a_disabled_control_looks_disabled.py",
     "tests/test_every_control_answers.py",
     "tests/test_the_card_writes_on_start.py",
     "tests/test_cancelling_the_card_writes_nothing.py",
@@ -2502,6 +2503,9 @@
     "tests/test_the_installer_stops_a_running_copy.py",
     "tests/test_the_uninstaller_unregisters_the_menu.py",
     "tests/test_the_unregister_runs_outside_the_block.py",
-    "tests/test_the_ui_language_default.py"
+    "tests/test_the_ui_language_default.py",
+    "tests/test_a_video_opens_in_the_player.py",
+    "tests/test_every_string_key_resolves.py",
+    "tests/test_no_getattr_self.py"
   ]
 }

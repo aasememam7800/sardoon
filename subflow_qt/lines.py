@@ -519,6 +519,15 @@ class LinesPanel(QtWidgets.QWidget):
 
     def __init__(self, lineset, parent=None):
         super().__init__(parent)
+        self._line_available = False
+        self._line_reason = ""
+        self._seek_on_select = True
+        self._snap_pending = False
+        self._snap_selected = -1
+        self._snapping = False
+        self.menu_actions = {}
+        self.tool_buttons = {}
+        self.view = None
         self.lineset = lineset
         self.setObjectName("LinesPanel")
         self.model = LinesModel(lineset, self)
@@ -612,12 +621,12 @@ class LinesPanel(QtWidgets.QWidget):
             self.strip.setVisible(height >= 500)
         # آخر صف ما يتقطعش نصّه. القايمة بتاخد ارتفاعها من التخطيط الأول،
         # وبعدها بنقفله على مجموع ارتفاعات الصفوف الحقيقية.
-        if getattr(self, "view", None) is not None:
+        if self.view is not None:
             self._schedule_snap()
 
     def _schedule_snap(self):
         """سناب على أول دورة أحداث: الارتفاع النهائي مش معروف قبل التخطيط."""
-        if getattr(self, "_snap_pending", False):
+        if self._snap_pending:
             return
         self._snap_pending = True
         QtCore.QTimer.singleShot(0, self._run_snap)
@@ -699,17 +708,17 @@ class LinesPanel(QtWidgets.QWidget):
             return
 
     def _snap_rows_now(self):
-        view = getattr(self, "view", None)
+        view = self.view
         if view is None or view.model() is None or view.model().rowCount() == 0:
             return
-        if getattr(self, "_snapping", False):
+        if self._snapping:
             return
         self._snapping = True
         try:
             model = view.model()
             selected = self.selected_row()
             # الصف اللي كان مختار بقى قصير، والجديد أطول: الاتنين كاشهم بايت.
-            for row in {selected, getattr(self, "_snap_selected", -1)}:
+            for row in {selected, self._snap_selected}:
                 if 0 <= row < model.rowCount():
                     index = model.index(row, 0)
                     model.dataChanged.emit(index, index)
@@ -759,12 +768,13 @@ class LinesPanel(QtWidgets.QWidget):
         self.strip_undo.setText(tr("undo_button"))
         if hasattr(self, "preview"):
             self.preview.retranslate()
-        for name, (widget, key) in getattr(self, "tool_buttons", {}).items():
+        for name, (widget, key) in self.tool_buttons.items():
             widget.setText(tr(key))
             widget.setToolTip("%s (%s)" % (tr(key), self.SHORTCUTS[name]))
-        for name, (action, key) in getattr(self, "menu_actions", {}).items():
+        for name, (action, key) in self.menu_actions.items():
             action.setText(self._action_text(name, key))
             action.setToolTip("%s (%s)" % (tr(key), self.SHORTCUTS[name]))
+        self._apply_line_actions()
         if hasattr(self, "more_btn"):
             self.more_btn.setText(tr("editor_more"))
             self.more_btn.setToolTip(tr("editor_more_hint"))
@@ -799,6 +809,12 @@ class LinesPanel(QtWidgets.QWidget):
         self._refresh_protection_text()
         self.undo_btn.setEnabled(self.lineset.can_undo())
         self.redo_btn.setEnabled(self.lineset.can_redo())
+        # سطر مختار = الأفعال اللي بتشتغل عليه متاحة؛ من غيره مقفولة وبتقول ليه.
+        # `selected` فهرسه 0 حتى واللستة فاضية، فالسؤال هو هل الفهرس ده موجود
+        # في اللستة، مش هل قيمته -1.
+        selected = self.lineset.selected
+        has_line = isinstance(selected, int) and 0 <= selected < len(self.lineset)
+        self.set_line_actions_available(has_line)
         self._refresh_strip()
         self.view.viewport().update()
 
@@ -842,6 +858,9 @@ class LinesPanel(QtWidgets.QWidget):
     BAR_ACTIONS = (("add", "editor_add"), ("merge", "editor_merge"),
                    ("split", "editor_split"), ("find", "editor_find_replace"),
                    ("saveas", "editor_save_as"))
+    # الأفعال دي بتحتاج سطر مختار. `add` و`find` و`saveas` لأ، فما بيتقفلوش.
+    LINE_ACTIONS = ("merge", "split", "delete", "protect", "accept")
+
     MENU_ACTIONS = (("delete", "editor_delete"), ("protect", "protect_toggle"),
                     ("accept", "editor_accept"),
                     ("unlock", "protect_clear"), ("timing", "editor_timing"),
@@ -877,6 +896,31 @@ class LinesPanel(QtWidgets.QWidget):
         if shortcut:
             return "%s\t%s" % (tr(key), shortcut)
         return tr(key)
+
+    def set_line_actions_available(self, available, reason=""):
+        """الأفعال اللي بتحتاج سطر: مقفولة بلا سطر، والسبب في التلميح.
+
+        كانت بتتداس وما بيحصلش حاجة وما بتقولش ليه. الحالة بتتخزن عشان
+        `retranslate` بيعيد كتابة التلميح لكل زرار، و`refresh` هو اللي
+        بيقرر بعد كل تحديد.
+        """
+        self._line_available = bool(available)
+        self._line_reason = str(reason or "")
+        self._apply_line_actions()
+
+    def _apply_line_actions(self):
+        available = self._line_available
+        reason = self._line_reason
+        for name in self.LINE_ACTIONS:
+            entry = self.tool_buttons.get(name) or self.menu_actions.get(name)
+            if not entry:
+                continue
+            widget, key = entry
+            widget.setEnabled(available)
+            if available:
+                widget.setToolTip("%s (%s)" % (tr(key), self.SHORTCUTS[name]))
+            else:
+                widget.setToolTip(reason or tr("line_no_line"))
 
     def set_sync_available(self, available, reason=""):
         """زرار المزامنة: مقفول من غير ffsubsync، والسبب بيبان في التلميح."""
@@ -1205,7 +1249,7 @@ class LinesPanel(QtWidgets.QWidget):
             return
         self.lineset.select(source)
         line = self.lineset.at(source)
-        if line is not None and getattr(self, "_seek_on_select", True):
+        if line is not None and self._seek_on_select:
             self.seekRequested.emit(line.start)
         self.view.viewport().update()
 

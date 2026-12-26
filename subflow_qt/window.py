@@ -288,6 +288,27 @@ class MainWindow(QtWidgets.QMainWindow):
 
     def __init__(self, engine, settings):
         super().__init__()
+        self._download_bytes = None
+        self._drop_frame = None
+        self._engine_stopped = False
+        self._last_verdict_cues = ""
+        self._last_verdict_detail = ""
+        self._plan_settings = None
+        self._screen_signals = False
+        self._screen_watched = False
+        self._session_timer = None
+        self._translate_dialog = None
+        self._translate_queue = None
+        self._tray_close_shown = False
+        self._watched_path = None
+        self.activity_action = None
+        self.app_activity_action = None
+        self.app_menu_separator = None
+        self.scroll = None
+        self.tray = None
+        self.update_notice = None
+        self.watch = None
+        self.watch_host = None
         self.engine = engine
         self.settings = settings
         render = getattr(engine, "render", None)
@@ -523,7 +544,7 @@ class MainWindow(QtWidgets.QMainWindow):
         """
         if self._closing_started:
             return
-        timer = getattr(self, "_session_timer", None)
+        timer = self._session_timer
         if timer is not None:
             timer.start()
 
@@ -708,7 +729,7 @@ class MainWindow(QtWidgets.QMainWindow):
         # الحارس يعتمد على حالة عابرة بدل المحتوى.
         chrome_w = 0
         chrome_h = 0
-        scroll = getattr(self, "scroll", None)
+        scroll = self.scroll
         if scroll is not None:
             style = scroll.style()
             thickness = style.pixelMetric(QtWidgets.QStyle.PM_ScrollBarExtent,
@@ -757,14 +778,14 @@ class MainWindow(QtWidgets.QMainWindow):
 
     def _watch_screens(self):
         """الشاشة بتتغيّر: سقف الشاشة الصغيرة ما يفضلش ثابت على الكبيرة."""
-        if not getattr(self, "_screen_signals", False):
+        if not self._screen_signals:
             app = QtWidgets.QApplication.instance()
             if app is not None:
                 app.screenAdded.connect(self._on_screen_changed)
                 app.screenRemoved.connect(self._on_screen_changed)
                 self._screen_signals = True
         handle = self.windowHandle()
-        if handle is not None and not getattr(self, "_screen_watched", False):
+        if handle is not None and not self._screen_watched:
             handle.screenChanged.connect(self._on_screen_changed)
             self._screen_watched = True
 
@@ -777,7 +798,7 @@ class MainWindow(QtWidgets.QMainWindow):
         self.workspace.retranslate()
         # بانل المتابعة وقائمة الأيقونة نصوصهم من عندهم: من غير النداء ده
         # بيفضلوا بلغة البناء بعد ما الواجهة تتغيّر.
-        watch = getattr(self, "watch", None)
+        watch = self.watch
         if watch is not None and hasattr(watch, "retranslate"):
             watch.retranslate()
         if hasattr(self, "retranslate_tray"):
@@ -1166,7 +1187,7 @@ class MainWindow(QtWidgets.QMainWindow):
         bar.showMessage(str(message), 8000)
 
     def _set_drop_hover(self, on):
-        frame = getattr(self, "_drop_frame", None)
+        frame = self._drop_frame
         if frame is None:
             return
         if on:
@@ -1515,7 +1536,7 @@ class MainWindow(QtWidgets.QMainWindow):
         هناك _translate_queue: النداء الأعمى كان بيرمي AttributeError ويوقّع
         التشغيل كله عند أول فشل ترجمة.
         """
-        if getattr(self, "_translate_queue", None) is not None:
+        if self._translate_queue is not None:
             self._translate_next()
 
     def _translate_next(self):
@@ -1837,7 +1858,7 @@ class MainWindow(QtWidgets.QMainWindow):
         entry, index = self._entry_for(video)
         if entry is None:
             return
-        settings = getattr(self, "_plan_settings", None) or dict(self.settings)
+        settings = self._plan_settings or dict(self.settings)
         entry.plan(settings, self.batch.mode, answer)
         if answer is None:
             # ffprobe ما قدرش يقول. مش «فيديو» ومش «صوت»: المراحل اللي
@@ -2072,10 +2093,10 @@ class MainWindow(QtWidgets.QMainWindow):
 
     def _record_watched(self, entry, state, reason, detail, output):
         """نتيجة الملف اللي جاي من المتابعة ترجع لسجلها هي، مش لأي ملف تاني."""
-        if getattr(self, "_watched_path", None) != entry.path:
+        if self._watched_path != entry.path:
             return
         self._watched_path = None
-        host = getattr(self, "watch_host", None)
+        host = self.watch_host
         if host is not None:
             host.watchedOutcome.emit(entry.path, state, reason, detail, output or "")
 
@@ -2186,7 +2207,7 @@ class MainWindow(QtWidgets.QMainWindow):
         paused = self._paused_at is not None
         # وقفة بسبب محرك مش قادر يشتغل: الملفات اللي ما اشتغلتش تفضل مستنية،
         # ومش «تم». السبب بيتقال تحت في سطر الدفعة، مش بس في صف الملف.
-        stopped = bool(getattr(self, "_engine_stopped", False))
+        stopped = bool(self._engine_stopped)
         self._engine_stopped = False
         for entry in self.batch.files:
             if entry.state == RUNNING:
@@ -2403,7 +2424,7 @@ class MainWindow(QtWidgets.QMainWindow):
 
     def _download_bytes_signals(self):
         """الإشارة اللي البايتات بترجع بيها، مرة واحدة للكل."""
-        signals = getattr(self, "_download_bytes", None)
+        signals = self._download_bytes
         if signals is None:
             signals = _DownloadBytes(self)
             signals.read.connect(self._download_progress)
@@ -2957,8 +2978,8 @@ class MainWindow(QtWidgets.QMainWindow):
         entry.error = line or (tr("state_delivery_failed") if failed
                                else tr("state_delivery_unverified"))
         # التفصيل الكامل (الأسوأ والحد) في التلميح، والسطر القصير في الكارت
-        entry.delivery_detail = str(getattr(self, "_last_verdict_detail", "") or "")
-        entry.delivery_cues = str(getattr(self, "_last_verdict_cues", "") or "")
+        entry.delivery_detail = str(self._last_verdict_detail or "")
+        entry.delivery_cues = str(self._last_verdict_cues or "")
         return report
 
     DC_LABELS = {"speed": "dc_speed", "chars_per_line": "dc_chars_per_line",
@@ -3236,7 +3257,7 @@ class MainWindow(QtWidgets.QMainWindow):
                              if frozen.enabled("folder_watch") else brand.ui("{product}"))
 
     def _sync_tray(self):
-        if getattr(self, "watch", None) is not None:
+        if self.watch is not None:
             self.watch.refresh_disclosure(self.batch.run_engine())
         self._refresh_watch_activity_text()
         active = bool(getattr(self.watch, "folder", "")) and \
@@ -3258,8 +3279,8 @@ class MainWindow(QtWidgets.QMainWindow):
         engine_name = self.batch.run_engine()
         text = queue_module.watch_activity_text(
             engine_name, queue_module.engine_place(engine_name))
-        for action in (getattr(self, "activity_action", None),
-                       getattr(self, "app_activity_action", None)):
+        for action in (self.activity_action,
+                       self.app_activity_action):
             if action is not None:
                 action.setText(text)
 
@@ -3332,7 +3353,7 @@ class MainWindow(QtWidgets.QMainWindow):
 
     def set_update_check(self, enabled):
         """مفتاح الإعدادات بيتطبّق على سطر التحديث اللي في شريط الحالة."""
-        notice = getattr(self, "update_notice", None)
+        notice = self.update_notice
         if notice is not None:
             notice.set_enabled(bool(enabled))
 
@@ -3347,7 +3368,7 @@ class MainWindow(QtWidgets.QMainWindow):
             action = QtGui.QAction(tr("update_check_now"), self)
             action.setObjectName("UpdateCheckAction")
             action.triggered.connect(lambda _checked=False: self.check_for_updates())
-            separator = getattr(self, "app_menu_separator", None)
+            separator = self.app_menu_separator
             if separator is not None:
                 self.app_menu.insertAction(separator, action)
             else:
@@ -3358,7 +3379,7 @@ class MainWindow(QtWidgets.QMainWindow):
 
     def check_for_updates(self):
         """«اتأكد من التحديث دلوقتي»: بيسأل دلوقتي، من غير ما يستنى بكرة."""
-        notice = getattr(self, "update_notice", None)
+        notice = self.update_notice
         if notice is None:
             return False
         try:
@@ -3414,7 +3435,7 @@ class MainWindow(QtWidgets.QMainWindow):
         if app.isSavingSession():
             closelog.requested("system", "MainWindow")
         elif not self._quitting and not self._standing_down:
-            closelog.requested("tray_hide" if (getattr(self, "tray", None) is not None
+            closelog.requested("tray_hide" if (self.tray is not None
                                           and self.tray.isVisible()) else "window_control",
                                "MainWindow")
         else:
@@ -3423,14 +3444,14 @@ class MainWindow(QtWidgets.QMainWindow):
         # المستخدم قفل النافذة، مش قفل البرنامج.
         if not self._quitting and not self._standing_down and not app.isSavingSession():
             self._sync_tray()
-            if getattr(self, "tray", None) is not None and self.tray.isVisible():
+            if self.tray is not None and self.tray.isVisible():
                 event.ignore()
                 if not self._tray_hidden:
                     self._previous_quit_policy = app.quitOnLastWindowClosed()
                 self._tray_hidden = True
                 app.setQuitOnLastWindowClosed(False)
                 self.hide()
-                if not getattr(self, "_tray_close_shown", False):
+                if not self._tray_close_shown:
                     self._tray_close_shown = True
                     self.tray.showMessage(brand.ui("{product}"), tr("watch_tray_hint"))
                 return
@@ -3442,7 +3463,7 @@ class MainWindow(QtWidgets.QMainWindow):
         # بترجّع الملف من «شغال» لـ«مستني»، فحفظ تاني بعدها بيمسح السطور اللي
         # كانت على الشاشة من ملف الجلسة.
         self._closing_started = True
-        timer = getattr(self, "_session_timer", None)
+        timer = self._session_timer
         if timer is not None:
             timer.stop()
         if not self._close_saved:
@@ -3480,8 +3501,8 @@ class MainWindow(QtWidgets.QMainWindow):
             return
         # نتايج الخيوط اللي خلصت والواجهة مشغولة لازم تتسجل قبل ما نعلّم
         # أي حاجة إنها اتقطعت
-        watch = getattr(self, "watch", None)
-        if getattr(self, "_watched_path", None):
+        watch = self.watch
+        if self._watched_path:
             entry, _index = self._entry_for(self._watched_path)
             if entry is not None:
                 self._record_watched(entry, "cancelled", "watch_quit_active", "",
@@ -3492,7 +3513,7 @@ class MainWindow(QtWidgets.QMainWindow):
                                                           QtCore.QEvent.MetaCall)
             watch.closing = True
             watch.shutdown()
-        tray = getattr(self, "tray", None)
+        tray = self.tray
         if tray is not None:
             tray.hide()
         if self._tray_hidden:
@@ -3584,7 +3605,7 @@ class MainWindow(QtWidgets.QMainWindow):
                 self.engine.log_exception("Close: reading a runner's state failed")
         # صفحة الترجمة نافذة لوحدها، وخيطها ما كانش متتبَّع هنا: قفل البرنامج
         # كان بيسيب شغلها مقطوع من غير ما حد يقوله
-        dialog = getattr(self, "_translate_dialog", None)
+        dialog = self._translate_dialog
         page = getattr(dialog, "page", None)
         try:
             if page is not None and page.is_busy():

@@ -343,7 +343,7 @@ def check_empty(rows, profile):
 def check_untranslated(rows, source_rows, profile, expected):
     """سطر الترجمة زي سطر الأصل بالظبط وقت ما كان متوقع ترجمة."""
     if not expected:
-        return _result("untranslated", HARD, SKIPPED, note="no source file")
+        return _result("untranslated", HARD, SKIPPED, note="no_source_file")
     if not source_rows:
         return _result("untranslated", HARD, UNVERIFIED, note="source_unreadable")
     if len(source_rows) != len(rows):

@@ -404,6 +404,10 @@ class PlayerCard(QtWidgets.QWidget):
         self._autoplay_pending = False
         self._lookup = None
         self._shown = None
+        # المشغّل اللي الإشارات بتتسمع منه. مكتوب هنا عشان يتقري مباشرة: كان
+        # `getattr(self, "_watched", None)`، وده حارس ما بيفشلش أبدًا - لو
+        # الاسم غلط بيرجع None في كل مرة وما حدش يعرف.
+        self._watched = None
         layout = QtWidgets.QVBoxLayout(self)
         layout.setContentsMargins(0, 0, 0, 0)
         layout.setSpacing(6)
@@ -443,6 +447,9 @@ class PlayerCard(QtWidgets.QWidget):
         controls.addWidget(self.follow_btn)
         controls.addStretch(1)
         controls.addWidget(self.time)
+        # مفيش فيديو عند البناء: مقفول من الأول بدل ما يبان شغال.
+        self.play_btn.setEnabled(False)
+        self.play_btn.setToolTip(tr("play_no_video"))
         controls.addWidget(self.play_btn)
         layout.addWidget(self.error)
         layout.addLayout(controls)
@@ -537,6 +544,12 @@ class PlayerCard(QtWidgets.QWidget):
             self.error.setText("")
             self.error.hide()
             self.surface.set_message("")
+            # فيديو مفتوح: التشغيل بقى متاح، والتلميح اللي كان بيقول ليه بيتشال.
+            # المكان هنا مش جوه attach_video: الزرار بتاع الكارت، والسطح ما
+            # بيعرفوش - والخطأ اللي كان بيتكتب هناك كان بيتبلع في `except`
+            # فبيخلّي كل ملف يفشل في الفتح من غير ما حد يعرف السبب.
+            self.play_btn.setEnabled(True)
+            self.play_btn.setToolTip("")
             self._watch_player()
             # الفيديو بيفتح شغّال: بنطلب التشغيل دلوقتي، وبيبدأ أول ما الملف
             # يبقى جاهز. طلبه بدري على مشغّل لسه بيحمّل بيرجع Paused على 0.
@@ -560,7 +573,7 @@ class PlayerCard(QtWidgets.QWidget):
         على نفس المشغّل كان بيخلي الإشارة الواحدة تتنفّذ كذا مرة.
         """
         player = self.surface.player
-        if player is None or player is getattr(self, "_watched", None):
+        if player is None or player is self._watched:
             return
         self._watched = player
         try:
@@ -608,7 +621,7 @@ class PlayerCard(QtWidgets.QWidget):
         مشغّل قديم بيتبعت له خطأ بعد ما السطح راح لمشغّل تاني (أو ما بقاش
         فيه مشغّل) إشارته بتتساب: اللي بيتعرض دلوقتي هو اللي يهم.
         """
-        player = getattr(self, "_watched", None)
+        player = self._watched
         try:
             return player is not None and self.sender() is player \
                 and self.surface.player is player
@@ -649,6 +662,11 @@ class PlayerCard(QtWidgets.QWidget):
     def _toggle_play(self):
         # المستخدم قرر: مفيش تشغيل تلقائي بعد كده، حتى لو الملف لسه بيحمّل
         self._autoplay_pending = False
+        if self.surface.player is None and not self.playing:
+            # مفيش فيديو مفتوح: الزرار ما بيقولش «بيشتغل» وهو مش بيشتغل
+            self.play_btn.setEnabled(False)
+            self.play_btn.setToolTip(tr("play_no_video"))
+            return
         if self.playing:
             self.surface.pause()
             self.playing = False
@@ -977,6 +995,9 @@ class LineDetail(QtWidgets.QWidget):
         root.addWidget(self.preview_title)
         root.addWidget(self.preview, 1)
         self.retranslate()
+        # الحالة الأولى: مفيش سطر، فالأزرار اللي بتشتغل على سطر تبدأ مقفولة
+        # وبتقول ليه - مش مفتوحة وبتحس إنها شغالة.
+        self._apply_visibility()
 
     def set_has_video(self, loaded):
         """الفيديو موجود: المعاينة الصغيرة بتختفي، والسطح هو اللي بيعرض الحرق."""
@@ -1001,13 +1022,17 @@ class LineDetail(QtWidgets.QWidget):
         `from_resize` بيمسّ المعاينة بس: ارتفاع الكارت بيتغيّر لما نلمس
         الودجتس، فلمسها كلها من resizeEvent كان بيعمل حلقة لا تنتهي.
         """
-        if getattr(self, "_applying", False):
+        if self._applying:
             return
         self._applying = True
         try:
             short = self.height() < 260
             has_line = self.line is not None
             if not from_resize:
+                # «علّم السطر» من غير سطر مش إجراء: بيتقفل وبيقول ليه.
+                self.flag_btn.setEnabled(has_line)
+                self.flag_btn.setToolTip(
+                    tr("flag_line_tip") if has_line else tr("flag_no_line"))
                 for widget, wanted in ((self.times_holder, has_line), (self.speed, has_line),
                                        (self.speed_bar, has_line), (self.style_line, has_line),
                                        (self.empty_hint, not has_line),
