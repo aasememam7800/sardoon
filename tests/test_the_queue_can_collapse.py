@@ -80,3 +80,37 @@ class TheQueueCanCollapse(WorkspaceFixture, unittest.TestCase):
         queue.set_collapsed(False)
         self.app.processEvents()
         self.assertEqual(1, queue._selected, "reopening lost the selected row")
+    def test_the_failure_opens_on_the_failed_row(self):
+        """الفتح بيوصل للصف الفاشل، مش لأول القايمة.
+
+        أربعتاشر ملف: لو الفشل في آخر واحد والفتح ساب القايمة على أولها، الصف
+        اللي الفشل عشانه لسه بره الشاشة. التمرير بيحصل بعد ما التخطيط يخلص،
+        فالتست بيستنى بدل ما يفترض إن أول نداء كفاية.
+        """
+        import time
+        _engine, window = self.make(lang="en")
+        folder, paths = self.files(*["f%d.mp4" % i for i in range(14)])
+        window.add_paths(list(paths))
+        queue = window.workspace.queue
+        window.batch.files[-1].phase = "failed"
+        window.batch.set_state(len(paths) - 1, "failed", error="bad audio track")
+        queue.set_collapsed(True)
+        self.app.processEvents()
+        window.batch.files[-1].phase = "failed"
+        window.batch.set_state(len(paths) - 1, "failed", error="still bad")
+        deadline = time.time() + 1.0
+        while time.time() < deadline:
+            self.app.processEvents()
+            time.sleep(0.02)
+        self.assertFalse(queue.collapsed(), "the panel did not open")
+        from PySide6 import QtCore
+        failed = [row for row in queue.rows if row.entry.state == "failed"]
+        self.assertTrue(failed, "no failed row in the list")
+        viewport = queue.area.viewport()
+        top = failed[-1].mapTo(viewport, QtCore.QPoint(0, 0)).y()
+        bottom = top + failed[-1].height()
+        self.assertTrue(
+            top >= 0 and bottom <= viewport.height(),
+            "the panel opened and the failed row is not on screen: it sits at %d..%d "
+            "in a viewport %d tall, so the person still has to find it"
+            % (top, bottom, viewport.height()))
