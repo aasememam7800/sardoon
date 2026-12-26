@@ -1,8 +1,8 @@
 {
  "bypass": 0,
  "bypass_read": {
-  "at": "2026-12-25T15:27:00Z",
-  "by": "his assistant, reading the ruleset settings page in Aasem's signed-in session",
+  "at": "2026-12-26T22:20:45Z",
+  "by": "his assistant, reading the ruleset through the API (bypass_actors was returned, not omitted)",
   "value": "empty"
  },
  "contexts": [
@@ -38,5 +38,5 @@
   "required_status_checks"
  ],
  "strict": true,
- "updated_at": "2026-12-25T12:23:39Z"
+ "updated_at": "2026-12-26T22:17:22Z"
 }
