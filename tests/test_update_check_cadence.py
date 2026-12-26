@@ -181,9 +181,10 @@ class SettingsToggleTests(unittest.TestCase):
                     if memory is not None:
                         memory.close()
 
-            # MainWindow opens the process-wide TM while refreshing Settings.
-            # Keep that real store open through these writes, then close only
-            # this fixture's handle before Windows deletes the temp folder.
+            # الصفحة ما بتفتحش ذاكرة الترجمة لمجرد إنها اتعرضت (F9): الفتح
+            # بينشئ tm.sqlite، والملف ده مش ناتج ومش إعداد. فالقايمة دي بتفضل
+            # فاضية - والتنضيف اللي تحت بيبقى مش محتاجها، ولسه سايبه عشان أي
+            # ذاكرة تتفتح هنا في المستقبل تتقفل قبل ما ويندوز يمسح الفولدر.
             cleanup.callback(close_fixture_memory)
             with patch.object(video_clean, "APP_DATA", folder), \
                     patch.object(video_clean, "SETTINGS_PATH", str(settings_file)), \
@@ -207,7 +208,8 @@ class SettingsToggleTests(unittest.TestCase):
                 self.addCleanup(notice.stop)
                 app.processEvents()
                 self.assertTrue(window.prefs.update_cb.isChecked())
-                self.assertEqual(fixture_memory[0].stats(), {"entries": 0})
+                self.assertEqual(fixture_memory, [],
+                                 "showing the settings page does not open the translation memory")
                 # الختم اللي الـnotice بيكتبه عند البدء مش شغل الـcheckbox: بنقيس
                 # الفرق، فالاختبار بيتأكد إن الضغطة بتحفظ مرة واحدة بالظبط.
                 before = save.call_count
@@ -228,7 +230,8 @@ class SettingsToggleTests(unittest.TestCase):
                 self.assertEqual(save.call_count, before + 3)
                 self.assertFalse(settings["update_check_enabled"])
                 self.assertIn('"update_check_enabled": true', settings_file.read_text())
-                self.assertEqual(fixture_memory[0].stats(), {"entries": 0})
+                self.assertEqual(fixture_memory, [],
+                                 "showing the settings page does not open the translation memory")
                 warning.assert_called_once_with(window.prefs, tr("update_title"),
                                                 tr("update_check_save_failed"))
 
