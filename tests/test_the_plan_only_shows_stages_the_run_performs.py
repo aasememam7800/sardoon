@@ -22,6 +22,7 @@ file holds the two-way agreement between the plan and the list.
 import os
 import sys
 import unittest
+from unittest import mock
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 sys.path.insert(0, ROOT)
@@ -74,6 +75,25 @@ class ThePlanOnlyHoldsStagesTheRunPerforms(unittest.TestCase):
         planned = stages.plan(EVERYTHING, "transcribe_translate", has_video=True)
         self.assertEqual(planned, sorted(planned, key=stages.ORDER.index),
                          "the plan follows the engine's own order")
+
+
+class TheListAndTheConditionsAreOneThing(unittest.TestCase):
+    """المرحلة وشرطها بيتكتبوا مع بعض، فما ينفعش واحد منهم يبقى لوحده."""
+
+    def test_every_performed_stage_has_its_condition_and_nothing_else_does(self):
+        self.assertEqual(set(stages.WANTED), set(stages.AUTOMATIC),
+                         "a stage with no condition, or a condition with no stage")
+
+    def test_a_stage_with_no_condition_cannot_be_planned(self):
+        with mock.patch.dict(stages.WANTED, clear=False):
+            stages.WANTED.pop(stages.BURN)
+            with self.assertRaises(KeyError):
+                stages.plan(EVERYTHING, "transcribe_translate", has_video=True)
+
+    def test_every_condition_is_callable_with_the_same_three_arguments(self):
+        for stage_id, wanted in stages.WANTED.items():
+            self.assertTrue(callable(wanted), stage_id)
+            self.assertIn(wanted({}, True, "transcribe"), (True, False), stage_id)
 
 
 if __name__ == "__main__":
