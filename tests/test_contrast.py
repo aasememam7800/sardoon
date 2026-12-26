@@ -23,10 +23,12 @@ class ContrastTest(unittest.TestCase):
         for name, dark in (("dark", True), ("light", False)):
             rows = AC.audit(dark)
             self.assertTrue(rows, "%s: no text rules found" % name)
-            bad = ["%.2f %s on %s (theme.py:%d)"
-                   % (ratio, selector, surface, line)
+            # الحالة المقفولة ليها أرضيتها: 3:1 بدل 4.5:1، والسبب مكتوب في
+            # tools/audit_contrast.py (WCAG 2.1 AA 1.4.3 بيستثني غير النشط).
+            bad = ["%.2f %s on %s (theme.py:%d) floor %.1f"
+                   % (ratio, selector, surface, line, AC.floor_for(selector))
                    for ratio, selector, color, surface, line in rows
-                   if ratio < AC.FLOOR]
+                   if ratio < AC.floor_for(selector)]
             self.assertEqual(bad, [], "%s: %s" % (name, "; ".join(bad)))
 
     def test_no_visible_text_is_smaller_than_12px(self):

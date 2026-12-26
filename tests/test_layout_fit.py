@@ -964,7 +964,10 @@ class LayoutFitTest(unittest.TestCase):
         يعني البرنامج بيطلب نافذة أكبر من الشاشة اللي شغال عليها ومفيش حاجة
         بتلاحظ. دلوقتي الحارس بيتحدد بالشاشة، والمحتوى بيتسكرول جواها.
         """
-        self.screen(1024, 600)
+        # الشاشة ٤٢٠ مش ٦٠٠: المحتوى عند ١٤٠٪ بقى ٤٨٢ بكسل بعد ما البطاقات
+        # الفاضية اتقصّرت، فشاشة ٦٠٠ ما بقتش أصغر من المحتوى والتست ما بقتش
+        # بتثبت حاجة. التأكيد زي ما هو - الشاشة هي اللي بقت أصغر.
+        self.screen(1024, 420)
         window = self.make("en")
         window.set_language("en")
         window.set_font_scale(140)
@@ -977,14 +980,14 @@ class LayoutFitTest(unittest.TestCase):
         for _ in range(6):
             self.app.processEvents()
         guard = window.minimumSize()
-        self.assertGreater(need.height(), 600,
+        self.assertGreater(need.height(), 420,
                            "the content fits the screen, so this proves nothing")
         self.assertLessEqual(guard.width(), 1024,
                              "the guard demands %d px of a 1024 px screen" % guard.width())
-        self.assertLessEqual(guard.height(), 600,
-                             "the guard demands %d px of a 600 px screen" % guard.height())
+        self.assertLessEqual(guard.height(), 420,
+                             "the guard demands %d px of a 420 px screen" % guard.height())
         self.assertLessEqual(window.width(), 1024)
-        self.assertLessEqual(window.height(), 600)
+        self.assertLessEqual(window.height(), 420)
         scroll = window.scroll
         # نفس التأكيدين اللي في اختبار العرض المرجعي، على الشاشة الصغيرة:
         # هنا الشريط اتقاس 64 بكسل (مش 54)، والحارس بيتسقّف على الشاشة.
@@ -1187,8 +1190,17 @@ class LayoutFitTest(unittest.TestCase):
         shard 1. الاختبار ده بيفشل بالتعليق على الكود القديم (بيتقطع بـ
         timeout) وبينجح على open().
         """
-        window = self.make("en")
+        # الحالة الأولى: طابور فاضي. الزرار مقفول وبيقول ليه، والضغطة مش إجراء.
+        empty = self.make("en")
+        self.assertFalse(empty.workspace.export_bar.export_btn.isEnabled(),
+                         "Export is offered with nothing in the queue")
+        self.assertTrue(empty.workspace.export_bar.export_btn.toolTip().strip(),
+                        "Export is unavailable with nothing to export and does not say why")
+        # الحالة التانية: فيه ملف. الزرار شغال، وبيفتح النافذة ويرجع فورًا.
+        window = self.make("en", queued=True)
         bar = window.workspace.export_bar
+        self.assertTrue(bar.export_btn.isEnabled(),
+                        "Export is unavailable with a file in the queue")
         asked = []
         bar.exportRequested.connect(asked.append)
         bar.export_btn.click()          # must return
@@ -1247,16 +1259,29 @@ class LayoutFitTest(unittest.TestCase):
                 for widget, _key in panel.tool_buttons.values():
                     self.assertEqual(widget.objectName(), panel.more_btn.objectName(), lang)
                 # كل إدخال في القايمة بينادي نفس الفعل اللي الزرار كان بيناديه
-                seen = []
+                # كل إدخال في القايمة بينادي نفس الفعل اللي الزرار كان بيناديه.
+                # الأفعال اللي بتحتاج سطر بتبقى مقفولة في الحالة دي (وده الإصلاح
+                # نفسه)، فالمطلوب منها إنها تقول ليه - واللي مش محتاج سطر لازم
+                # ينفّذ. الحالة اللي فيها سطر متحدد بتتأكد إن الكل بينفّذ.
+                seen, unavailable = [], []
                 original = panel.run_editor_action
                 panel.run_editor_action = lambda name: seen.append(name) or True
                 try:
                     for name, (action, _key) in panel.menu_actions.items():
                         self.assertTrue(action.text(), "%s: %s has no text" % (lang, name))
+                        if not action.isEnabled():
+                            self.assertIn(name, lines_module.LinesPanel.LINE_ACTIONS,
+                                          "%s: %s is unavailable and it needs no line"
+                                          % (lang, name))
+                            self.assertTrue(action.toolTip().strip(),
+                                            "%s: %s is unavailable and does not say why"
+                                            % (lang, name))
+                            unavailable.append(name)
+                            continue
                         action.trigger()
                 finally:
                     panel.run_editor_action = original
-                self.assertEqual(sorted(seen), in_menu,
+                self.assertEqual(sorted(seen), sorted(set(in_menu) - set(unavailable)),
                                  "%s: menu triggered %s" % (lang, seen))
 
     def test_the_toolbar_takes_two_rows_and_the_list_keeps_its_height(self):
