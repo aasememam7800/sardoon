@@ -950,6 +950,7 @@ class QueuePanel(QtWidgets.QWidget):
         self.footer.setAlignment(QtCore.Qt.AlignCenter)
         root.addWidget(self.footer)
 
+        self.area.verticalScrollBar().rangeChanged.connect(self._scroll_to_the_failed_row)
         self.batch.changed.connect(self.rebuild)
         self.batch.fileChanged.connect(self._refresh_one)
         self.retranslate()
@@ -997,6 +998,28 @@ class QueuePanel(QtWidgets.QWidget):
         """ملف فشل: الشريط بيتفتح لوحده، مش نقطة حمرا في شريط مقفول."""
         if self.collapsed() and any(entry.state == FAILED for entry in self.batch.files):
             self.set_collapsed(False)
+            # والفتح بيوصل للصف الفاشل، مش لأول القايمة: الشريط بيتحرّك لما
+            # مدى التمرير يتغيّر، يعني لما التخطيط يخلص ويبقى للصف مكان حقيقي.
+            self._scroll_pending = True
+            QtCore.QTimer.singleShot(0, self._scroll_to_the_failed_row)
+            QtCore.QTimer.singleShot(60, self._scroll_to_the_failed_row)
+
+    def _scroll_to_the_failed_row(self, *_args):
+        """التمرير للصف الفاشل بعد ما التخطيط يحسب مكانه."""
+        if not getattr(self, "_scroll_pending", False):
+            return
+        if self.area.verticalScrollBar().maximum() <= 0:
+            return
+        for row in self.rows:
+            if row.entry.state == FAILED:
+                try:
+                    top = row.mapTo(self.area.widget(), QtCore.QPoint(0, 0)).y()
+                except RuntimeError:
+                    return
+                if top > 0:
+                    self.area.verticalScrollBar().setValue(max(0, top - 8))
+                    self._scroll_pending = False
+                return
 
     def add_progress(self, widget):
         """سطر التقدّم بيدخل جوه كارت الملف اللي بيتعالج، تحت اسمه."""
