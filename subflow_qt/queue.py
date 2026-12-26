@@ -426,10 +426,16 @@ class QueueRow(QtWidgets.QFrame):
         self.expand_btn.clicked.connect(self.toggle_expanded)
         self.expand_btn.setVisible(len(self.entry.pipeline) > 0)
         side.addWidget(self.chip, 0, QtCore.Qt.AlignTop)
-        side.addWidget(self.retry, 0, QtCore.Qt.AlignTop)
-        side.addWidget(self.redo, 0, QtCore.Qt.AlignTop)
-        side.addWidget(self.log_btn, 0, QtCore.Qt.AlignTop)
-        side.addWidget(self.expand_btn, 0, QtCore.Qt.AlignTop)
+        # الأزرار الصغيرة في سطر واحد تحت الشارة، مش عمود: عمود من تلات أزرار
+        # كان بيطوّل الصف لضعف ارتفاعه، والارتفاع ده هو اللي كان بيتقاس
+        # ويتظبط بدل ما يتظبط الترتيب.
+        actions = QtWidgets.QHBoxLayout()
+        actions.setContentsMargins(0, 0, 0, 0)
+        actions.setSpacing(2)
+        for widget in (self.retry, self.redo, self.log_btn, self.expand_btn):
+            actions.addWidget(widget, 0, QtCore.Qt.AlignTop)
+        actions.addStretch(1)
+        side.addLayout(actions)
         side.addStretch(1)
 
         body.addLayout(text, 1)
@@ -712,10 +718,14 @@ class QueueRow(QtWidgets.QFrame):
                 text += widget.fontMetrics().height() + 1
         if not self.progress.isHidden():
             text += self.progress.height() + 1
+        # الشارة، وتحتها سطر واحد من الأزرار الصغيرة (أطولها هو ارتفاع السطر)
         side = self.chip.sizeHint().height()
-        for widget in (self.retry, self.expand_btn):
+        row = 0
+        for widget in (self.retry, self.redo, self.log_btn, self.expand_btn):
             if not widget.isHidden():
-                side += 2 + widget.height()
+                row = max(row, widget.sizeHint().height())
+        if row:
+            side += 2 + row
         return max(text, side) + 8          # هوامش الجسم 4 فوق و4 تحت
 
     def _apply_height(self):
