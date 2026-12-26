@@ -2043,10 +2043,11 @@ def _saved_rows(video, settings):
     return resume_marker.rows(marker)
 
 
-def _save_checkpoint(video, settings, rows, complete=False, signals=None):
+def _save_checkpoint(video, settings, rows, complete=False, signals=None,
+                     truncated=False):
     return resume_marker.mark(WORK_DIR, video, _checkpoint_identity(video, settings),
                               len(rows), complete=complete, rows=rows,
-                              signals=signals)
+                              signals=signals, truncated=truncated)
 
 
 def completeness_rows(saved_rows, decoded_rows):
@@ -2945,8 +2946,12 @@ def _process_one(video, settings, job, on_status, on_progress, on_cue, work, bat
     for item in unfillable:
         log("Cue %d claims %.2f s for text that needs %.2f s"
             % (item["index"] + 1, item["seconds"], item["needed"]))
-    srt_path = os.path.join(OUT_DIR, name + ".srt")
-    txt_path = os.path.join(OUT_DIR, name + ".txt")
+    # تفريغ وقف بدري ما بياخدش الاسم النهائي: اللي اتكتب جزء، والاسم لازم
+    # يقول كده. من غير العلامة دي، المحاولة اللي بعدها بتلاقي الاسم محجوز
+    # فتكتب `name_2` بسطر واحد زي الأول، والملف يبان ناتج جاهز.
+    partial = completeness["verdict"] == "truncated"
+    srt_path = os.path.join(OUT_DIR, name + (".partial" if partial else "") + ".srt")
+    txt_path = os.path.join(OUT_DIR, name + (".partial" if partial else "") + ".txt")
     with atomic_write(srt_path, encoding="utf-8") as handle:
         handle.write(build_srt(fixed_rows))
     with atomic_write(txt_path, encoding="utf-8") as handle:
@@ -2998,7 +3003,9 @@ def _process_one(video, settings, job, on_status, on_progress, on_cue, work, bat
 
     if completeness["verdict"] == "truncated":
         # الملفات الجزئية محفوظة للفحص، لكن الشغل لا ينتهي "done" ولا
-        # يمر لترجمة/حرق، وكاش العمل يبقى لإعادة محاولة أرخص.
+        # يمر لترجمة/حرق، وكاش العمل يبقى لإعادة محاولة أرخص - ومكتوب عليه
+        # إنه مبتور، عشان المحاولة اللي بعده تعرف إنها بتكمّل مش بتقرا ناتج.
+        _save_checkpoint(video, settings, rows, signals=signals, truncated=True)
         raise RuntimeError(t(
             "Transcription stopped early: last line ends at %.0f s of "
             "%.0f s. The partial subtitle was saved; run the file again.")
