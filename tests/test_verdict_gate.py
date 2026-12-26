@@ -183,9 +183,17 @@ class FakeApi(object):
         return {"number": number, "base": {"ref": "main", "sha": BASE},
                 "created_at": "2026-12-19T21:00:00Z"}
 
+    # الفحوص بتتقري من الـhead نفسه. الافتراضي هنا «مفيش فحوص» عشان كل تست
+    # في الملف ده بيسأل عن الريكورد مش عن الفحوص؛ اللي بيسأل عن الفحوص عنده
+    # FakeApi بتاعه في tests/test_a_verdict_waits_for_the_checks.py.
+    checks = ()
+
     def get(self, path):
         if path.endswith("/git/ref/heads/main"):
             return {"object": {"sha": BASE}}
+        if "/check-runs" in path:
+            return {"total_count": len(self.checks),
+                    "check_runs": list(self.checks)}
         raise AssertionError("unexpected read: %s" % path)
 
     def issue_comments(self, number):

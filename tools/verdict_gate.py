@@ -56,6 +56,10 @@ import verdict_record as vr  # noqa: E402
 
 API = "https://api.github.com"
 CHECK_NAMES = {"code": "verdict/code", "readiness": "verdict/readiness"}
+
+# الفحص اللي بيقرا الريكوردات هو نفسه verdict/code وverdict/readiness. انتظارهم
+# هنا معناه انتظار الحكم نفسه: البوابة كانت هتفضل تنتظر نفسها للأبد.
+GATE_CONTEXTS = frozenset(CHECK_NAMES.values())
 ISSUER_FILE = ".github/verdict-issuers.txt"
 LAYER_TITLE = {"code": "Code verdict", "readiness": "Readiness verdict"}
 
@@ -345,6 +349,39 @@ class FilesThatMoved(object):
                                                   base_tip[:7], len(mine)))
 
 
+def head_checks(api, head_sha):
+    """(لسه شغالة، خلصت بفشل) لفحوص الـhead، وأحدث تشغيل لكل اسم فحص.
+
+    ليه ده في البوابة: على #582 الحكمين خلصوا أخضر وشارد واحد كان لسه شغال،
+    وفشل بعدها بدقيقتين ونص. حكم اتقرر على مجموعة فحوص ناقصة مش دليل، وكل
+    اللي اتبنى الليلة بيثق فيه.
+    """
+    runs = []
+    page = 1
+    while page <= 10:
+        batch = api.get("/repos/%s/commits/%s/check-runs"
+                        "?per_page=100&filter=latest&page=%d"
+                        % (api.repo, head_sha, page))
+        chunk = (batch or {}).get("check_runs") or []
+        runs.extend(chunk)
+        if len(chunk) < 100:
+            break
+        page += 1
+    newest = {}
+    for run in runs:
+        name = run.get("name") or ""
+        if not name or name in GATE_CONTEXTS:
+            continue
+        if name not in newest or (run.get("id") or 0) > (newest[name].get("id") or 0):
+            newest[name] = run
+    pending = sorted(name for name, run in newest.items()
+                     if run.get("status") != "completed")
+    failed = sorted(name for name, run in newest.items()
+                    if run.get("status") == "completed"
+                    and run.get("conclusion") not in ("success", "neutral", "skipped"))
+    return pending, failed
+
+
 def collect(api, number, head_sha, issuers, comments=None, lands=None,
             disjoint=None):
     """The validated, bound decision for one pull request."""
@@ -430,6 +467,24 @@ def collect(api, number, head_sha, issuers, comments=None, lands=None,
         "unreadable": unreadable,
     }
     result = vr.evaluate(candidates, ctx)
+    # الحكم بيتقرر على فحوص الـhead نفسها، مش على الريكورد بس: الريكورد بيقول
+    # «مين قال» و«على أنهي head»، والفحوص بتقول «الـhead ده عدّى ولا لسه».
+    pending, failed = head_checks(api, head_sha)
+    result["pending_checks"] = pending
+    result["failed_checks"] = failed
+    readiness = result["layers"].get("readiness") or {}
+    if readiness.get("passed") and (pending or failed):
+        why = []
+        if pending:
+            why.append("%d check(s) on this head have not concluded yet: %s"
+                       % (len(pending), ", ".join(pending)))
+        if failed:
+            why.append("%d check(s) on this head concluded with a failure: %s"
+                       % (len(failed), ", ".join(failed)))
+        readiness["passed"] = False
+        readiness["reason"] = ("readiness cannot pass on an unfinished or "
+                               "failing set of checks - " + "; ".join(why))
+        result["passed"] = False
     result["problems"] = problems
     result["pr"] = number
     result["head_sha"] = head_sha

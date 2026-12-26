@@ -28,6 +28,15 @@ on:
   # entry, so this gate has to answer on the queue's commit too.
   merge_group:
     types: [checks_requested]
+  # A check that finishes after the decision can change it. On #582 both verdict
+  # layers went green while one test shard was still running, and that shard
+  # failed two and a half minutes later - a success that nothing took back. So a
+  # finished suite re-decides the pull request whose head it belongs to: the
+  # decision itself now refuses to pass while a check is running (see
+  # tools/verdict_gate.py), and this makes a later failure arrive as a red on
+  # the same head instead of a green nobody re-read.
+  check_suite:
+    types: [completed]
   # Re-evaluate one pull request without touching it. Useful when a verdict was
   # posted while a run was failing, and for proving the gate on a rehearsal
   # branch before the comment triggers exist on the default branch.
@@ -125,6 +134,34 @@ jobs:
             merge_group)
               ref="$(jq -r .merge_group.base_ref "$GITHUB_EVENT_PATH" | sed 's|^refs/heads/||')"
               ;;
+            check_suite)
+              # الحكم نفسه بيكتب verdict/code وverdict/readiness، وخلاصهم بيفتح
+              # suite جديد - فلو ما استثنيناش الـsuite اللي كل فحوصه من عندنا،
+              # البوابة هتعيد الحكم على نفسها للأبد.
+              suite="$(jq -r .check_suite.id "$GITHUB_EVENT_PATH")"
+              names="$(gh api "repos/$GITHUB_REPOSITORY/check-suites/$suite/check-runs" \
+                        --jq '[.check_runs[].name] | join("|")' 2>/dev/null || echo unreadable)"
+              if [ "$names" = "unreadable" ]; then
+                echo "::warning::the checks of this suite could not be read, so this run decides nothing rather than deciding on a guess"
+                echo "skip=true" >> "$GITHUB_OUTPUT"
+                exit 0
+              fi
+              if [ -z "$(printf '%s' "$names" | tr '|' '\n' | grep -vE '^(verdict/code|verdict/readiness|verdict gate \(hands the two layers over\))$' || true)" ]; then
+                echo "::notice::this suite carries only the gate's own checks; re-deciding on them would be the gate answering itself"
+                echo "skip=true" >> "$GITHUB_OUTPUT"
+                exit 0
+              fi
+              suite_head="$(jq -r .check_suite.head_sha "$GITHUB_EVENT_PATH")"
+              number="$(gh api "repos/$GITHUB_REPOSITORY/commits/$suite_head/pulls" \
+                          --jq '[.[] | select(.state == "open")][0].number // empty' 2>/dev/null || true)"
+              if [ -z "$number" ]; then
+                echo "::notice::no open pull request for the head this suite belongs to; there is no verdict to re-decide"
+                echo "skip=true" >> "$GITHUB_OUTPUT"
+                exit 0
+              fi
+              echo "pr=$number" >> "$GITHUB_OUTPUT"
+              ref="$(gh api "repos/$GITHUB_REPOSITORY/pulls/$number" --jq .base.ref)"
+              ;;
             workflow_dispatch)
               ref="$(jq -r .repository.default_branch "$GITHUB_EVENT_PATH")"
               ;;
@@ -190,7 +227,7 @@ jobs:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           GITHUB_REPOSITORY: ${{ github.repository }}
           GITHUB_BASE_REF: ${{ github.event.pull_request.base.ref || 'main' }}
-          EXTRA_ARGS: ${{ github.event_name == 'workflow_dispatch' && format('--pr {0}', inputs.pr) || '' }}
+          EXTRA_ARGS: ${{ github.event_name == 'workflow_dispatch' && format('--pr {0}', inputs.pr) || (github.event_name == 'check_suite' && format('--pr {0}', steps.base.outputs.pr) || '') }}
         run: |
           set -euo pipefail
           # A comment arrives on the default branch, so its own check suite
