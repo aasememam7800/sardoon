@@ -417,10 +417,29 @@ def probe_opens_preflight(test, window, widget, app):
 
 
 def probe_play_flips(test, window, widget, app):
+    """بلا فيديو الزرار مش متاح، والضغطة عليه بترجّعه مش متاح وتقول ليه.
+
+    الپروب ده كان بيضغط ويستنى النص يتغيّر. بعد ما بقى الزرار متاح بس لما
+    يكون فيه حاجة تتشغّل، الضغطة على زرار متاح بلا فيديو مالهاش معنى - فبقى
+    اللي بيتقاس هو رد الفعل نفسه: الزرار بيعرض نفسه متاح (زي ما بيحصل لو
+    الفيديو قفل تحت إيده)، والضغطة بترجّعه مقفول ومعاها السبب. لو المعالج
+    اتفصل، الزرار بيفضل متاح والپروب بيفشل.
+    """
+    if widget.isEnabled():
+        return (False, "the play button is offered with no video open")
+    if not widget.toolTip().strip():
+        return (False, "the play button is unavailable and does not say why")
     before = widget.text()
+    widget.setEnabled(True)
     widget.click()
     app.processEvents()
-    return (widget.text() != before, "expected the play button to change, it stayed %r" % before)
+    if widget.isEnabled():
+        return (False, "the play button answered a press with no video to play")
+    if not widget.toolTip().strip():
+        return (False, "the play button went back to unavailable and stopped saying why")
+    if widget.text() != before:
+        return (False, "the play button claims %r with nothing playing" % widget.text())
+    return (True, "")
 
 
 def probe_flags_the_line(test, window, widget, app):
@@ -535,12 +554,15 @@ class DefectsTheInventoryFound(WorkspaceFixture, unittest.TestCase):
                          "Burn and export is enabled with no file open; it opens the export "
                          "dialog and only then says there is no file")
 
-    # معلَّم مش مُصلَّح: control defect, interface block: Play with no video flips to the pause glyph and claims a run that never started.
-    # بيتشال في نفس الـPR اللي بيصلّحه، والقايمة تحت بتتأكد.
-    @unittest.expectedFailure
     def test_play_with_no_video_does_not_claim_to_be_playing(self):
+        # مفيش فيديو: الزرار مقفول من الأول وبيقول ليه، ومهما اتداس ما بيقولش
+        # إنه بيشتغل. الضغطة على زرار مقفول مش إجراء، والرسالة في التلميح.
         _engine, window = self.make(lang="en")
         player = window.workspace.player
+        self.assertFalse(player.play_btn.isEnabled(),
+                         "Play is enabled with no video open")
+        self.assertTrue(player.play_btn.toolTip().strip(),
+                        "Play is disabled with no video and does not say why")
         player.play_btn.click()
         self.app.processEvents()
         self.assertFalse(player.playing,
@@ -561,17 +583,15 @@ class DefectsTheInventoryFound(WorkspaceFixture, unittest.TestCase):
         self.assertFalse(again.workspace.player.follow,
                          "the follow toggle is not saved: it starts on again after a restart")
 
-    # معلَّم مش مُصلَّح: control defect, interface block: Flag does nothing and says nothing when no line is selected.
-    # بيتشال في نفس الـPR اللي بيصلّحه، والقايمة تحت بتتأكد.
-    @unittest.expectedFailure
     def test_the_flag_button_says_why_with_no_line(self):
+        # Flag من غير سطر: مش متاح، والسبب مكتوب في التلميح - بدل ما يبقى
+        # زرار شغال وضغطته من غير رد.
         _engine, window = self.make(lang="en")
         detail = window.workspace.detail
-        before = window.workspace.lines.strip_text.text()
-        detail.flag_btn.click()
-        self.app.processEvents()
-        self.assertNotEqual(window.workspace.lines.strip_text.text(), before,
-                            "Flag does nothing and says nothing when no line is selected")
+        self.assertFalse(detail.flag_btn.isEnabled(),
+                         "Flag is enabled with no line selected")
+        self.assertTrue(detail.flag_btn.toolTip().strip(),
+                        "Flag is unavailable with no line and does not say why")
 
     def test_the_mode_chip_says_why_with_an_empty_queue(self):
         _engine, window = self.make(lang="en")
@@ -648,10 +668,6 @@ if __name__ == "__main__":
 MARKED_AS_DEFECTS = {
     "DefectsTheInventoryFound.test_burn_and_export_is_disabled_with_no_file":
         'control defect, interface block: Export and Burn stay enabled with no file in the queue, and Export opens the whole dialog before it says there is nothing to export',
-    "DefectsTheInventoryFound.test_play_with_no_video_does_not_claim_to_be_playing":
-        'control defect, interface block: Play with no video flips to the pause glyph and claims a run that never started',
-    "DefectsTheInventoryFound.test_the_flag_button_says_why_with_no_line":
-        'control defect, interface block: Flag does nothing and says nothing when no line is selected',
     "DefectsTheInventoryFound.test_a_line_tool_with_no_line_says_why":
         'control defect, interface block: the six line actions (merge, split, delete, protect, accept, flag) do nothing and say nothing with no line selected',
 }

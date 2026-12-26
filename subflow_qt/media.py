@@ -110,6 +110,9 @@ class VideoSurface(QtWidgets.QGraphicsView):
             self.player.setVideoOutput(self.video_item)
             self.player.setSource(QtCore.QUrl.fromLocalFile(path))
             self.poster_pending = True
+            # فيديو مفتوح: التشغيل بقى متاح، والتلميح اللي كان بيقول ليه بيتشال.
+            self.play_btn.setEnabled(True)
+            self.play_btn.setToolTip("")
             self.player.mediaStatusChanged.connect(self._on_media_status)
             self._fit_video_item()
         except Exception:
@@ -443,6 +446,9 @@ class PlayerCard(QtWidgets.QWidget):
         controls.addWidget(self.follow_btn)
         controls.addStretch(1)
         controls.addWidget(self.time)
+        # مفيش فيديو عند البناء: مقفول من الأول بدل ما يبان شغال.
+        self.play_btn.setEnabled(False)
+        self.play_btn.setToolTip(tr("play_no_video"))
         controls.addWidget(self.play_btn)
         layout.addWidget(self.error)
         layout.addLayout(controls)
@@ -649,6 +655,11 @@ class PlayerCard(QtWidgets.QWidget):
     def _toggle_play(self):
         # المستخدم قرر: مفيش تشغيل تلقائي بعد كده، حتى لو الملف لسه بيحمّل
         self._autoplay_pending = False
+        if getattr(self, "player", None) is None and not self.playing:
+            # مفيش فيديو مفتوح: الزرار ما بيقولش «بيشتغل» وهو مش بيشتغل
+            self.play_btn.setEnabled(False)
+            self.play_btn.setToolTip(tr("play_no_video"))
+            return
         if self.playing:
             self.surface.pause()
             self.playing = False
@@ -977,6 +988,9 @@ class LineDetail(QtWidgets.QWidget):
         root.addWidget(self.preview_title)
         root.addWidget(self.preview, 1)
         self.retranslate()
+        # الحالة الأولى: مفيش سطر، فالأزرار اللي بتشتغل على سطر تبدأ مقفولة
+        # وبتقول ليه - مش مفتوحة وبتحس إنها شغالة.
+        self._apply_visibility()
 
     def set_has_video(self, loaded):
         """الفيديو موجود: المعاينة الصغيرة بتختفي، والسطح هو اللي بيعرض الحرق."""
@@ -1008,6 +1022,10 @@ class LineDetail(QtWidgets.QWidget):
             short = self.height() < 260
             has_line = self.line is not None
             if not from_resize:
+                # «علّم السطر» من غير سطر مش إجراء: بيتقفل وبيقول ليه.
+                self.flag_btn.setEnabled(has_line)
+                self.flag_btn.setToolTip(
+                    tr("flag_line_tip") if has_line else tr("flag_no_line"))
                 for widget, wanted in ((self.times_holder, has_line), (self.speed, has_line),
                                        (self.speed_bar, has_line), (self.style_line, has_line),
                                        (self.empty_hint, not has_line),
