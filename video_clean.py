@@ -1719,6 +1719,38 @@ def clean_copy_suffix(video):
     return clean_copy_plan(video)[0]
 
 
+PART_TEMP_AGE = 3600
+
+
+def sweep_stale_parts(folder=None, now=None, max_age=PART_TEMP_AGE):
+    """بيشيل حجوزات `.part-` القديمة من فولدر المخرجات.
+
+    الملف المؤقت هو حجز الاسم نفسه: قتل العملية بيسيبه، والحجز اللي بعده
+    بيفشل فياخد `clip_clean_2` - وده اسم قايمة المخارج مش بتعرفه. فالتشغيل
+    الجديد بينضّف اللي سابه قتل قديم، وبيسيب أي حجز أحدث من ساعة عشان ما
+    يلمسش تشغيل شغال دلوقتي.
+    """
+    folder = folder or OUT_DIR
+    now = time.time() if now is None else now
+    removed = 0
+    try:
+        names = os.listdir(folder)
+    except OSError:
+        return 0
+    for name in names:
+        if not str(name).startswith(".part-"):
+            continue
+        path = os.path.join(folder, name)
+        try:
+            if now - os.path.getmtime(path) < max_age:
+                continue
+        except OSError:
+            continue
+        _remove_quietly(path)
+        removed += 1
+    return removed
+
+
 def _build_clean_copy(ffmpeg, video, speech, name, job, on_status, extras, fallbacks):
     """النسخة النضيفة: اسم محجوز، كتابة على ملف مؤقت، والاسم النهائي بعد النجاح."""
     suffix, audio_args = clean_copy_plan(video)
@@ -2308,6 +2340,8 @@ def process_one(video, settings, job, on_status, on_progress, on_cue=None, batch
     فصل، والفولدر بيتمسح برضه.
     """
     sweep_stale_runs()
+    # حجز اسم سابه قتل قديم بيفضل واقف في وش الاسم النهائي
+    sweep_stale_parts()
     work = new_run_work()
     take_saved_work(work)
     try:

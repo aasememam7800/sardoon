@@ -18,6 +18,7 @@ import shutil
 import subprocess
 import sys
 import threading
+import time
 import tempfile
 import unittest
 from unittest import mock
@@ -261,12 +262,74 @@ class TheContainerIsOneTheCommandCanWrite(unittest.TestCase):
         self.assertIn("opus", probe.stdout)
 
     def test_a_container_that_cannot_hold_the_video_goes_to_mkv(self):
-        # mov مش بتاخد VP9: ffmpeg بيخرج 234. القرار بيشوف الكوديك مش الاسم.
+        # mov مش بتاخد VP9: ffmpeg بيخرج 234. القرار بيشوف الكوديك مش الاسم،
+        # والأمر نفسه بيتشغّل هنا - الجدول لوحده هو اللي ساب العيب الأول يعدي.
         mov = os.path.join(self.folder, "clip.mov")
         shutil.copyfile(self.webm, mov)
         suffix, args = video_clean.clean_copy_plan(mov)
         self.assertEqual(suffix, ".mkv")
         self.assertIn("aac", args)
+        extras, fallbacks = [], []
+        with mock.patch.object(video_clean, "OUT_DIR", self.folder):
+            path = video_clean._build_clean_copy(
+                self.ffmpeg, mov, self.speech, "clip",
+                {"cancel": threading.Event()}, mock.Mock(), extras, fallbacks)
+        self.assertEqual(fallbacks, [], "the mkv branch failed when it was actually run")
+        self.assertEqual(os.path.splitext(path)[1], ".mkv")
+        probe = subprocess.run(
+            [self.ffprobe, "-v", "error", "-show_entries", "stream=codec_name",
+             "-of", "csv=p=0", path], capture_output=True, text=True)
+        self.assertEqual(probe.returncode, 0, probe.stderr)
+
+
+class AKillDoesNotHideTheNextCleanCopy(unittest.TestCase):
+    """بعد قتل، التشغيل الجاي لازم يعدّي نسخته النضيفة في قايمة المخارج."""
+
+    def setUp(self):
+        self.folder = tempfile.mkdtemp()
+        self.addCleanup(shutil.rmtree, self.folder, True)
+
+    def make(self, name, age):
+        path = os.path.join(self.folder, name)
+        with io.open(path, "wb") as handle:
+            handle.write(b"x")
+        stamp = time.time() - age
+        os.utime(path, (stamp, stamp))
+        return path
+
+    def test_a_stale_claim_is_swept_and_a_fresh_one_is_left(self):
+        old = self.make(".part-clip_clean.webm", 7200)
+        fresh = self.make(".part-other_clean.webm", 60)
+        removed = video_clean.sweep_stale_parts(self.folder)
+        self.assertEqual(removed, 1)
+        self.assertFalse(os.path.exists(old))
+        self.assertTrue(os.path.exists(fresh), "a run that is going right now lost its claim")
+
+    def test_the_run_sweeps_before_it_claims(self):
+        with io.open(os.path.join(ROOT, "video_clean.py"), encoding="utf-8") as handle:
+            source = handle.read()
+        self.assertIn("    sweep_stale_parts()\n", source)
+
+    def test_a_shifted_clean_name_is_still_counted(self):
+        import engine
+        path = os.path.join(self.folder, "clip_clean_2.webm")
+        with io.open(path, "wb") as handle:
+            handle.write(b"x" * 16)
+        kinds = [item["kind"] for item in engine.outputs_for("/in/clip.webm", extras=[path])]
+        self.assertIn("clean_video", kinds)
+
+
+class TheRowSaysWhichOutputIsMissing(unittest.TestCase):
+    """السطر اللي الشخص بيقراه: «ناقص: النسخة النضيفة»، مش حالة من غير سبب."""
+
+    def test_the_reason_names_the_missing_copy(self):
+        with io.open(os.path.join(ROOT, "subflow_qt", "window.py"), encoding="utf-8") as handle:
+            source = handle.read()
+        self.assertIn('entry.error = tr("missing_outputs")', source)
+        import subflow_qt.strings as strings
+        text = strings.tr("missing_outputs") % strings.tr("missing_clean_video")
+        self.assertTrue(text.strip())
+        self.assertNotEqual(text, "missing_outputs")
 
 
 if __name__ == "__main__":

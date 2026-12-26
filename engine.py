@@ -8,6 +8,7 @@
 import childproc
 import gc
 import os
+import re
 import subprocess as _subprocess
 import tempfile
 import threading
@@ -2334,7 +2335,9 @@ def outputs_for(video, srt="", txt="", extras=(), burned=""):
         # النسخة النضيفة بقت بحاوية المصدر (webm يفضل webm)، فالفحص على
         # اللاحقة `_clean` والامتداد اللي المصدر بيسمح بيه، مش على mp4 بس.
         stem, suffix = os.path.splitext(name)
-        if stem.endswith("_clean") and suffix in _vc.COPY_CONTAINERS:
+        # الاسم ممكن يبقى `clip_clean_2` لو الاسم الأول كان محجوز
+        if (re.match(r".*_clean(_\d+)?$", stem)
+                and suffix in _vc.COPY_CONTAINERS):
             add("clean_video", path)
         elif name.endswith(".wav"):
             add("audio_copy", path)

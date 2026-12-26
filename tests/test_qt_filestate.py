@@ -148,6 +148,10 @@ class QueueCountsTest(unittest.TestCase):
         entry = window.batch.files[0]
         self.assertEqual(entry.phase, filestate.DONE_WITHOUT_EXTRAS)
         self.assertEqual(entry.state, "review")
+        # السطر اللي الشخص بيقراه: الحالة لوحدها مش كفاية، لازم يقول إيه الناقص
+        reason = str(getattr(entry, "error", "") or "")
+        self.assertIn(tr("missing_clean_video"), reason)
+        self.assertIn(tr("missing_outputs").split("%")[0].strip(), reason)
 
     def test_a_run_records_the_engine_state_and_a_tail_goes_to_review(self):
         window = self.make()
