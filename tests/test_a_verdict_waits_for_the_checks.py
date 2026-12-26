@@ -91,7 +91,19 @@ def check(name, status, conclusion=None, check_id=1):
             "conclusion": conclusion, "app": {"slug": "github-actions"}}
 
 
-def decide(checks):
+def required_green():
+    """المجموعة اللي الـruleset بيطلبها، كلها خضراء - أرضية كل حالة هنا."""
+    return [check(name, "completed", "success")
+            for name in verdict_gate.required_contexts()[0]]
+
+
+def decide(checks, with_required=True):
+    checks = list(checks)
+    if with_required:
+        # الفحص اللي الحالة بتتكلم عنه بيحل محل نظيره في المجموعة، مش بيتضاف
+        # جنبه: الاتنين بنفس الاسم، والـnewest بيفضل الأعلى id.
+        named = {c["name"] for c in checks}
+        checks = [c for c in required_green() if c["name"] not in named] + checks
     api = FakeApi([record("code", 1), record("readiness", 2)], checks)
     return verdict_gate.collect(api, 582, HEAD, {"aasememam7800"},
                                 lands=lambda head, tip: (True, ""))
@@ -155,6 +167,51 @@ class TheDecisionWaitsForTheChecks(unittest.TestCase):
         ])
         self.assertTrue(result["layers"]["readiness"]["passed"],
                         result["layers"]["readiness"].get("reason"))
+
+
+class TheRequiredSetHasToBeThere(unittest.TestCase):
+    """«مفيش فحص فاشل» مش نفس «الفحوص عدّت».
+
+    الحالة اللي جرت فعلًا: جاهزية عدّت على head وهو مش حامل إلا فحص واحد
+    مش من المطلوب. صفر تشغيل كان بيعدّي برضه، لأن الفحص كان بيسأل «فيه فشل؟»
+    ومش بيسأل «فيه المطلوب؟». المجموعة بتتقرا من الشجرة نفسها.
+    """
+
+    def test_one_unrelated_green_check_is_not_a_required_set(self):
+        result = decide([check("something unrelated", "completed", "success")],
+                        with_required=False)
+        layer = result["layers"]["readiness"]
+        self.assertFalse(layer["passed"],
+                         "readiness passed on one green check that nothing requires")
+        self.assertIn("build", layer["reason"],
+                      "the refusal does not name a check it expected and did not find")
+        self.assertIn("1 check run(s)", layer["reason"],
+                      "the refusal does not say what the head actually carried")
+
+    def test_a_head_with_no_checks_at_all_cannot_pass(self):
+        result = decide([], with_required=False)
+        layer = result["layers"]["readiness"]
+        self.assertFalse(layer["passed"],
+                         "readiness passed on a head nothing ran on")
+        self.assertIn("required checks did not run here", layer["reason"])
+
+    def test_the_full_required_set_green_still_passes(self):
+        # الحارس ضد العيب التاني: قاعدة ترفض كل حاجة مش قاعدة.
+        result = decide([])
+        layer = result["layers"]["readiness"]
+        self.assertTrue(layer["passed"], layer.get("reason"))
+        self.assertEqual(result["required_set"]["count"], 18,
+                         "the gate did not say which set it used")
+
+    def test_an_unreadable_baseline_refuses_rather_than_passes(self):
+        original = verdict_gate.required_contexts
+        verdict_gate.required_contexts = lambda root=None: (None, None)
+        self.addCleanup(setattr, verdict_gate, "required_contexts", original)
+        result = decide([], with_required=False)
+        layer = result["layers"]["readiness"]
+        self.assertFalse(layer["passed"],
+                         "readiness passed when the required set could not be read")
+        self.assertIn("cannot be read", layer["reason"])
 
 
 class ARecordFromTheFutureCannotOrderTheLayers(unittest.TestCase):

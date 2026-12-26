@@ -41,6 +41,7 @@ failed with that reason rather than leaving a required check missing.
 import argparse
 import datetime
 import json
+import glob
 import os
 import re
 import subprocess
@@ -388,7 +389,35 @@ def head_checks(api, head_sha):
     failed = sorted(name for name, run in newest.items()
                     if run.get("status") == "completed"
                     and run.get("conclusion") not in ("success", "neutral", "skipped"))
-    return pending, failed
+    # اللي اتشاف من الأساس: صفر تشغيل مش «مفيش فشل»، ده «مفيش حد سأل».
+    return pending, failed, sorted(newest)
+
+
+def required_contexts(root=None):
+    """الفحوص اللي الـruleset بيطلبها على main، من الشجرة نفسها.
+
+    `.github/ruleset-baseline.json` هو اللي اتقرا من صفحة إعدادات الـruleset،
+    فالمجموعة المطلوبة معروفة للبوابة من غير أي قراءة زيادة على GitHub ومن غير
+    توكن بقوة إضافية. فحوص البوابة نفسها مستبعدة: هي بتتحسب هنا، وطلبها في
+    القايمة كان هيخلي البوابة تعتمد على نفسها.
+
+    ملف مش مقروء معناها «مش عارفين المطلوب»، ودي بتترفض - مش بتعدّي بصمت.
+    """
+    if root is None:
+        root = os.path.join(os.path.dirname(os.path.dirname(
+            os.path.abspath(__file__))), ".github", "ruleset-baseline.json")
+    try:
+        with open(root, encoding="utf-8") as handle:
+            data = json.load(handle)
+    except (OSError, ValueError):
+        return None, None
+    names = [name for name in (data.get("contexts") or [])
+             if name not in GATE_CONTEXTS]
+    # تاريخ النسخة: الملف ده **نسخة** من الـruleset، مش اللي بيطبّقه -
+    # `tools/ruleset_guard.py` هو اللي بيقارن الحي بالنسخة كل يوم. فالبوابة
+    # بتقول القايمة اللي استخدمتها وقديمة قد إيه، عشان اللي بيقرا يشوف الفرق
+    # بنفسه؛ ومفيش مؤقّت بيفشل بعد عدد أيام، لأن تاريخ قديم مش قايمة غلط.
+    return names, str(data.get("updated_at") or "")
 
 
 def collect(api, number, head_sha, issuers, comments=None, lands=None,
@@ -496,10 +525,41 @@ def collect(api, number, head_sha, issuers, comments=None, lands=None,
     result = vr.evaluate(candidates, ctx)
     # الحكم بيتقرر على فحوص الـhead نفسها، مش على الريكورد بس: الريكورد بيقول
     # «مين قال» و«على أنهي head»، والفحوص بتقول «الـhead ده عدّى ولا لسه».
-    pending, failed = head_checks(api, head_sha)
+    pending, failed, seen = head_checks(api, head_sha)
     result["pending_checks"] = pending
     result["failed_checks"] = failed
     readiness = result["layers"].get("readiness") or {}
+    expected, set_stamp = required_contexts()
+    result["required_set"] = {
+        "source": ".github/ruleset-baseline.json",
+        "updated_at": set_stamp,
+        "count": len(expected or []),
+        "note": "the baseline is a copy of the live ruleset; "
+                "tools/ruleset_guard.py compares the two daily",
+    }
+    if readiness.get("passed") and expected is None:
+        readiness["passed"] = False
+        readiness["reason"] = ("readiness cannot pass when the required set "
+                               "cannot be read: .github/ruleset-baseline.json "
+                               "was not readable, so nothing can be said about "
+                               "what this head was supposed to carry")
+        result["passed"] = False
+    elif readiness.get("passed"):
+        # «مفيش فحص فاشل» مش نفس «الفحوص عدّت»: head من غير أي تشغيل، أو بتشغيل
+        # واحد مش من المطلوب، كان بيعدّي الفحص ده بالصدفة.
+        missing = [name for name in expected if name not in seen]
+        if missing:
+            readiness["passed"] = False
+            readiness["reason"] = (
+                "readiness cannot pass when the required set is not on the "
+                "head: %d of the %d required checks did not run here - %s. "
+                "This head carried %d check run(s). The set is "
+                ".github/ruleset-baseline.json, last updated %s; "
+                "tools/ruleset_guard.py compares that copy with the live "
+                "ruleset daily."
+                % (len(missing), len(expected), ", ".join(missing), len(seen),
+                   set_stamp or "at an unknown time"))
+            result["passed"] = False
     if readiness.get("passed") and (pending or failed):
         why = []
         if pending:
