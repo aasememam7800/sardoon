@@ -18,7 +18,7 @@ from .media import LineDetail, PlayerCard, Waveform
 from .burnpanel import BurnSettings
 from .preflight import PreflightDialog
 from .queue import QueuePanel
-from .state import (DONE, FAILED, REVIEW, RUNNING, MODE_TRANSCRIBE,
+from .state import (DONE, FAILED, REVIEW, RUNNING, WAITING, MODE_TRANSCRIBE,
                     MODE_TRANSCRIBE_TRANSLATE, MODE_TRANSLATE)
 from .statusstrip import ToolsStrip
 from .strings import tr
@@ -429,9 +429,29 @@ class Workspace(QtWidgets.QWidget):
     def _build_media(self):
         panel = QtWidgets.QWidget()
         panel.setObjectName("MediaPanel")
+        self.media = panel
         layout = QtWidgets.QVBoxLayout(panel)
         layout.setContentsMargins(10, 8, 10, 8)
         layout.setSpacing(8)
+        # راس المعاينة: زرار الطي وحالة بتفضل ظاهرة وهو مطوي. الحالتين اللي
+        # المعاينة هي المكان الوحيد ليهم: شغل ماشي، وفيديو مش عارف يفتح.
+        head = QtWidgets.QHBoxLayout()
+        head.setSpacing(6)
+        self.media_state = label("", "Hint")
+        self.media_toggle = button("", "Mini")
+        self.media_toggle.clicked.connect(
+            lambda: self.set_media_collapsed(not self.media_collapsed()))
+        head.addWidget(self.media_state, 1)
+        head.addWidget(self.media_toggle)
+        layout.addLayout(head)
+        self.media_head = head
+        body = QtWidgets.QWidget()
+        body_layout = QtWidgets.QVBoxLayout(body)
+        body_layout.setContentsMargins(0, 0, 0, 0)
+        body_layout.setSpacing(8)
+        self.media_body = body
+        layout.addWidget(body, 1)
+        layout = body_layout
         self.player = PlayerCard()
         # الحالة المحفوظة هي اللي المفتاح بيقف عليها، مش الافتراضي: كان
         # بيرجع مفتوح كل إقلاع مهما كان الشخص قافله.
@@ -451,7 +471,45 @@ class Workspace(QtWidgets.QWidget):
         self.detail.timeChanged.connect(self._time_changed)
         self.detail.flagToggled.connect(self.lineset.toggle_flag)
         layout.addWidget(self.detail, 1)
+        self._media_collapsed = False
+        self.set_media_collapsed(False)
         return panel
+
+    def media_collapsed(self):
+        return bool(getattr(self, "_media_collapsed", False))
+
+    def set_media_collapsed(self, collapsed):
+        """المعاينة بتتطبق لشريط: اللي بيحصل فيها بيفضل مكتوب.
+
+        الشريط بيعرض حاجتين بس، لأنهم الحاجتين اللي مفيش مكان تاني ليهم:
+        إن فيه شغل ماشي، وإن الفيديو مش عارف يفتح. الأعداد نفسها في الطابور.
+        """
+        self._media_collapsed = bool(collapsed)
+        self.media_body.setVisible(not self._media_collapsed)
+        self.media_toggle.setText(tr("queue_expand") if self._media_collapsed
+                                  else tr("queue_collapse"))
+        self.media_toggle.setToolTip(tr("media_expand_tip") if self._media_collapsed
+                                     else tr("media_collapse_tip"))
+        policy = (QtWidgets.QSizePolicy.Maximum if self._media_collapsed
+                  else QtWidgets.QSizePolicy.Expanding)
+        self.media.setSizePolicy(QtWidgets.QSizePolicy.Preferred, policy)
+        self.refresh_media_state()
+
+    def refresh_media_state(self):
+        """نص الشريط: الفشل الأول، وبعده الشغل الماشي، وبعده ولا حاجة."""
+        if not hasattr(self, "media_state"):
+            return
+        text = ""
+        message = str(getattr(self.player, "message", "") or "")
+        if message:
+            text = message
+        elif getattr(self.queue, "batch", None) is not None:
+            files = self.queue.batch.files
+            if any(entry.state in (WAITING, RUNNING) for entry in files) and files:
+                text = bidi.count("%d" % self.queue.batch.finished_count(),
+                                  tr("of_word") + " " + bidi.isolate(str(len(files))))
+        self.media_state.setText(text)
+        self.media_state.setVisible(bool(text))
 
     # ---------- نصوص ----------
     def add_watch_panel(self, panel):
@@ -676,6 +734,51 @@ class Workspace(QtWidgets.QWidget):
         self.waveform.peaks = list(peaks or [])
         self.waveform.update()
 
+    # أقل عرض بيشيل البانلين مفتوحين، مقاس على 1280x800 بالملفات في الطابور:
+    # 100% -> 1163 إنجليزي / 1172 عربي، 140% -> 1563 / 1549. الرقم ده هو
+    # العتبة: تحتيه المحتوى بيطلب أكتر من اللي النافذة بتديه، فالبانلين
+    # بيتطبقوا لوحدهم. تست في tests/test_the_queue_can_collapse.py بيقيس
+    # الجدول ده تاني، فلو الجدول والقياس اختلفوا التست بيحمر.
+    # المقاس نقطة ثابتة: العرض اللي عنده "المحتوى بيطلب اللي هو بياخده" - لأن
+    # عرض البانلين نفسه بيتحسب من عرض المساحة. بالسكان: 100% -> 1199 إنجليزي /
+    # 1160 عربي، 140% -> 1563 / 1549.
+    BOTH_OPEN_NEED = {100: (1199, 1160), 140: (1563, 1549)}
+
+    def both_open_need(self):
+        """أقل عرض للمحتوى والبانلين مفتوحين، عند مقاس الخط الحالي."""
+        scale = QtWidgets.QApplication.instance().font().pointSizeF()
+        scale = max(80.0, min(200.0, scale * 10.0))
+        low, high = min(self.BOTH_OPEN_NEED), max(self.BOTH_OPEN_NEED)
+        en_low, ar_low = self.BOTH_OPEN_NEED[low]
+        en_high, ar_high = self.BOTH_OPEN_NEED[high]
+        import i18n
+        arabic = i18n.language() == "ar"
+        if scale <= low:
+            return ar_low if arabic else en_low
+        if scale >= high:
+            return ar_high if arabic else en_high
+        ratio = (scale - low) / float(high - low)
+        base = ar_low if arabic else en_low
+        top = ar_high if arabic else en_high
+        return int(round(base + (top - base) * ratio))
+
+    def _fold_the_panels_if_narrow(self):
+        """نافذة أضيق من اللي المحتوى بيطلبه: البانلين بيتطبقوا لوحدهم.
+
+        مش بيرجعوا لوحدهم لما النافذة تتوسّع: الطي قرار الشخص كمان، والرجوع
+        الغصب بياخد منه الاختيار.
+        """
+        # قبل أول عرض النافذة لسه بتتقاس بمقاسات مؤقتة، ولو اتطوت هنا بتفضل
+        # مطوية على شاشة كبيرة. القرار بيتاخد على مقاس حقيقي بس.
+        if not self.isVisible():
+            return
+        if self.width() >= self.both_open_need():
+            return
+        if not self.queue.collapsed():
+            self.queue.set_collapsed(True)
+        if not self.media_collapsed():
+            self.set_media_collapsed(True)
+
     # ---------- الحجم ----------
     def resizeEvent(self, event):
         super().resizeEvent(event)
@@ -697,8 +800,13 @@ class Workspace(QtWidgets.QWidget):
         else:
             self.queue.setFixedWidth(max(queue, self.queue.minimumSizeHint().width()))
             self.queue_layout.setStretch(0, 1)
-        self.media.setFixedWidth(max(media, self.media.minimumSizeHint().width()))
+        if self.media_collapsed():
+            # نفس قاعدة الطابور: الشريط بياخد عرضه هو، والباقي للسطور.
+            self.media.setFixedWidth(max(140, self.media.sizeHint().width()))
+        else:
+            self.media.setFixedWidth(max(media, self.media.minimumSizeHint().width()))
         # سطح الفيديو بياخد نسبته، وبينزل مع نافذة قصيرة بدل ما يزق اللي تحته
+        self._fold_the_panels_if_narrow()
         height = int(max(120, min(180, (media - 20) * 9 / 16.0)))
         self.player.surface.setMinimumHeight(120)
         self.player.surface.setMaximumHeight(height)
