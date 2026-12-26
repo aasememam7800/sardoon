@@ -141,7 +141,9 @@ class TheDecisionWaitsForTheChecks(unittest.TestCase):
         result = decide([
             check("tests (shard 1 of 4)", "completed", "success"),
             check("static", "completed", "success"),
-            check("docs references resolve", "completed", "skipped"),
+            # الفحص المطلوب لازم يكون success: الـskipped بقى مش عدّاد
+            # (شوف test_a_skipped_required_check_is_not_a_pass).
+            check("docs references resolve", "completed", "success"),
         ])
         self.assertTrue(result["layers"]["readiness"]["passed"],
                         result["layers"]["readiness"].get("reason"))
@@ -194,6 +196,27 @@ class TheRequiredSetHasToBeThere(unittest.TestCase):
         self.assertFalse(layer["passed"],
                          "readiness passed on a head nothing ran on")
         self.assertIn("required checks did not run here", layer["reason"])
+
+    def test_a_skipped_required_check_is_not_a_pass(self):
+        """الفحص المطلوب اللي اتخطّى موجود في القايمة ومش ناجح.
+
+        على #587 اترصدت صفوف `verdict/code` و`verdict/readiness` على الـmerge
+        commit وهي `completed/skipped` - الحالة دي كانت بتعدّي، لأن الفحص كان
+        بيسأل «فيه فشل؟» والـskipped مش فشل.
+        """
+        result = decide([check("build", "completed", "skipped")])
+        layer = result["layers"]["readiness"]
+        self.assertFalse(layer["passed"],
+                         "readiness passed on a required check that was skipped")
+        self.assertIn("build", layer["reason"])
+        self.assertIn("skipped", layer["reason"])
+
+    def test_a_cancelled_required_check_is_not_a_pass(self):
+        result = decide([check("build", "completed", "cancelled")])
+        layer = result["layers"]["readiness"]
+        self.assertFalse(layer["passed"],
+                         "readiness passed on a required check that was cancelled")
+        self.assertIn("build", layer["reason"])
 
     def test_the_full_required_set_green_still_passes(self):
         # الحارس ضد العيب التاني: قاعدة ترفض كل حاجة مش قاعدة.
