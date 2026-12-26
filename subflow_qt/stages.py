@@ -66,29 +66,34 @@ MESSAGES = {
 }
 
 
+# شرط كل مرحلة: متى التشغيل بيعملها فعلًا. المرحلة والشرط بيتكتبوا مع بعض،
+# عشان ما يبقاش فيه مرحلة في AUTOMATIC من غير شرط ولا شرط من غير مرحلة -
+# ده اللي كان بيخلي «ضبط التوقيت» يفضل في الخطة وهو مش بيعمل حاجة.
+WANTED = {
+    AUDIO: lambda settings, video, mode: True,
+    SEPARATE: lambda settings, video, mode: bool(settings.get("demucs")),
+    DENOISE: lambda settings, video, mode: bool(settings.get("denoise")),
+    CLEAN_VIDEO: lambda settings, video, mode: bool(settings.get("clean_video")) and video,
+    TRANSCRIBE: lambda settings, video, mode: True,
+    TRANSLATE: lambda settings, video, mode: mode in ("transcribe_translate", "translate"),
+    BURN: lambda settings, video, mode: bool(settings.get("auto_burn")) and video,
+}
+
+
 def plan(settings, mode, has_video=None):
     """المراحل اللي التشغيل ده بيعملها فعلًا، بترتيب المحرك.
 
     `has_video` None معناها إن السؤال ما اتقاسش: بنحط مراحل الفيديو عشان
     المرحلة تتعرض لو حصلت، واللي بيعلّمها «مش معروف» هي الشاشة.
+
+    الخطة بتتبني من `AUTOMATIC` نفسه، مرحلة مرحلة، بشرطها من `WANTED`: مفيش
+    قايمة تانية بتتكتب جنبه، فما ينفعش مرحلة تظهر من غير شرط ولا شرط يبقى
+    لوحده.
     """
     settings = settings or {}
     may_have_video = has_video is not False
-    stages = [AUDIO]
-    if settings.get("demucs"):
-        stages.append(SEPARATE)
-    if settings.get("denoise"):
-        stages.append(DENOISE)
-    if settings.get("clean_video") and may_have_video:
-        stages.append(CLEAN_VIDEO)
-    stages.append(TRANSCRIBE)
-    if mode in ("transcribe_translate", "translate"):
-        stages.append(TRANSLATE)
-    if settings.get("auto_burn") and may_have_video:
-        stages.append(BURN)
-    # الفلتر هو القاعدة: اللي مش في AUTOMATIC مش بيتعرض، حتى لو حاجة فوق
-    # ضافته. مفيش مرحلة بتظهر قبل ما يكون فيه خطوة بتعملها.
-    return [stage for stage in stages if stage in AUTOMATIC]
+    return [stage for stage in AUTOMATIC
+            if WANTED[stage](settings, may_have_video, mode)]
 
 
 def _lookup():
@@ -156,6 +161,34 @@ class Stage(object):
 
     def state_text(self):
         return tr(STATE_KEYS.get(self.state, "stage_state_coming"))
+
+
+def skip_reason(completeness, ran_auto):
+    """السبب اللي بيتكتب جنب المراحل اللي ما اشتغلتش، أو "" لو مفيش سبب معروف.
+
+    التفريغ اللي وقف بدري بيوقف السلسلة كلها في العامل: مفيش ترجمة ولا حرق
+    على نص ناقص. المراحل بتفضل في الخطة (الشخص طلبها)، فبتتحول «اتخطّت» -
+    والسبب واحد ومكتوب هنا عشان الواجهة ما تخترعوش بنفسها.
+    """
+    if ran_auto:
+        return ""
+    verdict = str((completeness or {}).get("verdict") or "")
+    if verdict in ("suspect", "truncated", "unknown"):
+        return tr("stage_result_stopped_early")
+    return ""
+
+
+def finish_with_reasons(pipeline, info):
+    """يختم مراحل الملف، وبيمرّر السبب لو الشغل وقف قبلها.
+
+    الحكم على «وقف بدري» من `info["completeness"]` اللي المحرك كتبه، ومن
+    `info["auto"]`: لو الخطوات التلقائية اشتغلت يبقى مفيش مرحلة متخطّية
+    للسبب ده. الدالة هنا عشان القرار يتختبر من غير ما نفتح نافذة.
+    """
+    info = dict(info or {})
+    auto = info.get("auto") or {}
+    pipeline.finish_all(reason=skip_reason(info.get("completeness"), bool(auto)))
+    return pipeline
 
 
 class Pipeline(object):
@@ -227,14 +260,21 @@ class Pipeline(object):
     def fail(self, stage_id, reason=""):
         return self.finish(stage_id, FAILED, reason)
 
-    def finish_all(self, failed=False):
-        """آخر الملف: اللي لسه ما بدأش بيتشال من «جايّة» لـ«اتخطّى»."""
+    def finish_all(self, failed=False, reason=""):
+        """آخر الملف: اللي لسه ما بدأش بيتشال من «جايّة» لـ«اتخطّى».
+
+        المرحلة اللي ما اشتغلتش بقالها سبب بيتكتب جنبها. من غيره الصف بيقول
+        «اتخطّت» وبس، واللي قدامه ما يعرفش إذا كانت اتخطّت لأنها مش محتاجة
+        ولا لأن الشغل وقف قبلها.
+        """
         for stage in self.stages:
             if stage.state == RUNNING:
                 stage.state = FAILED if failed else DONE
                 stage.ended = time.monotonic()
             elif stage.state == COMING:
                 stage.state = SKIPPED
+                if reason and not stage.result:
+                    stage.result = reason
         self.finished = True
 
     def apply_message(self, value, rendered=""):
