@@ -1,5 +1,6 @@
 # -*- coding: utf-8 -*-
 """الألوان والخطوط والـQSS. نفس هوية SubFlow (الأخضر الداكن) بس بشكل أحدث."""
+import re
 import os
 import sys
 import tempfile
@@ -32,6 +33,43 @@ DARK = dict(bg="#151617", card="#1e2022", border="#2d3033", text="#eceae8", mute
 FONT_FAMILIES = ["Noto Sans Arabic", "Segoe UI", "Noto Naskh Arabic UI", "Tahoma", "Arial"]
 FONT_FILES = ("NotoSansArabic-Regular.ttf", "NotoSansArabic-Medium.ttf", "NotoSansArabic-Bold.ttf")
 _LOADED_FONTS = []
+
+# جدول الأدوار: المقاس والوزن لكل دور في الواجهة، باللاتيني والعربي. العربي
+# بياخد درجة أكبر (15 مش 14) ووزن 500، لأن الخط العربي في نفس المقاس بيبان
+# أصغر وأرفع من اللاتيني جنبه. الجدول هو المصدر: أي مقاس في QSS أو في كود
+# بياخد قيمته من هنا، والحارس في tests/test_the_type_scale.py بيفشل لو حد كتب
+# مقاس مش في الجدول.
+ROLE_SCALE = {
+    # role: (latin_px, latin_weight, arabic_px, arabic_weight)
+    "brand":      (21, 700, 21, 700),
+    "h1":         (20, 700, 20, 700),
+    "h2":         (13, 600, 14, 600),
+    "panel_title": (15, 700, 16, 700),
+    "body":       (14, 400, 15, 500),
+    "button":     (14, 600, 15, 600),
+    "file_name":  (13, 600, 14, 600),
+    "meta":       (13, 400, 14, 400),
+    "caption":    (13, 400, 13, 400),
+    "mono":       (13, 400, 13, 400),
+}
+ARABIC = "ar"
+
+
+def role(role_name, weight=False):
+    """(المقاس، الوزن) للدور ده في اللغة الحالية."""
+    import i18n
+    latin_px, latin_weight, arabic_px, arabic_weight = ROLE_SCALE[role_name]
+    if i18n.language() == ARABIC:
+        size, size_weight = arabic_px, arabic_weight
+    else:
+        size, size_weight = latin_px, latin_weight
+    return (size, size_weight) if weight else size
+
+
+def role_css(role_name):
+    """`font-size` و`font-weight` للدور، جاهزين للـQSS أو لستايل ودجت."""
+    size, weight = role(role_name, weight=True)
+    return "font-size: %dpx; font-weight: %d;" % (size, weight)
 
 
 def font_folder():
@@ -66,7 +104,7 @@ _QSS = Template("""
 QMainWindow, QWidget#Root, QStackedWidget, QWidget#Page { background: $bg; }
 QWidget#Sidebar { background: $side; border: none; }
 QScrollArea#ScrollArea { border: none; border-bottom: 1px solid $border; background: $bg; }
-QLabel#Brand { font-size: 19px; font-weight: 700; color: $accent; }
+QLabel#Brand { font-size: 21px; font-weight: 700; color: $accent; }
 QLabel#Version, QLabel#Muted { color: $muted; }
 QLabel#H1 { font-size: 20px; font-weight: 700; }
 QLabel#H2 { font-size: 13px; font-weight: 600; color: $muted; }
@@ -129,7 +167,7 @@ QProgressBar { background: $soft; border: none; border-radius: 6px; height: 12px
                text-align: center; font-size: 1px; color: transparent; }
 QProgressBar::chunk { background: $accent; border-radius: 6px; }
 QPlainTextEdit { background: $input_bg; border: 1px solid $border; border-radius: 10px;
-                 padding: 8px; font-family: Consolas, "DejaVu Sans Mono", monospace; font-size: 13px; }
+                 padding: 8px; font-family: "Noto Sans Arabic", Consolas, "DejaVu Sans Mono", monospace; font-size: 13px; }
 QScrollBar:vertical { background: transparent; width: 10px; margin: 2px; }
 QScrollBar::handle:vertical { background: $border; border-radius: 4px; min-height: 30px; }
 QScrollBar::add-line:vertical, QScrollBar::sub-line:vertical { height: 0; }
@@ -325,6 +363,26 @@ def scale_css(text, font_scale=100):
     return _SIZE_RE.sub(one, text)
 
 
+# العربي بياخد درجة أكبر من اللاتيني في نفس الدور: الخط العربي في نفس المقاس
+# بيبان أصغر وأرفع. الدرجة دي هي فرق الدور في ROLE_SCALE (body 14/15،
+# meta 13/14، panel_title 15/16)، وبتتطبّق على الـQSS مرة واحدة هنا بدل ما
+# تتكتب ٤٩ مرة في القالب.
+_ARABIC_STEP = {13: 14, 14: 15, 15: 16}
+
+
+def arabic_step(text):
+    """مقاسات الـQSS بدرجة العربي. بيحصل قبل `scale_css` عشان نسبة المستخدم تتحسب فوقه."""
+    import i18n
+    if i18n.language() != ARABIC:
+        return text
+
+    def bump(match):
+        size = int(match.group(1))
+        return "font-size: %dpx" % _ARABIC_STEP.get(size, size)
+
+    return re.sub(r"font-size:\s*(\d+)px", bump, text)
+
+
 def stylesheet(dark, font_scale=100):
     values = dict(palette(dark))
     values["arrow"] = _chevron(dark)
@@ -332,7 +390,7 @@ def stylesheet(dark, font_scale=100):
     if not values["arrow"]:
         # مفيش ملف سهم: نشيل الخاصية بدل ما نبعت url("") والستايل يبقى غلط
         text = text.replace('image: url("");', "")
-    return scale_css(text, font_scale)
+    return scale_css(arabic_step(text), font_scale)
 
 
 def font_point_size(font_scale=100):
