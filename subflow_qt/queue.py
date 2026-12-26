@@ -961,7 +961,9 @@ class QueuePanel(QtWidgets.QWidget):
         self.pause_btn.setVisible(busy)
         self.pause_btn.setEnabled(busy)
         self.add_btn.setEnabled(not busy)
-        self.clear_btn.setEnabled(not busy)
+        # «مسح الطابور» وهو فاضي مش إجراء: الزرار بيتقفل وبيقول ليه، زي Start.
+        self.clear_btn.setEnabled(not busy and bool(files))
+        self.clear_btn.setToolTip(tr("queue_clear_tip") if files else tr("queue_clear_empty"))
 
     def retranslate(self):
         self.title.setText(tr("queue_title"))

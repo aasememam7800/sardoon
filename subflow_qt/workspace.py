@@ -518,6 +518,12 @@ class Workspace(QtWidgets.QWidget):
         self.preset_chip.setText(preset.name or tr("preset_none"))
         self.preset_chip.setToolTip(tr("preset_chip_hint"))
         self.mode_chip.setText(tr(MODE_KEYS.get(self.batch.mode, "mode_transcribe_chip")))
+        # شيبس الوضع بتفتح شاشة «قبل البدء»، والشاشة دي عن تشغيل. من غير ملفات
+        # مفيش تشغيل، فالزرار بيتقفل وبيقول ليه بدل ما يبقى ضغطة من غير رد.
+        has_files = bool(getattr(self.batch, "files", ()))
+        self.mode_chip.setEnabled(has_files)
+        self.mode_chip.setToolTip(
+            tr("mode_chip_hint") if has_files else tr("why_start_empty"))
         self.export_bar.set_path(preset.out_dir or self._default_out())
         self.refresh_counts()
         self.player.set_style(self._style())

@@ -511,9 +511,6 @@ PROBES = {
 
 @unittest.skipUnless(HAVE_QT, "PySide6 not installed")
 class DefectsTheInventoryFound(WorkspaceFixture, unittest.TestCase):
-    # معلَّم مش مُصلَّح: control defect, interface block: Clear queue stays enabled on an empty queue and does nothing, silently.
-    # بيتشال في نفس الـPR اللي بيصلّحه، والقايمة تحت بتتأكد.
-    @unittest.expectedFailure
     def test_clear_queue_is_disabled_when_there_is_nothing_to_clear(self):
         _engine, window = self.make(lang="en")
         button = window.workspace.queue.clear_btn
@@ -576,9 +573,6 @@ class DefectsTheInventoryFound(WorkspaceFixture, unittest.TestCase):
         self.assertNotEqual(window.workspace.lines.strip_text.text(), before,
                             "Flag does nothing and says nothing when no line is selected")
 
-    # معلَّم مش مُصلَّح: control defect, interface block: the mode chip does nothing on an empty queue and does not say why.
-    # بيتشال في نفس الـPR اللي بيصلّحه، والقايمة تحت بتتأكد.
-    @unittest.expectedFailure
     def test_the_mode_chip_says_why_with_an_empty_queue(self):
         _engine, window = self.make(lang="en")
         chip = window.workspace.mode_chip
@@ -656,14 +650,10 @@ MARKED_AS_DEFECTS = {
         'control defect, interface block: Export and Burn stay enabled with no file in the queue, and Export opens the whole dialog before it says there is nothing to export',
     "DefectsTheInventoryFound.test_play_with_no_video_does_not_claim_to_be_playing":
         'control defect, interface block: Play with no video flips to the pause glyph and claims a run that never started',
-    "DefectsTheInventoryFound.test_clear_queue_is_disabled_when_there_is_nothing_to_clear":
-        'control defect, interface block: Clear queue stays enabled on an empty queue and does nothing, silently',
     "DefectsTheInventoryFound.test_the_flag_button_says_why_with_no_line":
         'control defect, interface block: Flag does nothing and says nothing when no line is selected',
     "DefectsTheInventoryFound.test_a_line_tool_with_no_line_says_why":
         'control defect, interface block: the six line actions (merge, split, delete, protect, accept, flag) do nothing and say nothing with no line selected',
-    "DefectsTheInventoryFound.test_the_mode_chip_says_why_with_an_empty_queue":
-        'control defect, interface block: the mode chip does nothing on an empty queue and does not say why',
 }
 
 
