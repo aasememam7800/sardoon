@@ -25,7 +25,9 @@ import resume_marker  # noqa: E402
 from test_suspect_stops_the_chain import _ChainFixture, segment  # noqa: E402
 
 
-class ATruncatedTranscriptIsNamedPartial(_ChainFixture):
+class ATruncatedTranscriptIsNamedPartial(_ChainFixture, unittest.TestCase):
+    """The chain fixture carries the real process_one run; TestCase is named here
+    because the static gate resolves inheritance inside the module it reads."""
     """A twenty-second file whose transcript stops after the first second."""
 
     def setUp(self):
