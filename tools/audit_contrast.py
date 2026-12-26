@@ -18,6 +18,16 @@ sys.path.insert(0, ROOT)
 from subflow_qt import theme  # noqa: E402
 
 FLOOR = 4.5
+# حالة التعطيل ليها أرضية تانية، مش استثناء من غير رقم. WCAG 2.1 مستوى AA
+# (1.4.3 Contrast) بيستثني مكوّنات الواجهة غير النشطة من 4.5:1: الزرار المقفول
+# مش نص بيقراه الشخص، ولو جبرناه على 4.5:1 بيبان شغال - وده أسوأ من الخفوت
+# اللي بيقول «مش متاح». الأرضية هنا 3:1 عشان يفضل مقروء ومش شبح.
+DISABLED_FLOOR = 3.0
+
+
+def floor_for(selector):
+    """أرضية التباين للقاعدة: 3:1 للـdisabled (WCAG 1.4.3)، و4.5:1 لغيره."""
+    return DISABLED_FLOOR if ":disabled" in selector else FLOOR
 SURFACES = ("bg", "card", "panel")
 THEMES = (("dark", True), ("light", False))
 
@@ -88,12 +98,12 @@ def main():
     show_all = "--all" in sys.argv
     for name, dark in THEMES:
         rows = audit(dark)
-        under = [row for row in rows if row[0] < FLOOR]
-        print("== %s theme: %d text rules, %d under %.1f:1"
-              % (name, len(rows), len(under), FLOOR))
+        under = [row for row in rows if row[0] < floor_for(row[1])]
+        print("== %s theme: %d text rules, %d under their floor (%.1f:1, disabled %.1f:1)"
+              % (name, len(rows), len(under), FLOOR, DISABLED_FLOOR))
         print("  %-6s %-9s %-9s %-5s %s" % ("ratio", "colour", "on", "line", "selector"))
         for ratio, selector, color, surface, line in rows:
-            if ratio >= FLOOR and not show_all:
+            if ratio >= floor_for(selector) and not show_all:
                 continue
             print("  %-6.2f %-9s %-9s %-5d %s" % (ratio, color, surface, line, selector[:64]))
 
