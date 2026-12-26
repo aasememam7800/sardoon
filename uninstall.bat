@@ -112,7 +112,12 @@ if "%DELETED_DATA%"=="1" if exist "%DEST%" (
     echo WARNING: these files are still in "%DEST%":
     for %%F in ("%DEST%\*") do if /i not "%%~nxF"=="uninstall.bat" echo   %%~nxF
 )
-REM Without this a dead entry stays in Settings > Apps
+REM Without this a dead entry stays in Settings > Apps. الاسم الحالي الأول،
+REM وبعده الاسم القديم: المفتاح اللي setup.bat بيكتبه باسم المنتج الحالي، والقديم
+REM بيفضل من التركيبات اللي قبله - والاتنين لازم يمشوا، وإلا التركيب القديم
+REM بيسيب صف ميت في Settings > Apps.
+reg delete "HKCU\Software\%NAME%" /f >nul 2>nul
+reg delete "HKCU\Software\Microsoft\Windows\CurrentVersion\Uninstall\%NAME%" /f >nul 2>nul
 reg delete "HKCU\Software\SubFlow" /f >nul 2>nul
 reg delete "HKCU\Software\Microsoft\Windows\CurrentVersion\Uninstall\SubFlow" /f >nul 2>nul
 if "%DELFAIL%"=="1" (

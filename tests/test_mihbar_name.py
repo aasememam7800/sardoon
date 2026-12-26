@@ -74,9 +74,8 @@ class InterfaceStringsTest(unittest.TestCase):
             seen += 1
             self.assertEqual([], self.wreckage(shown),
                              "the Arabic reader sees the token: %r" % (shown,))
-            self.assertNotIn(brand.PRODUCT_NAME, shown,
-                             "the Arabic sentence carries the Latin name: %r" % (shown,))
-            self.assertIn(brand.PRODUCT_NAME_AR, shown,
+            # القرار: الاسم واحد لاتيني في كل لغة، فالجملة العربية بتحمله.
+            self.assertIn(brand.PRODUCT_NAME, shown,
                           "the Arabic sentence does not name the product: %r" % (shown,))
             self.assertTrue(self.is_arabic(shown),
                             "the Arabic reader got an English key back: %r" % (shown,))
@@ -123,14 +122,13 @@ class InterfaceStringsTest(unittest.TestCase):
                 self.assertEqual([], self.wreckage(shown),
                                  "%s hands the token to a person in %s"
                                  % (key, language))
-                expected = (brand.PRODUCT_NAME_AR if language == "ar"
-                            else brand.PRODUCT_NAME)
+                expected = brand.PRODUCT_NAME
                 self.assertIn(expected, shown,
                               "%s does not name the product in %s" % (key, language))
 
     def test_the_interface_identity_is_the_new_brand(self):
         # الاسم في UI_NAME بيتقرا بالخط اللي اللغة الحالية بتقراه، فالاتنين صح.
-        self.assertTrue(NEW in UI_NAME or brand.PRODUCT_NAME_AR in UI_NAME,
+        self.assertTrue(NEW in UI_NAME or brand.PRODUCT_NAME in UI_NAME,
                         "UI_NAME says %r" % (UI_NAME,))
         self.assertNotIn(OLD, UI_NAME)
 
@@ -140,7 +138,8 @@ class WindowTitleTest(WorkspaceFixture, unittest.TestCase):
     def named(self):
         """الاسم بالخط اللي الواجهة الحالية بتقرا بيه."""
         import i18n
-        return brand.PRODUCT_NAME_AR if i18n.language() == "ar" else brand.PRODUCT_NAME
+        # الاسم واحد في اللغتين، فمفيش «خط تاني» بيتحوّل له.
+        return brand.PRODUCT_NAME
 
     def test_the_window_title_is_the_new_brand(self):
         _engine, window = self.make()
@@ -176,10 +175,9 @@ class WindowTitleTest(WorkspaceFixture, unittest.TestCase):
         for language in ("ar", "en"):
             i18n.set_language(language)
             window.retranslate()
-            expected = (brand.PRODUCT_NAME_AR if language == "ar"
-                        else brand.PRODUCT_NAME)
-            other = (brand.PRODUCT_NAME if language == "ar"
-                     else brand.PRODUCT_NAME_AR)
+            # الاسم واحد لاتيني في كل لغة، فمفيش «خط تاني» بيتحوّل له.
+            expected = brand.PRODUCT_NAME
+            other = ""
             seen = 0
             for widget in window.findChildren(object):
                 text = ""
@@ -192,9 +190,8 @@ class WindowTitleTest(WorkspaceFixture, unittest.TestCase):
                             continue
                 if expected in text or other in text:
                     seen += 1
-                    self.assertNotIn(other, text,
-                                     "%s still says the other script after switching "
-                                     "to %s: %r" % (type(widget).__name__, language, text))
+                    if other:
+                        self.assertNotIn(other, text)
             self.assertGreaterEqual(seen, 3,
                                     "the walk found %d widgets naming the product in %s"
                                     % (seen, language))
