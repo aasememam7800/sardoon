@@ -2043,11 +2043,10 @@ def _saved_rows(video, settings):
     return resume_marker.rows(marker)
 
 
-def _save_checkpoint(video, settings, rows, complete=False, signals=None,
-                     truncated=False):
+def _save_checkpoint(video, settings, rows, complete=False, signals=None):
     return resume_marker.mark(WORK_DIR, video, _checkpoint_identity(video, settings),
                               len(rows), complete=complete, rows=rows,
-                              signals=signals, truncated=truncated)
+                              signals=signals)
 
 
 def completeness_rows(saved_rows, decoded_rows):
@@ -3003,9 +3002,12 @@ def _process_one(video, settings, job, on_status, on_progress, on_cue, work, bat
 
     if completeness["verdict"] == "truncated":
         # الملفات الجزئية محفوظة للفحص، لكن الشغل لا ينتهي "done" ولا
-        # يمر لترجمة/حرق، وكاش العمل يبقى لإعادة محاولة أرخص - ومكتوب عليه
-        # إنه مبتور، عشان المحاولة اللي بعده تعرف إنها بتكمّل مش بتقرا ناتج.
-        _save_checkpoint(video, settings, rows, signals=signals, truncated=True)
+        # يمر لترجمة/حرق. وكاش التفريغ بيتشال: المحاولة اللي بعده كانت
+        # بتقرا التفريغ المبتور من `transcript.json` وتعيد نفس السطر بدل ما
+        # تشغّل الموديل تاني - والاسم الجديد لوحده ما بيصلّحش حاجة. نقطة
+        # الاستكمال بتفضل، فهي اللي بتخلي المحاولة تكمّل من مكانها.
+        _remove_quietly(transcript_path)
+        _save_checkpoint(video, settings, rows, signals=signals)
         raise RuntimeError(t(
             "Transcription stopped early: last line ends at %.0f s of "
             "%.0f s. The partial subtitle was saved; run the file again.")
@@ -3033,6 +3035,12 @@ def _process_one(video, settings, job, on_status, on_progress, on_cue, work, bat
     if dropped_no_speech:
         note = msg("Skipped %d likely non-speech cue(s)", dropped_no_speech)
         on_status(note)
+    # محاولة كاملة بتشيل الجزء اللي سابته المحاولة المبتورة: ملفين، واحد
+    # فيهم جزء، هو نفس العيب بشكل تاني.
+    for stale in (os.path.join(OUT_DIR, name + ".partial.srt"),
+                  os.path.join(OUT_DIR, name + ".partial.txt"),
+                  os.path.join(OUT_DIR, name + ".partial.confidence.json")):
+        _remove_quietly(stale)
     report(100, None, note)
     return srt_path, txt_path, extras, len(fixed_rows)
 

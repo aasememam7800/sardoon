@@ -152,8 +152,7 @@ def settle(state_dir, output_path, marker, actual_cues, expected):
 SIGNAL_KEYS = ("avg_logprob", "no_speech_prob", "compression_ratio")
 
 
-def mark(state_dir, output_path, expected, cues, complete=False, rows=None, signals=None,
-         truncated=False):
+def mark(state_dir, output_path, expected, cues, complete=False, rows=None, signals=None):
     """تقدّم العلامة. السطور نفسها بتتحفظ معاها، مش عدد بس.
 
     العدد اللي من غير سطوره دعوى: العلامة كانت بتقول «١٢٠ سطر» والمخرج بيتكتب
@@ -162,11 +161,6 @@ def mark(state_dir, output_path, expected, cues, complete=False, rows=None, sign
     """
     data = {"fingerprint": expected, "cues": int(cues or 0),
             "complete": bool(complete)}
-    if truncated:
-        # العلامة بتقول إن السطور دي وقفت بدري، مش إنها الملف كله: محاولة
-        # مكمّلة بتكمّل منها، والمخرج ما بياخدش الاسم النهائي قبل ما الحكم
-        # يبقى «سليم».
-        data["truncated"] = True
     if rows is not None:
         data["rows"] = [[float(row[0]), float(row[1]), str(row[2])] for row in rows]
     if signals is not None:

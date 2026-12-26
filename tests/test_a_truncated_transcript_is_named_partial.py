@@ -65,13 +65,35 @@ class ATruncatedTranscriptIsNamedPartial(_ChainFixture, unittest.TestCase):
                          "the second run wrote a second file with the same line")
         self.assertIn("input.partial.srt", names)
 
-    def test_the_marker_says_its_rows_are_truncated(self):
+    def test_the_truncated_transcript_is_not_kept_for_the_retry(self):
+        # الكاش بجاوب قبل العلامة: من غير ما يتشال، المحاولة اللي بعده بتعيد
+        # نفس السطر من transcript.json ومش بتشغّل الموديل خالص.
         self.run_it()
+        cache = self.root / "work" / "transcript.json"
+        self.assertFalse(cache.exists(),
+                         "the truncated transcript is still there for the retry")
         marker = resume_marker.read(str(self.root / "work"), str(self.video))
         self.assertTrue(marker, "the run kept no marker, so a retry cannot continue")
-        self.assertTrue(marker.get("truncated"),
-                        "the marker does not say the saved rows stopped early")
         self.assertFalse(marker.get("complete"))
+
+    def test_the_retry_runs_the_model_and_finishes_the_file(self):
+        calls = []
+        self.run_it()
+        self.assertFalse((self.root / "work" / "transcript.json").exists())
+        full = lambda *args, **kwargs: types.SimpleNamespace(  # noqa: E731
+            transcribe=lambda path, **opts: (
+                calls.append(path) or iter([segment(0, 19.9, "the whole file")]),
+                types.SimpleNamespace(duration=20, duration_after_vad=20,
+                                      language="en", language_probability=0.9)))
+        sys.modules["faster_whisper"].WhisperModel = full
+        srt, _txt, _extras, _rows = self.transcribe()
+        self.assertTrue(calls, "the retry never called the model")
+        self.assertEqual(os.path.basename(str(srt)), "input.srt")
+        names = self.names()
+        self.assertIn("input.srt", names)
+        self.assertNotIn("input.partial.srt", names,
+                         "the fragment is still beside the finished file")
+        self.assertNotIn("input.partial.txt", names)
 
     def test_a_complete_transcript_still_takes_the_final_name(self):
         self.use_complete_transcript()

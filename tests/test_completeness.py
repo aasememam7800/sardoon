@@ -352,7 +352,10 @@ class ProcessOneCompletenessTests(unittest.TestCase):
         with self.assertRaises(RuntimeError):
             self._run(240.0)
         # Partial SRT/TXT/confidence stay for inspection...
+        # الاسم بيقول إنه جزء: الملف المبتور ما بياخدش اسم ناتج جاهز
         self.assertTrue(os.path.exists(
+            os.path.join(self.vc.OUT_DIR, "clip.partial.srt")))
+        self.assertFalse(os.path.exists(
             os.path.join(self.vc.OUT_DIR, "clip.srt")))
         self.assertEqual(
             self._confidence()["completeness"]["verdict"], "truncated")
