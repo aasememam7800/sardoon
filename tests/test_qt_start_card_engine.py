@@ -256,8 +256,11 @@ class StartCardEngineTest(WorkspaceFixture, unittest.TestCase):
         window.add_paths([video])
         engine.engine_run_problem = lambda name, settings, src, dst: (
             "models_missing" if str(name) == "argos" else "")
-        window.batch.mode = MODE_TRANSCRIBE_TRANSLATE
         dialog, card = self.card_for(window)
+        # الوضع اللي التشغيل هيمشي بيه هو اللي الشيبس بتقوله، مش batch.mode:
+        # الكتابة على الـbatch بقت في Start، فالوضع بيتحط من مكان الشخص،
+        # والفحص بيسأل عنه هو - مش عن وضع قديم مخزّن.
+        dialog.modes.select(MODE_TRANSCRIBE_TRANSLATE)
         self.pick(card, "argos")
         card._refresh_engine_reason()
         self.assertFalse(dialog._sync_start_state(),
@@ -268,11 +271,11 @@ class StartCardEngineTest(WorkspaceFixture, unittest.TestCase):
         dialog._start()
         self.assertEqual(started, [], "the card started a run it said it would refuse")
         # نسخ فقط: مفيش ترجمة في التشغيل ده، فمحرك الترجمة مش شرط للبدء
-        window.batch.mode = MODE_TRANSCRIBE
+        dialog.modes.select(MODE_TRANSCRIBE)
         self.assertTrue(dialog._sync_start_state(),
                         "a copy-only run was blocked for a translation engine")
         # ومحرك قادر: البدء مفتوح تاني في وضع الترجمة
-        window.batch.mode = MODE_TRANSCRIBE_TRANSLATE
+        dialog.modes.select(MODE_TRANSCRIBE_TRANSLATE)
         self.pick(card, "auto")
         self.assertTrue(dialog._sync_start_state())
 

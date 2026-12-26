@@ -84,6 +84,17 @@ class CancelIsARealCancel(WorkspaceFixture, unittest.TestCase):
         self.assertEqual(asked, [],
                          "Start began a run with an engine the check never saw")
 
+    def test_a_second_press_before_the_run_begins_asks_for_one_run(self):
+        # الشاشة بتفضل مفتوحة لحد آخر _start، فالزرار ممكن يتداس مرتين قبل ما
+        # التشغيل يبدأ. الضغطة التانية مش طلب تاني: الزرار بيتقفل بعد الطلب.
+        window, dialog = self.open_startable_card()
+        asked = []
+        dialog.startRequested.connect(lambda: asked.append(1))
+        dialog.start_btn.click()
+        dialog.start_btn.click()
+        self.assertEqual(len(asked), 1,
+                         "two presses on Start asked for two runs")
+
 
 
 @unittest.skipUnless(HAVE_QT, "PySide6 not installed")
