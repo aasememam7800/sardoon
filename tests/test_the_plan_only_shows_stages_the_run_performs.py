@@ -32,6 +32,7 @@ import tkstub  # noqa: E402
 
 tkstub.install()
 
+import runplan  # noqa: E402
 from subflow_qt import stages  # noqa: E402
 
 EVERYTHING = {"demucs": True, "denoise": True, "clean_video": True,
@@ -78,6 +79,58 @@ class TheListAndTheConditionsAreOneThing(unittest.TestCase):
         for stage_id, wanted in stages.WANTED.items():
             self.assertTrue(callable(wanted), stage_id)
             self.assertIn(wanted({}, True, "transcribe"), (True, False), stage_id)
+
+
+THE_ORDER_THE_ENGINE_TAKES = ("audio", "separate", "denoise", "clean_video",
+                              "transcribe", "translate", "sync", "burn")
+
+
+class TheOrderIsWrittenDownHereNotDerivedFromTheModule(unittest.TestCase):
+    """الترتيب مكتوب هنا كبيانات، مش مقروء من الموديول اللي بيتاخد عليه.
+
+    ليه: التستات اللي فوق بتقارن الخطة بـ`stages.AUTOMATIC` وترتيبها
+    بـ`stages.ORDER.index` - لو حد بدّل مرحلتين في الاتنين مع بعض، التوقّع
+    بيتحرك مع التعديل والتست يفضل أخضر. ده اتقاس: تبديل DENOISE/SEPARATE في
+    ORDER وAUTOMATIC ساب الملف كله أخضر، والفشل جه من ملف تاني مش من صاحب
+    الخطة. التوقّع هنا ما بيتغيّرش لما الموديول يتغيّر.
+    """
+
+    def test_the_engine_order_is_the_one_written_here(self):
+        self.assertEqual(list(stages.ORDER), list(THE_ORDER_THE_ENGINE_TAKES),
+                         "the order the plan claims is not the engine's order")
+        self.assertEqual(list(stages.AUTOMATIC), list(THE_ORDER_THE_ENGINE_TAKES),
+                         "the performed stages are not in the engine's order")
+
+    def test_a_maximal_run_plans_the_stages_in_that_order(self):
+        planned = stages.plan(EVERYTHING, "transcribe_translate", has_video=True)
+        self.assertEqual(list(planned), list(THE_ORDER_THE_ENGINE_TAKES),
+                         "a run with every switch on does not plan this order")
+
+
+class ThePlanAndTheRuleAgreeOnTheBurn(unittest.TestCase):
+    """شرط الحرق واحد: `runplan.burns`. الخطة بتقراه، والمحرك بيقراه.
+
+    كان مكتوب مرتين، والاتنين اختلفوا من غير أي تعديل: المحرك بيعتبر
+    `auto_burn` شغال لما المفتاح مش موجود، والخطة كانت بتعتبره مقفول.
+    """
+
+    def test_the_plan_holds_a_burn_exactly_when_the_rule_says_it_happens(self):
+        for settings in ({}, {"auto_burn": True}, {"auto_burn": False},
+                         {"auto_burn": None}):
+            for has_video in (True, False, None):
+                planned = stages.plan(settings, "transcribe_translate", has_video)
+                # None معناها «ما اتقاسش»: الاتنين بيعتبروها «ممكن يكون فيه
+                # فيديو»، عشان المرحلة تتعرض لو حصلت.
+                measured = True if has_video is None else has_video
+                self.assertEqual(
+                    stages.BURN in planned, runplan.burns(settings, measured),
+                    "the plan and the rule disagree on the burn: %r has_video=%r"
+                    % (settings, has_video))
+
+    def test_the_plan_does_not_advertise_a_burn_on_a_file_with_no_video(self):
+        planned = stages.plan({"auto_burn": True}, "transcribe_translate", has_video=False)
+        self.assertNotIn(stages.BURN, planned,
+                         "the plan offers a burn on a file the run will not burn")
 
 
 if __name__ == "__main__":

@@ -179,7 +179,7 @@ class NoFontSizeLiteralInTheBurnPath(unittest.TestCase):
 
     # الجذر: الملفات اللي بتتوصل بمسار الحرق من بره الحزمة.
     ROOT_MODULES = ("engine.py", "video_clean.py", "subtitles.py", "exports.py",
-                    "ass_writer.py")
+                    "ass_writer.py", "runplan.py")
     # استثناء بيتكتب مرة واحدة وسببه: ملف مش بيوصّل رقم للحجم اللي بيتحرق.
     EXCLUDED = {}
 

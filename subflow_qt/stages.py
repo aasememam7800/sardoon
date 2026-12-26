@@ -16,6 +16,8 @@
 """
 import time
 
+import runplan
+
 from .strings import tr
 
 AUDIO = "audio"
@@ -78,7 +80,7 @@ WANTED = {
     TRANSCRIBE: lambda settings, video, mode: True,
     TRANSLATE: lambda settings, video, mode: mode in ("transcribe_translate", "translate"),
     SYNC: lambda settings, video, mode: bool(settings.get("sync_after", True)),
-    BURN: lambda settings, video, mode: bool(settings.get("auto_burn")) and video,
+    BURN: lambda settings, video, mode: runplan.burns(settings, video),
 }
 
 
