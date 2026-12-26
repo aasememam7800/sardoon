@@ -269,6 +269,21 @@ class VideoSurfaceTest(unittest.TestCase):
                          % (calls,))
         self.assertTrue(card.playing, "the card stopped saying it is playing")
 
+    def test_play_with_nothing_to_play_is_unavailable_and_says_why(self):
+        """مفيش فيديو ومفيش سطور: الزرار مقفول، والضغطة مش إجراء، والسبب مكتوب.
+
+        الحالة دي هي النص التاني للاختبارين اللي فوق: الفيديو اللي لسه بيفتح
+        الزرار بيبقى متاح فيه (الاختيار مش الجاهزية)، واللي مفيش حاجة تتشغّل
+        خالص بيبقى مقفول ومبيقولش إنه شغال.
+        """
+        card = self.card()
+        self.assertFalse(card.play_btn.isEnabled(),
+                         "Play is offered with nothing to play")
+        self.assertTrue(card.play_btn.toolTip().strip(),
+                        "Play is unavailable with nothing to play and does not say why")
+        card.play_btn.click()
+        self.assertFalse(card.playing, "a press on an unavailable Play claimed a run")
+
     def test_a_person_who_paused_before_the_file_was_ready_is_not_overruled(self):
         """اللي داس play وبعدها pause قبل ما الملف يجهز: التشغيل التلقائي ما يرجعش يشغّله."""
         from unittest import mock

@@ -448,6 +448,8 @@ class PlayerCard(QtWidgets.QWidget):
         controls.addStretch(1)
         controls.addWidget(self.time)
         # مفيش فيديو عند البناء: مقفول من الأول بدل ما يبان شغال.
+        self._video_selected = False
+        self._has_timeline = False
         self.play_btn.setEnabled(False)
         self.play_btn.setToolTip(tr("play_no_video"))
         controls.addWidget(self.play_btn)
@@ -467,6 +469,12 @@ class PlayerCard(QtWidgets.QWidget):
     # ---------- الحالة ----------
     def set_duration(self, seconds):
         self.duration = float(seconds or 0.0)
+        # مدة معناها فيه شريط زمني يتشغّل: الحرق الحي بيمشي على السطور من غير
+        # فيديو، فالتشغيل ليه معنى هنا. الزرار بيتقفل على «مفيش حاجة تتشغّل»،
+        # مش على «مفيش فيديو».
+        if self.duration > 0:
+            self._has_timeline = True
+            self._refresh_play_availability()
         self._refresh_time()
 
     def set_position(self, seconds):
@@ -538,6 +546,9 @@ class PlayerCard(QtWidgets.QWidget):
 
     def load_video(self, path, autoplay=True):
         self._loaded_path = str(path or "")
+        # «فيه فيديو مختار» مش «الفيديو جاهز»: الزرار بيتقفل على الاختيار، مش
+        # على الجاهزية. الفرق ده هو اللي بيخلّي ضغطة اللي بيدوس بدري محفوظة.
+        self._video_selected = bool(self._loaded_path)
         ok = self.surface.attach_video(path)
         if ok:
             self._timer.start()
@@ -548,8 +559,7 @@ class PlayerCard(QtWidgets.QWidget):
             # المكان هنا مش جوه attach_video: الزرار بتاع الكارت، والسطح ما
             # بيعرفوش - والخطأ اللي كان بيتكتب هناك كان بيتبلع في `except`
             # فبيخلّي كل ملف يفشل في الفتح من غير ما حد يعرف السبب.
-            self.play_btn.setEnabled(True)
-            self.play_btn.setToolTip("")
+            self._refresh_play_availability()
             self._watch_player()
             # الفيديو بيفتح شغّال: بنطلب التشغيل دلوقتي، وبيبدأ أول ما الملف
             # يبقى جاهز. طلبه بدري على مشغّل لسه بيحمّل بيرجع Paused على 0.
@@ -659,11 +669,23 @@ class PlayerCard(QtWidgets.QWidget):
         self.play_btn.setText("\u23f8")
         self.playToggled.emit(self.playing)
 
+    def _refresh_play_availability(self):
+        """الزرار متاح لما فيه حاجة تتشغّل: فيديو مختار أو شريط زمني للسطور.
+
+        الضغطة على فيديو لسه بيفتح بتتحفظ وبتتنفّذ أول ما يبقى جاهز، فالاختيار
+        بيكفي - الجاهزية مش شرط.
+        """
+        playable = bool(self._video_selected or self._has_timeline)
+        self.play_btn.setEnabled(playable)
+        self.play_btn.setToolTip("" if playable else tr("play_no_video"))
+
     def _toggle_play(self):
         # المستخدم قرر: مفيش تشغيل تلقائي بعد كده، حتى لو الملف لسه بيحمّل
         self._autoplay_pending = False
-        if self.surface.player is None and not self.playing:
-            # مفيش فيديو مفتوح: الزرار ما بيقولش «بيشتغل» وهو مش بيشتغل
+        if not self._video_selected and not self._has_timeline and not self.playing:
+            # مفيش فيديو مختار: الزرار ما بيقولش «بيشتغل» وهو مش بيشتغل. لكن
+            # فيديو لسه بيفتح مش الحالة دي - الضغطة عليه بتتحفظ وبتتنفّذ أول
+            # ما الملف يبقى جاهز (test_a_press_before_the_file_is_ready...).
             self.play_btn.setEnabled(False)
             self.play_btn.setToolTip(tr("play_no_video"))
             return
@@ -1057,8 +1079,12 @@ class LineDetail(QtWidgets.QWidget):
         self._apply_visibility(from_resize=True)
         tight = self.height() < 220
         if self.speed is not None:
-            self.speed.setVisible(not tight)
-            self.speed_bar.setVisible(not tight)
+            # من غير سطر مفيش سرعة قراءة، فالصندوق بيتشال زي ما show_line بيشيله.
+            # قبل كده كان resize بيرجّعه ظاهر بعد ما اتحط مخفي، فالصندوق الفاضي
+            # كان بيرجع أول ما الكارت يتقاس تاني.
+            has_line = self.line is not None
+            self.speed.setVisible(has_line and not tight)
+            self.speed_bar.setVisible(has_line and not tight)
 
     def retranslate(self):
         self.from_label.setText(tr("from_word"))

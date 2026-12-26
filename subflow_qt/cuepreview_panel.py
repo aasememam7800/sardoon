@@ -143,6 +143,9 @@ class CuePreviewPanel(QtWidgets.QFrame):
     busyChanged = QtCore.Signal(bool)
     # «اختار فيديو» في الرأس بيفتح نفس اختيار الفيديو بتاع البرنامج.
     pickRequested = QtCore.Signal()
+    # على الكلاس، مش في __init__ بس: كلاس بيقراه `_style` ولازم يلاقي None
+    # بدل ما يرمي لو الكائن اتعمل من غير المسار اللي بيحطّه (DECISIONS 36).
+    burn_style_provider = None
 
     def __init__(self, engine, lineset, settings=None, parent=None):
         super(CuePreviewPanel, self).__init__(parent)
