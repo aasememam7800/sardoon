@@ -396,13 +396,13 @@ def head_checks(api, head_sha):
 def _read_from_commit(base_sha, path):
     """ملف من الـcommit اللي الحكم متبني عليه، مش من الشغل المحلي."""
     try:
-        done = subprocess.run(["git", "show", "%s:%s" % (base_sha, path)],
-                              capture_output=True, text=True, timeout=30)
+        # الـspawn الوحيد في الملف هو `LandsAsRead._run_git`، والقاعدة إن مفيش
+        # spawn تاني بره المالك - فالقراية بتعدي من هناك، مش من subprocess هنا.
+        code, out, _err = LandsAsRead(os.getcwd())._run_git(
+            "show", "%s:%s" % (base_sha, path))
     except Exception:
         return None
-    if done.returncode != 0:
-        return None
-    return done.stdout
+    return out if code == 0 else None
 
 
 def required_contexts(base_sha=None, root=None):
