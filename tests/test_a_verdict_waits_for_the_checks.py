@@ -254,3 +254,44 @@ class ARecordFromTheFutureCannotOrderTheLayers(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class TheGateCanReadWhatItOpens(unittest.TestCase):
+    """كل ملف البوابة بتفتحه لازم يكون في sparse checkout بتاع الـworkflow.
+
+    الاختبارات بتشتغل على checkout كامل، فما كانتش هتشوف النقص: #594 رجع أحمر
+    لأن `.github/ruleset-baseline.json` مكانش في قايمة الـcheckout، والبوابة
+    رفضت (بصح) لأنها ما قدرتش تقرا متطلباتها - وده رفض لكل PR، مش رفض لعيب في
+    الـPR. القايمة في الـworkflow والقايمة في الكود بيفترقوا أول ما واحد فيهم
+    يتغيّر، والتست دي هي اللي بتمسك.
+    """
+
+    GATE_READS = (
+        ".github/ruleset-baseline.json",
+        ".github/verdict-issuers.txt",
+        "tools/verdict_gate.py",
+        "tools/verdict_record.py",
+        "docs/review-chain.md",
+    )
+    WORKFLOWS = ("verdict-gate.yml", "verdict-gate-rehearsal.yml")
+
+    def test_every_workflow_that_runs_the_gate_checks_out_every_file_it_opens(self):
+        root = os.path.join(ROOT, ".github", "workflows")
+        for name in self.WORKFLOWS:
+            with open(os.path.join(root, name), encoding="utf-8") as handle:
+                text = handle.read()
+            self.assertIn("sparse-checkout: |", text,
+                          "%s has no sparse checkout to check" % name)
+            block = text.split("sparse-checkout: |", 1)[1]
+            block = block.split("sparse-checkout-cone-mode", 1)[0]
+            for needed in self.GATE_READS:
+                self.assertIn(needed, block,
+                              "%s does not check out %s, and the gate opens it"
+                              % (name, needed))
+
+    def test_a_baseline_that_is_not_there_is_unreadable_and_not_empty(self):
+        """الغياب لازم يبان كـ«مش عارف المتطلبات»، مش كـ«مفيش متطلبات»."""
+        missing, reason = verdict_gate.required_contexts(
+            os.path.join(ROOT, "no-such-baseline.json"))
+        self.assertIsNone(missing, "a file that is not there produced a set")
+        self.assertIsNone(reason)

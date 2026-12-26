@@ -79,6 +79,7 @@ jobs:
             tools/verdict_record.py
             tools/verdict_gate.py
             .github/verdict-issuers.txt
+            .github/ruleset-baseline.json
             docs/review-chain.md
           sparse-checkout-cone-mode: false
 
