@@ -404,6 +404,10 @@ class PlayerCard(QtWidgets.QWidget):
         self._autoplay_pending = False
         self._lookup = None
         self._shown = None
+        # المشغّل اللي الإشارات بتتسمع منه. مكتوب هنا عشان يتقري مباشرة: كان
+        # `getattr(self, "_watched", None)`، وده حارس ما بيفشلش أبدًا - لو
+        # الاسم غلط بيرجع None في كل مرة وما حدش يعرف.
+        self._watched = None
         layout = QtWidgets.QVBoxLayout(self)
         layout.setContentsMargins(0, 0, 0, 0)
         layout.setSpacing(6)
@@ -569,7 +573,7 @@ class PlayerCard(QtWidgets.QWidget):
         على نفس المشغّل كان بيخلي الإشارة الواحدة تتنفّذ كذا مرة.
         """
         player = self.surface.player
-        if player is None or player is getattr(self, "_watched", None):
+        if player is None or player is self._watched:
             return
         self._watched = player
         try:
@@ -617,7 +621,7 @@ class PlayerCard(QtWidgets.QWidget):
         مشغّل قديم بيتبعت له خطأ بعد ما السطح راح لمشغّل تاني (أو ما بقاش
         فيه مشغّل) إشارته بتتساب: اللي بيتعرض دلوقتي هو اللي يهم.
         """
-        player = getattr(self, "_watched", None)
+        player = self._watched
         try:
             return player is not None and self.sender() is player \
                 and self.surface.player is player
@@ -658,7 +662,7 @@ class PlayerCard(QtWidgets.QWidget):
     def _toggle_play(self):
         # المستخدم قرر: مفيش تشغيل تلقائي بعد كده، حتى لو الملف لسه بيحمّل
         self._autoplay_pending = False
-        if getattr(self, "player", None) is None and not self.playing:
+        if self.surface.player is None and not self.playing:
             # مفيش فيديو مفتوح: الزرار ما بيقولش «بيشتغل» وهو مش بيشتغل
             self.play_btn.setEnabled(False)
             self.play_btn.setToolTip(tr("play_no_video"))
@@ -1018,7 +1022,7 @@ class LineDetail(QtWidgets.QWidget):
         `from_resize` بيمسّ المعاينة بس: ارتفاع الكارت بيتغيّر لما نلمس
         الودجتس، فلمسها كلها من resizeEvent كان بيعمل حلقة لا تنتهي.
         """
-        if getattr(self, "_applying", False):
+        if self._applying:
             return
         self._applying = True
         try:

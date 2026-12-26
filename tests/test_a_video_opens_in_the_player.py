@@ -56,6 +56,7 @@ class _FakePlayer:
         self.mediaStatusChanged = _Signal()
         self.playbackStateChanged = _Signal()
         self.errorOccurred = _Signal()
+        self.played = False
 
     def setVideoOutput(self, output):
         self.video_output = output
@@ -65,6 +66,10 @@ class _FakePlayer:
 
     def setAudioOutput(self, output):
         self.audio = output
+
+    def play(self):
+        self.played = True
+        return True
 
 
 class _FakeVideoItem(QtWidgets.QGraphicsRectItem):
@@ -111,6 +116,23 @@ class ARealVideoOpensInThePlayer(unittest.TestCase):
                         "a video is open and the play button is still unavailable")
         self.assertEqual(self.card.play_btn.toolTip().strip(), "",
                          "a video is open and the button still says why it cannot play")
+
+    def test_pressing_play_with_a_video_open_asks_the_player_to_play(self):
+        """الزرار متاح مش كفاية: لازم الضغطة توصل للمشغّل.
+
+        الحارس القديم كان `getattr(self, "player", None)`، و`PlayerCard` مالوش
+        `player` - المشغّل على `self.surface`. فالحارس ما اشتغلش أبدًا، والضغطة
+        كانت بتعدي على الفرع الغلط. التست دي بتدوس وتشوف المشغّل اتنادى.
+        """
+        self.assertTrue(self._open_with_a_stub_decoder(),
+                        "the player card refused a video file that is there")
+        player = self.card.surface.player
+        self.assertIsNotNone(player, "the surface has no player after a video opened")
+        self.card.play_btn.click()
+        self.app.processEvents()
+        self.assertTrue(player.played,
+                        "the play button was offered with a video open and did not "
+                        "ask the player to play")
 
     def test_the_surface_never_touches_the_cards_play_button(self):
         """الزرار بتاع الكارت: السطح ما بيعرفوش، والخطأ اللي بيتكتب هناك بيتبلع."""
