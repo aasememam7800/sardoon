@@ -956,6 +956,19 @@ class QueuePanel(QtWidgets.QWidget):
         self.area.setVisible(not self._collapsed)
         self.empty.setVisible(not self._collapsed and not self.rows)
         self.disclosure.setVisible(not self._collapsed)
+        # الشريط المطبق شريط فعلًا: العنوان والأعداد بس. سطر الدفعة وسطر الوضع
+        # كانوا بيفضلوا ظاهرين، فالشريط كان بياخد عرض عمود الطابور كله تقريبًا
+        # ونفس الارتفاع تقريبًا - يعني ولا وفّر عرض ولا وفّر طول.
+        # سطر التقدّم بيفضل: الشريط لازم يقول إن فيه شغل ماشي (1 من 3) حتى وهو
+        # مطبق، وده كان في تست قايم. اللي بيتشال زراير الراس وسطر الوضع.
+        for widget in (self.start_btn, self.summary_mode, self.footer,
+                       self.title, self.add_btn, self.clear_btn):
+            widget.setVisible(not self._collapsed)
+        self.summary_states.setVisible(True)
+        # الارتفاع كمان: شريط بياخد ارتفاع العمود كله مش شريط.
+        policy = (QtWidgets.QSizePolicy.Maximum if self._collapsed
+                  else QtWidgets.QSizePolicy.Expanding)
+        self.setSizePolicy(QtWidgets.QSizePolicy.Preferred, policy)
         self.collapse_btn.setText(tr("queue_expand") if self._collapsed
                                   else tr("queue_collapse"))
         self.collapse_btn.setToolTip(tr("queue_expand_tip") if self._collapsed
@@ -964,7 +977,9 @@ class QueuePanel(QtWidgets.QWidget):
             # الشريط بيتحدّث قبل ما يقفل: الأعداد هي اللي بتقول اللي بيحصل
             # والقايمة مش موجودة.
             self.refresh_summary()
-            self.setMaximumWidth(self.minimumSizeHint().width())
+            # العرض بيرجع للمساحة: أقصى عرض = أقل عرض الشريط المطبق، والمساحة
+            # هي اللي بتاخد الباقي.
+            self.setMaximumWidth(self.sizeHint().width())
         else:
             self.setMaximumWidth(16777215)
 
@@ -1137,10 +1152,15 @@ class QueuePanel(QtWidgets.QWidget):
                                               tr(PLACE_TEXT.get(self._engine_place(), "on_device")))
         else:
             eta = tr("eta_left") % bidi.duration(left)
-        parts = [bidi.duration(self.batch.total_duration()), eta,
-                 bidi.count("%d" % self.batch.finished_count(),
-                            tr("of_word") + " " + bidi.isolate(str(len(files))))]
-        self.summary_line.setText("  |  ".join(parts))
+        progress = bidi.count("%d" % self.batch.finished_count(),
+                              tr("of_word") + " " + bidi.isolate(str(len(files))))
+        if self.collapsed():
+            # الشريط المطبق بيعرض التقدّم لوحده: السطر الكامل (مدة + تقدير +
+            # تقدّم) بيوسّع الشريط لعرض العمود كله، والطي مش بيفضل طي.
+            self.summary_line.setText(progress)
+        else:
+            parts = [bidi.duration(self.batch.total_duration()), eta, progress]
+            self.summary_line.setText("  |  ".join(parts))
         self.summary_mode.setText(tr(MODE_TEXT.get(self.batch.mode, "mode_transcribe_short")))
         self.summary_states.setText(self._states_line())
         self.footer.setText(footer_text(self._engine_label(), self._engine_place()))
