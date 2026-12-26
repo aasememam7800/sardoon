@@ -2436,6 +2436,7 @@
     "tests/test_split_keeps_the_line_confidence.py",
     "tests/test_ssa_text_is_text.py",
     "tests/test_stale_parts_are_swept.py",
+    "tests/test_the_transcript_text_has_one_writer.py",
     "tests/test_an_export_replaces_its_own_file.py",
     "tests/test_the_plan_only_shows_stages_the_run_performs.py",
     "tests/test_a_kill_leaves_nothing_that_blocks_the_next_run.py",
