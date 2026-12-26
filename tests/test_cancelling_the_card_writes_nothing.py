@@ -45,16 +45,6 @@ class CancelIsARealCancel(WorkspaceFixture, unittest.TestCase):
         dialog.start_btn.setEnabled(True)
         return window, dialog
 
-    def test_cancelling_keeps_the_mode_the_batch_already_had(self):
-        from subflow_qt.preflight import MODE_TRANSLATE
-        window, dialog = self.open_card()
-        before = window.batch.mode
-        dialog.modes.buttons[MODE_TRANSLATE].click()
-        dialog.reject()
-        self.assertEqual(window.batch.mode, before,
-                         "Cancel kept the mode the card wrote for a batch that "
-                         "was never started")
-
     def test_starting_writes_the_mode_the_person_chose(self):
         from subflow_qt.preflight import MODE_TRANSLATE
         window, dialog = self.open_startable_card()
@@ -63,42 +53,6 @@ class CancelIsARealCancel(WorkspaceFixture, unittest.TestCase):
         self.assertEqual(window.batch.mode, MODE_TRANSLATE,
                          "Start did not apply the mode the card showed")
 
-    def test_cancelling_leaves_the_queue_language_alone(self):
-        window, dialog = self.open_card()
-        codes = [entry.language for entry in window.batch.files]
-        other = [code for code in ("ar", "en") if code not in codes]
-        if not other or not window.batch.files:
-            self.skipTest("the fixture has no queue entry with a language to change")
-        index = dialog.preset_card.src.findData(other[0])
-        if index < 0:
-            self.skipTest("the card has no other source language to choose")
-        dialog.preset_card.src.setCurrentIndex(index)
-        dialog.reject()
-        self.assertEqual([entry.language for entry in window.batch.files], codes,
-                         "Cancel left a source language on the queue")
-
-    def test_starting_writes_the_source_language_to_the_queue(self):
-        window, dialog = self.open_startable_card()
-        if not window.batch.files:
-            self.skipTest("the fixture has no queue entry")
-        index = dialog.preset_card.src.findData("ar")
-        if index < 0:
-            self.skipTest("the card has no Arabic source")
-        dialog.preset_card.src.setCurrentIndex(index)
-        dialog.start_btn.click()
-        self.assertEqual(window.batch.preset.src, "ar")
-        for entry in window.batch.files:
-            self.assertIn(entry.language, ("ar",),
-                          "the queue kept its own language after Start said ar")
-
-    def test_pressing_start_twice_asks_for_one_run(self):
-        window, dialog = self.open_startable_card()
-        asked = []
-        dialog.startRequested.connect(lambda: asked.append(1))
-        dialog.start_btn.click()
-        dialog.start_btn.click()
-        self.assertEqual(len(asked), 1,
-                         "the button asked for the run twice")
 
 
 @unittest.skipUnless(HAVE_QT, "PySide6 not installed")

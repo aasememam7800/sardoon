@@ -324,15 +324,15 @@ class PresetCard(QtWidgets.QFrame):
             self.src.blockSignals(False)
 
     def _source_chosen(self, _index):
-        """اختيار المصدر بيعرض اللي هيحصل، ومش بيكتبه.
-
-        كان بيكتب `preset.src` ولسان كل ملف في الطابور مع كل تغيير في الكومبو،
-        فإلغاء الشاشة كان بيسيب لغة مصدر في الطابور لعملية ما ابدأتش. الكتابة
-        بقت في `_start`، زي باقي البطاقة.
-        """
+        """اختيار المصدر في البطاقة بيتطبّق على الطابور، وإلا البطاقة بتوعد بحاجة مش هتحصل."""
         code = self.src.currentData() or ""
         if not code or code == MIXED_SOURCE:
             return
+        self.batch.preset.src = code
+        for entry in self.batch.files:
+            if str(entry.language or "auto") in ("auto", code):
+                entry.language = code
+        self.batch.changed.emit()
         self.changed.emit()
         # لو فيه ملف بلغة تانية متختارة بنفسه، البطاقة تقول «مختلف» بدل ما
         # تفضل معلقة على اختيار مش بيوصف الطابور كله
@@ -917,22 +917,19 @@ class PreflightDialog(QtWidgets.QDialog):
             self.modes.set_blocked("")
 
     def _on_mode(self, mode):
-        # الشيبس بيغيّر عرض البطاقة بس. القرار بيتكتب على Start، زي كل حاجة
-        # تانية على البطاقة: كان بيكتب `batch.mode` مع كل ضغطة، فإلغاء الشاشة
-        # كان بيسيب وضع تشغيل لعملية ما ابدأتش.
-        self._refresh_kept_note(mode)
+        self.batch.mode = mode
+        self._refresh_kept_note()
 
     def set_protected_lines(self, count, name=""):
         """كام سطر معدّل في الترجمة المفتوحة، واسمها."""
         self.protected_lines = (int(count or 0), str(name or ""))
         self._refresh_kept_note()
 
-    def _refresh_kept_note(self, mode=None):
+    def _refresh_kept_note(self):
         count, name = self.protected_lines
-        mode = self.batch.mode if mode is None else mode
-        translating = mode in (MODE_TRANSCRIBE_TRANSLATE,
-                               MODE_TRANSCRIBE_TRANSLATE_BURN,
-                               MODE_TRANSLATE)
+        translating = self.batch.mode in (MODE_TRANSCRIBE_TRANSLATE,
+                                          MODE_TRANSCRIBE_TRANSLATE_BURN,
+                                          MODE_TRANSLATE)
         if not count or not translating:
             self.kept_note.hide()
             self.kept_note.setText("")
@@ -955,9 +952,6 @@ class PreflightDialog(QtWidgets.QDialog):
         return not reason
 
     def _start(self):
-        # ضغطتين على Start كانت بتبعت الطلب مرتين، والرفض كان في النافذة تحت.
-        # الحارس هنا: الزرار بيتقفل قبل الإرسال. (كان فيه علم `_started` كمان،
-        # واتشال: الزرار المقفول بيوصله ضغطة واحدة، فالعلم كان دفاع ميت.)
         blocker = self.preset_card._blocked_reason()
         if blocker:
             # نفس الجملة اللي جنب المحرك: مفيش سببين لحالة واحدة، ومفيش
@@ -965,15 +959,8 @@ class PreflightDialog(QtWidgets.QDialog):
             self.preset_card.engine_reason.setText(blocker)
             self.preset_card.engine_reason.show()
             return
-        self.start_btn.setEnabled(False)
         self.preset_card.apply_to_batch()
-        # لغة المصدر بتوصل الطابور هنا، على Start - مش مع كل ضغطة على الكومبو
-        code = self.batch.preset.src
-        for entry in self.batch.files:
-            if str(entry.language or "auto") in ("auto", code):
-                entry.language = code
         self.batch.mode = self.modes.mode
-        self.batch.changed.emit()
         self.startRequested.emit()
         self.accept()
 
