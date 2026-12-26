@@ -112,6 +112,9 @@ class PresetCard(QtWidgets.QFrame):
     def __init__(self, batch, parent=None):
         super().__init__(parent)
         self.batch = batch
+        # اختيار المصدر اللي الشخص شايفه في البطاقة. البطاقة بتعرض منه،
+        # والكتابة في الطابور بتحصل على Start بس.
+        self._pending_src = None
         self.setObjectName("BurnCard")
         root = QtWidgets.QVBoxLayout(self)
         root.setContentsMargins(12, 8, 12, 10)
@@ -308,7 +311,9 @@ class PresetCard(QtWidgets.QFrame):
         لإنجليزي.
         """
         fallback = self.batch.preset.src or "auto"
-        code = _effective_source(self.batch.files)
+        # الاختيار اللي في البطاقة أولًا: لو سبناه لـ_effective_source، اختيار
+        # الشخص على طابور كله «تلقائي» كان بيترجع «تلقائي» ويتمسح من قدامه.
+        code = self._pending_src or _effective_source(self.batch.files)
         if code is None:
             code = fallback
         _fill_languages(self.src, fallback if code == MIXED_SOURCE else code)
@@ -328,11 +333,9 @@ class PresetCard(QtWidgets.QFrame):
         code = self.src.currentData() or ""
         if not code or code == MIXED_SOURCE:
             return
-        self.batch.preset.src = code
-        for entry in self.batch.files:
-            if str(entry.language or "auto") in ("auto", code):
-                entry.language = code
-        self.batch.changed.emit()
+        # الاختيار بيتخزّن في البطاقة، والكتابة في الطابور على Start.
+        self._pending_src = code
+        self.refresh_source()
         self.changed.emit()
         # لو فيه ملف بلغة تانية متختارة بنفسه، البطاقة تقول «مختلف» بدل ما
         # تفضل معلقة على اختيار مش بيوصف الطابور كله
@@ -963,6 +966,18 @@ class PreflightDialog(QtWidgets.QDialog):
             self.preset_card.engine_reason.show()
             return
         self.preset_card.apply_to_batch()
+        # الكتابة اللي كانت بتحصل مع كل تغيير في الكومبو، بقت هنا. والقراية
+        # من الكومبو نفسه مش من `preset.src`: «مختلف» عرض مش اختيار، والملف
+        # اللي الشخص سايبه على «تلقائي» ما بيتكتبش عليه لغة محددة.
+        chosen = self.preset_card.src.currentData() or ""
+        if chosen and chosen != MIXED_SOURCE:
+            self.batch.preset.src = chosen
+            for entry in self.batch.files:
+                if str(entry.language or "auto") in ("auto", chosen):
+                    entry.language = chosen
+        # الاختيار اتنفّذ، فمش فضل معلّق فوق عرض البطاقة: لو فضل، ملفات
+        # بلغات مختلفة كانت هتتعرض كأن ليها لغة واحدة.
+        self.preset_card._pending_src = None
         self.batch.mode = self.modes.mode
         self.batch.changed.emit()
         # ضغطتين على Start كانت بتبعت الطلب مرتين؛ الرفض كان في النافذة تحت.
