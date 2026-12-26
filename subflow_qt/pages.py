@@ -1,5 +1,6 @@
 # -*- coding: utf-8 -*-
 import brand
+import runplan
 import os
 
 from PySide6 import QtCore, QtWidgets
@@ -257,7 +258,7 @@ class TranscribePage(QtWidgets.QWidget):
         self.clean_cb.setChecked(bool(settings.get("clean_video", False)))
         self.audio_cb.setChecked(bool(settings.get("audio_only", False)))
         self.auto_cb.setChecked(bool(settings.get("auto_flow", False)))
-        self.auto_burn_cb.setChecked(bool(settings.get("auto_burn", True)))
+        self.auto_burn_cb.setChecked(runplan.burns(settings, True))
         self.sync_after_cb.setChecked(bool(settings.get("sync_after", True)))
         self.open_after_cb.setChecked(bool(settings.get("open_output_after", False)))
         self._burned = []
