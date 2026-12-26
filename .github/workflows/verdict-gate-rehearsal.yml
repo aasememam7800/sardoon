@@ -6,9 +6,12 @@ name: Verdict gate (rehearsal trigger)
 # lands. `edited` re-runs it when the pull request body changes, which is how
 # a verdict posted as a comment gets re-read without moving the head.
 #
-# It reports the two verdicts the same way the real gate does: as the checks of
-# two jobs named `verdict/code` and `verdict/readiness`, never as check runs
-# created through the API. `checks: write` is gone with that path, and
+# It reports the two verdicts the same way the real gate does - as the checks of
+# two jobs, never as check runs created through the API - but under its OWN
+# names, `rehearsal/verdict/code` and `rehearsal/verdict/readiness`. With the
+# production names it wrote rows on the head it rehearsed against: #603 left red
+# verdict/readiness rows on #594's head at 21:20:43Z, and they read as #594's own
+# state. A rehearsal that makes a real head look blocked is worse than none. `checks: write` is gone with that path, and
 # `actions: write` is not needed here because this trigger cannot see a comment
 # and so can never take the re-run path.
 
@@ -129,7 +132,7 @@ jobs:
   # check suite belongs to the default branch, and these two jobs must never
   # report there.
   verdict-code:
-    name: verdict/code
+    name: rehearsal/verdict/code
     needs: verdict
     if: always() && github.event_name != 'issue_comment' && needs.verdict.result != 'cancelled'
     runs-on: ubuntu-latest
@@ -142,14 +145,14 @@ jobs:
         run: |
           set -euo pipefail
           if [ "${RESULT:-}" = "pass" ]; then
-            echo "verdict/code: pass"
+            echo "rehearsal/verdict/code: pass"
             exit 0
           fi
           echo "::error::verdict/code did not pass (${RESULT:-no decision from the gate}): ${REASON:-the gate produced no decision}"
           exit 1
 
   verdict-readiness:
-    name: verdict/readiness
+    name: rehearsal/verdict/readiness
     needs: verdict
     if: always() && github.event_name != 'issue_comment' && needs.verdict.result != 'cancelled'
     runs-on: ubuntu-latest
@@ -162,7 +165,7 @@ jobs:
         run: |
           set -euo pipefail
           if [ "${RESULT:-}" = "pass" ]; then
-            echo "verdict/readiness: pass"
+            echo "rehearsal/verdict/readiness: pass"
             exit 0
           fi
           echo "::error::verdict/readiness did not pass (${RESULT:-no decision from the gate}): ${REASON:-the gate produced no decision}"
