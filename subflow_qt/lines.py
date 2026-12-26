@@ -8,7 +8,8 @@
 """
 from PySide6 import QtCore, QtGui, QtWidgets
 
-from . import bidi, theme
+from . import bidi
+from . import theme
 from .state import LOW_CONFIDENCE
 from .strings import edited_count, tr
 from .widgets import button, label
@@ -787,6 +788,7 @@ class LinesPanel(QtWidgets.QWidget):
             action.setToolTip("%s (%s)" % (tr(key), self.SHORTCUTS[name]))
         self._apply_line_actions()
         if self.more_btn is not None:
+            self._equal_toolbar_heights()
             self.more_btn.setText(tr("editor_more"))
             self.more_btn.setToolTip(tr("editor_more_hint"))
         if self._sync_available is not None:
@@ -906,7 +908,15 @@ class LinesPanel(QtWidgets.QWidget):
             self.menu_actions[name] = (action, key)
         self.more_btn.setMenu(self.more_menu)
         row.addWidget(self.more_btn)
+        # نفس القاعدة على شريط المحرر: «المزيد» كان 38 بالعربي و36 بالإنجليزي،
+        # فصف الشريط بيتغيّر ارتفاعه مع اللغة والقايمة تحته بتتزحزح.
+        self._equal_toolbar_heights()
         return row
+
+    def _equal_toolbar_heights(self):
+        """أزرار الشريط بنفس الارتفاع في اللغتين."""
+        widgets = [widget for widget, _key in self.tool_buttons.values()] + [self.more_btn]
+        theme.one_height_in_both_languages(widgets)
 
     def _action_text(self, name, key):
         """نص القايمة: الاسم والاختصار جنبه، زي قايمة الزر الأيمن."""
