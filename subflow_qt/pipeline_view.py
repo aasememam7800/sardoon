@@ -19,6 +19,7 @@ OUTPUT_KEYS = {
     "clean_video": "out_clean_video",
     "audio_copy": "out_audio_copy",
     "srt": "out_srt",
+    "synced": "out_synced",
     "txt": "out_txt",
     "burned": "out_burned",
 }

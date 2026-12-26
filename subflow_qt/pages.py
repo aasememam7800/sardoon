@@ -181,11 +181,13 @@ class TranscribePage(QtWidgets.QWidget):
         self.auto_lang = QtWidgets.QComboBox()
         self.auto_lang.setMinimumWidth(150)
         self.auto_burn_cb = QtWidgets.QCheckBox()
+        self.sync_after_cb = QtWidgets.QCheckBox()
         auto_lang_row = QtWidgets.QHBoxLayout()
         auto_lang_row.setSpacing(10)
         auto_lang_row.addWidget(self.auto_lang_label)
         auto_lang_row.addWidget(self.auto_lang)
         auto_lang_row.addWidget(self.auto_burn_cb)
+        auto_lang_row.addWidget(self.sync_after_cb)
         auto_lang_row.addStretch(1)
         rl.addLayout(auto_lang_row)
         self.auto_cb.toggled.connect(lambda _on: self._sync_auto())
@@ -256,6 +258,7 @@ class TranscribePage(QtWidgets.QWidget):
         self.audio_cb.setChecked(bool(settings.get("audio_only", False)))
         self.auto_cb.setChecked(bool(settings.get("auto_flow", False)))
         self.auto_burn_cb.setChecked(bool(settings.get("auto_burn", True)))
+        self.sync_after_cb.setChecked(bool(settings.get("sync_after", True)))
         self.open_after_cb.setChecked(bool(settings.get("open_output_after", False)))
         self._burned = []
         self.retranslate()
@@ -307,6 +310,15 @@ class TranscribePage(QtWidgets.QWidget):
         self.auto_cb.setToolTip(tr("auto_flow_hint"))
         self.auto_lang_label.setText(tr("auto_translate"))
         self.auto_burn_cb.setText(tr("auto_burn"))
+        self.sync_after_cb.setText(tr("sync_after"))
+        # أمر التسطيب بيقعد هنا مرة واحدة، جنب المفتاح اللي الشخص بيشتغل
+        # عليه - مش على صف كل ملف، حيث ما يقدرش يعمل حاجة بيه.
+        reason = ""
+        try:
+            reason = str(self.engine.sync_reason() or "")
+        except Exception:
+            reason = ""
+        self.sync_after_cb.setToolTip(tr("sync_after_hint") + (("\n" + reason) if reason else ""))
         self._fill_auto_lang()
         self.start_btn.setText(tr("start"))
         self.cancel_btn.setText(tr("cancel"))
@@ -570,6 +582,7 @@ class TranscribePage(QtWidgets.QWidget):
         self.settings["auto_flow"] = self.auto_cb.isChecked()
         self.settings["auto_translate_to"] = self.auto_lang.currentData() or "off"
         self.settings["auto_burn"] = self.auto_burn_cb.isChecked()
+        self.settings["sync_after"] = self.sync_after_cb.isChecked()
         self.settings["open_output_after"] = self.open_after_cb.isChecked()
         if self.open_after_cb.isChecked():
             # علامة إن ده اختياره هو، مش القيمة الافتراضية القديمة (نفس Tk)
