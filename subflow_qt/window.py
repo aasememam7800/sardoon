@@ -281,6 +281,10 @@ MISSING_OUTPUT_KEYS = {filestate.NOTE_CLEAN: "missing_clean_video",
 
 
 class MainWindow(QtWidgets.QMainWindow):
+    # هوك بيعرّفه اللي بيورّث النافذة (أيقونة الشريط). معرّف None عشان
+    # الفحص يبقى على الهوك مش على وجود السمة.
+    retranslate_tray = None
+
     languageChanged = QtCore.Signal(str)
     folderDropped = QtCore.Signal(str)
 
@@ -801,7 +805,7 @@ class MainWindow(QtWidgets.QMainWindow):
         watch = self.watch
         if watch is not None and hasattr(watch, "retranslate"):
             watch.retranslate()
-        if hasattr(self, "retranslate_tray"):
+        if self.retranslate_tray is not None:
             self.retranslate_tray()
 
     def apply_direction(self):

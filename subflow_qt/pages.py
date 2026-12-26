@@ -48,6 +48,9 @@ def _save_with_notice(page, engine, settings):
 
 
 class TranscribePage(QtWidgets.QWidget):
+    # زرار «آخر تشغيل» بيظهر بعد أول تشغيل.
+    last_run_btn = None
+
     busyChanged = QtCore.Signal(bool)
     translateRequested = QtCore.Signal(str)
     burnRequested = QtCore.Signal(str, str)
@@ -471,7 +474,7 @@ class TranscribePage(QtWidgets.QWidget):
             self.start_btn.setToolTip(tr("why_start_empty"))
         else:
             self.start_btn.setToolTip("")
-        if hasattr(self, "last_run_btn"):
+        if self.last_run_btn is not None:
             self._refresh_last_run()
         self.cancel_btn.setEnabled(busy)
         for widget in (self.choose_btn, self.clear_btn, self.q_box, self.l_box,

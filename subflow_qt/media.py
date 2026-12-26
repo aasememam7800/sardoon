@@ -916,6 +916,10 @@ def _time_box():
 
 
 class LineDetail(QtWidgets.QWidget):
+    # شريط السرعة بيتبني مع أول ملف، مش في الـ__init__.
+    speed = None
+    speed_bar = None
+
     """تفاصيل السطر المختار: التايم كود (قابل للتعديل)، سرعة القراءة، والأسلوب."""
 
     timeChanged = QtCore.Signal(int, str, float)     # فهرس، البداية/النهاية، الثواني
@@ -1052,7 +1056,7 @@ class LineDetail(QtWidgets.QWidget):
         # ما بيصغروش ولا بيتقصّوا في أي حال.
         self._apply_visibility(from_resize=True)
         tight = self.height() < 220
-        if hasattr(self, "speed"):
+        if self.speed is not None:
             self.speed.setVisible(not tight)
             self.speed_bar.setVisible(not tight)
 

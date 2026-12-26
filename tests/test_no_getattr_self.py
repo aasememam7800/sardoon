@@ -38,7 +38,11 @@ def production_files():
 
 
 def sites():
-    """(مفتاح، سطر) لكل `getattr(self, "اسم", ...)` بمفتاح مكتوب."""
+    """(مفتاح، سطر) لكل `getattr(self, "اسم", ...)` أو `hasattr(self, "اسم")`.
+
+    `hasattr` هو نفس الشكل مكتوب بطريقة تانية: بيبلع الغلط ويرجّع False، فحارس
+    بيمسك `getattr` وبيسيب `hasattr` بيتلف من حواليه بسطر واحد.
+    """
     for path in production_files():
         try:
             with io.open(path, encoding="utf-8") as handle:
@@ -50,9 +54,11 @@ def sites():
         for node in ast.walk(tree):
             if not isinstance(node, ast.Call):
                 continue
-            if not (isinstance(node.func, ast.Name) and node.func.id == "getattr"):
+            if not (isinstance(node.func, ast.Name)
+                    and node.func.id in ("getattr", "hasattr")):
                 continue
-            if len(node.args) < 3:
+            needed = 3 if node.func.id == "getattr" else 2
+            if len(node.args) < needed:
                 continue
             first, second = node.args[0], node.args[1]
             if not (isinstance(first, ast.Name) and first.id == "self"):

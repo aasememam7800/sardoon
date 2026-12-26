@@ -508,6 +508,17 @@ class MoreButton(QtWidgets.QPushButton):
 
 
 class LinesPanel(QtWidgets.QWidget):
+    # سمات بتتبني بعد الـ__init__ (شرائح اختيارية). معرّفة None هنا عشان
+    # `hasattr` ما يبقاش حارس: القراءة مباشرة والمقارنة بـNone.
+    preview = None
+    strip = None
+    more_btn = None
+    shift_apply = None
+    find_next_btn = None
+    strip_text = None
+    _sync_available = None
+    _sync_reason = None
+
     """العمود الأوسط: العنوان، الفلتر، القايمة، وشريط اللي اتغيّر."""
 
     seekRequested = QtCore.Signal(float)
@@ -613,11 +624,11 @@ class LinesPanel(QtWidgets.QWidget):
         # كانت بتتزنق لصفر والصفوف تبان تحت صف الأدوات. المعاينة هي أول حاجة
         # تتنازل: هي معاينة مش المحرر نفسه، وبترجع أول ما المكان يكفي.
         height = self.height()
-        if hasattr(self, "preview"):
+        if self.preview is not None:
             self.preview.setVisible(height >= 560)
         # الشريط السفلي (أسلوب الحرق) بياكل الارتفاع: القايمة مش بتتنازل،
         # والكتل الأقل قيمة هي اللي بتختفي بالترتيب ده.
-        if hasattr(self, "strip"):
+        if self.strip is not None:
             self.strip.setVisible(height >= 500)
         # آخر صف ما يتقطعش نصّه. القايمة بتاخد ارتفاعها من التخطيط الأول،
         # وبعدها بنقفله على مجموع ارتفاعات الصفوف الحقيقية.
@@ -766,7 +777,7 @@ class LinesPanel(QtWidgets.QWidget):
         self.undo_btn.setText(tr("undo_short"))
         self.redo_btn.setText(tr("redo_short"))
         self.strip_undo.setText(tr("undo_button"))
-        if hasattr(self, "preview"):
+        if self.preview is not None:
             self.preview.retranslate()
         for name, (widget, key) in self.tool_buttons.items():
             widget.setText(tr(key))
@@ -775,15 +786,15 @@ class LinesPanel(QtWidgets.QWidget):
             action.setText(self._action_text(name, key))
             action.setToolTip("%s (%s)" % (tr(key), self.SHORTCUTS[name]))
         self._apply_line_actions()
-        if hasattr(self, "more_btn"):
+        if self.more_btn is not None:
             self.more_btn.setText(tr("editor_more"))
             self.more_btn.setToolTip(tr("editor_more_hint"))
-        if hasattr(self, "_sync_available"):
+        if self._sync_available is not None:
             self.set_sync_available(self._sync_available, self._sync_reason)
-        if hasattr(self, "shift_apply"):
+        if self.shift_apply is not None:
             self.shift_apply.setText(tr("editor_shift"))
             self.shift_box.setToolTip(tr("editor_shift_hint"))
-        if hasattr(self, "find_next_btn"):
+        if self.find_next_btn is not None:
             self.find_field.setPlaceholderText(tr("editor_find"))
             self.replace_field.setPlaceholderText(tr("editor_replace"))
             self.find_next_btn.setText(tr("editor_find_next"))
@@ -1175,7 +1186,7 @@ class LinesPanel(QtWidgets.QWidget):
 
     def status_message(self, text):
         """رسالة قصيرة في شريط «اللي اتغيّر» بدل نافذة."""
-        if hasattr(self, "strip_text"):
+        if self.strip_text is not None:
             self.strip_text.setText(str(text))
             self.strip.show()
 
