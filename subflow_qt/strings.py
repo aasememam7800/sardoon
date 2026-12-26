@@ -235,8 +235,15 @@ _TABLE = {
                       "Open a video first: the player has nothing to play."),
     "flag_no_line": ("اختار سطر الأول: مفيش سطر يتعلّم.",
                      "Select a line first: there is nothing to flag."),
+    # التلميح ده كان مكتوب في media.py من غير ما يتعرّف هنا، و`tr` بترمي
+    # KeyError على مفتاح مش موجود: كل ملف بيتفتح وفيه سطر كان بيوقّع البرنامج.
+    "flag_line_tip": ("علّم السطر ده.", "Flag this line."),
     "queue_clear_empty": ("الطابور فاضي: مفيش حاجة تتشال.",
                           "The queue is empty: there is nothing to clear."),
+    "export_no_file": ("ضيف ملف الأول: مفيش حاجة تتصدّر.",
+                       "Add a file first: there is nothing to export."),
+    "line_no_line": ("اختار سطر الأول: مفيش سطر يتعمل عليه.",
+                     "Select a line first: there is nothing to act on."),
     "route_unknown": ("التطبيق مش بيعرف النوع ده: %s", "The app does not handle this file type: %s"),
     "glossary_ready": ("ملف جاهز للاستيراد: %s", "Ready to import: %s"),
     "done_incomplete": ("خلصنا، بس فيه ملفات ناقصة.", "Finished, but some files are incomplete."),

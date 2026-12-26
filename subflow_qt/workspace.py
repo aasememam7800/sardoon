@@ -122,10 +122,24 @@ class ExportBar(QtWidgets.QWidget):
         layout.addWidget(self.log_btn)
         layout.addWidget(self.style_btn)
         self.retranslate()
+        # الشريط بيتعمل قبل ما الطابور يتحمّل: الحالة الأولى «مفيش ملف».
+        self.set_queue_empty(True)
 
     def set_running(self, running):
         """بيبان زرار الإيقاف بس وقت الشغل، وبيختفي أول ما يخلص."""
         self.stop_btn.setVisible(bool(running))
+
+    def set_queue_empty(self, empty):
+        """طابور فاضي: مفيش حاجة تتصدّر، فالزرار بيتقفل وبيقول ليه.
+
+        الزرار كان بيفتح نافذة التصدير كاملة ويسأل عن الصيغة، وبعدها يقول
+        مفيش ملف - ضغطة على زرار شغّال بتنتهي برسالة إن مفيش حاجة تعملها.
+        الحالة بتتخزن عشان `retranslate` و`_refresh_label` ما يرجّعوش الزرار
+        مفتوح من غير ما يعرفوا.
+        """
+        self._queue_empty = bool(empty)
+        self.export_btn.setEnabled(not self._queue_empty)
+        self._refresh_label()
 
     def retranslate(self):
         self.stop_btn.setText(tr("stop_word"))
@@ -203,7 +217,8 @@ class ExportBar(QtWidgets.QWidget):
         if keys:
             text = "%s  \u00b7  %s" % (text, " + ".join(keys))
         self.export_btn.setText(text)
-        self.export_btn.setToolTip(text)
+        self.export_btn.setToolTip(tr("export_no_file")
+                                   if getattr(self, "_queue_empty", False) else text)
 
     def _export(self):
         # Non-blocking on purpose. exec() cannot return without a human or an
@@ -525,6 +540,8 @@ class Workspace(QtWidgets.QWidget):
         self.mode_chip.setToolTip(
             tr("mode_chip_hint") if has_files else tr("why_start_empty"))
         self.export_bar.set_path(preset.out_dir or self._default_out())
+        # نفس الحالة اللي شيبس الوضع بتقراها: من غير ملفات مفيش حاجة تتصدّر.
+        self.export_bar.set_queue_empty(not has_files)
         self.refresh_counts()
         self.player.set_style(self._style())
         self.detail.set_style(self._style())

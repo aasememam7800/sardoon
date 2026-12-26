@@ -765,6 +765,7 @@ class LinesPanel(QtWidgets.QWidget):
         for name, (action, key) in getattr(self, "menu_actions", {}).items():
             action.setText(self._action_text(name, key))
             action.setToolTip("%s (%s)" % (tr(key), self.SHORTCUTS[name]))
+        self._apply_line_actions()
         if hasattr(self, "more_btn"):
             self.more_btn.setText(tr("editor_more"))
             self.more_btn.setToolTip(tr("editor_more_hint"))
@@ -799,6 +800,12 @@ class LinesPanel(QtWidgets.QWidget):
         self._refresh_protection_text()
         self.undo_btn.setEnabled(self.lineset.can_undo())
         self.redo_btn.setEnabled(self.lineset.can_redo())
+        # سطر مختار = الأفعال اللي بتشتغل عليه متاحة؛ من غيره مقفولة وبتقول ليه.
+        # `selected` فهرسه 0 حتى واللستة فاضية، فالسؤال هو هل الفهرس ده موجود
+        # في اللستة، مش هل قيمته -1.
+        selected = self.lineset.selected
+        has_line = isinstance(selected, int) and 0 <= selected < len(self.lineset)
+        self.set_line_actions_available(has_line)
         self._refresh_strip()
         self.view.viewport().update()
 
@@ -842,6 +849,9 @@ class LinesPanel(QtWidgets.QWidget):
     BAR_ACTIONS = (("add", "editor_add"), ("merge", "editor_merge"),
                    ("split", "editor_split"), ("find", "editor_find_replace"),
                    ("saveas", "editor_save_as"))
+    # الأفعال دي بتحتاج سطر مختار. `add` و`find` و`saveas` لأ، فما بيتقفلوش.
+    LINE_ACTIONS = ("merge", "split", "delete", "protect", "accept")
+
     MENU_ACTIONS = (("delete", "editor_delete"), ("protect", "protect_toggle"),
                     ("accept", "editor_accept"),
                     ("unlock", "protect_clear"), ("timing", "editor_timing"),
@@ -877,6 +887,31 @@ class LinesPanel(QtWidgets.QWidget):
         if shortcut:
             return "%s\t%s" % (tr(key), shortcut)
         return tr(key)
+
+    def set_line_actions_available(self, available, reason=""):
+        """الأفعال اللي بتحتاج سطر: مقفولة بلا سطر، والسبب في التلميح.
+
+        كانت بتتداس وما بيحصلش حاجة وما بتقولش ليه. الحالة بتتخزن عشان
+        `retranslate` بيعيد كتابة التلميح لكل زرار، و`refresh` هو اللي
+        بيقرر بعد كل تحديد.
+        """
+        self._line_available = bool(available)
+        self._line_reason = str(reason or "")
+        self._apply_line_actions()
+
+    def _apply_line_actions(self):
+        available = getattr(self, "_line_available", False)
+        reason = getattr(self, "_line_reason", "")
+        for name in self.LINE_ACTIONS:
+            entry = self.tool_buttons.get(name) or self.menu_actions.get(name)
+            if not entry:
+                continue
+            widget, key = entry
+            widget.setEnabled(available)
+            if available:
+                widget.setToolTip("%s (%s)" % (tr(key), self.SHORTCUTS[name]))
+            else:
+                widget.setToolTip(reason or tr("line_no_line"))
 
     def set_sync_available(self, available, reason=""):
         """زرار المزامنة: مقفول من غير ffsubsync، والسبب بيبان في التلميح."""

@@ -321,10 +321,23 @@ def _labels(window):
 
 
 def probe_opens_export_options(test, window, widget, app):
+    """طابور فاضي: الزرار مقفول وبيقول ليه. ولما يتعرض متاح، الضغطة بتفتح النافذة.
+
+    الپروب ده كان بيضغط ويستنى نافذة التصدير تظهر. بعد ما الزرار بقى مقفول على
+    طابور فاضي، الضغطة على زرار مقفول مالهاش معنى - فاللي بيتقاس هو الحالتين:
+    مقفول بسبب مكتوب، ومتاح بيفتح. الحالة التانية هي اللي بتفشل لو المعالج
+    اتفصل، عشان كده الپروب بيعرض الزرار متاح بنفسه قبل ما يدوس.
+    """
+    if widget.isEnabled():
+        return (False, "Export is offered with nothing in the queue")
+    if not widget.toolTip().strip():
+        return (False, "Export is unavailable and does not say why")
     before = _labels(window)
+    widget.setEnabled(True)
     widget.click()
     app.processEvents()
     after = _labels(window)
+    widget.setEnabled(False)
     opened = [text for text in after if text not in before]
     return (bool(opened), "expected the export options to appear, nothing changed")
 
@@ -545,14 +558,13 @@ class DefectsTheInventoryFound(WorkspaceFixture, unittest.TestCase):
                         "Find / Replace does not open on an empty editor: the line guard runs "
                         "before the find branch in run_editor_action")
 
-    # معلَّم مش مُصلَّح: control defect, interface block: Export and Burn stay enabled with no file in the queue, and Export opens the whole dialog before it says there is nothing to export.
-    # بيتشال في نفس الـPR اللي بيصلّحه، والقايمة تحت بتتأكد.
-    @unittest.expectedFailure
     def test_burn_and_export_is_disabled_with_no_file(self):
         _engine, window = self.make(lang="en")
-        self.assertFalse(window.workspace.export_bar.export_btn.isEnabled(),
-                         "Burn and export is enabled with no file open; it opens the export "
-                         "dialog and only then says there is no file")
+        bar = window.workspace.export_bar
+        self.assertFalse(bar.export_btn.isEnabled(),
+                         "Burn and export is enabled with no file in the queue")
+        self.assertTrue(bar.export_btn.toolTip().strip(),
+                        "Burn and export is disabled with nothing to export and does not say why")
 
     def test_play_with_no_video_does_not_claim_to_be_playing(self):
         # مفيش فيديو: الزرار مقفول من الأول وبيقول ليه، ومهما اتداس ما بيقولش
@@ -648,29 +660,34 @@ class DefectsTheInventoryFound(WorkspaceFixture, unittest.TestCase):
                          "cancelling the before-you-start screen leaves the source language it "
                          "wrote into the batch and the queue: %r -> %r" % (before, window.batch.preset.src))
 
-    # معلَّم مش مُصلَّح: control defect, interface block: the six line actions (merge, split, delete, protect, accept, flag) do nothing and say nothing with no line selected.
-    # بيتشال في نفس الـPR اللي بيصلّحه، والقايمة تحت بتتأكد.
-    @unittest.expectedFailure
     def test_a_line_tool_with_no_line_says_why(self):
+        # الستة اللي بيحتاجوا سطر: merge وsplit وdelete وprotect وaccept في
+        # الشريط والقايمة، وflag في كارت التفاصيل (اتصلح قبله). كلهم مقفولين
+        # بلا سطر، وكل واحد بيقول ليه.
         _engine, window = self.make(lang="en")
         lines = window.workspace.lines
-        before = lines.strip_text.text()
-        lines.tool_buttons["merge"][0].click()
-        self.app.processEvents()
-        self.assertNotEqual(lines.strip_text.text(), before,
-                            "Merge with next does nothing and says nothing when no line is selected")
+        for name in ("merge", "split"):
+            widget = lines.tool_buttons[name][0]
+            self.assertFalse(widget.isEnabled(),
+                             "%s is offered with no line selected" % name)
+            self.assertTrue(widget.toolTip().strip(),
+                            "%s is disabled with no line and does not say why" % name)
+        for name in ("delete", "protect", "accept"):
+            action = lines.menu_actions[name][0]
+            self.assertFalse(action.isEnabled(),
+                             "%s is offered with no line selected" % name)
+            self.assertTrue(action.toolTip().strip(),
+                            "%s is disabled with no line and does not say why" % name)
+        # واللي ما بيحتاجش سطر بيفضل متاح
+        self.assertTrue(lines.tool_buttons["add"][0].isEnabled(),
+                        "Add a line was disabled although it needs no line")
 
 
 if __name__ == "__main__":
     unittest.main()
 
 
-MARKED_AS_DEFECTS = {
-    "DefectsTheInventoryFound.test_burn_and_export_is_disabled_with_no_file":
-        'control defect, interface block: Export and Burn stay enabled with no file in the queue, and Export opens the whole dialog before it says there is nothing to export',
-    "DefectsTheInventoryFound.test_a_line_tool_with_no_line_says_why":
-        'control defect, interface block: the six line actions (merge, split, delete, protect, accept, flag) do nothing and say nothing with no line selected',
-}
+MARKED_AS_DEFECTS = {}
 
 
 class TheMarkedSetIsOneList(unittest.TestCase):
