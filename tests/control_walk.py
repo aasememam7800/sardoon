@@ -193,10 +193,23 @@ def _labels(window):
 
 
 def probe_opens_export_options(test, window, widget, app):
+    """طابور فاضي: الزرار مقفول وبيقول ليه. ولما يتعرض متاح، الضغطة بتفتح النافذة.
+
+    الپروب ده كان بيضغط ويستنى نافذة التصدير تظهر. بعد ما الزرار بقى مقفول على
+    طابور فاضي، الضغطة على زرار مقفول مالهاش معنى - فاللي بيتقاس هو الحالتين:
+    مقفول بسبب مكتوب، ومتاح بيفتح. الحالة التانية هي اللي بتفشل لو المعالج
+    اتفصل، عشان كده الپروب بيعرض الزرار متاح بنفسه قبل ما يدوس.
+    """
+    if widget.isEnabled():
+        return (False, "Export is offered with nothing in the queue")
+    if not widget.toolTip().strip():
+        return (False, "Export is unavailable and does not say why")
     before = _labels(window)
+    widget.setEnabled(True)
     widget.click()
     app.processEvents()
     after = _labels(window)
+    widget.setEnabled(False)
     opened = [text for text in after if text not in before]
     return (bool(opened), "expected the export options to appear, nothing changed")
 
@@ -289,10 +302,29 @@ def probe_opens_preflight(test, window, widget, app):
 
 
 def probe_play_flips(test, window, widget, app):
+    """بلا فيديو الزرار مش متاح، والضغطة عليه بترجّعه مش متاح وتقول ليه.
+
+    الپروب ده كان بيضغط ويستنى النص يتغيّر. بعد ما بقى الزرار متاح بس لما
+    يكون فيه حاجة تتشغّل، الضغطة على زرار متاح بلا فيديو مالهاش معنى - فبقى
+    اللي بيتقاس هو رد الفعل نفسه: الزرار بيعرض نفسه متاح (زي ما بيحصل لو
+    الفيديو قفل تحت إيده)، والضغطة بترجّعه مقفول ومعاها السبب. لو المعالج
+    اتفصل، الزرار بيفضل متاح والپروب بيفشل.
+    """
+    if widget.isEnabled():
+        return (False, "the play button is offered with no video open")
+    if not widget.toolTip().strip():
+        return (False, "the play button is unavailable and does not say why")
     before = widget.text()
+    widget.setEnabled(True)
     widget.click()
     app.processEvents()
-    return (widget.text() != before, "expected the play button to change, it stayed %r" % before)
+    if widget.isEnabled():
+        return (False, "the play button answered a press with no video to play")
+    if not widget.toolTip().strip():
+        return (False, "the play button went back to unavailable and stopped saying why")
+    if widget.text() != before:
+        return (False, "the play button claims %r with nothing playing" % widget.text())
+    return (True, "")
 
 
 def probe_flags_the_line(test, window, widget, app):

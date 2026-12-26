@@ -1,0 +1,5 @@
+{
+  "video_clean.py": "the Tk interface, the stable build, and not part of this block. It carries most of the remaining probes and converting them means editing an 8000-line Tk module that nothing in this block drives; the Tk pass in the queue owns it and this entry goes when that pass lands.",
+  "ui.py": "the Tk widget layer, same reason and same owner as video_clean.py: three probes of cached style tokens on a Tk widget.",
+  "musicpack.py": "one probe of a lazily built lock in a packaging helper. Not interface, and no test here would notice a conversion; it goes with the packaging pass."
+}
