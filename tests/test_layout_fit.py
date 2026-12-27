@@ -1339,6 +1339,46 @@ class LayoutFitTest(unittest.TestCase):
             "changes height with the language moves everything below it"
             % (heights["en"], heights["ar"]))
 
+    def test_the_burn_bar_follows_the_scale_and_comes_back(self):
+        """البار بيتبع مقاس الواجهة رايح وجاي، مش مرة واحدة.
+
+        الستايل اللي بيوحّد الارتفاع بين اللغتين بيتكتب على كل عنصر مرة
+        واحدة، فالعنصر بيفضل على مقاسه القديم لما المقاس يتغيّر: البار كان
+        136 عند 100% و138 عند 140%، بدل ما يتبع المقاس. والرجوع مهم زي
+        الرواح: تعديل متوصّل بمسار واحد بيتحرك أول مرة وبعدها يبقى بايت،
+        وده بيبان في الرجوع مش في أول نقلة.
+        """
+        window = self.make("en", queued=True)
+        window.workspace._toggle_burn_panel(True)
+        for _ in range(5):
+            self.app.processEvents()
+        card = window.findChild(burnpanel.BurnSettings)
+        self.assertIsNotNone(card, "no burn card")
+        at_100 = (card.height(), card.burn_btn.font().pixelSize())
+
+        window.set_font_scale(140)
+        for _ in range(6):
+            self.app.processEvents()
+        at_140 = (card.height(), card.burn_btn.font().pixelSize())
+
+        window.set_font_scale(100)
+        for _ in range(6):
+            self.app.processEvents()
+        back = (card.height(), card.burn_btn.font().pixelSize())
+
+        self.assertGreater(
+            at_140[0], at_100[0],
+            "the burn card is %d px at 140%% and %d px at 100%%: the scale does "
+            "not reach it" % (at_140[0], at_100[0]))
+        self.assertGreater(
+            at_140[1], at_100[1],
+            "the burn button's font is %d px at 140%% and %d px at 100%%"
+            % (at_140[1], at_100[1]))
+        self.assertEqual(
+            back, at_100,
+            "after 100%% -> 140%% -> 100%% the card is %r instead of %r: the "
+            "height follows the first change and then goes stale" % (back, at_100))
+
     def test_the_progress_line_sits_inside_the_file_it_belongs_to(self):
         """سطر التقدّم جوه كارت الملف الشغّال، تحت اسمه — مش فوق الكروت.
 

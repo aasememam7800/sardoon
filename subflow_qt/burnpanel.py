@@ -143,6 +143,9 @@ class BurnSettings(QtWidgets.QFrame):
 
         self._fill()
         self._one_height_in_both_languages()
+        # المقاس بيتغيّر من الإعدادات بعد ما الكارت اتبنى، والارتفاع لازم
+        # يتبع المقاس الجديد - مش يفضل على اللي اتحسب وقت البناء.
+        theme.on_scale_changed(self._one_height_in_both_languages)
         for widget in (self.size, self.color, self.pos, self.outline, self.font):
             widget.currentIndexChanged.connect(lambda _i: self._changed())
         self.retranslate()

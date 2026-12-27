@@ -405,6 +405,26 @@ _ARABIC_STEP, _ARABIC_WEIGHT = _arabic_steps()
 # المقاس اللي الواجهة اتبنت عليه آخر مرة: الأهداف المثبّتة على العناصر
 # بتتحسب لكل مقاس لوحده، فمش بتتجمّد على أول واحد.
 _LAST_SCALE = 100
+# كل حاجة بتحسب مقاسها من المقاس الحالي بتتسجّل هنا. `apply()` بيناديها بعد
+# ما يحط الشيت - والمقاس بيتغيّر من أكتر من مدخل (الإعدادات، الوضع الليلي،
+# وأي مدخل جديد)، فالمكان الواحد اللي لازم يتنادى هو ده، مش كل مدخل لوحده.
+_SCALE_WATCHERS = []
+
+
+def on_scale_changed(callback):
+    """يسجّل دالة بتتحسب تاني كل ما المقاس يتغيّر."""
+    if callback not in _SCALE_WATCHERS:
+        _SCALE_WATCHERS.append(callback)
+
+
+def _notify_scale_changed():
+    for callback in list(_SCALE_WATCHERS):
+        try:
+            callback()
+        except RuntimeError:
+            # الودجت اتمسح والسجل لسه شايله: نشيله بدل ما نقع كل مرة.
+            if callback in _SCALE_WATCHERS:
+                _SCALE_WATCHERS.remove(callback)
 
 
 def one_height_in_both_languages(widgets):
@@ -420,8 +440,21 @@ def one_height_in_both_languages(widgets):
     import i18n
     arabic = i18n.language() == ARABIC
     for widget in widgets:
-        # الهدف بيتحسب مرة واحدة لكل عنصر وبيتسجّل عليه. من غير كده النداء
-        # التاني بياخد المقاس اللي إحنا لسه كاتبينه وبيزوّد عليه درجة تانية.
+        # الهدف بيتحسب مرة لكل **مقاس**، مش مرة واحدة في العمر. المقاس في
+        # اللغتين بييجي من مسارين: العربي من الشيت اللي apply بتستبدله،
+        # والإنجليزي من ستايل على العنصر نفسه بيكتبه التعديل ده مرة واحدة.
+        # فلما المقاس يتغيّر، العنصر بيفضل على مقاسه القديم (14 عند 140%
+        # كمان) - البار 136 -> 138 بدل 130 -> 165. بنشيل الستايل ونعمل
+        # unpolish/polish وupdateGeometry قبل ما نقرا الخط: الستايل ما
+        # بيوصلش للعنصر غير بعد الـpolish.
+        if widget.property("equalHeightScale") != _LAST_SCALE:
+            widget.setStyleSheet("")
+            style = widget.style()
+            style.unpolish(widget)
+            style.polish(widget)
+            widget.updateGeometry()
+            widget.setProperty("equalHeightScale", _LAST_SCALE)
+            widget.setProperty("equalHeightPx", None)
         target = widget.property("equalHeightPx")
         if target is None:
             try:
@@ -533,3 +566,4 @@ def apply(app, dark, font_scale=100):
         pal.setColor(role, QtGui.QColor(p[key]))
     app.setPalette(pal)
     app.setStyleSheet(stylesheet(dark, font_scale))
+    _notify_scale_changed()

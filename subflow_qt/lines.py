@@ -911,6 +911,8 @@ class LinesPanel(QtWidgets.QWidget):
         # نفس القاعدة على شريط المحرر: «المزيد» كان 38 بالعربي و36 بالإنجليزي،
         # فصف الشريط بيتغيّر ارتفاعه مع اللغة والقايمة تحته بتتزحزح.
         self._equal_toolbar_heights()
+        # نفس القاعدة: الشريط بيتحسب تاني كل ما المقاس يتغيّر.
+        theme.on_scale_changed(self._equal_toolbar_heights)
         return row
 
     def _equal_toolbar_heights(self):
