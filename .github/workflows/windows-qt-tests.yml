@@ -12,7 +12,7 @@ name: Qt tests on Windows (real display)
 # the middle rung between the offscreen shards and Aasem's machine.
 #
 # Four files for now: the poster (paint path), the close/lock path, the
-# single-instance lock, and the layout guard. tests/test_layout_fit.py belongs
+# single-instance lock, and the layout guard. The layout fit files belong
 # here and not in the offscreen shards because its subject is the window's own
 # geometry on a screen that can hold it: it opens the window at the design size
 # and measures the layout. tests/test_qt.py joins once these are green and
@@ -251,7 +251,10 @@ jobs:
             # The layout guard measures the window at the design size, which
             # needs a screen that can hold it. It is reported missing, not
             # fatal, on a branch that predates it.
-            'tests/test_layout_fit.py',
+            'tests/test_layout_fit_the_guard.py',
+            'tests/test_layout_fit_the_controls.py',
+            'tests/test_layout_fit_the_bars.py',
+            'tests/test_layout_fit_the_cards.py',
             # The surfaces this work actually touches, so the paint path they
             # exercise is the real one and not the offscreen plugin.
             #
