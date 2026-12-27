@@ -121,6 +121,31 @@ class AnAmbiguousBlockFailsClosedTest(unittest.TestCase):
         self.assertTrue(entry["passed"])
 
 
+class TheHeadIsReadFromTheTextTest(unittest.TestCase):
+    """`_head_in` on its own: one head, two heads, none.
+
+    The cases above set `head_sha` by hand, so they test the classification and
+    not the reader. If `_head_in` went back to taking the first match, they
+    would all stay green - a guard removed by hand is not a guard. These three
+    are on the reader itself.
+    """
+    OTHER = "b7085f2294569b03143719997424c230f8d88dc1"
+
+    def head_in(self, text):
+        sys.path.insert(0, os.path.join(ROOT, "tools"))
+        import verdict_gate
+        return verdict_gate._head_in(text)
+
+    def test_one_head_is_returned(self):
+        self.assertEqual(HEAD, self.head_in("about head %s" % HEAD))
+
+    def test_two_different_heads_is_ambiguous(self):
+        self.assertEqual("", self.head_in("%s and %s" % (HEAD, self.OTHER)))
+
+    def test_no_head_is_empty(self):
+        self.assertEqual("", self.head_in("no sha in this text at all"))
+
+
 if __name__ == "__main__":
     unittest.main()
 
