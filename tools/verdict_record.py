@@ -448,13 +448,20 @@ def bind(record, ctx):
 
 
 def _moment(item):
-    """When a record was issued, for ordering two records about one head."""
+    """When a record reached us, for ordering two records about one head.
+
+    The server's publication time decides, never a value the record asserts
+    about itself. A record that can choose its own timestamp can choose to be
+    newest, which defeats the rule the ordering exists to protect: on #663 a
+    record written two minutes ahead of its own publication outranked an
+    independent record published after it, and the gate picked the author's.
+    """
     import datetime
     record = item.get("record") or item
     floor = datetime.datetime.min.replace(tzinfo=datetime.timezone.utc)
-    return (record.get("_issued") or floor,
-            item.get("comment_at") or floor,
-            item.get("comment_id") or 0)
+    return (item.get("comment_at") or floor,
+            item.get("comment_id") or 0,
+            record.get("_issued") or floor)
 
 
 def _with_uncounted(text, entry):
