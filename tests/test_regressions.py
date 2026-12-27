@@ -97,7 +97,7 @@ class TestPackagingFixes(unittest.TestCase):
         self.assertIn("qc.py", read("uninstall.bat"))
         self.assertIn("qc.py", read("installer.nsi"))
         self.assertIn('"qc.py"', read("video_clean.py"))
-        self.assertIn('"qc"', read("subflow_qt.spec"))
+        self.assertIn('"qc"', read("Sardoon.spec"))
         self.assertIn('"qc"', read("subflow.spec"))
 
     def test_the_stray_file_rule_is_wired(self):

@@ -9,6 +9,7 @@ SubFlow bootstrap
 
 import brand
 import importlib.util
+import io
 import os
 import shutil
 import subprocess
@@ -16,7 +17,24 @@ import sys
 
 DEST = os.path.dirname(os.path.abspath(__file__))
 LOG_PATH = os.path.join(DEST, "setup-log.txt")
-APP_VERSION = "4.1.0"
+def app_version():
+    """رقم البرنامج من video_clean.py: المكان الوحيد اللي الرقم مكتوب فيه.
+
+    bootstrap بيشتغل قبل ما الحزم تتثبت، فمش بينستورد video_clean (محتاج tkinter)،
+    بيقرا السطر زي ما tools/version_stamp.py بيقراه.
+    """
+    path = os.path.join(DEST, "video_clean.py")
+    try:
+        with io.open(path, encoding="utf-8", errors="replace") as handle:
+            for line in handle:
+                if line.startswith("APP_VERSION"):
+                    return line.split("=", 1)[1].strip().strip('"\'')
+    except OSError:
+        pass
+    return ""
+
+
+APP_VERSION = app_version()
 
 PACKAGES = [
     ("faster_whisper", "faster-whisper"),

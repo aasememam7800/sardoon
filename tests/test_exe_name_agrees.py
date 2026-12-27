@@ -16,7 +16,7 @@ sys.path.insert(0, ROOT)
 
 import subflow_update  # noqa: E402
 
-SPEC = os.path.join(ROOT, "subflow_qt.spec")
+SPEC = os.path.join(ROOT, "Sardoon.spec")
 INSTALLER = os.path.join(ROOT, "installer_qt.iss")
 BUILD = os.path.join(ROOT, ".github", "workflows", "build-windows.yml")
 
@@ -47,7 +47,7 @@ def spec_exe_name():
     if re.search(r"exe_name=brand\.PRODUCT_NAME", body):
         import brand
         return brand.PRODUCT_NAME
-    raise AssertionError("subflow_qt.spec no longer names its exe with exe_name=")
+    raise AssertionError("Sardoon.spec no longer names its exe with exe_name=")
 
 
 class TheExeNameAgreesEverywhere(unittest.TestCase):

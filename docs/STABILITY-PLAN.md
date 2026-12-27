@@ -1,4 +1,4 @@
-# SubFlow: the stability plan
+# Sardoon: the stability plan
 
 Written 19 December 2026 at Aasem's instruction of 06:34. No dates and no durations: the order and the gates govern, not the calendar.
 
@@ -187,5 +187,5 @@ Five of these have no owner and are named with their cost in the ownership table
 ## Open questions for the owner
 
 1. The parity mapping table is keyed to the old Tk surface and 43 rows name capabilities main never had. Rewrite it for the new shell, or remove it. This changes a rule, not a file.
-2. The Qt shell entry label reads "Extract with SubFlow 4" so the two entries can be told apart (#149). That is a product decision.
+2. The Qt shell entry label reads "Extract with Sardoon 4" so the two entries can be told apart (#149). That is a product decision.
 3. Folder watch and vertical output are merged and frozen, and neither has a visible entry. Frozen means hidden, so the plan keeps them out of the window and out of the README until an unfreeze decision names the SHA and the evidence.
