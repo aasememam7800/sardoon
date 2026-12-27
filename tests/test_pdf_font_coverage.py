@@ -68,6 +68,30 @@ class CoverageTests(unittest.TestCase):
         with patch.object(exports, "_font_codepoints", return_value=None):
             self.assertEqual(exports.unrenderable_scripts("你好", "fake.ttf"), [])
 
+    def test_the_shipped_font_is_read_before_it_is_trusted(self):
+        """The font the app ships must be readable here, or coverage is not proved.
+
+        The assertion below that the real font draws Arabic is satisfied by an
+        empty answer as well: when the file cannot be read, unrenderable_scripts
+        reports nothing missing, so "Hello مرحبا" passes for the wrong reason and
+        a font that lost its Arabic glyphs would still be certified. So read the
+        codepoints first, and fail by name when they are not there.
+        """
+        font = app_font()
+        self.assertTrue(
+            font,
+            "the exporter finds no font on this machine, so what the shipped "
+            "font can draw cannot be proved here")
+        covered = exports._font_codepoints(font)
+        self.assertTrue(
+            covered,
+            "the font %s could not be read here, so nothing about what it can "
+            "draw has been proved" % font)
+        missing = [char for char in "مرحبا" if ord(char) not in covered]
+        self.assertEqual(
+            missing, [],
+            "the shipped font %s cannot draw the Arabic letters %r" % (font, missing))
+
     def test_a_real_font_reports_what_it_cannot_draw(self):
         font = app_font()
         self.assertTrue(font, "the exporter must find a font on this machine")

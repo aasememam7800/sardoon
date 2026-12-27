@@ -78,6 +78,16 @@ def literals_passed_to_tr():
                 yield path, getattr(node, "lineno", 0), first.value
 
 
+# المفاتيح اللي العربي فيها هو الإنجليزي **عن قصد**: رموز تنسيق وأسماء صيغ
+# وأسماء برامج. القايمة دي بتتقري في الاتجاهين: مفتاح جديد بيطابق الإنجليزي
+# بيفشل، ومفتاح هنا بقى مختلف (يعني اترجم) بيفشل كمان عشان السطر يتشال.
+SAME_IN_BOTH = {
+    "watch_activity_place", "file_state", "editor_col_index", "setup_ffmpeg",
+    "download_percent", "vertical_preset", "fmt_srt", "fmt_vtt", "fmt_txt",
+    "fmt_docx", "fmt_ass", "fmt_ssa", "fmt_pdf",
+}
+
+
 class EveryKeyResolves(unittest.TestCase):
     def test_every_literal_passed_to_tr_is_in_the_table(self):
         missing = []
@@ -99,6 +109,39 @@ class EveryKeyResolves(unittest.TestCase):
                 if not text:
                     problems.append("%s: empty in %s" % (key, lang))
         self.assertEqual(problems, [], "keys that would show nothing: %r" % (problems,))
+
+    def test_no_key_answers_the_english_text_in_arabic(self):
+        """مفتاح موجود ومترجمش: العربي فيه نفس الإنجليزي، فالشخص بيقرا إنجليزي.
+
+        الحارس القديم كان بيتأكد إن الخانة مش فاضية، وده بيعدّي على مفتاح
+        اتحط فيه نص الإنجليزي زي ما هو. 13 مفتاح بيطابقوا عن قصد (رموز
+        تنسيق وأسماء صيغ)، والقايمة بتتقري في الاتجاهين عشان ما تبقاش سايبة
+        استثناء على مفتاح اتشال.
+        """
+        untranslated = []
+        for key, pair in sorted(strings._TABLE.items()):
+            if not isinstance(pair, tuple) or len(pair) != 2:
+                continue
+            if str(pair[0]).strip() != str(pair[1]).strip():
+                continue
+            if key not in SAME_IN_BOTH:
+                untranslated.append("%s: %r" % (key, pair[0]))
+        self.assertEqual(untranslated, [],
+                         "keys whose Arabic is the English text, so an Arabic "
+                         "reader gets English: %r" % (untranslated,))
+
+    def test_the_keys_that_read_the_same_in_both_languages_are_still_the_same(self):
+        """القايمة المسموحة ما بتبقاش عفا عليها الزمن."""
+        stale = []
+        for key in sorted(SAME_IN_BOTH):
+            pair = strings._TABLE.get(key)
+            if not isinstance(pair, tuple) or len(pair) != 2:
+                stale.append("%s: no longer in the table" % key)
+            elif str(pair[0]).strip() != str(pair[1]).strip():
+                stale.append("%s: the Arabic differs now" % key)
+        self.assertEqual(stale, [],
+                         "entries in SAME_IN_BOTH that no longer belong there: %r"
+                         % (stale,))
 
     def test_every_key_in_the_table_is_read_somewhere(self):
         text = "\n".join(without_definitions(blob) for _path, blob in sources())
