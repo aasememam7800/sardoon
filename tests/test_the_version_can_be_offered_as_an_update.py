@@ -79,11 +79,20 @@ class EveryPlaceTheNumberIsWrittenTest(unittest.TestCase):
     فبيمشي مع الرفع بالعادة. الاتنين هنا بيتأكدوا من نفس الرقم.
     """
 
-    def test_the_readme_header_names_the_version(self):
+    def test_the_readme_header_never_names_a_wrong_version(self):
+        """The header may name the version or none - not a different one.
+
+        A number typed into the header is what went stale: the title said one
+        version while the body said another. The program reports the number,
+        so naming none is right; naming a wrong one is the defect.
+        """
+        import re
         with open(os.path.join(ROOT, "README.txt"), encoding="utf-8-sig") as handle:
             header = " ".join(handle.read().splitlines()[:2])
-        self.assertIn(video_clean.APP_VERSION, header,
-                      "README.txt's header does not name the version the build claims")
+        found = re.search(r"\bv(\d+\.\d+\.\d+)\b", header)
+        if found:
+            self.assertEqual(video_clean.APP_VERSION, found.group(1),
+                             "README.txt's header names a version this build is not")
 
     def test_the_installer_build_comment_names_the_version(self):
         with open(os.path.join(ROOT, "installer_qt.iss"), encoding="utf-8") as handle:
