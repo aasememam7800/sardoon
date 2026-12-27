@@ -47,6 +47,11 @@ def record(layer, comment_id):
         "base_sha": BASE, "tested_merge_sha": TRIAL,
         "scope": "the guards bundle", "evidence": ["129 tests pass"],
         "not_tested": ["Windows"],
+        # A record rests on an independent review by declaring it, because every
+        # record is posted from one shared account by his choice.
+        "dual_coverage": {"same_person": False,
+                          "rests_on": "independent review comment 99",
+                          "reviewer": "reviewer-a", "head_sha": HEAD},
     }
     if layer == "readiness":
         payload["code_comment_id"] = 1
@@ -60,13 +65,44 @@ def record(layer, comment_id):
                         % comment_id}
 
 
+def review_comment(comment_id=99):
+    """A code record that declares an independent reviewer, for citations."""
+    payload = {
+        "schema": "subflow.verdict/v1", "pr": 582, "layer": "code",
+        "verdict": "approve", "issuer": "aasememam7800",
+        "issued_at": "2026-12-26T15:00:00Z", "head_sha": HEAD,
+        "base_sha": BASE, "tested_merge_sha": TRIAL,
+        "scope": "the independent review this record rests on",
+        "evidence": ["read the change"], "not_tested": ["Windows"],
+        "dual_coverage": {"same_person": False,
+                          "rests_on": "independent review comment 7",
+                          "reviewer": "reviewer-a", "head_sha": HEAD},
+    }
+    return {"id": comment_id,
+            "body": "<!-- subflow-verdict v1\n%s\n-->\n\nThe independent review of "
+                    "this head.\n\n— role: independent-reviewer-B, agent: "
+                    "agent-01REVIEW, written by his assistant" % json.dumps(payload),
+            # من حساب تاني: تعليق من صاحب الفرع مش مراجعة مستقلة، حتى لو جواه
+            # ريكورد. ده اللي بيفرّق بين «اسم ظاهر» و«مراجعة موجودة».
+            "user": {"login": "subflow-review-bot"},
+            # Published before the record that cites it, and before the code
+            # record for the head: precedence is the publication time now, so a
+            # review comment sharing the code record's second would win the
+            # tie on its id and the code layer would have no record left.
+            "created_at": "2026-12-26T16:30:00Z",
+            "html_url": "https://github.com/aasememam7800/sardoon/pull/582#c%d"
+                        % comment_id}
+
+
 class FakeApi(object):
     """The reads collect() makes, plus the head's check runs."""
 
     repo = "aasememam7800/sardoon"
 
     def __init__(self, comments, checks):
-        self._comments = comments
+        # A review record the declarations can cite: the cited comment has to be
+        # a record declaring a reviewer, not just any comment on the pull request.
+        self._comments = list(comments) + [review_comment(99)]
         self._checks = checks
 
     def pull(self, number):
