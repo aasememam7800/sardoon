@@ -509,7 +509,8 @@ def collect(api, number, head_sha, issuers, comments=None, lands=None,
             except vr.VerdictError as error:
                 problems.append(_uncounted_note(comment, error))
                 note = {"comment_id": comment.get("id"), "layers": layers,
-                        "message": str(error), "offset": block["start"]}
+                        "message": str(error), "offset": block["start"],
+                        "author": (comment.get("user") or {}).get("login", "")}
                 unreadable.append(note)
                 continue
             for raw in records:
@@ -518,7 +519,8 @@ def collect(api, number, head_sha, issuers, comments=None, lands=None,
                 except vr.VerdictError as error:
                     problems.append(_uncounted_note(comment, error))
                     note = {"comment_id": comment.get("id"), "layers": layers,
-                            "message": str(error), "offset": block["start"]}
+                            "message": str(error), "offset": block["start"],
+                        "author": (comment.get("user") or {}).get("login", "")}
                     unreadable.append(note)
                     continue
                 ahead = (validated["_issued"] - now).total_seconds()
@@ -536,7 +538,8 @@ def collect(api, number, head_sha, issuers, comments=None, lands=None,
                     unreadable.append({"comment_id": comment.get("id"),
                                        "layers": [validated.get("layer")],
                                        "message": why_future,
-                                       "offset": block["start"]})
+                                       "offset": block["start"],
+                                       "author": (comment.get("user") or {}).get("login", "")})
                     continue
                 why = vr.check_prose(body, validated)
                 if why:
@@ -547,7 +550,8 @@ def collect(api, number, head_sha, issuers, comments=None, lands=None,
                     unreadable.append({"comment_id": comment.get("id"),
                                        "layers": [validated.get("layer")],
                                        "message": why,
-                                       "offset": block["start"]})
+                                       "offset": block["start"],
+                                       "author": (comment.get("user") or {}).get("login", "")})
                     continue
                 # Only a record that passed both checks is a candidate. The
                 # append used to sit outside this loop, so a failure fell
