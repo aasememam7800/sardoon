@@ -6,7 +6,7 @@ import sys
 import tempfile
 from string import Template
 
-from PySide6 import QtGui
+from PySide6 import QtGui, QtWidgets
 
 LIGHT = dict(bg="#f5f3f1", card="#ffffff", border="#e3ded9", text="#201e1d", muted="#6b655f",
              accent="#1f7a64", accent_hover="#186553", accent_text="#ffffff",
@@ -519,8 +519,11 @@ def one_height_in_both_languages(widgets):
             widget.updateGeometry()
             widget.setProperty("equalHeightScale", _LAST_SCALE)
             widget.setProperty("equalHeightPx", None)
+            widget.setProperty("lineBoxPx", None)
         target = widget.property("equalHeightPx")
-        if target is None:
+        applied = widget.property("lineBoxPx")
+        box = applied
+        if target is None or box is None:
             try:
                 px = widget.font().pixelSize()
             except AttributeError:
@@ -534,15 +537,42 @@ def one_height_in_both_languages(widgets):
             # 165 مقابل 177 في نفس المقاس. الحساب من الأساس بيدّي الاتنين
             # نفس الرقم على أي نسبة.
             base = int(round(px * 100.0 / max(1, _LAST_SCALE)))
-            target = base if arabic else stepped_px(base)
-            target = int(round(target * _LAST_SCALE / 100.0))
-            widget.setProperty("equalHeightPx", target)
+            if target is None:
+                target = base if arabic else stepped_px(base)
+                target = int(round(target * _LAST_SCALE / 100.0))
+                widget.setProperty("equalHeightPx", target)
+            # صندوق السطر: من مقاس الخط ونسبة، مش من صعود الخط وهبوطه. صعود
+            # Noto Sans Arabic وهبوطه بيدّوا ٣٠ بكسل عند ١٤ (اللاتيني ١٦)،
+            # فالعنصر اللي نصه عربي بيطول معاهم لوحده: الكارت ١٣٠ بالعربي
+            # و٩٣ بالإنجليزي لنفس المحتوى. الصندوق رقم واحد في اللغتين،
+            # والارتفاع بيبقى واحد بالفعل مش بحساب كل خط لوحده.
+            box = int(round(line_box(target) * _LAST_SCALE / 100.0))
+            # المؤشّر (الـcheckbox) مش نص: صندوق أصغر منه بيقصّه، فبياخد
+            # الأكبر. المقاس من الستايل نفسه، مش رقم مكتوب.
+            indicator = widget.style().pixelMetric(
+                QtWidgets.QStyle.PM_IndicatorHeight, None, widget)
+            if isinstance(widget, QtWidgets.QCheckBox) and indicator > box:
+                box = indicator
         try:
             current = widget.font().pixelSize()
         except AttributeError:
             continue
-        if current != target:
-            widget.setStyleSheet("font-size: %dpx;" % target)
+        if current != target or applied != box:
+            widget.setStyleSheet(
+                "font-size: %dpx; min-height: %dpx; max-height: %dpx;"
+                % (target, box, box))
+            widget.setProperty("lineBoxPx", box)
+
+
+# نسبة صندوق السطر الواحد. العربي عند ١٤ بكسل بيحطّ حبره في ١٦ بكسل (مقيس
+# بالبكسل على نصوص الكارت)، فـ١٨ بيسيب بكسل فوق وبكسل تحت، واللاتيني أوسع
+# من كده بكتير. الرقم من القياس، مش من صعود الخط.
+LINE_BOX = 1.6
+
+
+def line_box(px):
+    """ارتفاع صندوق سطر واحد لمقاس خط معين - رقم واحد للغتين."""
+    return max(1, int(round(px * LINE_BOX)))
 
 
 def stepped_px(px):
