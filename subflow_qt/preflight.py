@@ -109,6 +109,9 @@ class PresetCard(QtWidgets.QFrame):
     changed = QtCore.Signal()
     musicRequested = QtCore.Signal()
     downloadRequested = QtCore.Signal(list)
+    # تنزيل Hy-MT3: الضغطة هي الموافقة، والطلب بيطلع لصفحة الأدوات اللي
+    # بتملك المحرك ومسار التنزيل.
+    hymt3Requested = QtCore.Signal()
 
     def __init__(self, batch, parent=None):
         super().__init__(parent)
@@ -424,6 +427,25 @@ class PresetCard(QtWidgets.QFrame):
             return ""
         return tr(key) if key else ""
 
+    def _hymt3_missing(self):
+        """Hy-MT3 مش منزّل والمحرك المختار بيفضّله؟ الغياب مش خطأ."""
+        engine = self.batch.engine
+        try:
+            name = str(engine.resolve_engine(self.batch.settings) if hasattr(
+                engine, "resolve_engine") else self.batch.settings.get("engine", "auto"))
+        except Exception:
+            name = "auto"
+        if name not in ("auto", "hy-mt3"):
+            return False
+        ready = getattr(engine, "hymt3_ready", None)
+        if ready is None:
+            return False
+        try:
+            return not bool(ready())
+        except Exception:
+            engine.log_exception("hymt3_ready failed in preflight")
+            return False
+
     def _blocked_pairs(self):
         """حزم الترجمة الناقصة للزوج المختار، لو المحرك محلي."""
         preset = self.batch.preset
@@ -438,6 +460,12 @@ class PresetCard(QtWidgets.QFrame):
         """المستخدم مش قادر يكمل قبل ما الموديل ينزل: الزرار بيبان وبيكمّل التنزيل."""
         pairs = self._blocked_pairs()
         if not pairs:
+            # المحرك اللي «تلقائي» بيفضّله: الزرار بيظهر للتنزيل بتاعه، مش
+            # بيختفي - وإلا «قبل البدء» بيسيب الشخص يبدأ بمحرك مش موجود.
+            if self._hymt3_missing():
+                self.download_btn.setText(tr("download_model"))
+                self.download_btn.show()
+                return
             self.download_btn.hide()
             return
         size = 0
@@ -451,6 +479,8 @@ class PresetCard(QtWidgets.QFrame):
     def _ask_download(self):
         pairs = self._blocked_pairs()
         if not pairs:
+            if self._hymt3_missing():
+                self.hymt3Requested.emit()
             return
         self.downloadRequested.emit(pairs)
 
@@ -690,6 +720,7 @@ class PreflightDialog(QtWidgets.QDialog):
     startRequested = QtCore.Signal()
     musicRequested = QtCore.Signal()
     downloadRequested = QtCore.Signal(list)
+    hymt3Requested = QtCore.Signal()
 
     def __init__(self, batch, parent=None):
         super().__init__(parent)
@@ -763,6 +794,7 @@ class PreflightDialog(QtWidgets.QDialog):
         self.preset_card.changed.connect(self._refresh_totals)
         self.preset_card.musicRequested.connect(self.musicRequested.emit)
         self.preset_card.downloadRequested.connect(self.downloadRequested.emit)
+        self.preset_card.hymt3Requested.connect(self.hymt3Requested.emit)
         root.addWidget(self.preset_card)
 
         foot = QtWidgets.QHBoxLayout()

@@ -445,6 +445,12 @@ class TranslatePage(_ToolPage):
             if not self.busy:
                 self._sync()
             return
+        if name == "hy-mt3":
+            if self._hymt3_missing():
+                self.note.setText(tr("model_needed_hymt3"))
+                self.download_btn.show()
+            else:
+                self.note.setText(tr("model_ready"))
         if name == "argos":
             if src and dst and src != dst:
                 try:
@@ -468,6 +474,12 @@ class TranslatePage(_ToolPage):
             else:
                 self.note.setText("")
         elif name == "auto":
+            # «تلقائي» بيفضّل Hy-MT3، واللافتة بتسمّيه. لو مش منزّل، لازم يكون
+            # فيه طريق تجيبه بيه - وإلا الاسم بيوعد بحاجة البرنامج ما بيقدرش
+            # يديها، و«تلقائي» عمليًا Argos دايمًا.
+            if self._hymt3_missing():
+                self.note.setText(tr("model_needed_hymt3"))
+                self.download_btn.show()
             # السلسلة محلية بالكامل: Hy-MT3 ثم Argos. مفيش تحويل أونلاين خالص،
             # ولو مفيش محرك محلي جاهز الترجمة بتفشل برسالة واضحة.
             self.note.setText(tr("auto_note"))
@@ -619,8 +631,46 @@ class TranslatePage(_ToolPage):
 
         self.runner.start(work, on_error=lambda error: self.engine.friendly_engine_error(name, error))
 
+    def _hymt3_missing(self):
+        """Hy-MT3 مش منزّل؟ السؤال للمحرك، والغياب مش خطأ."""
+        ready = getattr(self.engine, "hymt3_ready", None)
+        if ready is None:
+            return False
+        try:
+            return not bool(ready())
+        except Exception:
+            self.engine.log_exception("hymt3_ready failed")
+            return False
+
+    def install_hymt3(self):
+        """تنزيل Hy-MT3 بعد ضغطة صريحة: الموافقة بتتمرّر هنا وبس.
+
+        `hymt3.download_model` بيرفض من غير `consent=True`، والافتراضي في
+        `manager.install` هو False. الضغطة دي هي الموافقة، وهي المكان الوحيد
+        اللي بيقولها.
+        """
+        if self.busy or self.locked:
+            return
+        install = getattr(self.engine, "hymt3_install", None)
+        if install is None:
+            return
+        self._begin("download", tr("translating"))
+        self.status.setText(tr("downloading_model"))
+
+        def work(ctx):
+            install(consent=True, progress=lambda done, total, stage=None: ctx.progress(
+                int(done * 100 / total) if total else 0), cancel=ctx.cancel)
+            return True
+
+        self.runner.start(work, on_error=lambda error: str(error))
+
     def download_model(self):
-        if self.busy or self.locked or not self.missing:
+        if self.busy or self.locked:
+            return
+        if self._hymt3_missing() and not self.missing:
+            self.install_hymt3()
+            return
+        if not self.missing:
             return
         pairs = list(self.missing)
         try:

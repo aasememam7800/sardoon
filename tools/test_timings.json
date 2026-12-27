@@ -111,6 +111,7 @@
     "tests/test_the_controls_say_why.py",
     "tests/test_the_count_is_what_a_person_reads.py",
     "tests/test_the_cut_never_splits_a_tag.py",
+    "tests/test_the_default_engine_can_be_installed.py",
     "tests/test_the_dialog_probes_answer.py",
     "tests/test_the_disclosure_is_on_the_surface.py",
     "tests/test_the_estimate_comes_from_a_measured_rate.py",
