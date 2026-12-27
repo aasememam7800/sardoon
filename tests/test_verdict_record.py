@@ -374,13 +374,14 @@ class EvaluateTests(unittest.TestCase):
         self.assertIn("later than the readiness verdict",
                       result["layers"]["readiness"]["reason"])
 
-    def test_the_later_issued_record_wins_over_the_later_comment(self):
-        """الترتيب: وقت الإصدار الأول، وبعده وقت التعليق، وبعده رقم التعليق.
+    def test_the_later_published_record_wins_over_a_claimed_later_time(self):
+        """الترتيب: وقت نشر التعليق على السيرفر، وبعده رقم التعليق.
 
-        ريكورد اتكتب 21:31 واتنشر 21:32، وريكورد اتكتب 21:21 واتنشر 21:50.
-        الأحدث هو اللي اتكتب متأخر، مش اللي تعليقه متأخر - والقاعدة مكتوبة في
-        المستند بالترتيب ده. لو أول عنصرين في `_moment` اتبدلوا، الاختيار بيقلب
-        والاختبار ده بيفشل.
+        ريكورد اتكتب 21:21 واتنشر 21:50، وريكورد اتكتب 21:26 واتنشر 21:32.
+        الأحدث هو اللي اتنشر متأخر، مش اللي حطّ في نفسه وقت متأخر: الريكورد
+        اللي بيختار وقته بنفسه يقدر يختار يبقى الأحدث، والقاعدة اللي بتحمي
+        الاختيار بتتغلب بالحاجة اللي المفروض تحميها. على #663 ريكورد مكتوب
+        فيه وقت متأخر دقيقتين عن نشره غلب ريكورد مستقل اتنشر بعده.
         """
         later = NOW + datetime.timedelta(minutes=5)
         much_later = NOW + datetime.timedelta(minutes=30)
@@ -393,9 +394,10 @@ class EvaluateTests(unittest.TestCase):
         self.assertTrue(result["layers"]["code"]["passed"],
                         result["layers"]["code"].get("reason"))
         chosen = result["layers"]["code"]["chosen"]
-        self.assertEqual(1, chosen["comment_id"],
-                         "the later comment won over the later issued_at")
-        self.assertEqual("2026-12-19T21:26:36Z", chosen["issued_at"])
+        self.assertEqual(2, chosen["comment_id"],
+                         "the record that claimed the later time won over the "
+                         "one published later")
+        self.assertEqual("2026-12-19T21:21:36Z", chosen["issued_at"])
 
     def test_code_then_readiness_in_that_order_passes(self):
         """The inverse, so the rule cannot be satisfied by refusing everything."""
@@ -471,7 +473,7 @@ class EvaluateTests(unittest.TestCase):
         result = vr.evaluate(
             [candidate(record(), 1),
              candidate(record(layer="readiness", code_comment_id=1), 2,
-                       when=NOW),
+                       when=later + datetime.timedelta(minutes=1)),
              candidate(record(), 3, when=later)], ctx())
         readiness = result["layers"]["readiness"]
         self.assertFalse(readiness["passed"])
@@ -600,3 +602,29 @@ class EvaluateTests(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class TheOrderBetweenTheLayersIsThePublishingOrder(unittest.TestCase):
+    """A readiness cannot be published before the code record it rests on.
+
+    The reviewer's finding on #664: the order between the two layers still
+    compared the time each record writes about itself, so a readiness that
+    claimed a later time passed on a code record published after it. Here the
+    code record claims an earlier time than the readiness and is published
+    after it - the case the claimed-time rule let through.
+    """
+
+    def test_a_readiness_published_before_its_code_record_fails(self):
+        code_later = NOW + datetime.timedelta(minutes=5)
+        readiness_issued = (NOW - datetime.timedelta(minutes=1)).strftime(
+            "%Y-%m-%dT%H:%M:%SZ")
+        code_issued = (NOW - datetime.timedelta(minutes=4)).strftime(
+            "%Y-%m-%dT%H:%M:%SZ")
+        result = vr.evaluate(
+            [candidate(record(layer="readiness", code_comment_id=1,
+                              issued_at=readiness_issued), 2, when=NOW),
+             candidate(record(issued_at=code_issued), 1, when=code_later)],
+            ctx(comment_at=code_later))
+        readiness = result["layers"]["readiness"]
+        self.assertFalse(readiness["passed"])
+        self.assertIn("later than the readiness", readiness["reason"])
