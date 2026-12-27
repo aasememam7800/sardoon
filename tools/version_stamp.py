@@ -12,7 +12,7 @@ worse than none. So:
 - A build made for a release tag refuses to run when the tag and that constant
   disagree, so a "v4.0.1" build can never ship stamped 4.0.0.
 
-Both specs (subflow_qt.spec and subflow.spec) call build() and pass the result
+Both specs (Sardoon.spec and subflow.spec) call build() and pass the result
 as PyInstaller's version= argument. Stdlib only: this runs in the build, not in
 the app.
 """
