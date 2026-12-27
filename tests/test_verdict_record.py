@@ -628,3 +628,34 @@ class TheOrderBetweenTheLayersIsThePublishingOrder(unittest.TestCase):
         readiness = result["layers"]["readiness"]
         self.assertFalse(readiness["passed"])
         self.assertIn("later than the readiness", readiness["reason"])
+
+    def test_a_record_with_no_publication_time_is_the_oldest_in_both_orderings(self):
+        """The floor, not the claimed time, for a record the API gave no time.
+
+        A missing created_at is an API gap, not a reason to refuse a record:
+        it is placed first, so it cannot be chosen as newest and cannot pass
+        readiness ahead of its code record. Both orderings use the same floor,
+        so they agree by construction.
+        """
+        code_later = NOW + datetime.timedelta(minutes=5)
+        # The readiness claims a time after the code record's publication, and
+        # the API gave it no publication time of its own. Only the floor keeps
+        # it from being ordered ahead of the code record.
+        readiness_issued = (NOW + datetime.timedelta(minutes=10)).strftime(
+            "%Y-%m-%dT%H:%M:%SZ")
+        code_issued = (NOW - datetime.timedelta(minutes=4)).strftime(
+            "%Y-%m-%dT%H:%M:%SZ")
+        result = vr.evaluate(
+            [candidate(record(layer="readiness", code_comment_id=1,
+                              issued_at=readiness_issued), 2, when=None),
+             candidate(record(issued_at=code_issued), 1, when=code_later)],
+            ctx(comment_at=code_later))
+        readiness = result["layers"]["readiness"]
+        self.assertFalse(readiness["passed"],
+                         "a record with no publication time passed readiness")
+        self.assertIn("later than the readiness", readiness["reason"])
+
+    def test_the_floor_orders_a_record_with_no_time_first(self):
+        no_time = {"record": {"_issued": NOW}, "comment_id": 5, "comment_at": None}
+        has_time = {"record": {"_issued": NOW}, "comment_id": 6, "comment_at": NOW}
+        self.assertLess(vr._moment(no_time), vr._moment(has_time))

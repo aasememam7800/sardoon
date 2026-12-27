@@ -354,7 +354,11 @@ def bind(record, ctx):
         return _reject("issuer %r is not on the verdict issuer list"
                        % (record["issuer"],))
     issued = record["_issued"]
-    if (issued - ctx["comment_at"]).total_seconds() > FUTURE_SKEW_SECONDS:
+    # بلا وقت نشر من السيرفر مفيش «مستقبل» نقيسه: الريكورد بيتحط الأول في
+    # الترتيب (نفس الأرضية في `_moment` وفي ترتيب الطبقتين)، ومش بيترفض عشان
+    # فجوة في الـAPI.
+    if ctx.get("comment_at") is not None and \
+            (issued - ctx["comment_at"]).total_seconds() > FUTURE_SKEW_SECONDS:
         return _reject("issued_at %s is later than the comment that carries it"
                        % record["issued_at"])
     # A verdict names one composition: this head on this base. The base moves
@@ -447,6 +451,24 @@ def bind(record, ctx):
     return {"ok": True, "reason": ""}
 
 
+_FLOOR = None
+
+
+def _floor():
+    """The oldest moment, for a record the server gave no publication time.
+
+    One floor for both orderings: a record with no publication time is the
+    oldest, so it can never pass readiness ahead of its code record and can
+    never be chosen as newest. An absent time is not a reason to refuse a
+    record - it is a reason to place it first.
+    """
+    global _FLOOR
+    if _FLOOR is None:
+        import datetime
+        _FLOOR = datetime.datetime.min.replace(tzinfo=datetime.timezone.utc)
+    return _FLOOR
+
+
 def _moment(item):
     """When a record reached us, for ordering two records about one head.
 
@@ -456,9 +478,8 @@ def _moment(item):
     record written two minutes ahead of its own publication outranked an
     independent record published after it, and the gate picked the author's.
     """
-    import datetime
     record = item.get("record") or item
-    floor = datetime.datetime.min.replace(tzinfo=datetime.timezone.utc)
+    floor = _floor()
     return (item.get("comment_at") or floor,
             item.get("comment_id") or 0,
             record.get("_issued") or floor)
@@ -590,7 +611,7 @@ def evaluate(candidates, ctx):
         chosen = valid[-1]
         record = chosen["record"]
         chosen_issued[layer] = record["_issued"]
-        chosen_at[layer] = chosen.get("comment_at") or record["_issued"]
+        chosen_at[layer] = chosen.get("comment_at") or _floor()
         result["layers"][layer] = {
             "passed": record["verdict"] == "approve",
             "reason": ("%s verdict from %s at %s"
