@@ -224,6 +224,13 @@ class _ChevronButton(QtWidgets.QPushButton):
         self.setObjectName("Mini")
         self.setFixedSize(22, 20)
         self.setCursor(QtCore.Qt.PointingHandCursor)
+        # الصف ارتفاعه من محتواه: سياسة رأسية ثابتة، فما بياخدش المساحة اللي
+        # الأب يعرضها عليه.
+        # الرأسي بس: الأفقي بيفضل زي ما كان (الليّ أوت هو اللي بيدي العرض،
+        # والقص بيتحسب عليه).
+        policy = self.sizePolicy()
+        policy.setVerticalPolicy(QtWidgets.QSizePolicy.Fixed)
+        self.setSizePolicy(policy)
 
     def set_down(self, down):
         down = bool(down)
@@ -297,6 +304,11 @@ class QueueRow(QtWidgets.QFrame):
 
     def __init__(self, index, entry, selected=False, expanded=False, parent=None):
         super().__init__(parent)
+        self._bar_state = None
+        self._chip_state = None
+        self._pipeline_len = 0
+        self._texts_timer = None
+        self.stage_line = None
         self.index = index
         self.entry = entry
         self.setObjectName("QueueRow")
@@ -343,7 +355,6 @@ class QueueRow(QtWidgets.QFrame):
         text.setSpacing(1)
         self.name = ElidedLabel("", "QueueName")
         self.name.setAlignment(QtCore.Qt.AlignLeading | QtCore.Qt.AlignVCenter)
-        self.name.setFixedHeight(17)
         # عرض الليبل ما يتحددش بنصه: لو الليّ أوت بيديه عرض على حسب sizeHint،
         # كتابة نص مقصوص بتصغّر الليبل، فالغرفة اللي القص اتحسب عليها بتكبر
         # عنه والنص بيطلع أوسع منه لفة كاملة (اتقاس على ويندوز: ٧٤ من ٣٢٠
@@ -356,19 +367,16 @@ class QueueRow(QtWidgets.QFrame):
         self.name.installEventFilter(self)
         self.meta = label("", "QueueMeta")
         self.meta.setAlignment(QtCore.Qt.AlignLeading | QtCore.Qt.AlignVCenter)
-        self.meta.setFixedHeight(17)
         # السبب هو محتوى الصف الفاشل، فاللينك مش بياخد من عرضه: اللينك زرار
         # في العمود الجانبي، والسبب بياخد عرض الكارت كله. القص بيحصل وقت
         # الرسم وبالعرض الحقيقي، فالنص اللي بيتخزن كامل واللي بيترسم بيدخل.
         self.reason = ElidedLabel("", "QueueReason", mode=QtCore.Qt.ElideRight)
         self.reason.setAlignment(QtCore.Qt.AlignLeading | QtCore.Qt.AlignVCenter)
-        self.reason.setFixedHeight(22)
         self.reason.hide()
         # أرقام السطور اللي وقعت في الفحص: سطر لوحده تحت الحكم
         self.cues = label("", "QueueCues")
         self.cues.setAlignment(QtCore.Qt.AlignLeading | QtCore.Qt.AlignVCenter)
         self.cues.setTextFormat(QtCore.Qt.PlainText)
-        self.cues.setFixedHeight(18)
         self.cues.hide()
         self.progress = QtWidgets.QProgressBar()
         self.progress.setObjectName("RowProgress")
@@ -378,6 +386,16 @@ class QueueRow(QtWidgets.QFrame):
         self.progress.hide()
         self.stage_line = None
         self._has_stage_line = False
+        # كل ليبل في العمود ده سطر واحد (الاسم والسبب بيتقصّوا، مش بيتلفّوا)،
+        # فارتفاعه من قياسات الخط مش من رقم. الأرقام الثابتة (17/17/22/18)
+        # كانت بتقص العربي لما الخط يكبر، وقياس الخط بيكبر مع اللغة والمقاس
+        # وإعداد المستخدم لوحده.
+        for widget in (self.name, self.meta, self.reason, self.cues):
+            # الرأسي بس: الأفقي في الاسم مقصود (Ignored عشان القص)، وتغييره
+            # بيكسر القياس اللي الاسم اتحسب عليه.
+            policy = widget.sizePolicy()
+            policy.setVerticalPolicy(QtWidgets.QSizePolicy.Fixed)
+            widget.setSizePolicy(policy)
         text.addWidget(self.name)
         text.addWidget(self.meta)
         text.addWidget(self.reason)
@@ -408,10 +426,16 @@ class QueueRow(QtWidgets.QFrame):
         self.expand_btn.clicked.connect(self.toggle_expanded)
         self.expand_btn.setVisible(len(self.entry.pipeline) > 0)
         side.addWidget(self.chip, 0, QtCore.Qt.AlignTop)
-        side.addWidget(self.retry, 0, QtCore.Qt.AlignTop)
-        side.addWidget(self.redo, 0, QtCore.Qt.AlignTop)
-        side.addWidget(self.log_btn, 0, QtCore.Qt.AlignTop)
-        side.addWidget(self.expand_btn, 0, QtCore.Qt.AlignTop)
+        # الأزرار الصغيرة في سطر واحد تحت الشارة، مش عمود: عمود من تلات أزرار
+        # كان بيطوّل الصف لضعف ارتفاعه، والارتفاع ده هو اللي كان بيتقاس
+        # ويتظبط بدل ما يتظبط الترتيب.
+        actions = QtWidgets.QHBoxLayout()
+        actions.setContentsMargins(0, 0, 0, 0)
+        actions.setSpacing(2)
+        for widget in (self.retry, self.redo, self.log_btn, self.expand_btn):
+            actions.addWidget(widget, 0, QtCore.Qt.AlignTop)
+        actions.addStretch(1)
+        side.addLayout(actions)
         side.addStretch(1)
 
         body.addLayout(text, 1)
@@ -480,7 +504,7 @@ class QueueRow(QtWidgets.QFrame):
             self.expanded = False
         # السهم وقايمة المراحل بيتبنوا كمان وقت البناء؛ لو المراحل اتغيّرت
         # بعد كده بيتحدّثوا هنا، وإلا السهم بيفضل مخفي أو ظاهر غلط.
-        if len(entry.pipeline) != getattr(self, "_pipeline_len", 0):
+        if len(entry.pipeline) != self._pipeline_len:
             self._pipeline_len = len(entry.pipeline)
             self.refresh_stages(entry)
         self._texts()          # وبيعيد معاه الارتفاع وشريط التقدّم ولونه
@@ -507,7 +531,7 @@ class QueueRow(QtWidgets.QFrame):
         # لون الشارة محسوب في الستايل وقت البناء، فلون حالة جديدة لازم يتعاد.
         # إعادة الستايل مش رخيصة (Qt بيعيد تحليلها ويعيد الـpolish)، فبتتعاد
         # لما الحالة تتغيّر بس.
-        if getattr(self, "_chip_state", None) != entry.state:
+        if self._chip_state != entry.state:
             self._chip_state = entry.state
             self.chip.setStyleSheet(chip_style(entry.state))
         # عرض الشارة بيتغيّر مع نص الحالة من غير resize، فالاسم بيتعاد قصه
@@ -572,7 +596,7 @@ class QueueRow(QtWidgets.QFrame):
             value = max(0, min(100, int(entry.progress)))
             if self.progress.value() != value:
                 self.progress.setValue(value)
-        if getattr(self, "_bar_state", None) != entry.state:
+        if self._bar_state != entry.state:
             self._bar_state = entry.state
             self.bar.setStyleSheet("background: %s; border-radius: 2px;"
                                    % STATE_COLORS.get(entry.state,
@@ -687,16 +711,32 @@ class QueueRow(QtWidgets.QFrame):
         في الصف الفاشل بيتخطى FAILED_HEIGHT، وكان بياكل من ارتفاع المراحل
         فيتقص آخر سطر فيها."""
         text = 0
-        for widget in (self.name, self.meta, self.reason, self.cues, self.progress):
+        for widget in (self.name, self.meta, self.reason, self.cues):
             if not widget.isHidden():
-                text += widget.height() + 1
+                # سطر واحد بارتفاع الخط الحالي، مش height() اللي بيرجّع قياس
+                # الليبل قبل أي layout (وده اللي عمل صف بـ970 بكسل).
+                text += widget.fontMetrics().height() + 1
+        if not self.progress.isHidden():
+            text += self.progress.height() + 1
+        # الشارة، وتحتها سطر واحد من الأزرار الصغيرة (أطولها هو ارتفاع السطر)
         side = self.chip.sizeHint().height()
-        for widget in (self.retry, self.expand_btn):
+        row = 0
+        for widget in (self.retry, self.redo, self.log_btn, self.expand_btn):
             if not widget.isHidden():
-                side += 2 + widget.height()
+                row = max(row, widget.sizeHint().height())
+        if row:
+            side += 2 + row
         return max(text, side) + 8          # هوامش الجسم 4 فوق و4 تحت
 
     def _apply_height(self):
+        # أقل ارتفاع لكل ليبل = سطر بارتفاع خطه الحالي. من غير كده الليّ أوت
+        # بيدي الليبل أقل من سطر، وآخر جزء من الحروف بيتقص - وده اللي الأرقام
+        # المثبّتة كانت بتخبّيه، مش بتمنعه. بيتحسب كل مرة الارتفاع بيتحسب،
+        # فالخط الجديد (لغة أو مقاس مستخدم) بيوصله.
+        for widget in (self.name, self.meta, self.reason, self.cues):
+            line = widget.fontMetrics().height() + 1
+            if widget.minimumHeight() != line:
+                widget.setMinimumHeight(line)
         base = max(FAILED_HEIGHT if self.failed else ROW_HEIGHT, self._top_height())
         extra = 0
         if self.expanded:
@@ -741,7 +781,7 @@ class QueueRow(QtWidgets.QFrame):
         وبتنادي عليه بعد ما widgetاته اتمسحت - فبدل الانهيار كان بيطلع
         RuntimeError في اللوج محدش بيقراه.
         """
-        timer = getattr(self, "_texts_timer", None)
+        timer = self._texts_timer
         if timer is None:
             timer = self._texts_timer = QtCore.QTimer(self)
             timer.setSingleShot(True)
@@ -770,7 +810,7 @@ class QueueRow(QtWidgets.QFrame):
             # الخط الجديد بيغيّر القياسات، والقص بيتحسب وقت الرسم: الرسم اللي
             # بعده بيقرا الخط الجديد لوحده، والمطلوب بس إنه يحصل.
             self.name.update()
-        if watched is getattr(self, "stage_line", None) and event.type() in (
+        if watched is self.stage_line and event.type() in (
                 QtCore.QEvent.Show, QtCore.QEvent.Hide):
             self._apply_height()
         return super(QueueRow, self).eventFilter(watched, event)
@@ -817,6 +857,8 @@ class QueuePanel(QtWidgets.QWidget):
 
     def __init__(self, batch, parent=None):
         super().__init__(parent)
+        self.disclosure = None
+        self.progress_widget = None
         self.batch = batch
         self.setObjectName("QueuePanel")
         self.rows = []
@@ -916,7 +958,7 @@ class QueuePanel(QtWidgets.QWidget):
 
     def _place_progress(self):
         """السطر بيتنقل لكارت الملف الحالي، وبيختفي لو مفيش ملف."""
-        widget = getattr(self, "progress_widget", None)
+        widget = self.progress_widget
         if widget is None:
             return
         try:
@@ -961,7 +1003,9 @@ class QueuePanel(QtWidgets.QWidget):
         self.pause_btn.setVisible(busy)
         self.pause_btn.setEnabled(busy)
         self.add_btn.setEnabled(not busy)
-        self.clear_btn.setEnabled(not busy)
+        # «مسح الطابور» وهو فاضي مش إجراء: الزرار بيتقفل وبيقول ليه، زي Start.
+        self.clear_btn.setEnabled(not busy and bool(files))
+        self.clear_btn.setToolTip(tr("queue_clear_tip") if files else tr("queue_clear_empty"))
 
     def retranslate(self):
         self.title.setText(tr("queue_title"))
@@ -971,7 +1015,7 @@ class QueuePanel(QtWidgets.QWidget):
         self.clear_btn.setText(tr("queue_clear"))
         self.clear_btn.setToolTip(tr("queue_clear_tip"))
         self.empty.setText(tr("queue_empty"))
-        if getattr(self, "disclosure", None) is not None:
+        if self.disclosure is not None:
             self.disclosure.setText(disclosure_text(self._engine_label(), self._engine_place()))
         self.rebuild()
 
@@ -1075,7 +1119,7 @@ class QueuePanel(QtWidgets.QWidget):
         self.summary_mode.setText(tr(MODE_TEXT.get(self.batch.mode, "mode_transcribe_short")))
         self.summary_states.setText(self._states_line())
         self.footer.setText(footer_text(self._engine_label(), self._engine_place()))
-        if getattr(self, "disclosure", None) is not None:
+        if self.disclosure is not None:
             self.disclosure.setText(disclosure_text(self._engine_label(), self._engine_place()))
 
     def _states_line(self):

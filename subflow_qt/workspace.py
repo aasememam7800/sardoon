@@ -47,6 +47,7 @@ class ExportBar(QtWidgets.QWidget):
 
     def __init__(self, parent=None):
         super().__init__(parent)
+        self._queue_empty = False
         self.setObjectName("ExportBar")
         # سطر واحد، والصيغ التمانية في قايمة: الشريط ده كان بيطلب 1367 بكسل
         # على شاشة 1060، والتشيك بوكس لوحده كان 446 منها. القايمة بتحل العرض
@@ -66,22 +67,17 @@ class ExportBar(QtWidgets.QWidget):
         self.count = label("", "ExportCount")
         self.title = label("", "DetailMeta")
         self.checks = {}
-        self.formats_btn = QtWidgets.QToolButton()
-        self.formats_btn.setObjectName("Mini")
-        self.formats_btn.setPopupMode(QtWidgets.QToolButton.InstantPopup)
-        self.formats_btn.setToolButtonStyle(QtCore.Qt.ToolButtonTextOnly)
-        self.formats_menu = QtWidgets.QMenu(self.formats_btn)
+        # الصناديق دي بتتحط في نافذة التصدير (ExportOptions تحت)، مش في قايمة
+        # منبثقة. القايمة والـQWidgetAction اللي كانوا حوالينها فضلوا من
+        # التصميم القديم: `setDefaultWidget` بيملك الويدجت، فالويدجت بيفضل
+        # مخفي حتى بعد ما النافذة تحطه في تخطيطها - وثمانية صناديق صيغة
+        # اختفوا من المنتج كله والسويت كلها خضراء.
         for key, text_key in FORMATS:
             box = QtWidgets.QCheckBox()
             box.setObjectName("ExportCheck")
             box.setProperty("text_key", text_key)
             box.setChecked(key in ("mp4", "srt"))
-            box.toggled.connect(lambda _on: self._say_formats())
-            action = QtWidgets.QWidgetAction(self.formats_menu)
-            action.setDefaultWidget(box)
-            self.formats_menu.addAction(action)
             self.checks[key] = box
-        self.formats_btn.setMenu(self.formats_menu)
         self.last_run_btn = button("", "Mini")
         self.last_run_btn.clicked.connect(self.lastRunRequested.emit)
         self.last_run_btn.setEnabled(False)
@@ -122,10 +118,24 @@ class ExportBar(QtWidgets.QWidget):
         layout.addWidget(self.log_btn)
         layout.addWidget(self.style_btn)
         self.retranslate()
+        # الشريط بيتعمل قبل ما الطابور يتحمّل: الحالة الأولى «مفيش ملف».
+        self.set_queue_empty(True)
 
     def set_running(self, running):
         """بيبان زرار الإيقاف بس وقت الشغل، وبيختفي أول ما يخلص."""
         self.stop_btn.setVisible(bool(running))
+
+    def set_queue_empty(self, empty):
+        """طابور فاضي: مفيش حاجة تتصدّر، فالزرار بيتقفل وبيقول ليه.
+
+        الزرار كان بيفتح نافذة التصدير كاملة ويسأل عن الصيغة، وبعدها يقول
+        مفيش ملف - ضغطة على زرار شغّال بتنتهي برسالة إن مفيش حاجة تعملها.
+        الحالة بتتخزن عشان `retranslate` و`_refresh_label` ما يرجّعوش الزرار
+        مفتوح من غير ما يعرفوا.
+        """
+        self._queue_empty = bool(empty)
+        self.export_btn.setEnabled(not self._queue_empty)
+        self._refresh_label()
 
     def retranslate(self):
         self.stop_btn.setText(tr("stop_word"))
@@ -137,7 +147,6 @@ class ExportBar(QtWidgets.QWidget):
         self.setup_btn.setText(tr("setup_open"))
         for key, text_key in FORMATS:
             self.checks[key].setText(tr(text_key))
-        self._say_formats()
         self.style_btn.setToolTip(tr("burn_style"))
         self.last_run_btn.setText(tr("last_run_folder") if self._last_run_kind == "folder"
                                   else tr("last_run_open"))
@@ -164,13 +173,6 @@ class ExportBar(QtWidgets.QWidget):
         self._full = str(path or "")
         self.path.setText(tr("to_path") % bidi.path_segments(self._full))
         self.path.setToolTip(self._full)
-
-    def _say_formats(self):
-        """الزرار بيقول كام صيغة مختارة، والقايمة نفسها فيها الأسماء."""
-        chosen = [tr(self.checks[key].property("text_key"))
-                  for key, _text in FORMATS if self.checks[key].isChecked()]
-        self.formats_btn.setText(tr("formats_picked") % bidi.isolate(str(len(chosen))))
-        self.formats_btn.setToolTip("\n".join(chosen) if chosen else tr("formats_none"))
 
     def set_counts(self, low, total):
         # مفيش سطور خالص: مفيش حاجة تتقال. «كل السطور تمام» على طابور فاضي
@@ -203,7 +205,8 @@ class ExportBar(QtWidgets.QWidget):
         if keys:
             text = "%s  \u00b7  %s" % (text, " + ".join(keys))
         self.export_btn.setText(text)
-        self.export_btn.setToolTip(text)
+        self.export_btn.setToolTip(tr("export_no_file")
+                                   if self._queue_empty else text)
 
     def _export(self):
         # Non-blocking on purpose. exec() cannot return without a human or an
@@ -302,6 +305,7 @@ class Workspace(QtWidgets.QWidget):
 
     def __init__(self, engine, settings, batch, lineset, parent=None):
         super().__init__(parent)
+        self._from_playback = False
         self.engine = engine
         self.settings = settings
         self.batch = batch
@@ -432,6 +436,9 @@ class Workspace(QtWidgets.QWidget):
         layout.setContentsMargins(10, 8, 10, 8)
         layout.setSpacing(8)
         self.player = PlayerCard()
+        # الحالة المحفوظة هي اللي المفتاح بيقف عليها، مش الافتراضي: كان
+        # بيرجع مفتوح كل إقلاع مهما كان الشخص قافله.
+        self.player.set_follow(bool(self.settings.get("video_follows_line", True)))
         self.player.followChanged.connect(self._follow_changed)
         # الصورة بتتبع الوقت: كل ما المشغّل يتقدّم، السطر اللي تحت المؤشر
         # بيتعرض على الصورة، والقايمة بتتعلّم عليه، والموجة بتتحرك.
@@ -515,7 +522,15 @@ class Workspace(QtWidgets.QWidget):
         self.preset_chip.setText(preset.name or tr("preset_none"))
         self.preset_chip.setToolTip(tr("preset_chip_hint"))
         self.mode_chip.setText(tr(MODE_KEYS.get(self.batch.mode, "mode_transcribe_chip")))
+        # شيبس الوضع بتفتح شاشة «قبل البدء»، والشاشة دي عن تشغيل. من غير ملفات
+        # مفيش تشغيل، فالزرار بيتقفل وبيقول ليه بدل ما يبقى ضغطة من غير رد.
+        has_files = bool(getattr(self.batch, "files", ()))
+        self.mode_chip.setEnabled(has_files)
+        self.mode_chip.setToolTip(
+            tr("mode_chip_hint") if has_files else tr("why_start_empty"))
         self.export_bar.set_path(preset.out_dir or self._default_out())
+        # نفس الحالة اللي شيبس الوضع بتقراها: من غير ملفات مفيش حاجة تتصدّر.
+        self.export_bar.set_queue_empty(not has_files)
         self.refresh_counts()
         self.player.set_style(self._style())
         self.detail.set_style(self._style())
@@ -562,6 +577,19 @@ class Workspace(QtWidgets.QWidget):
         self.show_line(index)
 
     def _follow_changed(self, follow):
+        # المفتاح بيتحفظ: مفتاح بيرجع لحالته الافتراضية كل إقلاع مش مفتاح.
+        self.settings["video_follows_line"] = bool(follow)
+        try:
+            saved = self.engine.save_settings(self.settings)
+        except Exception:
+            saved = False
+        if saved is False:
+            # الرفض بيتقال في اللوج، والضغطة نفسها بتشتغل: مفيش حاجة بتتبلع.
+            try:
+                self.engine.log("Settings not saved: video_follows_line=%r"
+                                % (bool(follow),))
+            except Exception:
+                pass
         if follow:
             self._selection(self.lineset.selected)
 
@@ -612,7 +640,7 @@ class Workspace(QtWidgets.QWidget):
             self.waveform.set_position(line.start)
             # السطر اللي المستخدم اختاره بإيده هو اللي بيرجّع المشغّل.
             # الاختيار اللي جاي من الفيديو نفسه ما بيرجّعوش.
-            if self.player.follow and not getattr(self, "_from_playback", False):
+            if self.player.follow and not self._from_playback:
                 self.player.seek(line.start)
 
     def refresh_pipeline(self, entry):

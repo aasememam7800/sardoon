@@ -404,6 +404,10 @@ class PlayerCard(QtWidgets.QWidget):
         self._autoplay_pending = False
         self._lookup = None
         self._shown = None
+        # المشغّل اللي الإشارات بتتسمع منه. مكتوب هنا عشان يتقري مباشرة: كان
+        # `getattr(self, "_watched", None)`، وده حارس ما بيفشلش أبدًا - لو
+        # الاسم غلط بيرجع None في كل مرة وما حدش يعرف.
+        self._watched = None
         layout = QtWidgets.QVBoxLayout(self)
         layout.setContentsMargins(0, 0, 0, 0)
         layout.setSpacing(6)
@@ -443,6 +447,11 @@ class PlayerCard(QtWidgets.QWidget):
         controls.addWidget(self.follow_btn)
         controls.addStretch(1)
         controls.addWidget(self.time)
+        # مفيش فيديو عند البناء: مقفول من الأول بدل ما يبان شغال.
+        self._video_selected = False
+        self._has_timeline = False
+        self.play_btn.setEnabled(False)
+        self.play_btn.setToolTip(tr("play_no_video"))
         controls.addWidget(self.play_btn)
         layout.addWidget(self.error)
         layout.addLayout(controls)
@@ -460,6 +469,12 @@ class PlayerCard(QtWidgets.QWidget):
     # ---------- الحالة ----------
     def set_duration(self, seconds):
         self.duration = float(seconds or 0.0)
+        # مدة معناها فيه شريط زمني يتشغّل: الحرق الحي بيمشي على السطور من غير
+        # فيديو، فالتشغيل ليه معنى هنا. الزرار بيتقفل على «مفيش حاجة تتشغّل»،
+        # مش على «مفيش فيديو».
+        if self.duration > 0:
+            self._has_timeline = True
+            self._refresh_play_availability()
         self._refresh_time()
 
     def set_position(self, seconds):
@@ -509,6 +524,18 @@ class PlayerCard(QtWidgets.QWidget):
         self.follow = bool(checked)
         self.followChanged.emit(self.follow)
 
+    def set_follow(self, follow):
+        """حالة المفتاح من غير ما تعدّي على «اتغيّر»: دي قراية مش ضغطة.
+
+        لو مرّت على `_on_follow` كانت كل قراية عند الفتح بتتكتب كأن الشخص
+        ضغط، والقيمة المحفوظة كانت بتتحفظ من غير ما حد يلمسها.
+        """
+        follow = bool(follow)
+        self.follow = follow
+        blocked = self.follow_btn.blockSignals(True)
+        self.follow_btn.setChecked(follow)
+        self.follow_btn.blockSignals(blocked)
+
     def show_cue(self, index, text):
         """السطر المختار بإيد المستخدم: يتعرض فورًا، والاتّباع بيفضل شغال."""
         self._shown = int(index) if index is not None else None
@@ -519,12 +546,20 @@ class PlayerCard(QtWidgets.QWidget):
 
     def load_video(self, path, autoplay=True):
         self._loaded_path = str(path or "")
+        # «فيه فيديو مختار» مش «الفيديو جاهز»: الزرار بيتقفل على الاختيار، مش
+        # على الجاهزية. الفرق ده هو اللي بيخلّي ضغطة اللي بيدوس بدري محفوظة.
+        self._video_selected = bool(self._loaded_path)
         ok = self.surface.attach_video(path)
         if ok:
             self._timer.start()
             self.error.setText("")
             self.error.hide()
             self.surface.set_message("")
+            # فيديو مفتوح: التشغيل بقى متاح، والتلميح اللي كان بيقول ليه بيتشال.
+            # المكان هنا مش جوه attach_video: الزرار بتاع الكارت، والسطح ما
+            # بيعرفوش - والخطأ اللي كان بيتكتب هناك كان بيتبلع في `except`
+            # فبيخلّي كل ملف يفشل في الفتح من غير ما حد يعرف السبب.
+            self._refresh_play_availability()
             self._watch_player()
             # الفيديو بيفتح شغّال: بنطلب التشغيل دلوقتي، وبيبدأ أول ما الملف
             # يبقى جاهز. طلبه بدري على مشغّل لسه بيحمّل بيرجع Paused على 0.
@@ -548,7 +583,7 @@ class PlayerCard(QtWidgets.QWidget):
         على نفس المشغّل كان بيخلي الإشارة الواحدة تتنفّذ كذا مرة.
         """
         player = self.surface.player
-        if player is None or player is getattr(self, "_watched", None):
+        if player is None or player is self._watched:
             return
         self._watched = player
         try:
@@ -596,7 +631,7 @@ class PlayerCard(QtWidgets.QWidget):
         مشغّل قديم بيتبعت له خطأ بعد ما السطح راح لمشغّل تاني (أو ما بقاش
         فيه مشغّل) إشارته بتتساب: اللي بيتعرض دلوقتي هو اللي يهم.
         """
-        player = getattr(self, "_watched", None)
+        player = self._watched
         try:
             return player is not None and self.sender() is player \
                 and self.surface.player is player
@@ -634,9 +669,26 @@ class PlayerCard(QtWidgets.QWidget):
         self.play_btn.setText("\u23f8")
         self.playToggled.emit(self.playing)
 
+    def _refresh_play_availability(self):
+        """الزرار متاح لما فيه حاجة تتشغّل: فيديو مختار أو شريط زمني للسطور.
+
+        الضغطة على فيديو لسه بيفتح بتتحفظ وبتتنفّذ أول ما يبقى جاهز، فالاختيار
+        بيكفي - الجاهزية مش شرط.
+        """
+        playable = bool(self._video_selected or self._has_timeline)
+        self.play_btn.setEnabled(playable)
+        self.play_btn.setToolTip("" if playable else tr("play_no_video"))
+
     def _toggle_play(self):
         # المستخدم قرر: مفيش تشغيل تلقائي بعد كده، حتى لو الملف لسه بيحمّل
         self._autoplay_pending = False
+        if not self._video_selected and not self._has_timeline and not self.playing:
+            # مفيش فيديو مختار: الزرار ما بيقولش «بيشتغل» وهو مش بيشتغل. لكن
+            # فيديو لسه بيفتح مش الحالة دي - الضغطة عليه بتتحفظ وبتتنفّذ أول
+            # ما الملف يبقى جاهز (test_a_press_before_the_file_is_ready...).
+            self.play_btn.setEnabled(False)
+            self.play_btn.setToolTip(tr("play_no_video"))
+            return
         if self.playing:
             self.surface.pause()
             self.playing = False
@@ -886,6 +938,10 @@ def _time_box():
 
 
 class LineDetail(QtWidgets.QWidget):
+    # شريط السرعة بيتبني مع أول ملف، مش في الـ__init__.
+    speed = None
+    speed_bar = None
+
     """تفاصيل السطر المختار: التايم كود (قابل للتعديل)، سرعة القراءة، والأسلوب."""
 
     timeChanged = QtCore.Signal(int, str, float)     # فهرس، البداية/النهاية، الثواني
@@ -965,6 +1021,9 @@ class LineDetail(QtWidgets.QWidget):
         root.addWidget(self.preview_title)
         root.addWidget(self.preview, 1)
         self.retranslate()
+        # الحالة الأولى: مفيش سطر، فالأزرار اللي بتشتغل على سطر تبدأ مقفولة
+        # وبتقول ليه - مش مفتوحة وبتحس إنها شغالة.
+        self._apply_visibility()
 
     def set_has_video(self, loaded):
         """الفيديو موجود: المعاينة الصغيرة بتختفي، والسطح هو اللي بيعرض الحرق."""
@@ -989,13 +1048,17 @@ class LineDetail(QtWidgets.QWidget):
         `from_resize` بيمسّ المعاينة بس: ارتفاع الكارت بيتغيّر لما نلمس
         الودجتس، فلمسها كلها من resizeEvent كان بيعمل حلقة لا تنتهي.
         """
-        if getattr(self, "_applying", False):
+        if self._applying:
             return
         self._applying = True
         try:
             short = self.height() < 260
             has_line = self.line is not None
             if not from_resize:
+                # «علّم السطر» من غير سطر مش إجراء: بيتقفل وبيقول ليه.
+                self.flag_btn.setEnabled(has_line)
+                self.flag_btn.setToolTip(
+                    tr("flag_line_tip") if has_line else tr("flag_no_line"))
                 for widget, wanted in ((self.times_holder, has_line), (self.speed, has_line),
                                        (self.speed_bar, has_line), (self.style_line, has_line),
                                        (self.empty_hint, not has_line),
@@ -1015,9 +1078,13 @@ class LineDetail(QtWidgets.QWidget):
         # ما بيصغروش ولا بيتقصّوا في أي حال.
         self._apply_visibility(from_resize=True)
         tight = self.height() < 220
-        if hasattr(self, "speed"):
-            self.speed.setVisible(not tight)
-            self.speed_bar.setVisible(not tight)
+        if self.speed is not None:
+            # من غير سطر مفيش سرعة قراءة، فالصندوق بيتشال زي ما show_line بيشيله.
+            # قبل كده كان resize بيرجّعه ظاهر بعد ما اتحط مخفي، فالصندوق الفاضي
+            # كان بيرجع أول ما الكارت يتقاس تاني.
+            has_line = self.line is not None
+            self.speed.setVisible(has_line and not tight)
+            self.speed_bar.setVisible(has_line and not tight)
 
     def retranslate(self):
         self.from_label.setText(tr("from_word"))

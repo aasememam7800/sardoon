@@ -268,8 +268,15 @@ class WorkspaceTest(WorkspaceFixture, unittest.TestCase):
         # والاختيار من البطاقة هو اللي بيمشي على الملفات
         card.src.setCurrentIndex(card.src.findData("ar"))
         self.app.processEvents()
-        self.assertEqual(window.batch.files[0].language, "ar")
+        # القرار: البطاقة بتعرض اللي هيحصل، والكتابة على Start. الاختيار كان
+        # بيكتب لغة المصدر في الطابور مع كل تغيير، فإلغاء الشاشة كان بيسيب
+        # لغة لعملية ما ابدأتش.
         self.assertEqual(card.src.currentData(), "ar")
+        self.assertEqual(window.batch.files[0].language, "auto",
+                         "choosing a source wrote to the queue before Start")
+        dialog.start_btn.click()
+        self.assertEqual(window.batch.files[0].language, "ar",
+                         "Start did not apply the source the card showed")
         # وملف تاني بلغة تانية بيخلّي البطاقة تقول «مختلف» بدل ما تدّعي لغة واحدة
         window.add_paths([make_video(None, "second.mp4")])
         self.app.processEvents()

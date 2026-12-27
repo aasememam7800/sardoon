@@ -91,7 +91,19 @@ def check(name, status, conclusion=None, check_id=1):
             "conclusion": conclusion, "app": {"slug": "github-actions"}}
 
 
-def decide(checks):
+def required_green():
+    """المجموعة اللي الـruleset بيطلبها، كلها خضراء - أرضية كل حالة هنا."""
+    return [check(name, "completed", "success")
+            for name in verdict_gate.required_contexts()[0]]
+
+
+def decide(checks, with_required=True):
+    checks = list(checks)
+    if with_required:
+        # الفحص اللي الحالة بتتكلم عنه بيحل محل نظيره في المجموعة، مش بيتضاف
+        # جنبه: الاتنين بنفس الاسم، والـnewest بيفضل الأعلى id.
+        named = {c["name"] for c in checks}
+        checks = [c for c in required_green() if c["name"] not in named] + checks
     api = FakeApi([record("code", 1), record("readiness", 2)], checks)
     return verdict_gate.collect(api, 582, HEAD, {"aasememam7800"},
                                 lands=lambda head, tip: (True, ""))
@@ -129,7 +141,9 @@ class TheDecisionWaitsForTheChecks(unittest.TestCase):
         result = decide([
             check("tests (shard 1 of 4)", "completed", "success"),
             check("static", "completed", "success"),
-            check("docs references resolve", "completed", "skipped"),
+            # الفحص المطلوب لازم يكون success: الـskipped بقى مش عدّاد
+            # (شوف test_a_skipped_required_check_is_not_a_pass).
+            check("docs references resolve", "completed", "success"),
         ])
         self.assertTrue(result["layers"]["readiness"]["passed"],
                         result["layers"]["readiness"].get("reason"))
@@ -155,6 +169,175 @@ class TheDecisionWaitsForTheChecks(unittest.TestCase):
         ])
         self.assertTrue(result["layers"]["readiness"]["passed"],
                         result["layers"]["readiness"].get("reason"))
+
+
+class TheRequiredSetHasToBeThere(unittest.TestCase):
+    """«مفيش فحص فاشل» مش نفس «الفحوص عدّت».
+
+    الحالة اللي جرت فعلًا: جاهزية عدّت على head وهو مش حامل إلا فحص واحد
+    مش من المطلوب. صفر تشغيل كان بيعدّي برضه، لأن الفحص كان بيسأل «فيه فشل؟»
+    ومش بيسأل «فيه المطلوب؟». المجموعة بتتقرا من الشجرة نفسها.
+    """
+
+    def test_one_unrelated_green_check_is_not_a_required_set(self):
+        result = decide([check("something unrelated", "completed", "success")],
+                        with_required=False)
+        layer = result["layers"]["readiness"]
+        self.assertFalse(layer["passed"],
+                         "readiness passed on one green check that nothing requires")
+        self.assertIn("build", layer["reason"],
+                      "the refusal does not name a check it expected and did not find")
+        self.assertIn("1 check run(s)", layer["reason"],
+                      "the refusal does not say what the head actually carried")
+
+    def test_a_head_with_no_checks_at_all_cannot_pass(self):
+        result = decide([], with_required=False)
+        layer = result["layers"]["readiness"]
+        self.assertFalse(layer["passed"],
+                         "readiness passed on a head nothing ran on")
+        self.assertIn("required checks did not run here", layer["reason"])
+
+    def test_the_required_set_is_read_from_the_base_commit(self):
+        """المجموعة بتتقرا من الـcommit اللي الحكم متبني عليه، مش من الشغل المحلي.
+
+        في CI البوابة بتشتغل من sparse checkout مفيهوش
+        `.github/ruleset-baseline.json`، فقرايته من الملف كانت بترجع None
+        والجاهزية كانت بترفض كل head (رُصدت على #594).
+        """
+        import json as _json
+        sentinel = _json.dumps({"contexts": ["only this one"],
+                                "updated_at": "2026-01-01T00:00:00Z"})
+        original = verdict_gate._read_from_commit
+        verdict_gate._read_from_commit = lambda sha, path: sentinel
+        self.addCleanup(setattr, verdict_gate, "_read_from_commit", original)
+        names, stamp = verdict_gate.required_contexts(base_sha="abc123")
+        self.assertEqual(names, ["only this one"],
+                         "the required set did not come from the base commit")
+        self.assertEqual(stamp, "2026-01-01T00:00:00Z")
+
+    def test_a_skipped_required_check_is_not_a_pass(self):
+        """الفحص المطلوب اللي اتخطّى موجود في القايمة ومش ناجح.
+
+        على #587 اترصدت صفوف `verdict/code` و`verdict/readiness` على الـmerge
+        commit وهي `completed/skipped` - الحالة دي كانت بتعدّي، لأن الفحص كان
+        بيسأل «فيه فشل؟» والـskipped مش فشل.
+        """
+        result = decide([check("build", "completed", "skipped")])
+        layer = result["layers"]["readiness"]
+        self.assertFalse(layer["passed"],
+                         "readiness passed on a required check that was skipped")
+        self.assertIn("build", layer["reason"])
+        self.assertIn("skipped", layer["reason"])
+
+    def test_a_cancelled_required_check_is_not_a_pass(self):
+        result = decide([check("build", "completed", "cancelled")])
+        layer = result["layers"]["readiness"]
+        self.assertFalse(layer["passed"],
+                         "readiness passed on a required check that was cancelled")
+        self.assertIn("build", layer["reason"])
+
+    def test_the_full_required_set_green_still_passes(self):
+        # الحارس ضد العيب التاني: قاعدة ترفض كل حاجة مش قاعدة.
+        result = decide([])
+        layer = result["layers"]["readiness"]
+        self.assertTrue(layer["passed"], layer.get("reason"))
+        self.assertEqual(result["required_set"]["count"], 18,
+                         "the gate did not say which set it used")
+
+    def test_an_unreadable_baseline_refuses_rather_than_passes(self):
+        original = verdict_gate.required_contexts
+        verdict_gate.required_contexts = lambda base_sha=None, root=None: (None, None)
+        self.addCleanup(setattr, verdict_gate, "required_contexts", original)
+        result = decide([], with_required=False)
+        layer = result["layers"]["readiness"]
+        self.assertFalse(layer["passed"],
+                         "readiness passed when the required set could not be read")
+        self.assertIn("cannot be read", layer["reason"])
+
+
+class TheGateCanReadWhatItOpens(unittest.TestCase):
+    """كل ملف البوابة بتفتحه لازم يكون في sparse checkout بتاع الـworkflow.
+
+    الاختبارات بتشتغل على checkout كامل، فما كانتش هتشوف النقص: #594 رجع
+    أحمر لأن `.github/ruleset-baseline.json` مكانش في القايمة، والبوابة رفضت
+    (بصح) لأنها ما قدرتش تقرا متطلباتها. القايمة في الـworkflow والقايمة في
+    الكود بيفترقوا أول مرة يتغيّر واحد فيهم، فالتست دي هي اللي بتمسك.
+    """
+
+    GATE_READS = (
+        ".github/ruleset-baseline.json",
+        ".github/verdict-issuers.txt",
+        "tools/verdict_gate.py",
+        "tools/verdict_record.py",
+        "docs/review-chain.md",
+    )
+    WORKFLOWS = ("verdict-gate.yml", "verdict-gate-rehearsal.yml")
+
+    def test_every_workflow_that_runs_the_gate_checks_out_every_file_it_opens(self):
+        root = os.path.join(ROOT, ".github", "workflows")
+        for name in self.WORKFLOWS:
+            with open(os.path.join(root, name), encoding="utf-8") as handle:
+                text = handle.read()
+            self.assertIn("sparse-checkout: |", text,
+                          "%s has no sparse checkout to check" % name)
+            block = text.split("sparse-checkout: |", 1)[1]
+            block = block.split("sparse-checkout-cone-mode", 1)[0]
+            for needed in self.GATE_READS:
+                self.assertIn(needed, block,
+                              "%s does not check out %s, and the gate opens it"
+                              % (name, needed))
+
+    def test_every_file_the_gate_opens_is_actually_in_the_tree(self):
+        """القايمة في الـworkflow ما تكفيش: ملف متمسوح من الشجرة بيعدّي الحارس."""
+        missing = [name for name in self.GATE_READS
+                   if not os.path.exists(os.path.join(ROOT, name))]
+        self.assertEqual(missing, [],
+                         "the gate opens files that are not in the tree: %r"
+                         % (missing,))
+
+    def test_a_baseline_that_is_not_there_is_unreadable_and_not_empty(self):
+        """الغياب لازم يبان كـ«مش عارف المتطلبات»، مش كـ«مفيش متطلبات»."""
+        # المتطلبات بتتقرا من root (المسار) أو من الـcommit؛ غياب الملف لازم
+        # يرجع (None, None) - «مش عارف»، مش قايمة فاضية معناها «مفيش متطلبات».
+        missing, reason = verdict_gate.required_contexts(
+            root=os.path.join(ROOT, "no-such-baseline.json"))
+        self.assertIsNone(missing, "a file that is not there produced a set")
+        self.assertIsNone(reason)
+
+    def test_the_list_is_derived_from_the_gate_not_kept_by_hand(self):
+        """القايمة اللي فوق مكتوبة بالإيد، والملف الجديد اللي البوابة تفتحه هرب.
+
+        الفحص هنا بيلف على الاتجاه التاني: بيقرا ملفات البوابة نفسها وبيطلّع
+        المسارات اللي بتفتحها، وبيفشل لو واحد منهم مش في القايمة أو مش في
+        sparse checkout. من غير الاتجاه ده، أي تبعية جديدة تتضاف في البوابة بس
+        بتعدّي كل التستات وتفشل في CI زي #594 بالظبط.
+        """
+        import re
+        opened = set()
+        for source in ("tools/verdict_gate.py", "tools/verdict_record.py"):
+            path = os.path.join(ROOT, source)
+            if not os.path.exists(path):
+                continue
+            with open(path, encoding="utf-8") as handle:
+                text = handle.read()
+            for name in re.findall(r"['\"]([\w./-]+\.(?:json|txt|md))['\"]", text):
+                if os.path.exists(os.path.join(ROOT, name)):
+                    opened.add(name)
+        self.assertTrue(opened, "no file paths found in the gate's own code")
+        unknown = sorted(opened - set(self.GATE_READS))
+        self.assertEqual(unknown, [],
+                         "the gate opens files the checked list does not name: %r"
+                         % (unknown,))
+        root = os.path.join(ROOT, ".github", "workflows")
+        for name in self.WORKFLOWS:
+            with open(os.path.join(root, name), encoding="utf-8") as handle:
+                text = handle.read()
+            block = text.split("sparse-checkout: |", 1)[1]
+            block = block.split("sparse-checkout-cone-mode", 1)[0]
+            for needed in sorted(opened):
+                self.assertIn(needed, block,
+                              "%s does not check out %s, and the gate opens it"
+                              % (name, needed))
 
 
 class ARecordFromTheFutureCannotOrderTheLayers(unittest.TestCase):
@@ -197,3 +380,24 @@ class ARecordFromTheFutureCannotOrderTheLayers(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+
+class TheDecisionsAreNumberedOnce(unittest.TestCase):
+    """أرقام القرارات متتابعة وبلا تكرار."""
+
+    def test_the_numbers_are_contiguous_and_unique(self):
+        import re
+        path = os.path.join(ROOT, "DECISIONS.md")
+        with open(path, encoding="utf-8") as handle:
+            text = handle.read()
+        numbers = [int(value) for value in re.findall(r"^([0-9]+)\. ", text, re.M)]
+        self.assertTrue(numbers, "no numbered decisions found")
+        duplicates = sorted(n for n in set(numbers) if numbers.count(n) > 1)
+        self.assertEqual(duplicates, [],
+                         "two decisions share a number: %r" % (duplicates,))
+        # التتابع مش الترتيب: ٢٩ و٣٠ قاعدين بعد ٣٥ من دمج أقدم، وده مش تكرار
+        # ولا فجوة - الترتيب في الملف حاجة تانية، والفحص هنا على الأرقام.
+        self.assertEqual(sorted(numbers), list(range(1, max(numbers) + 1)),
+                         "the decisions are not numbered 1..%d: %r"
+                         % (max(numbers), sorted(numbers)))

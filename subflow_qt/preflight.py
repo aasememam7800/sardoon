@@ -112,6 +112,9 @@ class PresetCard(QtWidgets.QFrame):
     def __init__(self, batch, parent=None):
         super().__init__(parent)
         self.batch = batch
+        # اختيار المصدر اللي الشخص شايفه في البطاقة. البطاقة بتعرض منه،
+        # والكتابة في الطابور بتحصل على Start بس.
+        self._pending_src = None
         self.setObjectName("BurnCard")
         root = QtWidgets.QVBoxLayout(self)
         root.setContentsMargins(12, 8, 12, 10)
@@ -308,7 +311,9 @@ class PresetCard(QtWidgets.QFrame):
         لإنجليزي.
         """
         fallback = self.batch.preset.src or "auto"
-        code = _effective_source(self.batch.files)
+        # الاختيار اللي في البطاقة أولًا: لو سبناه لـ_effective_source، اختيار
+        # الشخص على طابور كله «تلقائي» كان بيترجع «تلقائي» ويتمسح من قدامه.
+        code = self._pending_src or _effective_source(self.batch.files)
         if code is None:
             code = fallback
         _fill_languages(self.src, fallback if code == MIXED_SOURCE else code)
@@ -328,11 +333,9 @@ class PresetCard(QtWidgets.QFrame):
         code = self.src.currentData() or ""
         if not code or code == MIXED_SOURCE:
             return
-        self.batch.preset.src = code
-        for entry in self.batch.files:
-            if str(entry.language or "auto") in ("auto", code):
-                entry.language = code
-        self.batch.changed.emit()
+        # الاختيار بيتخزّن في البطاقة، والكتابة في الطابور على Start.
+        self._pending_src = code
+        self.refresh_source()
         self.changed.emit()
         # لو فيه ملف بلغة تانية متختارة بنفسه، البطاقة تقول «مختلف» بدل ما
         # تفضل معلقة على اختيار مش بيوصف الطابور كله
@@ -390,7 +393,7 @@ class PresetCard(QtWidgets.QFrame):
         self.engine_reason.setText(text)
         self.engine_reason.setVisible(bool(text))
 
-    def _blocked_reason(self):
+    def _blocked_reason(self, mode=None):
         """سبب منع البدء: نفس السؤال اللي التشغيل بيسأله، عن نفس المحرك.
 
         التشغيل بيمشي بمحرك البطاقة، فالسؤال بيتسأل عنه هو: محرك النسخة دي
@@ -398,6 +401,7 @@ class PresetCard(QtWidgets.QFrame):
         مفيش مسار محلي للزوج ده. السؤال التاني (engine_blocker) مش بيسأل عن
         الموديل الناقص، فالبطاقة كانت بتسمح بالبدء والملف يتوقف بعدها.
         """
+        mode = self.batch.mode if mode is None else mode
         ask = getattr(self.batch.engine, "engine_run_problem", None)
         if not callable(ask):
             return self._reason_text("blocker")
@@ -413,7 +417,7 @@ class PresetCard(QtWidgets.QFrame):
             if named:
                 return named
         if (str(code or "") in ("engine_missing", "models_missing")
-                and self.batch.mode == MODE_TRANSCRIBE):
+                and mode == MODE_TRANSCRIBE):
             # نسخ فقط: التشغيل ده مش بيترجم، فمحرك الترجمة مش شرط للبدء.
             # قفله هنا كان هيقفل شغل مالهوش علاقة بالترجمة.
             return ""
@@ -917,19 +921,22 @@ class PreflightDialog(QtWidgets.QDialog):
             self.modes.set_blocked("")
 
     def _on_mode(self, mode):
-        self.batch.mode = mode
-        self._refresh_kept_note()
+        # الشيبس بيغيّر عرض البطاقة بس. القرار بيتكتب على Start، زي كل حاجة
+        # تانية على البطاقة: كان بيكتب `batch.mode` مع كل ضغطة، فإلغاء الشاشة
+        # كان بيسيب وضع تشغيل لعملية ما ابدأتش.
+        self._refresh_kept_note(mode)
 
     def set_protected_lines(self, count, name=""):
         """كام سطر معدّل في الترجمة المفتوحة، واسمها."""
         self.protected_lines = (int(count or 0), str(name or ""))
         self._refresh_kept_note()
 
-    def _refresh_kept_note(self):
+    def _refresh_kept_note(self, mode=None):
         count, name = self.protected_lines
-        translating = self.batch.mode in (MODE_TRANSCRIBE_TRANSLATE,
-                                          MODE_TRANSCRIBE_TRANSLATE_BURN,
-                                          MODE_TRANSLATE)
+        mode = self.batch.mode if mode is None else mode
+        translating = mode in (MODE_TRANSCRIBE_TRANSLATE,
+                               MODE_TRANSCRIBE_TRANSLATE_BURN,
+                               MODE_TRANSLATE)
         if not count or not translating:
             self.kept_note.hide()
             self.kept_note.setText("")
@@ -937,22 +944,41 @@ class PreflightDialog(QtWidgets.QDialog):
         self.kept_note.setText(tr("translate_keep_edits") % (name or tr("this_file"), count))
         self.kept_note.show()
 
+    def _blocker_for_the_chosen_mode(self):
+        """المنع بيتسأل عن الوضع اللي الشخص اختاره، مش عن الوضع المخزّن.
+
+        الكتابة على الـbatch بقت في Start (عشان إلغاء الشاشة يبقى إلغاء)، فسؤال
+        المحرك عن `batch.mode` بقى بيسأل عن وضع قديم: تشغيل بوضع «ترجمة» عدّى
+        فحص محرك وضع «تفريغ» وابتدى بمحرك محدش سأل عنه، وزرار البدء كان بيقول
+        «مفتوح» لوضع التشغيل هيرفضه. والقراية القديمة بتقطع في الاتجاهين:
+        تشغيل «ترجمة» عدّى الفحص بإعفاء «نسخ فقط» وابتدى ومحرك الترجمة ناقص،
+        وتشغيل «نسخ فقط» اتقفل بسبب محرك هو مش محتاجه. الوضع بيتمرر كوسيط
+        للسؤال - الـbatch ما بيتلمسش خالص، فالضمان اللي #586 بناه (الإلغاء ما
+        بيكتبش حاجة) بيفضل في إيد اللي بيكتب، مش في إيد finally.
+        """
+        try:
+            return self.preset_card._blocked_reason(self.modes.mode) or ""
+        except Exception:
+            return ""
+
     def _sync_start_state(self):
         """زرار البدء المقفول بيقول ليه: تلميحه هو السبب، مش صمت."""
         reason = ""
         if not self.batch.files:
             reason = tr("start_no_files")
         else:
-            try:
-                reason = self.preset_card._blocked_reason() or ""
-            except Exception:
-                reason = ""
+            reason = self._blocker_for_the_chosen_mode()
         self.start_btn.setEnabled(not reason)
         self.start_btn.setToolTip(reason)
         return not reason
 
     def _start(self):
-        blocker = self.preset_card._blocked_reason()
+        # الفحص بيسأل عن المحرك اللي التشغيل هيمشي بيه، والوضع هو اللي بيحدده.
+        # الكتابة بقت على Start (عشان إلغاء الشاشة يبقى إلغاء)، فالفحص بقى
+        # بيقرا الوضع القديم: تشغيل بوضع «ترجمة» كان بيعدّي الفحص بمحرك وضع
+        # «تفريغ»، والتشغيل يبدأ بمحرك مش متحقق منه. الوضع بيتكتب هنا قبل
+        # السؤال، وبيترجع زي ما كان لو الفحص رفض - فالرفض ما بيسيبش أثر.
+        blocker = self._blocker_for_the_chosen_mode()
         if blocker:
             # نفس الجملة اللي جنب المحرك: مفيش سببين لحالة واحدة، ومفيش
             # تشغيل بيقرا الملف وبعدين يعتذر
@@ -960,7 +986,22 @@ class PreflightDialog(QtWidgets.QDialog):
             self.preset_card.engine_reason.show()
             return
         self.preset_card.apply_to_batch()
+        # الكتابة اللي كانت بتحصل مع كل تغيير في الكومبو، بقت هنا. والقراية
+        # من الكومبو نفسه مش من `preset.src`: «مختلف» عرض مش اختيار، والملف
+        # اللي الشخص سايبه على «تلقائي» ما بيتكتبش عليه لغة محددة.
+        chosen = self.preset_card.src.currentData() or ""
+        if chosen and chosen != MIXED_SOURCE:
+            self.batch.preset.src = chosen
+            for entry in self.batch.files:
+                if str(entry.language or "auto") in ("auto", chosen):
+                    entry.language = chosen
+        # الاختيار اتنفّذ، فمش فضل معلّق فوق عرض البطاقة: لو فضل، ملفات
+        # بلغات مختلفة كانت هتتعرض كأن ليها لغة واحدة.
+        self.preset_card._pending_src = None
         self.batch.mode = self.modes.mode
+        self.batch.changed.emit()
+        # ضغطتين على Start كانت بتبعت الطلب مرتين؛ الرفض كان في النافذة تحت.
+        self.start_btn.setEnabled(False)
         self.startRequested.emit()
         self.accept()
 

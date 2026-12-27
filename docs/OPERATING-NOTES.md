@@ -61,7 +61,7 @@ The branch ruleset on main requires 20 contexts: `build`, `docs references resol
 
 ## The windowed job
 
-Workflow `.github/workflows/windows-qt-tests.yml` carries one job, "Qt tests on the real Windows display", and it runs on every pull request to main and on every push to main. It is one of the twenty required contexts listed above, so its result gates a merge; the push run is the record that main still passes it. The job exercises the window's paint path, the close and lock path and the layout guard on a real Windows display - which is why `tests/test_layout_fit.py` skips its real-screen assertion under the offscreen platform the shards use.
+Workflow `.github/workflows/windows-qt-tests.yml` carries one job, "Qt tests on the real Windows display", and it runs on every pull request to main and on every push to main. It is one of the twenty required contexts listed above, so its result gates a merge; the push run is the record that main still passes it. The job exercises the window's paint path, the close and lock path and the layout guard on a real Windows display - which is why the layout fit files (`tests/test_layout_fit_the_guard.py` and its three siblings) skip their real-screen assertion under the offscreen platform the shards use.
 
 The earlier version of this note described two jobs on the branch `probe/poster-windowed-186` and said neither was required. Both halves were wrong by 26 December 2026: the workflow is on main with one job, and that job is required.
 

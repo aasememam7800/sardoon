@@ -143,9 +143,13 @@ class CuePreviewPanel(QtWidgets.QFrame):
     busyChanged = QtCore.Signal(bool)
     # «اختار فيديو» في الرأس بيفتح نفس اختيار الفيديو بتاع البرنامج.
     pickRequested = QtCore.Signal()
+    # على الكلاس، مش في __init__ بس: كلاس بيقراه `_style` ولازم يلاقي None
+    # بدل ما يرمي لو الكائن اتعمل من غير المسار اللي بيحطّه (DECISIONS 36).
+    burn_style_provider = None
 
     def __init__(self, engine, lineset, settings=None, parent=None):
         super(CuePreviewPanel, self).__init__(parent)
+        self.burn_style_provider = None
         self.engine = engine
         self.lineset = lineset
         self.settings = settings if settings is not None else {}
@@ -158,6 +162,9 @@ class CuePreviewPanel(QtWidgets.QFrame):
         # كان بيفضل بلغة قديمة بعد تغيير لغة الواجهة.
         self._last_status = None
         self._frame_times = None
+        # الحالة مملوكة للبانل: `body.isVisible()` مش هي «مفتوح» - بترجّع
+        # False قبل ما البانل يظهر، فالسطر الملخّص بيقراها غلط في أول رسمة.
+        self._opened = False
         self.runner = TaskRunner(self)
         self.runner.result.connect(self._on_frames)
         self.runner.failed.connect(self._on_failed)
@@ -282,6 +289,11 @@ class CuePreviewPanel(QtWidgets.QFrame):
     def set_open(self, opened, remember=True):
         """فتح/طوي المعاينة، والاختيار بيتحفظ في الإعدادات."""
         opened = bool(opened)
+        # الحالة مملوكة للبانل، مش للودجت: `body.isVisible()` بترجّع False
+        # قبل ما البانل يظهر أصلًا، فالسطر الملخّص كان بيقرا «مفتوح» وبيخفي
+        # «جرّب تاني» و«اختار» في أول رسمة للنافذة - وده مش عيب تست، ده
+        # كنترول بيختفي لحظة الافتتاح.
+        self._opened = opened
         self.body.setVisible(opened)
         self.header_btn.setChecked(opened)
         self.header_btn.set_chevron(self._chevron(opened))
@@ -297,9 +309,20 @@ class CuePreviewPanel(QtWidgets.QFrame):
                 self.engine.log_exception("saving the preview state failed")
         self._say_summary()
 
+    def _hold_button_widths(self):
+        """الزرار بيحتفظ بعرضه، والنص هو اللي بيتقصّ.
+
+        العربي بوزن 600 أعرض من اللاتيني، وعلى ويندوز السطر بقى أضيق من
+        محتواه: «جرّب تاني» و«اختار» كانوا بيخرجوا من السطر أو بيبقوا مش
+        ظاهرين، فالحالة اللي مفيهاش فيديو ما بقاش ليها زرار. القاعدة نفسها
+        اللي على القايمة: التحكم بيحتفظ بعرضه، واللي بيسيب هو النص.
+        """
+        for control in (self.retry_btn, self.pick_btn):
+            control.setMinimumWidth(control.sizeHint().width())
+
     def _say_summary(self):
         """وسطر ملخّص في الرأس المطوي: الحالة بس، والشرح في التلميح."""
-        if self.body.isVisible():
+        if self._opened:
             self.summary.setText("")
             self.summary.setToolTip("")
             self.retry_btn.hide()
@@ -319,6 +342,7 @@ class CuePreviewPanel(QtWidgets.QFrame):
         self.retry_btn.setVisible(failed)
         self.pick_btn.setVisible(pick)
         self.pick_btn.setToolTip(self._status_text() if pick else "")
+        self._hold_button_widths()
 
     def _failed(self):
         """آخر حالة كانت فشل؟ (أي مفتاح مش معروف لنا معناه فشل)."""
@@ -413,7 +437,7 @@ class CuePreviewPanel(QtWidgets.QFrame):
         return (index, float(line.start), float(line.end), str(line.text))
 
     def _style(self):
-        provider = getattr(self, "burn_style_provider", None)
+        provider = self.burn_style_provider
         if callable(provider):
             try:
                 burn = provider()

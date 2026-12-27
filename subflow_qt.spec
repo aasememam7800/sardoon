@@ -72,7 +72,8 @@ for package in ("faster_whisper", "ctranslate2", "tokenizers", "onnxruntime", "a
     if package == "uharfbuzz":
         datas += copy_metadata(package)  # preserves the wheel's Apache-2.0 notice
 
-# Optional add-ons are installed later into %LOCALAPPDATA%\SubFlow\packages, not bundled
+# Optional add-ons are installed later into %LOCALAPPDATA%\Sardoon\packages (brand.data_dir),
+# not bundled
 # (torch + demucs alone are ~2.5 GB).
 excludes = ["torch", "torchaudio", "demucs", "ffsubsync", "matplotlib", "IPython",
             "pytest", "scipy.tests", "numpy.tests"]
