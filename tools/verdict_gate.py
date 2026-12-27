@@ -253,6 +253,27 @@ def layers_in_block(text):
     return seen
 
 
+HEAD_IN_BLOCK = re.compile(r'\b[0-9a-f]{40}\b')
+
+
+def _head_in(text):
+    """The one head an unreadable block names, or "" when that is ambiguous.
+
+    A verdict is about one head, so the head is read out of the raw text even
+    when the rest of the block cannot be parsed: without it a stale block about
+    a head that no longer exists could hold a fresh one down.
+
+    Ambiguity fails closed. A block naming exactly one head names it; a block
+    naming none, or naming more than one, names none - and a block bound to no
+    head goes into the author check, where our own malformed record still fails
+    the layer. Taking the first sha in the text would let one of ours carry a
+    stale sha above the real one and be filed as "about another head", which is
+    how our own broken record would pass.
+    """
+    found = set(HEAD_IN_BLOCK.findall(text or ""))
+    return found.pop() if len(found) == 1 else ""
+
+
 def _uncounted_note(comment, error):
     """The line a run reports for a block it could not count.
 
@@ -509,7 +530,9 @@ def collect(api, number, head_sha, issuers, comments=None, lands=None,
             except vr.VerdictError as error:
                 problems.append(_uncounted_note(comment, error))
                 note = {"comment_id": comment.get("id"), "layers": layers,
-                        "message": str(error), "offset": block["start"]}
+                        "message": str(error), "offset": block["start"],
+                        "author": (comment.get("user") or {}).get("login", ""),
+                        "head_sha": _head_in(text)}
                 unreadable.append(note)
                 continue
             for raw in records:
@@ -518,7 +541,9 @@ def collect(api, number, head_sha, issuers, comments=None, lands=None,
                 except vr.VerdictError as error:
                     problems.append(_uncounted_note(comment, error))
                     note = {"comment_id": comment.get("id"), "layers": layers,
-                            "message": str(error), "offset": block["start"]}
+                            "message": str(error), "offset": block["start"],
+                        "author": (comment.get("user") or {}).get("login", ""),
+                        "head_sha": _head_in(text)}
                     unreadable.append(note)
                     continue
                 ahead = (validated["_issued"] - now).total_seconds()
@@ -536,7 +561,9 @@ def collect(api, number, head_sha, issuers, comments=None, lands=None,
                     unreadable.append({"comment_id": comment.get("id"),
                                        "layers": [validated.get("layer")],
                                        "message": why_future,
-                                       "offset": block["start"]})
+                                       "offset": block["start"],
+                                       "author": (comment.get("user") or {}).get("login", ""),
+                                       "head_sha": _head_in(text)})
                     continue
                 why = vr.check_prose(body, validated)
                 if why:
@@ -547,7 +574,9 @@ def collect(api, number, head_sha, issuers, comments=None, lands=None,
                     unreadable.append({"comment_id": comment.get("id"),
                                        "layers": [validated.get("layer")],
                                        "message": why,
-                                       "offset": block["start"]})
+                                       "offset": block["start"],
+                                       "author": (comment.get("user") or {}).get("login", ""),
+                                       "head_sha": _head_in(text)})
                     continue
                 # Only a record that passed both checks is a candidate. The
                 # append used to sit outside this loop, so a failure fell
