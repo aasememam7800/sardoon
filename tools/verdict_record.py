@@ -354,7 +354,11 @@ def bind(record, ctx):
         return _reject("issuer %r is not on the verdict issuer list"
                        % (record["issuer"],))
     issued = record["_issued"]
-    if (issued - ctx["comment_at"]).total_seconds() > FUTURE_SKEW_SECONDS:
+    # بلا وقت نشر من السيرفر مفيش «مستقبل» نقيسه: الريكورد بيتحط الأول في
+    # الترتيب (نفس الأرضية في `_moment` وفي ترتيب الطبقتين)، ومش بيترفض عشان
+    # فجوة في الـAPI.
+    if ctx.get("comment_at") is not None and \
+            (issued - ctx["comment_at"]).total_seconds() > FUTURE_SKEW_SECONDS:
         return _reject("issued_at %s is later than the comment that carries it"
                        % record["issued_at"])
     # A verdict names one composition: this head on this base. The base moves
@@ -447,14 +451,38 @@ def bind(record, ctx):
     return {"ok": True, "reason": ""}
 
 
+_FLOOR = None
+
+
+def _floor():
+    """The oldest moment, for a record the server gave no publication time.
+
+    One floor for both orderings: a record with no publication time is the
+    oldest, so it can never pass readiness ahead of its code record and can
+    never be chosen as newest. An absent time is not a reason to refuse a
+    record - it is a reason to place it first.
+    """
+    global _FLOOR
+    if _FLOOR is None:
+        import datetime
+        _FLOOR = datetime.datetime.min.replace(tzinfo=datetime.timezone.utc)
+    return _FLOOR
+
+
 def _moment(item):
-    """When a record was issued, for ordering two records about one head."""
-    import datetime
+    """When a record reached us, for ordering two records about one head.
+
+    The server's publication time decides, never a value the record asserts
+    about itself. A record that can choose its own timestamp can choose to be
+    newest, which defeats the rule the ordering exists to protect: on #663 a
+    record written two minutes ahead of its own publication outranked an
+    independent record published after it, and the gate picked the author's.
+    """
     record = item.get("record") or item
-    floor = datetime.datetime.min.replace(tzinfo=datetime.timezone.utc)
-    return (record.get("_issued") or floor,
-            item.get("comment_at") or floor,
-            item.get("comment_id") or 0)
+    floor = _floor()
+    return (item.get("comment_at") or floor,
+            item.get("comment_id") or 0,
+            record.get("_issued") or floor)
 
 
 def _with_uncounted(text, entry):
@@ -543,6 +571,7 @@ def evaluate(candidates, ctx):
     result = {"layers": {}, "same_person_dual": False,
               "independent_issuers": [], "records_seen": len(candidates)}
     chosen_issued = {}
+    chosen_at = {}
     for layer in LAYERS:
         valid = []
         refused = []
@@ -582,6 +611,7 @@ def evaluate(candidates, ctx):
         chosen = valid[-1]
         record = chosen["record"]
         chosen_issued[layer] = record["_issued"]
+        chosen_at[layer] = chosen.get("comment_at") or _floor()
         result["layers"][layer] = {
             "passed": record["verdict"] == "approve",
             "reason": ("%s verdict from %s at %s"
@@ -636,16 +666,16 @@ def evaluate(candidates, ctx):
                 "pass before the code verdict it is readying exists, so sign code "
                 "first and re-sign readiness on the same head"
                 % ctx["head_sha"][:7], readiness)
-        elif chosen_issued["code"] > chosen_issued["readiness"]:
+        elif chosen_at["code"] > chosen_at["readiness"]:
             readiness["passed"] = False
             readiness["refused_by"] = "code_after_readiness"
             readiness["reason"] = _with_uncounted(
-                "the code verdict was issued at %s, later than the readiness "
+                "the code verdict was published at %s, later than the readiness "
                 "verdict at %s: readiness was signed against a change the code "
                 "layer had not approved yet, so both have to be re-signed in "
                 "order on this head"
-                % (code["chosen"]["issued_at"],
-                   readiness["chosen"]["issued_at"]), readiness)
+                % (chosen_at["code"].strftime("%Y-%m-%dT%H:%M:%SZ"),
+                   chosen_at["readiness"].strftime("%Y-%m-%dT%H:%M:%SZ")), readiness)
         elif cited is None:
             readiness["passed"] = False
             readiness["refused_by"] = "code_record_absent"
