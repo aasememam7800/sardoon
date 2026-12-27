@@ -1,20 +1,27 @@
 # -*- coding: utf-8 -*-
-"""بوابة وقعت مش بوابة رفضت، والفرق لازم يبان على اللوحة.
+"""بوابة ما قررتش لازم تسد الدمج، والاختبار بيسأل عن الحالة مش عن الاسم.
 
-في 27 ديسمبر 2026 البوابة وقعت على `ModuleNotFoundError` قبل ما تقرر أي حاجة،
-والجوبين اللي بيحملوا الاسمين المطلوبين نشروا «مفيش قرار من البوابة» كفشل.
-النتيجة إن `main` بقت حمراء على فحص مطلوب، وكل PR اتقفل، والتشخيص خد تلات
-محاولات - مش لأن العيب كان صعب، لأن لوحة الفحوص عرضت تلات حالات مختلفة بنفس
-الصف الأحمر: البوابة وقعت، والبوابة رفضت، والبوابة حكمت ضد.
+ده الملف اللي كان بيحرس الحالة دي وطلع غلط. نسخته الأولى كانت بتتأكد من نص
+الـYAML: إن الشرط فيه كذا، وإن `always()` مش موجود، وإن اسم الوقعة مش من
+الأسماء المطلوبة. كله كان صح على الورق، والحالة اللي بيحميها كانت مفتوحة:
 
-التلاتة هنا:
-1. تشغيل مالوش قرار ما ينشرش صف. مش فشل، ومش skip - مفيش.
-2. ولو ما نشرش، ما يقدرش يزحزح قرار حقيقي أحدث على نفس الـhead.
-3. والوقعة ليها صف باسمها، بيفشل، ومش باسم واحد من الاتنين المطلوبين - فاللي
-   بيقرا اللوحة يعرف إن البوابة مكسورة، مش إنها رفضت الشغل.
+الجوب اللي شرطه false بيتسجل `skipped`، و`skipped` بيعدّي الفحص المطلوب زي
+`success` بالظبط. فالطبقتين اللي بطلوا يشتغلوا عند الوقعة ما بقوش «غايبين»
+- بقوا `skipped`، والدمج مشي. على `main` في 27 ديسمبر 2026 الصفين الجداد
+كانوا `skipped`، وGitHub عدّاهم.
+
+فالاختبار هنا بيشغّل نص الخطوة نفسه بـ`gh` مزيّف، وبيسأل عن الحالة الناتجة:
+- مفيش قرار واقف على الـhead → الطبقة بتفشل، والدمج بيتقفل.
+- قرار حقيقي واقف → الطبقة بتعمل زيه، وما بتزحزحهوش.
+- رفض واقف → الطبقة بتفشل، والرفض بيفضل هو السبب.
 """
+import io
+import json
 import os
 import re
+import subprocess
+import sys
+import tempfile
 import unittest
 
 HERE = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
@@ -22,8 +29,8 @@ WORKFLOWS = (
     os.path.join(HERE, ".github", "workflows", "verdict-gate.yml"),
     os.path.join(HERE, ".github", "workflows", "verdict-gate-rehearsal.yml"),
 )
-REPORTING_JOBS = ("verdict-code", "verdict-readiness")
 REQUIRED_NAMES = ("verdict/code", "verdict/readiness")
+HEAD = "a" * 40
 
 
 def read(path):
@@ -38,66 +45,148 @@ def job_block(text, name):
     return match.group(1)
 
 
+def step_script(block):
+    """The bash of a job's single step, from `run: |` to the end of the block."""
+    match = re.search(r"^        run: \|\n((?:          .*\n|\n)+)", block, re.MULTILINE)
+    assert match, "this step has no run: | block"
+    return "\n".join(line[10:] for line in match.group(1).splitlines())
+
+
 def condition_of(block):
     match = re.search(r"^    if: (.+)$", block, re.MULTILINE)
     assert match, "this job has no if: line"
     return match.group(1).strip()
 
 
-def job_name(block):
-    match = re.search(r"^    name: (.+)$", block, re.MULTILINE)
-    return match.group(1).strip() if match else ""
+def posix_shell():
+    """The shell the reporting steps run in, if this runner has a working one.
+
+    The steps are bash and the gate runs them on ubuntu-latest. A Windows
+    runner also has a `bash` on PATH - the WSL launcher - and with no
+    distribution installed it prints "Windows Subsystem for Linux has no
+    installed distributions" and exits 1. So "bash is on PATH" is not the
+    question and the answer to it is the wrong one: the question is whether
+    bash runs. Where it does not, the state assertions below cannot be made on
+    that runner, and the test says so instead of failing on the runner's shell.
+    """
+    for shell in ("bash", "sh"):
+        try:
+            done = subprocess.run([shell, "-c", "echo ok"],
+                                  capture_output=True, text=True, timeout=30)
+        except (OSError, subprocess.SubprocessError):
+            continue
+        if done.returncode == 0 and "ok" in done.stdout:
+            return shell
+    return None
 
 
-class ACrashedGatePublishesNoVerdict(unittest.TestCase):
-    def test_the_reporting_jobs_run_only_when_the_gate_decided(self):
-        """`always()` مع نتيجة مش مضمونة هو اللي نشر الوقعة كأنها قرار."""
+SHELL = posix_shell()
+
+
+def run_script(script, standing, result=""):
+    """Run a reporting step with a fake gh that answers with `standing`."""
+    folder = tempfile.mkdtemp(prefix="gate-crash-")
+    runs = {"conclusion": standing}
+    # الـworkflow بيقرا `--jq` فبيرجّع كلمة واحدة: الحالة الواقفة على الـhead.
+    # المزيّف بيرجّع نفس الكلمة، مش الـJSON الخام، عشان الاختبار يقيس المسار
+    # اللي بيتنفذ فعلًا.
+    gh = os.path.join(folder, "gh")
+    with io.open(gh, "w", encoding="utf-8", newline="\n") as handle:
+        handle.write("#!/bin/sh\necho '%s'\n" % standing)
+    os.chmod(gh, 0o755)
+    env = dict(os.environ)
+    env.update({
+        "PATH": folder + os.pathsep + env["PATH"],
+        "GITHUB_REPOSITORY": "owner/repo",
+        "HEAD": HEAD,
+        "RESULT": result,
+        "REASON": "",
+        "VERDICT_RESULT": "failure" if result == "" else "success",
+        "EVENT": "pull_request_target",
+        "GITHUB_EVENT_NAME": "pull_request_target",
+    })
+    script_path = os.path.join(folder, "step.sh")
+    with io.open(script_path, "w", encoding="utf-8", newline="\n") as handle:
+        handle.write(script)
+    done = subprocess.run([SHELL, script_path], env=env, capture_output=True, text=True)
+    return done
+
+
+class ACrashedGateBlocksTheMerge(unittest.TestCase):
+    def _needs_a_shell(self):
+        if SHELL is None:
+            self.skipTest("no working POSIX shell on this runner: the reporting steps are "
+                          "bash and this runner's bash does not run, so the state a crash "
+                          "leaves cannot be produced here")
+
+    def test_the_reporting_layers_run_whatever_the_gate_did(self):
         for path in WORKFLOWS:
             text = read(path)
-            for job in REPORTING_JOBS:
-                block = job_block(text, job)
-                condition = condition_of(block)
-                self.assertIn(
-                    "needs.verdict.result == 'success'", condition,
-                    "%s in %s publishes a verdict row whatever the gate did: %s"
-                    % (job, os.path.basename(path), condition))
+            for job in ("verdict-code", "verdict-readiness"):
+                condition = condition_of(job_block(text, job))
+                self.assertIn("always()", condition,
+                              "%s in %s does not run on a crash: %s"
+                              % (job, os.path.basename(path), condition))
                 self.assertNotIn(
-                    "always()", condition,
-                    "%s in %s runs even when the gate crashed: %s"
-                    % (job, os.path.basename(path), condition))
+                    "needs.verdict.result == 'success'", condition,
+                    "%s in %s only runs when the gate succeeded, so a crash "
+                    "publishes skipped, and skipped satisfies the required "
+                    "context: %s" % (job, os.path.basename(path), condition))
 
-    def test_a_crash_has_a_row_of_its_own_and_it_is_not_a_required_one(self):
-        """الوقعة لازم تبان، وباسم ما يكونش فحص مطلوب."""
+    def test_a_gate_that_did_not_decide_fails_the_layer_and_blocks(self):
+        self._needs_a_shell()
         for path in WORKFLOWS:
-            text = read(path)
-            block = job_block(text, "verdict-crashed")
-            name = job_name(block)
-            self.assertTrue(name, "the crash job has no name")
-            self.assertNotIn(
-                name, REQUIRED_NAMES,
-                "the crash is published under a required name, so a broken gate "
-                "reads as a refused pull request")
-            condition = condition_of(block)
-            self.assertIn("needs.verdict.result != 'success'", condition,
-                          "the crash row does not say when it is the right row: %s"
-                          % condition)
+            for job in ("verdict-code", "verdict-readiness"):
+                script = step_script(job_block(read(path), job))
+                done = run_script(script, standing="none")
+                output = done.stdout + done.stderr
+                self.assertNotEqual(
+                    0, done.returncode,
+                    "%s in %s published a pass when the gate did not decide:\n%s"
+                    % (job, os.path.basename(path), output))
+                self.assertIn("did not decide", output)
+                self.assertIn("not this pull request being refused", output)
 
-    def test_the_crash_row_says_the_gate_did_not_decide(self):
-        """الصف الأحمر لازم يقول «البوابة ما قررتش»، مش «الشغل ما عداش»."""
+    def test_a_real_decision_is_mirrored_and_not_displaced(self):
+        self._needs_a_shell()
+        for path in WORKFLOWS:
+            for job in ("verdict-code", "verdict-readiness"):
+                script = step_script(job_block(read(path), job))
+                done = run_script(script, standing="success")
+                output = done.stdout + done.stderr
+                self.assertEqual(
+                    0, done.returncode,
+                    "%s in %s failed although a real decision stands on the "
+                    "head:\n%s" % (job, os.path.basename(path), output))
+                self.assertIn("already stands on this head", output)
+
+    def test_a_refusal_standing_on_the_head_is_not_replaced(self):
+        self._needs_a_shell()
+        for path in WORKFLOWS:
+            for job in ("verdict-code", "verdict-readiness"):
+                script = step_script(job_block(read(path), job))
+                done = run_script(script, standing="failure")
+                output = done.stdout + done.stderr
+                self.assertNotEqual(0, done.returncode, output)
+                self.assertIn("refusal already stands", output)
+
+    def test_the_crash_row_stays_and_is_not_a_required_name(self):
         for path in WORKFLOWS:
             block = job_block(read(path), "verdict-crashed")
-            self.assertRegex(
-                block.lower(), r"crash|did not decide|could not decide",
-                "the crash row does not distinguish itself from a refusal")
+            match = re.search(r"^    name: (.+)$", block, re.MULTILINE)
+            self.assertTrue(match, "the crash job has no name")
+            self.assertNotIn(match.group(1).strip(), REQUIRED_NAMES)
 
-    def test_a_refusal_still_fails_under_its_own_name(self):
-        """الاتجاه التاني: القرار اللي رفض يفضل صف أحمر بالاسم المطلوب."""
-        text = read(WORKFLOWS[0])
-        for job, name in zip(REPORTING_JOBS, REQUIRED_NAMES):
-            block = job_block(text, job)
-            self.assertIn(name, job_name(block))
-            self.assertIn("exit 1", block,
-                          "%s never fails, so a refusal would read as a pass" % job)
+    def test_the_tree_does_not_state_the_rule_that_failed(self):
+        """التعليق اللي قال «غياب الفحص المطلوب بيمنع الدمج» لازم يختفي."""
+        for path in WORKFLOWS:
+            text = read(path)
+            self.assertNotIn("غياب\n  # الفحص المطلوب بيمنع الدمج", text,
+                             "%s still states that an absent required check "
+                             "blocks a merge, which is false: a job whose "
+                             "condition is false is recorded skipped, and "
+                             "skipped satisfies the required context"
+                             % os.path.basename(path))
 
 
 if __name__ == "__main__":
