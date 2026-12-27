@@ -20,6 +20,13 @@ class LayoutFitTest(LayoutFitBase, unittest.TestCase):
         from subflow_qt.state import MODE_TRANSCRIBE
         for lang in ("en", "ar"):
             window = self.make(lang, queued=True)
+            # السطر بيدور على شريط جوه كارت، والكارت مش موجود لو الطابور
+            # مطبق - فبيفتحه زي ما الشخص بيفتحه، وبيسيب مقاس النافذة زي ما
+            # هو (المقاس مش هو اللي بيتقاس هنا).
+            window.workspace.queue.set_collapsed(False)
+            window.workspace._apply_column_widths()
+            for _ in range(4):
+                self.app.processEvents()
             strip = window.workspace.pipeline_strip
             self.assertFalse(strip.isVisible(), "%s: shown with no snapshot" % lang)
             # تاني ملف هو الشغّال، وفيه ملف قبله وفيه ملف بعده
@@ -78,9 +85,15 @@ class LayoutFitTest(LayoutFitBase, unittest.TestCase):
         """
         for lang in ("en", "ar"):
             window = self.make(lang, queued=True)
-            window.resize(1056, 713)          # أقل مقاس مسموح للنافذة
-            for _ in range(3):
+            # أضيق نافذة الطابور فيها **مفتوح** هي العتبة نفسها، مش رقم
+            # مكتوب: 1056 بقت تحت العتبة (العمود بقى طلبه هو ٣٩٥)، فالطابور
+            # بيتطبق والسطر بيدور على شارة في قايمة مخفية.
+            need = window.workspace.both_open_need()
+            window.resize(need, 713)
+            for _ in range(4):
                 self.app.processEvents()
+            self.assertFalse(window.workspace.queue.collapsed(),
+                             "%s: the queue is folded at its own threshold" % lang)
             row = window.workspace.queue.rows[0]
             chip = row.chip
             self.assertTrue(chip.isVisible(), "%s: no badge" % lang)

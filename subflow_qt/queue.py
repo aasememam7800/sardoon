@@ -934,6 +934,7 @@ class QueuePanel(QtWidgets.QWidget):
         self.summary_line.setAlignment(QtCore.Qt.AlignCenter)
         self.summary_mode = label("", "SummaryMode")
         self.summary_mode.setAlignment(QtCore.Qt.AlignCenter)
+        self._summary_open_line = ""
         self.summary_states = label("", "SummaryLine")
         self.summary_states.setAlignment(QtCore.Qt.AlignCenter)
         self.summary_states.setWordWrap(True)
@@ -1007,10 +1008,12 @@ class QueuePanel(QtWidgets.QWidget):
         """
         layout = self.summary.layout()
         margins = layout.contentsMargins()
-        best = 0
-        for line in (self.summary_line, self.summary_mode, self.summary_states):
-            best = max(best, line.fontMetrics().horizontalAdvance(line.text()))
-        return best + margins.left() + margins.right()
+        metrics = self.summary_line.fontMetrics()
+        best = metrics.horizontalAdvance(getattr(self, "_summary_open_line", ""))
+        best = max(best, metrics.horizontalAdvance(self.summary_mode.text()))
+        root = self.layout().contentsMargins()
+        return (best + margins.left() + margins.right()
+                + root.left() + root.right())
 
     def set_collapsed(self, collapsed):
         """الطابور بيتطبق لشريط: الأعداد والتقدّم بيفضلوا، والقايمة بتختفي.
@@ -1295,13 +1298,18 @@ class QueuePanel(QtWidgets.QWidget):
             eta = tr("eta_left") % bidi.duration(left)
         progress = bidi.count("%d" % self.batch.finished_count(),
                               tr("of_word") + " " + bidi.isolate(str(len(files))))
+        # السطر الكامل بيتحسب ويتخزن دايمًا، والليبل بيعرض واحد من الاتنين
+        # حسب الحالة. طلب الطابور المفتوح بيتقاس من النص المخزّن ده، مش من
+        # اللي الليبل بيعرضه - وإلا الطلب بيتغيّر مع الطي، والعمود بيتغيّر
+        # معاه، ونرجع للدائرة اللي بدأنا منها.
+        parts = [bidi.duration(self.batch.total_duration()), eta, progress]
+        self._summary_open_line = "  |  ".join(parts)
         if self.collapsed():
             # الشريط المطبق بيعرض التقدّم لوحده: السطر الكامل (مدة + تقدير +
             # تقدّم) بيوسّع الشريط لعرض العمود كله، والطي مش بيفضل طي.
             self.summary_line.setText(progress)
         else:
-            parts = [bidi.duration(self.batch.total_duration()), eta, progress]
-            self.summary_line.setText("  |  ".join(parts))
+            self.summary_line.setText(self._summary_open_line)
         self.summary_mode.setText(tr(MODE_TEXT.get(self.batch.mode, "mode_transcribe_short")))
         self.summary_states.setText(self._states_line())
         self.footer.setText(footer_text(self._engine_label(), self._engine_place()))

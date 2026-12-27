@@ -410,6 +410,7 @@ class Workspace(QtWidgets.QWidget):
         # يتاخد تاني وإلا نافذة ضيقة بيفضل فيها البانلين مفتوحين والمحتوى
         # مش داخل.
         self.batch.changed.connect(self._fold_the_panels_if_narrow)
+        self.batch.changed.connect(self._apply_column_widths)
         self.lineset.changed.connect(self.refresh_counts)
         self.lineset.selectionChanged.connect(self._selection)
         self.retranslate()
