@@ -465,6 +465,25 @@ if __name__ == "__main__":
 class ProgressRefreshTest(WorkspaceFixture, unittest.TestCase):
     """التقدّم بيلف على الصف من غير ما يهدّه: مفيش استبدال، ومفيش طوفان."""
 
+    def _row_wide_enough_to_elide(self, window, row):
+        """الطابور مفتوح والصف عنده مساحة: من غير كده الاسم بياخد «…» بس.
+
+        اتقاس على الشاشة: الصف ١٠٠ بكسل لاسم ١٠١ حرف، فالاسم ما يقدرش يتقص
+        أكتر لأنه أصلًا مش شايف غير نقطة-نقطة. الاختبارات دي عن القص، فلازم
+        تبدأ من صف فيه مساحة للقص فيه.
+        """
+        window.resize(max(window.width(), window.workspace.both_open_need()), 760)
+        window.workspace.queue.set_collapsed(False)
+        self.app.processEvents()
+        self.assertFalse(window.workspace.queue.collapsed(),
+                         "the queue is folded, so this row is not on screen: a folded "
+                         "row keeps the width it had before the fold and this test "
+                         "would be measuring that instead of the row")
+        self.assertGreater(row.width(), 240,
+                           "the row is %d px wide, so there is no room to elide into: "
+                           "this test would be measuring an ellipsis against an ellipsis"
+                           % row.width())
+
     def _queue_with_two(self):
         engine, window = self.make(behavior={"a.mp4": "normal", "b.mp4": "normal"},
                                    lang="en")
@@ -627,6 +646,7 @@ class ProgressRefreshTest(WorkspaceFixture, unittest.TestCase):
         window.add_paths(paths)
         self.app.processEvents()
         row = window.workspace.queue.rows[0]
+        self._row_wide_enough_to_elide(window, row)
         self.assertNotEqual(long_name, row.name.drawn_text(),
                             "the label was not elided, so this test proves nothing")
 
@@ -673,6 +693,7 @@ class ProgressRefreshTest(WorkspaceFixture, unittest.TestCase):
         window.add_paths(paths)
         self.app.processEvents()
         row = window.workspace.queue.rows[0]
+        self._row_wide_enough_to_elide(window, row)
         before = row.name.drawn_text()
         before_font = row.name.font().pixelSize()
         self.assertNotEqual(long_name, before,
