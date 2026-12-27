@@ -321,6 +321,7 @@ class Workspace(QtWidgets.QWidget):
         self.settings = settings
         self.batch = batch
         self.lineset = lineset
+        self._asking_media_need = False
         self.setObjectName("Root")
 
         root = QtWidgets.QVBoxLayout(self)
@@ -787,7 +788,7 @@ class Workspace(QtWidgets.QWidget):
         """أقل عرض للوسائط مفتوحة - بنفس طريقة الطابور."""
         if not self.media_collapsed():
             return self.media.minimumSizeHint().width()
-        if getattr(self, "_asking_media_need", False):
+        if self._asking_media_need:
             return self.media.minimumSizeHint().width()
         self._asking_media_need = True
         try:

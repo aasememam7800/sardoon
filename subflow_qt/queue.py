@@ -81,6 +81,21 @@ class ElidedLabel(QtWidgets.QLabel):
         self._mode = mode
         self.setTextFormat(QtCore.Qt.PlainText)
 
+    def minimumSizeHint(self):
+        """أقل عرض للّيبل: عرضه مقصوص، مش عرض النص ومش صفر.
+
+        النص بيترسم مقصوص، فطوله الكامل مقاس مفضّل مش حد أدنى - لو دخل في
+        الحد الأدنى، صف فيه اسم طويل بيطلب عمود أوسع من اللي محتاجه فعلًا،
+        والعمود بياخد العرض من البانل اللي جنبه. وصفر كمان غلط: الصف يتعصر
+        لحد ما يبقى من غير اسم خالص، وده بيعدّي الاختبارات وبقى أسوأ في
+        الاستخدام. فالحد الأدنى هو اللي بيتعرف بيه: القص + حرف أو اتنين،
+        ومش دالة في اللي النص بيقوله.
+        """
+        hint = super(ElidedLabel, self).minimumSizeHint()
+        metrics = self.fontMetrics()
+        room = metrics.horizontalAdvance("…") + metrics.averageCharWidth() * 2
+        return QtCore.QSize(room, hint.height())
+
     def drawn_text(self):
         """النص اللي بيترسم فعلًا بالعرض الحالي.
 
@@ -868,6 +883,8 @@ class QueuePanel(QtWidgets.QWidget):
         self.batch = batch
         self.setObjectName("QueuePanel")
         self.rows = []
+        self._asking_open_need = False
+        self._summary_open_line = ""
         self._selected = 0
         self._expanded = 0
         # الحالتين دول بيتقروا في `collapsed()` و`_scroll_to_the_failed_row`
@@ -989,7 +1006,7 @@ class QueuePanel(QtWidgets.QWidget):
         if not self.collapsed():
             return max(self.minimumSizeHint().width(), self._summary_text_need(),
                        self._row_need())
-        if getattr(self, "_asking_open_need", False):
+        if self._asking_open_need:
             return self.minimumSizeHint().width()
         self._asking_open_need = True
         try:
@@ -1025,7 +1042,7 @@ class QueuePanel(QtWidgets.QWidget):
         layout = self.summary.layout()
         margins = layout.contentsMargins()
         metrics = self.summary_line.fontMetrics()
-        best = metrics.horizontalAdvance(getattr(self, "_summary_open_line", ""))
+        best = metrics.horizontalAdvance(self._summary_open_line)
         best = max(best, metrics.horizontalAdvance(self.summary_mode.text()))
         root = self.layout().contentsMargins()
         return (best + margins.left() + margins.right()
