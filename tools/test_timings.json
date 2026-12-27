@@ -69,10 +69,6 @@
     "tests/test_fixed_names_do_not_collide.py",
     "tests/test_install_manifest.py",
     "tests/test_interrupted_export_keeps_the_file.py",
-    "tests/test_layout_fit_the_bars.py",
-    "tests/test_layout_fit_the_cards.py",
-    "tests/test_layout_fit_the_controls.py",
-    "tests/test_layout_fit_the_guard.py",
     "tests/test_line_boundaries_follow_the_words.py",
     "tests/test_markup_is_formatting_in_exports.py",
     "tests/test_no_duplicate_keys_in_allowlists.py",
@@ -119,6 +115,7 @@
     "tests/test_the_disclosure_is_on_the_surface.py",
     "tests/test_the_estimate_comes_from_a_measured_rate.py",
     "tests/test_the_exe_is_built_from_the_lock.py",
+    "tests/test_the_export_formats_are_usable.py",
     "tests/test_the_guard_checks_the_recorded_bypass_read.py",
     "tests/test_the_installer_stops_a_running_copy.py",
     "tests/test_the_interface_does_not_lie_about_what_is_there.py",
@@ -336,7 +333,11 @@
     "tests/test_vertical_output.py": 23.5,
     "tests/test_visible_entries.py": 9.797,
     "tests/test_watch_panel_request_id.py": 0.11,
-    "tests/test_workflow_powershell_parses.py": 7.75
+    "tests/test_workflow_powershell_parses.py": 7.75,
+    "tests/test_layout_fit_the_guard.py": 72.797,
+    "tests/test_layout_fit_the_controls.py": 22.063,
+    "tests/test_layout_fit_the_cards.py": 18.859,
+    "tests/test_layout_fit_the_bars.py": 6.688
   },
   "tests": {
     "tests/test_asr_eval_set.py::BuilderTests.test_digits_and_latin_are_counted_from_the_same_rule": 0.0,
