@@ -116,7 +116,11 @@ class WorkspaceTest(WorkspaceFixture, unittest.TestCase):
         window.batch.set_state(1, "review", low=9, rows=412)
         self.app.processEvents()
         rows = window.workspace.queue.rows
-        self.assertEqual(rows[0].height(), 66)                # الفاشل أطول
+        # الارتفاع بيتحسب من المحتوى، مش رقم متثبّت: الصف الفاشل أطول من
+        # العادي، وعمود الشارة والأزرار بيدخل كله جوّاه. الرقم 66 كان بيتقيس
+        # قبل ما «السجل» يتحط في العمود، وبعدها كان بيزقّ التلاتة فوق بعض.
+        self.assertGreater(rows[0].height(), rows[1].height())
+        self.assertGreaterEqual(rows[0].height(), rows[0]._side.minimumSize().height() + 8)
         self.assertEqual(rows[1].height(), 54)
         self.assertIn("bad audio track", rows[0].reason.text())
         self.assertTrue(rows[0].retry.isVisible())
@@ -827,9 +831,16 @@ class ProgressRefreshTest(WorkspaceFixture, unittest.TestCase):
         self.assertGreater(len(row_widths), 200,
                            "the failed-row sweep only reached %d row widths"
                            % len(row_widths))
-        self.assertEqual({FAILED_HEIGHT}, heights,
+        # الارتفاع لازم يفضل واحد على كل عرض، ومش أقل من أرضية التصميم.
+        # كان هنا `{FAILED_HEIGHT}` بالظبط، وده اللي خلّى الرقم يتثبّت على 66
+        # بعد ما «السجل» دخل العمود الجانبي: العمود محتاج 68 والصف واقف على
+        # 66، فالشارة كانت بتقعد فوق «حاول تاني» 6 بكسل. الثابت اللي بيتأكد
+        # هنا هو إن الارتفاع **ما بيتغيّرش بالعرض**، والأرضية بتفضل 66.
+        self.assertEqual(1, len(heights),
                          "the failed row's height changed with the width: %r"
                          % sorted(heights))
+        self.assertGreaterEqual(heights.pop(), FAILED_HEIGHT,
+                                "the failed row is shorter than the design floor")
         self.assertFalse(tight,
                          "%d buttons are narrower than their own text at the "
                          "narrowest widths; the first is %r" % (len(tight), tight[:3]))

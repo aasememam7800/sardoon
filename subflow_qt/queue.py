@@ -393,6 +393,12 @@ class QueueRow(QtWidgets.QFrame):
         side = QtWidgets.QVBoxLayout()
         side.setContentsMargins(0, 0, 0, 0)
         side.setSpacing(2)
+        # العمود ده بيتقرا وقت حساب الارتفاع، مش قايمة أسماء مكتوبة بإيد:
+        # القايمة اليدوية كانت بتعدّ الشارة و«حاول تاني» بس، و«السجل» اللي
+        # اتضاف بعدها ماكانش بيتحسب - فالتلاتة اتزقّوا في كارت ارتفاعه 66،
+        # والشارة كانت بتقعد فوق «حاول تاني» 6 بكسل في اللغتين وعلى 100%
+        # و140% (tests/test_the_failed_card_keeps_its_buttons_inside.py).
+        self._side = side
         self.chip = _chip("", self.entry.state)
         self.retry = button("", "Mini")
         self.retry.setFixedHeight(20)
@@ -695,10 +701,9 @@ class QueueRow(QtWidgets.QFrame):
         for widget in (self.name, self.meta, self.reason, self.cues, self.progress):
             if not widget.isHidden():
                 text += widget.height() + 1
-        side = self.chip.sizeHint().height()
-        for widget in (self.retry, self.expand_btn):
-            if not widget.isHidden():
-                side += 2 + widget.height()
+        # عمود الشارة والأزرار بيتقاس من الـlayout نفسه: المخفي مش داخل فيه،
+        # واللي بيتضاف بكرة بيتحسب لوحده من غير ما حد يفتكر يعدّله هنا.
+        side = self._side.sizeHint().height()
         return max(text, side) + 8          # هوامش الجسم 4 فوق و4 تحت
 
     def _apply_height(self):
@@ -721,6 +726,13 @@ class QueueRow(QtWidgets.QFrame):
             # سطر متحطّ في الكارت بس مش معروض (مفيش ملف شغّال).
             extra += self.stage_line.height() + 2
         wanted = base + extra
+        # وأرضية أخيرة: الـlayout نفسه. الحساب فوق بيعدّ اللي بيعرفه (النص،
+        # عمود الأزرار، المراحل)، وأي حاجة تانية جوّه الصف بتاخد مساحة من غير
+        # ما حد يعدّها - سطر المرحلة مثلاً كان بياخد 4 بكسل والصف بيتثبّت على
+        # 76 والـlayout بيطلب 80، فالتخطيط يضغط عمود الأزرار والشارة تقعد
+        # فوق «حاول تاني». الطلب بييجي من اللي بيحسب المساحة فعلاً.
+        minimum = self.layout().minimumSize().height() if self.layout() else 0
+        wanted = max(wanted, minimum)
         if self.height() != wanted:
             self.setFixedHeight(wanted)
 
