@@ -1,407 +1,627 @@
-﻿Sardoon - تنضيف الفيديو (تفريغ الكلام وحرق الترجمة)
-=====================================================
+Sardoon - video cleanup (speech transcription and subtitle burn-in)
+=====================================================================
 
-واجهة Sardoon 4 (تجريبية)
---------------------------
-نفس البرنامج ونفس المحرك، بواجهة تانية مبنية على Qt. الاختصار اللي على الديسكتوب
-بيفتح الواجهة القديمة (Tk) زي ما هي، ومفيش حاجة اتغيرت فيها.
+Sardoon 4 interface (trial)
+---------------------------
+The same program and the same engine, with a second interface built on Qt. The
+shortcut on the desktop opens the old (Tk) interface exactly as it was, and
+nothing in it has changed.
 
-- لتجربة الواجهة الجديدة: شغّل Sardoon.bat. محتاجة مرة واحدة بس:
+- To try the new interface: run Sardoon.bat. It needs this once only:
       py -3.11 -m pip install PySide6==6.12.1
-- رقم البرنامج واحد في كل حاجة: شريط الحالة، عنوان النافذة، الحزمة والواجهة
-  الجديدة. رقم المحرك بيتعرض لوحده جنبه. الرقم مش مكتوب في الملف ده، البرنامج
-  هو اللي بيقوله.
-- الواجهة الجديدة فيها كل الصفحات: التفريغ، الترجمة، حرق الترجمة، التصدير
-  (srt/txt/VTT/ASS/Word/PDF)، تحرير الترجمة، فصل الموسيقى، الفحص، السجل، الإعدادات.
-- الاتنين على نفس مجلد الشغل: نفس الإعدادات ونفس الموديلات ونفس النتايج. وما
-  تشغّلش الاتنين في نفس الوقت؛ اللي يفتح التاني بيقوله إن فيه نسخة مفتوحة ويقفل.
+- The program's number is one number everywhere: the status bar, the window
+  title, the package and the new interface. The engine's number is shown on its
+  own beside it. The number is not written in this file; the program is what
+  says it.
+- The new interface has every page: transcription, translation, burning
+  subtitles, export (srt/txt/VTT/ASS/Word/PDF), the subtitle editor, separating
+  the music, the check, the log, the settings.
+- Both work in the same work folder: the same settings, the same models and the
+  same results. Do not run both at once; whichever opens second says a copy is
+  already open and closes.
 
-طريقة التشغيل (النسخة المحمولة)
--------------------------------
-دي نسخة محمولة: مفيش فيها Setup exe ولا setup.bat، ومش بتنسخ حاجة على النظام.
-1. فك ضغط الزيب في فولدر فاضي (مش من جوه الزيب مباشرة).
-2. دبل كليك على Sardoon.bat.
-3. أول مرة بس: لو قال إن PySide6 ناقص، اكتب السطر اللي بيقوله:
+How to run it (the portable copy)
+---------------------------------
+This is a portable copy: it has no Setup exe and no setup.bat, and it copies
+nothing onto the system.
+1. Unzip the zip into an empty folder (not from inside the zip itself).
+2. Double-click Sardoon.bat.
+3. First time only: if it says PySide6 is missing, type the line it gives you:
       py -3.11 -m pip install PySide6==6.12.1
-   وبعدها شغّل Sardoon.bat تاني.
-4. لو بايثون 3.11 مش موجود أصلاً، نزّله من python.org الأول.
+   and then run Sardoon.bat again.
+4. If Python 3.11 is not installed at all, download it from python.org first.
 
-اللي بيتسطّب لوحده واللي بتعمله بإيدك
--------------------------------------
-- مفيش حاجة بتتسطّب لوحدها في النسخة المحمولة، ومفيش ملفات بتتحط في مكان تاني.
-- PySide6: مرة واحدة بأمر pip اللي فوق، وخاص بالواجهة الجديدة بس. الواجهة القديمة
-  مش محتاجاها.
-- ffmpeg: لو ناقص، صفحة «الفحص» جوه البرنامج بتقولك وتنزّله من هناك.
-- مفيش Setup exe في الزيب ده. النسخة المحمولة بتشتغل من الفولدر على طول من غير
-  تسطيب، وده أبسط طريق دلوقتي.
+What installs itself and what you do by hand
+--------------------------------------------
+- Nothing installs itself in the portable copy, and no files are put anywhere
+  else.
+- PySide6: once, with the pip line above, and only for the new interface. The
+  old interface does not need it.
+- ffmpeg: if it is missing, the "check" page inside the program tells you and
+  downloads it from there.
+- There is no Setup exe in this zip. The portable copy runs straight from the
+  folder with no installation, and that is the simplest way today.
 
-كليك يمين على أي ملف
---------------------
-- بعد التسطيب بـsetup.bat (النسخة اللي بتتسطّب، مش الزيب المحمول)، كليك يمين على
-  أي ملف بيطلع خيار «Extract with Sardoon».
-  الملف بيتضاف للبرنامج والتفريغ بيبدأ على طول، من غير ما تفتح البرنامج وتدوّر عليه.
-- اختار كذا ملف في نفس الوقت: كله بيتضاف مرة واحدة.
-- لو البرنامج شغّال (حتى لو النافذة مقفولة)، الملف بيروح للنسخة الشغالة ونافذتها
-  بتظهر، مش بتفتح نسخة تانية.
-- النوع اللي البرنامج ما بيشتغلوش (زي zip أو exe) بيتقال بالنص في رسالة، مش بيتسكت عنه.
-- في ويندوز 11 الخيار ده تحت «Show more options» (أو Shift+F10)، مش في القايمة
-  المختصرة الجديدة؛ دي محتاجة نسخة packaged ولسه مش معمولة.
-- الخيار بيتشال مع البرنامج لما تشيله.
+Right-click on any file
+-----------------------
+- After installing with setup.bat (the installed copy, not the portable zip),
+  right-clicking any file offers "Extract with Sardoon". The file is added to
+  the program and transcription starts at once, without opening the program and
+  looking for it.
+- Choose several files at the same time: they are all added at once.
+- If the program is running (even with the window closed), the file goes to the
+  running copy and its window comes up; a second copy is not opened.
+- A type the program does not work on (like zip or exe) is said in the message,
+  not passed over in silence.
+- On Windows 11 that entry is under "Show more options" (or Shift+F10), not in
+  the new short menu; that needs a packaged copy and is not built yet.
+- The entry is removed with the program when you uninstall it.
 
-النسخة المحمولة اللي بتشتغل من الفولدر من غير setup مالهاش الخيار ده لوحده. تسجيبه
-مرة واحدة من فولدر البرنامج:
+The portable copy that runs from the folder with no setup has no entry of its
+own. Register it once from the program folder:
       py -3.11 explorer_menu.py --register-shell
-وشيله بالأمر:
+and remove it with:
       py -3.11 explorer_menu.py --unregister-shell
 
-لو بايثون وffmpeg والمكتبات موجودين خلاص، البرنامج بيفتح في ثواني من غير أي سؤال.
+If Python, ffmpeg and the libraries are already there, the program opens in
+seconds with no question at all.
 
-الجديد بعد 4.0.0 (لسه مش نازل)
-------------------------------
-- الترجمة: اتجاه الترجمة بقى مكان واحد، وهو القالب. قبل كده كان فيه اتجاه تاني
-  محفوظ لصفحة الترجمة لوحدها ومش مربوط بالقالب، فالاتنين يقدروا يخالفوا بعض في
-  نفس ملف الإعدادات (القالب «تلقائي ← عربي» والإعدادات «عربي ← إنجليزي»).
-- صفحة الترجمة بتاخد الزوج من القالب. لو مصدر القالب «تلقائي»، الصفحة بتاخد أول
-  لغة في قايمتها غير الهدف: «تلقائي ← عربي» بتفتح «إنجليزي ← عربي».
-- اللي بيتحفظ من صفحة الترجمة هو المحرك بس. الزوج مش بيتحفظ: لو غيّرته للشغل
-  الحالي بيسري على التشغيل ده، والمرة الجاية الصفحة بترجع لزوج القالب.
-- اللي ممكن حد يلاحظه بعد الترقية: لو كنت مغير الزوج في صفحة الترجمة قبل كده،
-  الاختيار القديم بيتشال مع المفاتيح القديمة من غير رسالة، والصفحة بترجع لزوج
-  القالب. عايز اتجاه يفضل؟ غيّره في بطاقة القالب.
+New after 4.0.0 (not released yet)
+----------------------------------
+- Translation: the translation direction is now one place, and that place is
+  the template. Before, there was a second direction saved for the translation
+  page on its own and not tied to the template, so the two could disagree
+  inside the same settings file (the template "auto to Arabic" and the settings
+  "Arabic to English").
+- The translation page takes the pair from the template. If the template's
+  source is "auto", the page takes the first language in its list that is not
+  the target: "auto to Arabic" opens "English to Arabic".
+- What is saved from the translation page is the engine only. The pair is not
+  saved: if you change it, it applies to this run, and next time the page goes
+  back to the template's pair.
+- What someone may notice after upgrading: if you had changed the pair on the
+  translation page before, the old choice is removed with the old keys and
+  without a message, and the page goes back to the template's pair. Want a
+  direction to stay? Change it in the template card.
 
-الجديد في 4.0.0
----------------
-- واجهة جديدة بالكامل على Qt على نفس المحرك: التفريغ، الترجمة، حرق الترجمة،
-  التصدير، تحرير الترجمة، فصل الموسيقى، الفحص، السجل، الإعدادات.
-- تقسيم السطر الطويل بقى بيوصل للحرق فعلًا: السطر الطويل بينزل سطرين جوه الكادر
-  في العربي والإنجليزي، مش سطر واحد بيتقص.
-- الحرق مبقى بيمسح ملفات الشغل اللي جنبه (الصوت المفصول والفيديو النضيف).
-- القفل بين النسختين اتظبط: ما بيفتحش نسختين على نفس الجلسة، ولو نسخة قديمة وقعت
-  القفل بياخده اللي بعده بدل ما يقفل عليه الباب.
-- المحرر بيحاذي كل سطر حسب لغته، وبيحفظ srt جانب ملف ass بدل ما يكتب فوقه.
-- صفحة الفحص بتوري موديلات التفريغ وموديلات الترجمة كل واحدة في سطرها.
-- التصدير: أرقام السطور في PDF بقت تطلع «1)» صح، وخانة الوقت في Word مش بتتقسم.
+New in 4.0.0
+------------
+- A completely new interface on Qt on the same engine: transcription,
+  translation, burning subtitles, export, the subtitle editor, separating the
+  music, the check, the log, the settings.
+- Splitting a long line now reaches the burn for real: a long line goes down as
+  two lines inside the frame in Arabic and English, not one line cut.
+- The burn no longer deletes the work files beside it (the separated audio and
+  the clean video).
+- The lock between the two copies is fixed: it does not open two copies on the
+  same session, and if an old copy crashed the lock is taken by the next one
+  instead of the door being shut on it.
+- The editor aligns every line by its own language, and saves srt beside the
+  ass file instead of writing over it.
+- The check page shows the transcription models and the translation models,
+  each on its own line.
+- Export: line numbers in PDF come out "1)" correctly now, and the time box in
+  Word is not split.
 
-الجديد في v3.4.36
------------------
-- «المكان: فوق» في الحرق بقى بيحط الترجمة فوق فعلًا. قبل كده كانت بتطلع في نص
-  الكادر على الشمال، وده كان بيغطي الصورة.
-- الترجمة التلقائية بجوجل بقت توقف وتقول السبب لو النت قطع، بدل ما تفضل
-  بتعيد المحاولة على كل سطر (كان ممكن تقعد ساعات). وزرار الإلغاء بقى بيوقفها.
-- لو ضغطت حرق وانت لسه بتفرّغ ملف تاني، الشغل مبقاش بيتمسح من تحت إيد بعضه.
-- رقم النسخة في الملفات اتوحّد، وأسماء ملفات التسطيب في الورقة دي بقت صح.
+New in v3.4.36
+--------------
+- "Position: top" in the burn really puts the subtitle at the top now. Before,
+  it came out in the middle of the frame on the left, and that covered the
+  picture.
+- Google auto-translation now stops and says why when the connection drops,
+  instead of retrying on every line (it could sit there for hours). And the
+  cancel button now stops it.
+- If you press burn while another file is still being transcribed, the work no
+  longer erases itself from under itself.
+- The version number in the files is one number now, and the installer file
+  names in this document are right.
 
-الجديد في v3.4.34
------------------
-- رسالة آخر التشغيل بقت بتوصف اللي حصل فعلاً: لو في الدفعة فيديو اتحرق، مش بتقول "مفيش mp4".
-- لو الحرق مقفول من الإعدادات، الرسالة مش بتحمّل السبب على الصوت.
-- لو حرق الترجمة فشل، رسالة النهاية بتقول كده بدل "الملفات جاهزة" وخلاص.
+New in v3.4.34
+--------------
+- The end-of-run message now describes what actually happened: if a video in
+  the batch was burned, it does not say "no mp4".
+- If the burn is switched off in the settings, the message does not put the
+  blame on the audio.
+- If burning the subtitles failed, the closing message says so instead of just
+  "the files are ready".
 
-الجديد في v3.4.33
------------------
-- ملف صوت فيه صورة غلاف (cover art) بيتعامل كصوت مش كفيديو، فمش بيطلع mp4 فاضي.
-- آخر رسالة على الشاشة بتقول ليه مفيش mp4 لما المدخل صوت.
-- لو ffprobe خرج بخطأ، القرار بيرجع للامتداد بدل ما يتحسب "مفيش فيديو".
-- نصوص محايدة في مسار الصوت: "بناخد الصوت من الملف"، "ارمي الملف هنا"، "اختار ملف".
+New in v3.4.33
+--------------
+- An audio file that carries cover art is treated as audio, not as video, so it
+  no longer produces an empty mp4.
+- The last message on screen says why there is no mp4 when the input is audio.
+- If ffprobe exits with an error, the decision falls back to the extension
+  instead of counting as "no video".
+- Neutral text on the audio path: "taking the audio from the file", "drop the
+  file here", "choose a file".
 
-الجديد في v3.4.32
------------------
-- الحرق لما بيتخطى لملف صوت، بقى فيه رسالة على الشاشة بتقول كده، مش سطر في اللوج بس.
-- القرار بقى من محتوى الملف: لو الملف جوّاه مسار فيديو بيتعامل كفيديو حتى لو اسمه .wav أو .mp3، ولو مفيش مسار فيديو الحرق وخطوة الفيديو النضيف بيتخطوا.
-- زر الحرق بيرفض أي ملف مفيهوش فيديو بدل ما يطلّع mp4 من غير ترجمة محروقة.
-- رسايل أوضح: "مفيش كلام في الملف ده" و"الملف ده مش ملف ميديا سليم أو تالف".
+New in v3.4.32
+--------------
+- When the burn is skipped for an audio file there is now a message on screen
+  that says so, not only a line in the log.
+- The decision comes from the file's contents now: if the file carries a video
+  stream inside it is treated as video even if it is named .wav or .mp3, and if
+  there is no video stream the burn and the clean-video step are skipped.
+- The burn button refuses any file with no video in it instead of producing an
+  mp4 with no burned subtitles.
+- Clearer messages: "there is no speech in this file" and "this file is not a
+  sound media file, or it is damaged".
 
-الجديد في v3.4.31
------------------
-- جديد: البرنامج بقى يقبل ملفات صوت لوحدها (mp3, wav, m4a, aac, flac, ogg, opus, wma) ويعمل عليها تفريغ وترجمة وsrt وtxt زي الفيديو.
-- لما المدخل صوت: خطوة «الفيديو النضيف» والحرق بيتخطوا، واللوج بيقول كده. مسار الفيديو ما اتغيرش خالص.
+New in v3.4.31
+--------------
+- New: the program accepts audio files on their own now (mp3, wav, m4a, aac,
+  flac, ogg, opus, wma) and does transcription, translation, srt and txt on
+  them like video.
+- When the input is audio: the "clean video" step and the burn are skipped, and
+  the log says so. The video path did not change at all.
 
-الجديد في v3.4.30
------------------
-- إصلاح مهم: بعد التفريغ، البرنامج كان بيفشل في خطوة واحدة (سمة مش موجودة) فالوضع التلقائي (ترجمة + حرق) كان بيقف عند ملف الترجمة. اتصلح.
-- إضافة: فحص دائم في check_release بيمسك أي سمة بتتقرأ ومش معرّفة في الكلاس، عشان العيب ده ما يرجعش تاني.
+New in v3.4.30
+--------------
+- Important fix: after transcription the program failed in one step (an
+  attribute that did not exist), so the automatic mode (translate + burn)
+  stopped at the subtitle file. Fixed.
+- Added: a permanent check in check_release that catches any attribute that is
+  read and not defined on the class, so this defect does not come back.
 
-الجديد في v3.4.29
------------------
-- إصلاح مهم: فحص «البرنامج شغال» في المثبت كان مقلوب، فكان بيرفض التسطيب والبرنامج مش شغال أصلاً. بقى يسأل مرة واحدة ويوقف بس لما يلاقي نسخة شغالة فعلاً.
+New in v3.4.29
+--------------
+- Important fix: the "the program is running" check in the installer was
+  inverted, so it refused the installation while the program was not running at
+  all. It asks once now and stops only when it finds a copy that really is
+  running.
 
-الجديد في v3.4.28
------------------
-- إصلاح: أسماء الملفات في خطوات التثبيت بقت تتبع رقم النسخة الحالي (كانت لسه 3.4.26).
-- إصلاح: لو الحزمة اتبنت بس ما وصلتش الديسكتوب، البناء بيرجع كود فشل بدل ما يقول تمام.
-- إصلاح: تسطيب الحزمة بقى ينضّف اختصارات نسخة المصدر القديمة من قائمة ابدأ.
-- إصلاح: المشغّل بيمسح ملف الخطأ القديم من المكان القديم كمان، فما تبقاش أعطال وهمية.
-- إصلاح: المثبت بقى يعرف لو نسخة المصدر شغالة (pythonw + video_clean.py) ويقولك تقفلها.
+New in v3.4.28
+--------------
+- Fix: the file names in the installation steps follow the current version
+  number now (they were still 3.4.26).
+- Fix: if the package was built but did not reach the desktop, the build
+  returns a failure code instead of saying fine.
+- Fix: installing the package now cleans the old source copy's shortcuts out of
+  the Start menu.
+- Fix: the launcher deletes the old error file from the old place as well, so
+  there are no phantom failures.
+- Fix: the installer knows when the source copy is running (pythonw +
+  video_clean.py) and tells you to close it.
 
-الجديد في v3.4.27
------------------
-- إصلاح: لو الحزمة (نسخة الـexe) وقفت وقت الفتح، بقى بيظهر ديالوج بالسبب، والسبب بيتكتب في %LOCALAPPDATA%\SubFlow\logs\startup-error.txt بدل جوّه فولدر البرنامج.
-- إصلاح: بناء الحزمة بقى يفشل بصوت عالي لو مكتبة ناقصة، بدل ما يطلع حزمة ناقصة وتفشل عند أول تفريغ.
-- إصلاح: تسطيب الحزمة فوق النسخة العادية (أو العكس) بقى بيشيل ملفات النسخة التانية، فما يبقاش فيه خليط.
-- إصلاح: المثبت بيقولك تقفل البرنامج لو شغال، بدل ما يضرب خطأ في نص التسطيب.
-- إصلاح: زرار «المكتبات» مش بيظهر في نسخة الحزمة (كان بيفتح تاب فاضي).
-- إصلاح: قيد numpy اتشال، لأن مفيش أي كود بيستخدمه مباشرة ومكتبات 2026 بتتبني على numpy 2.
+New in v3.4.27
+--------------
+- Fix: if the package (the exe copy) stopped while opening, a dialog with the
+  reason appears now, and the reason is written to
+  %LOCALAPPDATA%\SubFlow\logs\startup-error.txt instead of inside the program
+  folder.
+- Fix: building the package fails loudly when a library is missing now, instead
+  of producing an incomplete package that fails at the first transcription.
+- Fix: installing the package over the ordinary copy (or the other way round)
+  removes the other copy's files now, so there is no mixture.
+- Fix: the installer tells you to close the program if it is running, instead
+  of throwing an error in the middle of the installation.
+- Fix: the "libraries" button does not appear in the package copy (it opened an
+  empty tab).
+- Fix: the numpy pin is gone, because no code uses it directly and the 2026
+  libraries are built on numpy 2.
 
-الجديد في v3.4.26
------------------
-- إصلاح: زرار «المكتبات» وزرار «صلّح الناقص» بيرجعوا يشتغلوا في كل الحالات (نجاح، فشل، ونافذة مش فتحت).
-- إصلاح: خطوات التثبيت في الملف ده بقت تغطي الـ Setup exe والزيب، وبتقول بالظبط إيه اللي بيتسطّب لوحده وإيه اللي بتعمله بإيدك.
+New in v3.4.26
+--------------
+- Fix: the "libraries" button and the "fix what is missing" button work again
+  in every case (success, failure, and a window that did not open).
+- Fix: the installation steps in this file cover the Setup exe and the zip now,
+  and say exactly what installs itself and what you do by hand.
 
+New in v3.4.25
+--------------
+- Fix: the question "delete the models, settings and logs?" takes y = delete and
+  n = keep now, exactly as the question is written.
+- Fix: if the program stopped after it opened, the launcher shows the reason it
+  stopped in a message (it never appeared at all in 3.4.24).
+- Fix: the launcher treats the Python launcher's exit codes (100, 106 and 107)
+  as "it never started" now, like the rest.
+- Fix: the "libraries" button is disabled during the tools installation too,
+  not only the "fix what is missing" button.
+- Fix: the kit check refuses any folder that is not the kit itself, so it does
+  not pass while it is checking something else.
 
+New in v3.4.24
+--------------
+- Fix: the "fix what is missing" button works (it used to fall into an internal
+  error while the installation window opened).
+- Fix: the launcher tries the registered Python path, the install folders and
+  pythonw before pyw, so the English pyw dialog comes up last of all.
+- Fix: the package installer deletes the old shortcuts like the ordinary
+  installer does.
+- Fix: the start failure message comes once (it used to appear twice).
+- Fix: setup.bat copies README.txt, and the uninstaller asks before deleting the
+  data.
 
-الجديد في v3.4.25
------------------
-- إصلاح: سؤال «تمسح الموديلات والإعدادات واللوجات؟» بقى y = يمسح وn = يسيب، زي ما السؤال مكتوب بالظبط.
-- إصلاح: لو البرنامج وقف بعد ما فتح، المشغّل بيعرض سبب الوقوف في رسالة (مكانتش بتظهر خالص في 3.4.24).
-- إصلاح: المشغّل بقى يعتبر رموز خروج مشغّل بايثون (100 و106 و107) «مبدأش» زي الباقي.
-- إصلاح: زرار «المكتبات» بيتقفل كمان وقت تثبيت الأدوات، مش زرار «صلّح الناقص» بس.
-- إصلاح: فحص الكيت بيرفض أي فولدر مش الكيت نفسه، فما يعديش وهو بيفحص حاجة تانية.
+New in v3.4.23
+--------------
+- Fix: if the program stopped after it opened, the launcher shows the reason
+  once instead of opening it four times and saying "Python is not there".
+- Fix: the "fix what is missing" button stays usable after the installation
+  window: the button releases itself as soon as the window closes.
+- Fix: the uninstaller deletes itself last, cleans the registry before any
+  failure check, and the models, settings and logs are removed only if you
+  answered y (and its question takes y = delete and n = keep now).
 
-الجديد في v3.4.24
------------------
-- إصلاح: زرار «صلّح الناقص» بقى شغال (كان بيقع في خطأ داخلي وقت فتح نافذة التثبيت).
-- إصلاح: المشغّل بيجرّب مسار بايثون المسجّل وفولدرات التنصيب وpythonw قبل pyw، فديالوج pyw الإنجليزي ما بيطلعش غير في الآخر خالص.
-- إصلاح: مثبت الحزمة بيمسح الاختصارات القديمة زي المثبت العادي.
-- إصلاح: رسالة فشل البدء بقت مرة واحدة (كانت بتظهر مرتين).
-- إصلاح: setup.bat بينسخ README.txt، وإلغاء التثبيت بقى يسأل قبل مسح البيانات.
+New in v3.4.22
+--------------
+- Fix: the uninstaller no longer deletes the whole folder in one blow: it
+  deletes the program's files one at a time, and asks on its own about the
+  models, settings and logs.
+- Fix: "fix what is missing" installs the required packages only now, not the
+  optional ones (demucs was pulling torch at about 2.5 GB).
+- Fix: if ffmpeg is missing, "fix what is missing" opens a visible window that
+  installs it while you watch the progress.
+- Fix: the installer deletes the old shortcuts that point at an old copy.
 
-الجديد في v3.4.23
------------------
-- إصلاح: لو البرنامج وقف بعد ما فتح، المشغّل بيعرض سبب الوقف مرة واحدة بدل ما يفتحه أربع مرات ويقول «بايثون مش موجود».
-- إصلاح: زرار «صلّح الناقص» بيفضل شغال بعد نافذة التثبيت: الزرار بيفكّ نفسه أول ما النافذة تقفل.
-- إصلاح: إلغاء التثبيت بيمسح نفسه آخر حاجة، وبيعمل تنظيف السجل قبل أي فحص فشل، والموديلات/الإعدادات/اللوجات بتتشال بس لو رديت y (وسؤالها بقى y = يمسح وn = يسيب).
+New in v3.4.21
+--------------
+- Fix: the "check" tab counts ffmpeg as a real gap now (it used to say everything
+  was fine while it was missing).
+- Fix: separating the music is optional in the check tab now, not a red gap that
+  asks for torch to be installed.
+- Fix: with ffmpeg missing, the "fix what is missing" button opens a visible
+  window that installs ffmpeg and the libraries while you see the progress and
+  the permission request.
+- Fix: the libraries page in the exe copy has its buttons disabled with the
+  reason written beside them (pip inside the package breaks the run).
+- Fix: the "fix the console window" shortcut writes the shortcut path right now
+  even when the user name has a space in it.
+- Fix: the installation description says exactly what gets installed: the
+  libraries from the installer, and ffmpeg from setup.bat or from "fix what is
+  missing".
 
-الجديد في v3.4.22
------------------
-- إصلاح: إلغاء التثبيت ما بقاش يمسح الفولدر كله بضربة واحدة: بيمسح ملفات البرنامج واحدة واحدة، وبيسأل لوحده عن الموديلات والإعدادات واللوجات.
-- إصلاح: «صلّح الناقص» بقى يثبت المطلوب بس، مش الاختياري (demucs كان بيسحب torch بحوالي 2.5 جيجا).
-- إصلاح: لو ffmpeg ناقص، «صلّح الناقص» بيفتح نافذة ظاهرة بتثبته وانت شايف التقدم.
-- إصلاح: المثبت بيمسح الاختصارات القديمة اللي بتشاور على نسخة قديمة.
+New in v3.4.20
+--------------
+- Fix: the uninstaller does not delete a folder called SubFlow on your desktop.
+- Fix: the ordinary copy's installer installs the libraries only now, and does
+  not run winget inside it (ffmpeg has its own way).
+- Fix: if winget installed ffmpeg but the PATH is still the old one, the program
+  says "it downloaded, close and open" instead of saying it failed.
+- Fix: the check tab shows demucs as optional, like ffsubsync.
+- Fix: building the kit verifies ffmpeg before the installer even in
+  --installer-only mode, and the version comparison is numeric now.
 
-الجديد في v3.4.21
------------------
-- إصلاح: تاب «الفحص» بقى يعتبر ffmpeg نقص حقيقي (كان بيقول كل حاجة تمام وهو ناقص).
-- إصلاح: فصل الموسيقى بقى اختياري في تاب الفحص، مش نقص أحمر يطلب تثبيت torch.
-- إصلاح: زرار «صلّح الناقص» لو ffmpeg ناقص بيفتح نافذة ظاهرة بتثبت ffmpeg والمكتبات، وانت شايف التقدم وطلب الصلاحيات.
-- إصلاح: صفحة المكتبات في نسخة الـexe أزرارها مقفولة ومكتوب السبب (pip جوّه الحزمة بيكسر التشغيل).
-- إصلاح: اختصار «إصلاح نافذة الكونسول» بقى يكتب مسار الاختصار صح حتى لو فيه مسافة في اسم المستخدم.
-- إصلاح: وصف التسطيب بقى يقول بالظبط إيه اللي بيتثبت: المكتبات من المثبت، وffmpeg من setup.bat أو من «صلّح الناقص».
+New in v3.4.19
+--------------
+- Fix: the build kit copied the package installer to the desktop with an old
+  value for the variable, so the installer was not copied at all and the last
+  message said two. Fixed with clear paths instead of blocks.
+- Fix: the version number in BUILD.bat is read the way cmd understands it
+  (findstr) instead of Python commands with nested brackets.
+- Fix: the ordinary copy's installer runs bootstrap.py after copying the files,
+  so the libraries and ffmpeg are prepared by the installer itself instead of
+  the first run saying "ffmpeg is not in PATH".
+- Fix: the package installer does not delete settings.json unless you chose to
+  delete your files, and it removes its own app.ico.
+- Fix: setup.bat does not delete a folder called SubFlow on your desktop; it
+  removes only its own shortcut and its own Start menu folder.
+- Fix: the "sync with the video" button in the package is disabled with a note
+  beside it saying it is not available, instead of failing and telling you to
+  install ffsubsync with no Python.
+- Fix: the check tab no longer counts demucs as missing in the package (it is
+  not part of it by choice).
+- Fix: bootstrap makes sure Python 3.11 works before it tries to install it, and
+  it no longer installs customtkinter or demucs.
+- Fix: text with an ffmpeg path in the README carried wrong control bytes;
+  fixed.
+- Fix: ffmpeg downloads from version 9.1 exactly, and if the download fails it
+  waits 18 seconds and tries again.
 
-الجديد في v3.4.20
------------------
-- إصلاح: إلغاء التثبيت ما بيمسحش فولدر اسمه SubFlow على الديسكتوب بتاعك.
-- إصلاح: مثبت النسخة العادية بقى يثبت المكتبات بس، وما بيشغّلش winget جواه (ffmpeg ليه طريقه لوحده).
-- إصلاح: لو winget ثبّت ffmpeg بس الـPATH لسه قديم، البرنامج بقول «اتنزّل، اقفل وافتح» بدل ما يقول فشل.
-- إصلاح: تاب الفحص بقى يعرض demucs كاختياري زي ffsubsync.
-- إصلاح: بناء الكيت بقى يتحقق من ffmpeg قبل المثبت حتى في وضع --installer-only، ومقارنة النسخ بقت رقمية.
+New in v3.4.18
+--------------
+- Important fix in the build kit: the version number was read before Python was
+  found, so it came out empty and the build stopped. It is read after Python is
+  found now, and the kit makes sure itself that the version number is one number
+  in every file.
+- The kit ships the installation files under fixed names (SubFlow.nsi and
+  SubFlow_bundle.nsi) now, and the build refers to them through variables, so it
+  cannot ask for a file that is not there.
+- ffmpeg downloads from a fixed version (9.1) and the build checks its size and
+  its fingerprint (sha256) before it goes on, and tries a second time if the
+  download failed.
+- setup.bat and check-tools.bat: the Python path and its arguments are separate
+  now, so both "py -3.11" and a path with a space in it (like C:\Program Files)
+  work.
+- Package installer: the uninstaller does not delete settings.json or the data
+  folder if you chose to keep them.
+- The package ships without torch and demucs now (about 900 MB saved), and the
+  "separate the music" button is disabled and says why instead of failing.
+- The "check" tab relies on the same "the model is already downloaded" test the
+  rest of the program uses.
+- The tools check no longer says "Python is not there" while it is running on
+  Python 3.11 itself.
+- The "sync with the video" button inside the package uses the internal work
+  mode now instead of opening a second window.
 
-الجديد في v3.4.19
------------------
-- إصلاح: كيت البناء كان بيتنسخ منه مثبت الحزمة على الديسكتوب بقيمة قديمة للمتغير، فالمثبت ما كانش بيتنسخ أصلاً ورسالة الآخر كانت بتقول اتنين. اتصلح بمسارات واضحة بدل البلوكات.
-- إصلاح: رقم النسخة في BUILD.bat بقى بيتقرأ بطريقة cmd بتفهمها (findstr) بدل أوامر بايثون متداخلة الأقواس.
-- إصلاح: مثبت النسخة العادية بقى يشغّل bootstrap.py بعد نسخ الملفات، فالمكتبات وffmpeg بيتجهزوا من المثبت نفسه بدل ما أول تشغيل يقول «ffmpeg مش في PATH».
-- إصلاح: مثبت الحزمة بقى ما يمسحش settings.json غير لو اخترت مسح ملفاتك، وبيشيل app.ico بتاعه.
-- إصلاح: setup.bat بقى ما يمسحش فولدر اسمه SubFlow على الديسكتوب بتاعك، بيشيل اختصاره هو بس وفولدر قائمة ابدأ بتاعه.
-- إصلاح: زرار «زامن مع الفيديو» في الحزمة مقفول ومكتوب جنبه إنه مش متاح، بدل ما يفشل ويقول ثبّت ffsubsync من غير بايثون.
-- إصلاح: تاب الفحص ما بقاش يعتبر demucs ناقص في الحزمة (هو مش جزء منها بالاختيار).
-- إصلاح: bootstrap بقى يتأكد إن بايثون 3.11 شغال قبل ما يحاول يثبته، وما بقاش يثبت customtkinter ولا demucs.
-- إصلاح: نص فيه مسار ffmpeg كان فيه بايتات تحكم غلط في README، واتصلح.
-- إصلاح: ffmpeg بينزل من نسخة 9.1 بالظبط، ولو فشل التنزيل بيستنى 18 ثانية ويحاول تاني.
+New in v3.4.17
+--------------
+- Fix: detecting a downloaded model makes sure the model file itself is there,
+  not only the folder, so a cancelled download does not count as complete.
+- Fix: the program does not write an internal key into settings.json, and writes
+  settings only if it is the copy that is really running.
+- Fix: the "run on" box is wider so the longest name shows in full.
 
-الجديد في v3.4.18
------------------
-- إصلاح مهم في كيت البناء: رقم النسخة كان بيتقرأ قبل ما بايثون يتلاقى، فكان بيطلع فاضي والبناء بيقف. بقى بيتقرأ بعد ما بايثون يتلاقى، والكيت بيتأكد بنفسه إن رقم النسخة في كل الملفات واحد.
-- الكيت بقى بيشحن ملفات التسطيب بأسماء ثابتة (SubFlow.nsi وSubFlow_bundle.nsi)، والبناء بيشاور عليهم بمتغيرات، فمستحيل يطلب ملف مش موجود.
-- ffmpeg بينزل من نسخة محددة (9.1) والبناء بيتأكد من حجمها وبصمتها (sha256) قبل ما يكمل، وبيحاول تاني مرة لو التنزيل فشل.
-- setup.bat وcheck-tools.bat: مسار بايثون ومعاملاته بقوا منفصلين، فـ«py -3.11» والمسار اللي فيه مسافة (زي C:\Program Files) الاتنين شغالين.
-- مثبت الحزمة: إلغاء التثبيت ما بيمسحش settings.json ولا فولدر البيانات لو اخترت تسيبها.
-- الحزمة بقت من غير torch وdemucs (توفير حوالي 900 ميجا)، وزرار «افصل الموسيقى» بيتقفل ويقول السبب بدل ما يفشل.
-- تاب «الفحص» بقى بيعتمد على نفس اختبار «الموديل اتنزّل خلاص» اللي بقية البرنامج بيستخدمه.
-- فحص الأدوات مبقى يقول «بايثون مش موجود» وهو أصلاً شغال على بايثون 3.11.
-- زرار «زامن مع الفيديو» جوه الحزمة بقى بيستخدم مود الشغل الداخلي بدل ما يفتح نافذة تانية.
+New in v3.4.16
+--------------
+- Fix: the program finds the large model in the cache (the folder is named
+  large-v3, not large).
+- Fix: the "run on" choice really falls back to the processor when the value is
+  not known, and resets the box.
+- Fix: the "Settings" line in the log shows the values that were read and the
+  final values now.
+- Fix: if settings.json carries a BOM or is not valid JSON, the program reads it
+  right or falls back to the default without falling over.
+- Fix: if another copy of the program is running, the copy that closes exits
+  before any save, so it does not write its settings over the other one's.
+- Clearer naming: "graphics card" is "graphics card (CUDA)" now, so it is clear
+  it is for NVIDIA.
 
-الجديد في v3.4.17
------------------
-- إصلاح: كشف الموديل المتنزّل بقى بيتأكد إن ملف الموديل نفسه موجود، مش الفولدر بس، فتنزيل اتلغى ما بيتحسبش مكتمل.
-- إصلاح: البرنامج ما بيكتبش مفتاح داخلي في settings.json، وما بيكتبش إعدادات إلا لو هو النسخة اللي شغالة فعلاً.
-- إصلاح: صندوق «التشغيل على» بقى أعرض عشان أطول اسم يبان كامل.
+New in v3.4.15
+--------------
+- The pre-start check counts the model's size only if it has not downloaded yet
+  (not every time), and the details say that the first download cannot be
+  cancelled.
 
-الجديد في v3.4.16
------------------
-- إصلاح: البرنامج بقى يلاقي موديل large في الكاش (اسم الفولدر large-v3 مش large).
-- إصلاح: اختيار «التشغيل على» بيرجع للمعالج فعلاً لو القيمة مش معروفة، ويعيد ضبط الصندوق.
-- إصلاح: سطر «Settings» في اللوج بقى بيوضّح القيم اللي اتقرت والقيم النهائية.
-- إصلاح: settings.json لو فيه BOM أو مش JSON صحيح، البرنامج بيقراه صح أو يرجع للافتراضي من غير ما يقع.
-- إصلاح: لو نسخة تانية من البرنامج شغالة، النسخة اللي بتقفل بتخرج قبل أي حفظ، فما بتكتبش إعداداتها فوق إعدادات التانية.
-- تسمية أوضح: «كارت الشاشة» بقت «كارت الشاشة (CUDA)» عشان تبان إنها للنVIDIA.
+New in v3.4.14
+--------------
+- A third quality choice: "the most accurate, very slow (large model)". It is
+  about 2.9 GB and downloads the first time, on the processor it is slower than
+  the video is long, and it is the most accurate in Arabic. The default is still
+  small as it was.
+- A new choice beside the quality: "run on" - automatic / processor / graphics
+  card.
+  - Processor: exactly as it was.
+  - Automatic: it tries an NVIDIA card if there is one, and if there is none or
+    there is a problem it falls back to the processor on its own with no error
+    message.
+  - Graphics card: needs an NVIDIA card with CUDA 12 and cuDNN. Your current
+    machine is a processor with a Radeon integrated card, so there is no NVIDIA
+    card, and this choice will fall back to the processor and tell you so.
+- The pre-start check counts the model's size as well now, so it does not tell
+  you the space is enough and then the download fails.
+- Fix: if the transcription tab stopped in the middle, the buttons and the bar
+  do not stay hung now, and the error message appears.
+- Fix: the AVX message appears only if the processor really does not support AVX
+  now. If the problem is a missing Windows component (Visual C++) a message says
+  so.
+- Fix: the subtitle editor opens srt files in UTF-16 or ANSI encoding now, and
+  ass files.
 
-الجديد في v3.4.15
------------------
-- الفحص قبل التشغيل بيحسب حجم الموديل بس لو لسه ما نزلش (مش كل مرة)، والتفاصيل بتقول إن أول تنزيل مش ممكن يتلغي.
+New in v3.4.13
+--------------
+- Fix: the ass file's colour, splitting long lines, the shortcuts are in the
+  visible tab only now, and the subtitle editor opens UTF-16 and ass.
 
-الجديد في v3.4.14
------------------
-- خيار جودة تالت: «الأدق، بطيء جدًا (موديل large)». حجمه حوالي 2.9 جيجا بينزل أول مرة، وعلى المعالج أبطأ من طول الفيديو، وهو الأدق في العربي. الافتراضي لسه small زي ما هو.
-- خيار جديد جنب الجودة: «التشغيل على» — تلقائي / المعالج / كارت الشاشة.
-  - المعالج: زي ما كان بالظبط.
-  - تلقائي: بيجرب كارت NVIDIA لو موجود، ولو مش موجود أو فيه مشكلة بيرجع للمعالج لوحده من غير أي رسالة خطأ.
-  - كارت الشاشة: محتاج كارت NVIDIA مع CUDA 12 وcuDNN. جهازك الحالي معالج بكارت مدمج Radeon، فمفيش كارت NVIDIA، والاختيار ده هيرجع للمعالج ويقول لك كده.
-- الفحص قبل التشغيل بقى بيحسب حجم الموديل كمان، فما بيقولكش المساحة كفاية وبعدين التنزيل يفشل.
-- إصلاح: لو تاب التفريغ وقف في النص، الزراير والشريط ما بقوش يفضلوا معلّقين، ورسالة الخطأ بتظهر.
-- إصلاح: رسالة AVX بقت بتظهر بس لو المعالج فعلاً مش بيدعم AVX. لو المشكلة مكوّن ويندوز ناقص (Visual C++) بتظهر رسالة تقول كده.
-- إصلاح: محرر الترجمة بقى بيفتح ملفات srt بترميز UTF-16 أو ANSI، وملفات ass.
+New in v3.2.1
+-------------
+- The card and field borders are clearer (they were 1.4:1 and are 2.1:1 for the
+  card and 2.1:1 for the field, hover 3.0:1, focus 6.5:1).
 
-الجديد في v3.4.13
------------------
-- إصلاح: لون ملف ass، تقسيم السطور الطويلة، الاختصارات بقت في التاب الظاهر بس، ومحرر الترجمة بيفتح UTF-16 وass.
+New in v3.2.0
+-------------
+- Every tab is split into cards: each group has a frame and a small title above
+  it, so it is clear where everything is.
+- Three colour levels in dark mode: the program background, the card, and the
+  field inside the card. The borders are clearer.
+- The selected tab is in the teal colour with a line under it now, not a filled
+  box.
+- Field borders show on hover and on typing (the teal colour).
+- The video drop area shows as a field inside the card.
+- Still to do: the dotted focus frame on the tab name, and switching draws the
+  new page before it finishes.
 
-الجديد في v3.2.1
------------------
-- حدود الكروت والخانات بقت أوضح (كانت 1.4:1 وبقت 2.1:1 للكارت و2.1:1 للخانة، والمرور 3.0:1، والتركيز 6.5:1).
+New in v3.1.1
+-------------
+- Fix: the dotted focus frame was drawn on the selected tab's name and looked
+  like a strike through the letters. Removed altogether.
+- Fix: switching between tabs draws the new page completely before the switch
+  finishes, so there is no moment with an empty page.
+- All six tabs are built once at opening, and switching between them shows a
+  page that is ready rather than building it again.
 
-الجديد في v3.2.0
------------------
-- كل تاب اتقسم لكروت: كل مجموعة ليها إطار وعنوان صغير فوقها، فبقى واضح فين كل حاجة.
-- تلات مستويات لون في الوضع الغامق: خلفية البرنامج، الكارت، والحقل جوه الكارت. الحدود بقت أوضح.
-- التاب المختار بقى بلون الأزرق المخضر وتحته شرطة، مش صندوق مليان.
-- حدود الحقول بتبيّن عند المرور وعند الكتابة (لون الأزرق المخضر).
-- منطقة سحب الفيديو بقت باينة كحقل جوه الكارت.
-- لسه: إصلاح إطار التركيز المنقّط على اسم التاب، والتبديل بيرسم الصفحة الجديدة قبل ما يخلص.
+New in v3.1.0
+-------------
+- Dark mode is closer to black and easier on the eye: background #0b0b0c,
+  surface #151517, text #e6e1de (not pure white), secondary text #a8a2a3.
+- The font is bigger: 11 to 13, 12 to 14, 13 to 15, 16 to 19, 19 to 23, 24 to
+  29, and the row, button, field and tab bar heights grew with it.
+- The inner icons are bigger: the checkbox 18px, and the combobox and spinbox
+  arrows 14px.
+- Secondary buttons have a clear 1px border now, and the field and combobox
+  borders are clearer.
+- Any tab longer than the screen scrolls on its own now instead of being cut,
+  and the bar appears only when it needs to.
+- Fix: the selected tab's text was cut at the bottom.
 
-الجديد في v3.1.1
------------------
-- إصلاح: إطار التركيز المنقّط كان بيترسم على اسم التبويب المختار ويبان كأنه شطب على الحروف. اتشال خالص.
-- إصلاح: التبديل بين التبويبات بقى بيرسم الصفحة الجديدة بالكامل قبل ما التبديل يخلص، عشان مايبقاش فيه لحظة الصفحة فيها فاضية.
-- التبويبات الستة كلها بتتبني مرة واحدة عند الفتح، والتبديل بينها بيعرض صفحة جاهزة مش بيبنيها من جديد.
+New in v3.0.4
+-------------
+- The interface layer is rebuilt on the standard tkinter/ttk: no CustomTkinter
+  at all.
+- Every element with its colour and font at creation time, and a full dark
+  theme.
+- The tabs are six as they were, and ttk.Notebook is what manages the showing.
+- Tahoma for the interface, and the titles in Bold.
+- Drag and drop works on a tkinterdnd2 window when it is there.
 
-الجديد في v3.1.0
------------------
-- الوضع الغامق بقى أسيل للأسود وأريح للعين: خلفية #0b0b0c، سطح #151517، نص #e6e1de (مش أبيض صافي)، ونص ثانوي #a8a2a3.
-- الخط أكبر: 11→13، 12→14، 13→15، 16→19، 19→23، 24→29، وكبر معاه ارتفاع الصفوف والأزرار والخانات وشريط التبويبات.
-- الأيقونات الداخلية أكبر: مربع الاختيار 18px، وأسهم الـcombobox والـspinbox 14px.
-- الأزرار الثانوية بقى لها حد 1px واضح، وحدود الخانات والـcombobox أوضح.
-- أي تبويب أطول من الشاشة بقى بيسكرول لوحده بدل ما يتقص، والشريط بيظهر لما يحتاجه بس.
-- إصلاح: نص التبويب المختار كان مقصوص من تحت.
+New in v2.2.3
+-------------
+- Fix: the program could refuse to open if an old process held the lock with no
+  window. The lock is checked now: if the old copy's window is there it is
+  brought to the front, and if it is not there the lock is released and the new
+  one takes its place.
+- The window appears whatever happens: a safety timer shows it if the build was
+  late, and any error appears inside the program instead of preventing it from
+  opening.
+- The program makes sure it really exited when the window closes.
 
-الجديد في v3.0.4
------------------
-- طبقة الواجهة اتعادت على tkinter/ttk القياسي: مفيش CustomTkinter خالص.
-- كل عنصر بلونه وخطه وقت الإنشاء، وثيم غامق كامل.
-- التبويبات ستة زي ما هي، وttk.Notebook هو اللي بيدير الإظهار.
-- خط Tahoma للواجهة، والعناوين Bold.
-- السحب والإفلات شغال على نافذة tkinterdnd2 لما تكون موجودة.
+New in v2.2.2
+-------------
+- The flicker fix: all six tabs are built once before the window appears
+  (withdraw then deiconify), and switching is raising a page only now: zero new
+  elements, and under 10 ms.
+- The tab bar updates after the page appears, not before it.
+- The "video tools" tab is deleted altogether.
 
-الجديد في v2.2.3
------------------
-- إصلاح: البرنامج كان ممكن يرفض يفتح لو فيه عملية قديمة ماسكة القفل من غير نافذة. دلوقتي القفل بيتفحص: لو النسخة القديمة نافذتها موجودة بتتجاب قدام، ولو مش موجودة بيتقفل وبياخد مكانه.
-- النافذة بتظهر مهما حصل: فيه مؤقت أمان بيعرضها لو البناء اتأخر، وأي خطأ بيظهر جوه البرنامج بدل ما يمنع الفتح.
-- البرنامج بيتأكد إنه خرج فعلًا لما النافذة تتقفل.
+New in v2.2.1
+-------------
+- Fix: the tab content was placed at a small size in the top-left corner on
+  Windows, so the tabs looked empty. The pages take the full size of the tab
+  area now, and the placing waits until the window takes its real size.
+- Built-in diagnosis: if a tab failed to build, red text appears inside it
+  instead of it staying empty, and the log writes the Python version, the tk
+  version, the screen size and the actual font, and a line per tab with its size
+  and how many elements it has.
 
-الجديد في v2.2.2
------------------
-- إصلاح الرمشة: التبويبات الستة بتتبني كلها مرة واحدة قبل ما النافذة تظهر (withdraw ثم deiconify)، والتبديل بقى رفع صفحة بس: صفر عناصر جديدة، والزمن أقل من 10 مللي.
-- شريط التبويبات بيتحدّث بعد ما الصفحة تظهر، مش قبله.
-- حذف تبويب «أدوات الفيديو» بالكامل.
+New in v2.2.0
+-------------
+- A new "video tools" tab: format conversion (mp4/webm/mkv/avi and audio
+  mp3/wav/m4a/ogg), compression, and trimming - with a progress bar and cancel.
+- Exporting subtitles in more formats from the "subtitle editor" tab: VTT, ASS,
+  Word (docx) and PDF, beside srt/txt.
+- The "remove background noise" choice in the transcription tab (off by default)
+  runs highpass + afftdn before transcription.
+- Moving between tabs needs no redrawing at all now, and the first page draws
+  completely from the first moment.
 
-الجديد في v2.2.1
------------------
-- إصلاح: محتوى التبويبات كان بيتحط بمقاس صغير في ركن الشمال على ويندوز، فكانت التبويبات تبان فاضية. دلوقتي الصفحات بتاخد مقاس منطقة التبويبات بالكامل، والحط بيستنى لحد ما الشباك ياخد مقاسه الحقيقي.
-- تشخيص مدمج: لو تاب فشل بناؤه بيظهر نص أحمر جواه بدل ما يفضل فاضي، والسجل بيكتب إصدار بايثون ونسخة tk ومقاس الشاشة والخط الفعلي، وسطر لكل تاب فيه مقاسه وعدد عناصره.
+New in v2.1.7
+-------------
+- Moving between tabs needs no redrawing now: the pages are built once and
+  stacked on each other, and switching is raising and lowering only (it used to
+  take apart and mount all the pages with every press). The state stays as it
+  was.
+- Saving the last tab is delayed by 800 ms now, not a file write with every
+  press.
+- The subtitle table is dark in night mode and light in light mode, with the
+  table header and the scrollbar.
 
-الجديد في v2.2.0
------------------
-- تاب جديد «أدوات الفيديو»: تحويل الصيغة (mp4/webm/mkv/avi وصوت mp3/wav/m4a/ogg)، ضغط، وقص — بشريط تقدم وإلغاء.
-- تصدير الترجمة بصيغ زيادة من تاب «تحرير الترجمة»: VTT و ASS و Word (docx) و PDF، جنب srt/txt.
-- خيار «شيل ضوضاء الخلفية» في تاب التفريغ (مقفول افتراضيًا) بيشغّل highpass + afftdn قبل التفريغ.
-- التنقل بين التبويبات بقى من غير إعادة رسم خالص، والصفحة الأولى بترسم كاملة من أول لحظة.
+New in v2.1.6
+-------------
+- Two rows wider than the window are split: the three Subtitle Edit buttons in
+  transcription (1043 px), and the three open buttons in the burn (1016 px) -
+  each is two lines now.
 
-الجديد في v2.1.7
------------------
-- التنقل بين التبويبات بقى من غير إعادة رسم: الصفحات بتتبني مرة واحدة وبتتحط فوق بعض، والتبديل رفع/تنزيل بس (كان بيفك ويركّب الصفحات كلها مع كل دوسة). الحالة بتفضل زي ما هي.
-- حفظ التاب الأخير بقى مؤجل 800 مللي، مش كتابة ملف مع كل دوسة.
-- جدول الترجمة بقى غامق في الوضع الليلي وفاتح في الفاتح، مع رأس الجدول والـscrollbar.
+New in v2.1.5
+-------------
+- The ffmpeg path in the check tab is shortened (C:\...\bin\ffmpeg.exe) and the
+  full path is in a tooltip on hover.
+- A 14 pixel margin for every row, and 12 for the tab bar.
+- The window width is capped at 1060 px whatever the content is (it used to
+  take a saved width larger than that from old settings).
 
-الجديد في v2.1.6
------------------
-- تقسيم صفين كانوا أوسع من الشباك: أزرار Subtitle Edit التلاتة في التفريغ (1043 بكسل)، وأزرار الفتح التلاتة في الحرق (1016 بكسل) — بقوا سطرين لكل واحد.
+New in v2.1.4
+-------------
+- Fix for Arabic text being cut: every title's width is computed with its real
+  font size (it used to be computed at size 12 for everything, so a 20pt title
+  was cut).
+- A 10 pixel margin on every row that fills the width, so no text is stuck to
+  the window edge in Arabic or English.
+- The drop box went back to its natural height (it had become a thin strip
+  because the height is in pixels, not lines).
+- The transcription tab fits on a 768 pixel high screen now without any element
+  being crowded.
+- After downloading the interface library, the program reloads the interface in
+  the same run, and if that fails it restarts itself on its own.
 
-الجديد في v2.1.5
------------------
-- مسار ffmpeg في تاب الفحص بقى مختصر (C:\...\bin\ffmpeg.exe) والمسار الكامل في تلميح على الماوس.
-- هامش 14 بكسل لكل صف، و12 لشريط التبويبات.
-- عرض الشباك محدود بـ 1060 بكسل مهما كان المحتوى (كان بياخد عرض محفوظ أكبر من إعدادات قديمة).
+New in v2.1.3
+-------------
+- The shortcut opens the program with pythonw.exe (with no black command
+  window), and finding Python is from the registry, then py, then where, then
+  the usual paths.
+- If Python is not installed: the installer says so clearly and does not make a
+  shortcut, instead of opening a console.
+- If the interface library is not there, the program asks to download it with a
+  clear message and a retry button, and does not open with an old interface in
+  silence.
+- run.bat is a fallback only now, and its first line says so.
 
-الجديد في v2.1.4
------------------
-- إصلاح قطع النصوص في العربي: عرض كل عنوان بيتحسب بمقاس خطه الحقيقي (كان بيتحسب بمقاس 12 لكل حاجة، فعنوان 20pt كان بيتقطع).
-- هامش 10 بكسل لكل صف بيملأ العرض، فمفيش نص ملزوق في حرف الشباك في العربي أو الإنجليزي.
-- مربع السحب رجع لطوله الطبيعي (كان بقى شريط رفيع لأن الارتفاع بالبكسل مش بالسطور).
-- تاب التفريغ بقى يدخل في شاشة 768 بكسل ارتفاع من غير ما أي عنصر يتزحم.
-- بعد تنزيل مكتبة الواجهة، البرنامج بيعيد تحميل الواجهة في نفس التشغيل، ولو فشل بيعيد تشغيل نفسه تلقائيًا.
+New in v2.1.2
+-------------
+- Better colour contrast: slightly darker grey text in light mode, and darker
+  blue in night mode (all of it above the WCAG 4.5:1 line).
 
-الجديد في v2.1.3
------------------
-- الاختصار بيفتح البرنامج بـ pythonw.exe (من غير نافذة أوامر سودا)، وكشف بايثون بقى من الريجستري ثم py ثم where ثم المسارات المعتادة.
-- لو بايثون مش متسطّب: المثبّت بيقول كده بوضوح ومبيعملش اختصار، بدل ما يفتح كونسول.
-- لو مكتبة الواجهة مش موجودة، البرنامج بيطلب تنزيلها برسالة واضحة وزرار إعادة محاولة، ومش بيفتح بواجهة قديمة بصمت.
-- run.bat بقى وضع احتياطي بس، ومكتوب كده في أول سطر.
+New in v2.1.1
+-------------
+- The first run has a progress bar now: it checks every package, skips the one
+  that is there, and downloads the missing one with no console.
+- If the download failed it says so and opens the program with whatever is
+  available.
 
-الجديد في v2.1.2
------------------
-- تحسين تباين الألوان: نص رمادي أغمق شوية في الوضع الفاتح، وأزرق أغمق في الوضع الليلي (كله فوق حد WCAG 4.5:1).
+New in v2.1.0
+-------------
+- A completely new interface (CustomTkinter): modern tabs, rounded buttons, soft
+  edges, a real night mode.
+- One primary button in every tab in a distinct colour, the rest are grey
+  secondary buttons, and cancel is always grey.
+- Every button takes the width of its text exactly, so no text is cut in any
+  button in either language.
+- The settings rows are [title][value] now and the direction flips right:
+  Arabic from the right, English from the left.
+- The ffmpeg path in the "check" tab shows in full now without riding over what
+  is beside it.
+- The choice lists expand to their widest value, so no text is cut inside the
+  list.
+- Drag and drop works as it was with the new interface.
+- The same engine: transcription, translation, burn, check and log exactly as in
+  v2.0.2.
 
-الجديد في v2.1.1
------------------
-- أول تشغيل بقى بشريط تقدم: بيفحص كل حزمة، ولو موجودة بيتخطاها، ولو ناقصة بينزّلها من غير كونسول.
-- لو التنزيل فشل بيقول كده ويفتح البرنامج بأي حاجة متاحة.
+New in v2.0.2
+-------------
+- The program opens in the saved language from the first moment (the settings
+  load before the interface is built).
+- Every choice list follows the interface language: quality, transcription
+  language, "also translate to", burn colour, subtitle position, font, and the
+  translation engine.
+- The language names are translated now: each name appears in the interface's
+  own language with the English name beside it - Arabic, English, Korean,
+  Japanese.
 
-الجديد في v2.1.0
------------------
-- واجهة جديدة بالكامل (CustomTkinter): تبويبات حديثة، أزرار مدورة، حواف ناعمة، وضع ليلي حقيقي.
-- زرار أساسي واحد في كل تبويب بلون مميز، والباقي أزرار ثانوية رمادية، والإلغاء رمادي دايمًا.
-- كل زرار بياخد عرض نصه بالظبط، فمفيش نص مقطوع في أي زرار في اللغتين.
-- صفوف الإعدادات بقت [عنوان][قيمة] والاتجاه بيتقلب صح: عربي من اليمين، إنجليزي من الشمال.
-- مسار ffmpeg في تبويب «الفحص» بقى بيتعرض كامل من غير ما يركب على اللي جنبه.
-- قوايم الاختيار بتتوسع على أوسع قيمة فيها، فمفيش نص مقطوع جوه القايمة.
-- السحب والإفلات شغال زي ما هو مع الواجهة الجديدة.
-- نفس المحرك: التفريغ والترجمة والحرق والفحص والسجل زي v2.0.2 بالحرف.
+New in v2.0.1
+-------------
+- A new choice in the "transcription" tab: "open the output folder on its own
+  when it finishes" (on by default, and it is saved).
+- Text shown at run time (the status line and the progress) changes with the
+  interface language straight away, not only the fixed text.
+- The log is always in English whatever the interface language is (easier to
+  search and to support).
+- Fix: in automatic mode with a Japanese or Korean video, the line splitting
+  rules were applied with the Arabic rules.
+- Fix: the burn font is picked from the subtitle file's contents (Yu Gothic for
+  Japanese, Malgun Gothic for Korean, Arial for Arabic and English).
+- Fix: Google translation was being switched off in automatic mode when the pair
+  was not in the Argos tables.
+- The burn progress bar moves now instead of standing still at 100%.
 
-الجديد في v2.0.2
------------------
-- البرنامج بيفتح باللغة المحفوظة من أول لحظة (الإعدادات بتتحمل قبل بناء الواجهة).
-- كل قوايم الاختيار بتتبع لغة الواجهة: الجودة، لغة التفريغ، «كمان ترجم لـ»، لون الحرق، مكان الترجمة، الخط، ومحرك الترجمة.
-- أسماء اللغات بقت مترجمة: عربي/Arabic، إنجليزي/English، كوري/Korean، ياباني/Japanese.
+Features of the previous major release
+--------------------------------------
+- A button to switch the interface language (Arabic/English) at the top left,
+  and the change is instant and saved.
+- Transcription languages: Arabic, English, Korean, Japanese, and automatic.
+- The "translation" tab: three engines to choose from:
+  * Google (online, the default) - the best quality and it understands the
+    colloquial, and it needs a connection.
+  * Argos (offline) - works with no connection after the model downloads, and
+    the quality is lower.
+  * MyMemory (online) - a fallback, and it has a daily limit.
+  Google translates Arabic to Korean and Japanese directly, and Argos does it
+  through English. The local engine works offline and for free, and the online
+  one reads better most of the time. We have not measured either of them on your
+  kind of text, so try it on two lines before burning a whole file.
+- The "subtitle editor" tab: a "tidy the lines" button (line length and reading
+  speed by language), a "check the quality" button, and a "sync with the video"
+  button.
+- The "burn" tab: a font choice (automatic by language: Yu Gothic for Japanese,
+  Malgun Gothic for Korean) and ready templates that are named and saved.
+- Automatic mode: after transcription it tidies the lines, translates if you
+  chose a language, and burns straight away.
+- Fix: the "burn the subtitles" button in the burn tab used to fall with an
+  error; fixed.
+- A cleaner screen: a bigger font, clearer colours, a status bar at the bottom,
+  and buttons of the same size.
 
-الجديد في v2.0.1
------------------
-- خيار جديد في تبويب «التفريغ»: «افتح فولدر الناتج تلقائيًا بعد ما يخلص» (مفعّل افتراضيًا، ويتحفظ).
-- نصوص وقت التشغيل (سطر الحالة والتقدم) بتتغير مع لغة الواجهة على طول، مش بس النصوص الثابتة.
-- السجل بقى إنجليزي دايمًا مهما كانت لغة الواجهة (أسهل في البحث والدعم).
-- إصلاح: في الوضع التلقائي مع فيديو ياباني/كوري كانت قواعد تقسيم السطور بتتطبق بقواعد العربي.
-- إصلاح: خط الحرق بقى بيتحدد من محتوى ملف الترجمة (Yu Gothic للياباني، Malgun Gothic للكوري، Arial للعربي والإنجليزي).
-- إصلاح: الترجمة بجوجل كانت بتتقفل في الوضع التلقائي لو الزوج مش موجود في جداول Argos.
-- شريط تقدم الحرق بقى متحرك بدل ما يفضل واقف على 100%.
-
-مزايا النسخة الكبيرة السابقة
-------------------------------
-- زرار تبديل لغة الواجهة (عربي/إنجليزي) فوق على الشمال، والتغيير فوري وبيتحفظ.
-- لغات التفريغ: عربي، إنجليزي، كوري، ياباني، وتلقائي.
-- تبويب «ترجمة»: تلات محركات تختار منهم:
-  * Google (أونلاين، الافتراضي) - أحسن جودة وبيعرف العامية، ومحتاج نت.
-  * Argos (أوفلاين) - بيشتغل من غير نت بعد تنزيل الموديل، والجودة أقل.
-  * MyMemory (أونلاين) - احتياطي، وعنده حد يومي.
-  جوجل بيترجم العربي للكوري والياباني مباشرة، وArgos بيعملها عن طريق الإنجليزي.
-  المحرك المحلي بيشتغل أوفلاين وببلاش، والأونلاين بيقرا أحسن في الغالب. إحنا ما قسناش ولا واحد منهم على نوع النص بتاعك، فجرّب على سطرين قبل ما تحرق ملف كامل.
-- تبويب «تحرير الترجمة»: زرار «رتّب السطور» (طول السطر وسرعة القراءة حسب اللغة)،
-  وزرار «افحص الجودة»، وزرار «زامن مع الفيديو».
-- تبويب «الحرق»: اختيار الخط (تلقائي حسب اللغة: Yu Gothic للياباني،
-  Malgun Gothic للكوري) وقوالب جاهزة تتسمى وتتحفظ.
-- وضع تلقائي: بعد التفريغ يرتّب السطور، ويترجم لو اخترت لغة، ويحرق على طول.
-- إصلاح: زرار «احرق الترجمة» في تبويب الحرق كان بيقع بخطأ، اتصلح.
-- شاشة أنضف: خط أكبر، ألوان أوضح، شريط حالة تحت، وأزرار بنفس المقاس.
-
-ملاحظات
--------
-- الترجمة الأوتوماتيك للعامية المصرية تقريبية. راجعها قبل ما تنشرها.
-- الموديلات بتنزل مرة واحدة من جوه البرنامج، ومش جوه الزيب.
-- لو أي أداة طلعت FAILED في التقرير، افتح البرنامج واضغط «صلّح الناقص» في تبويب «الفحص».
+Notes
+-----
+- Automatic translation of the Egyptian colloquial is approximate. Review it
+  before you publish it.
+- The models download once from inside the program, and they are not in the zip.
+- If any tool came out FAILED in the report, open the program and press "fix
+  what is missing" in the "check" tab.
