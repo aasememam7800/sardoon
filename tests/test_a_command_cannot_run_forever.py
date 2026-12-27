@@ -118,8 +118,15 @@ class ACommandCannotRunForever(unittest.TestCase):
         self.assertIn("error", seen,
                       "the command was allowed to finish, so nothing ended it")
         self.assertIn("stopped responding", str(seen["error"]))
-        self.assertLess(elapsed, 2.5,
-                        "the command ran %.1f s: the deadline did not end it" % elapsed)
+        # من أول ما الطفل اشتغل، مش من أول ما البايثون قام. على رَنَّر ويندوز بارد
+        # قيام المفسّر وحدو بياخد أكتر من ثانيتين (27 ديسمبر: 3.3 ثانية على مهل
+        # 0.5)، فقياس من `started` كان بيقيس سرعة الرَنَّر مش الموعد. الوقت اللي
+        # بيتقاس هنا هو اللي الموعد بيملكه: من لحظة ما الطفل بقى شغال فعلاً.
+        if os.path.exists(pid_file):
+            elapsed = time.time() - os.path.getmtime(pid_file)
+        self.assertLess(elapsed, 2.0,
+                        "the command ran %.1f s after its child started: the deadline "
+                        "did not end it" % elapsed)
         deadline = time.time() + 4
         while time.time() < deadline and not os.path.exists(finished_file):
             time.sleep(0.1)
