@@ -14,6 +14,8 @@ import sys
 import tempfile
 import unittest
 
+from subflow_qt import burnpanel
+
 os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 sys.path.insert(0, ROOT)
@@ -33,7 +35,13 @@ except Exception:                                     # pragma: no cover
 
 from test_qt import FakeEngine, make_srt  # noqa: E402
 
-WINDOW_W = 1060
+# مقاس التصميم بقى 1072 مش 1060: العربي على Windows (الرَينَر، run 52010689395،
+# head 0d59694) بيطلب 1058 بكسل محتوى، وسمك الشريط 14 - يعني النافذة لازم تكون
+# 1072. الإنجليزي زي ما هو على المنصتين بالبكسل (1043 على Windows و1042 هنا)،
+# فالفرق كله في عرض العربي تحت Windows. مقاس تصميم أقل من اللي المحتاج بيطلبه
+# على منصة بنشحن لها مش ادعاء، ده رقم غلط.
+DESIGN_WINDOW_W = 1072
+WINDOW_W = DESIGN_WINDOW_W
 WINDOW_H = 760
 # أصغر من كده تراكب مش تراكب: الحدود والظلال بتلمس بعضها
 TOUCH = 2
@@ -1309,6 +1317,92 @@ class LayoutFitTest(unittest.TestCase):
             window.workspace._toggle_burn_panel(False)
             self.app.processEvents()
 
+    def test_the_burn_bar_is_one_height_in_both_languages(self):
+        """شريط الحرق بنفس الارتفاع بالعربي والإنجليزي.
+
+        قبل التغيير: كل عنصر في الكارت كان بيطول ٢ بكسل بالعربي (13->14 و14->15)،
+        وتلات صفوف = ٦ بكسل - الكارت 136 بالعربي و130 بالإنجليزي لنفس المحتوى،
+        فكل اللي تحت الشريط بيتزحزح لما الشخص بيغيّر اللغة.
+        """
+        heights = {}
+        for lang in ("en", "ar"):
+            window = self.make(lang, queued=True)
+            window.workspace._toggle_burn_panel(True)
+            for _ in range(4):
+                self.app.processEvents()
+            card = window.findChild(burnpanel.BurnSettings)
+            self.assertIsNotNone(card, "%s: no burn card" % lang)
+            heights[lang] = card.height()
+        self.assertEqual(
+            heights["en"], heights["ar"],
+            "the burn bar is %d px in English and %d px in Arabic: a control that "
+            "changes height with the language moves everything below it"
+            % (heights["en"], heights["ar"]))
+
+    def test_the_burn_bar_follows_the_scale_and_comes_back(self):
+        """البار بيتبع مقاس الواجهة رايح وجاي، مش مرة واحدة.
+
+        الستايل اللي بيوحّد الارتفاع بين اللغتين بيتكتب على كل عنصر مرة
+        واحدة، فالعنصر بيفضل على مقاسه القديم لما المقاس يتغيّر: البار كان
+        136 عند 100% و138 عند 140%، بدل ما يتبع المقاس. والرجوع مهم زي
+        الرواح: تعديل متوصّل بمسار واحد بيتحرك أول مرة وبعدها يبقى بايت،
+        وده بيبان في الرجوع مش في أول نقلة.
+        """
+        window = self.make("en", queued=True)
+        window.workspace._toggle_burn_panel(True)
+        for _ in range(5):
+            self.app.processEvents()
+        card = window.findChild(burnpanel.BurnSettings)
+        self.assertIsNotNone(card, "no burn card")
+        at_100 = (card.height(), card.burn_btn.font().pixelSize())
+
+        window.set_font_scale(140)
+        for _ in range(6):
+            self.app.processEvents()
+        at_140 = (card.height(), card.burn_btn.font().pixelSize())
+
+        window.set_font_scale(100)
+        for _ in range(6):
+            self.app.processEvents()
+        back = (card.height(), card.burn_btn.font().pixelSize())
+
+        self.assertGreater(
+            at_140[0], at_100[0],
+            "the burn card is %d px at 140%% and %d px at 100%%: the scale does "
+            "not reach it" % (at_140[0], at_100[0]))
+        self.assertGreater(
+            at_140[1], at_100[1],
+            "the burn button's font is %d px at 140%% and %d px at 100%%"
+            % (at_140[1], at_100[1]))
+        self.assertEqual(
+            back, at_100,
+            "after 100%% -> 140%% -> 100%% the card is %r instead of %r: the "
+            "height follows the first change and then goes stale" % (back, at_100))
+
+    def test_the_burn_bar_is_one_height_in_both_languages_at_140_percent(self):
+        """نفس الارتفاع في اللغتين عند 140% كمان، مش عند 100% بس.
+
+        الاسم `one_height_in_both_languages` بيوعد بحاجة واحدة، والحارس كان
+        بيقيسها عند المقاس اللي التست بيبني عليه بس. عند 140% الإنجليزي كان
+        165 والعربي 177: الخطوة كانت بتتحسب على المقاس المطبّق بدل الأساس،
+        فالتقريب بيحصل مرتين والناتج بيفرق 12 بكسل.
+        """
+        heights = {}
+        for lang in ("en", "ar"):
+            window = self.make(lang, queued=True)
+            window.workspace._toggle_burn_panel(True)
+            window.set_font_scale(140)
+            for _ in range(6):
+                self.app.processEvents()
+            card = window.findChild(burnpanel.BurnSettings)
+            self.assertIsNotNone(card, "%s: no burn card" % lang)
+            heights[lang] = card.height()
+        self.assertEqual(
+            heights["en"], heights["ar"],
+            "at 140%% the burn bar is %d px in English and %d px in Arabic: "
+            "the property holds at 100%% and not at the scale people run"
+            % (heights["en"], heights["ar"]))
+
     def test_the_progress_line_sits_inside_the_file_it_belongs_to(self):
         """سطر التقدّم جوه كارت الملف الشغّال، تحت اسمه — مش فوق الكروت.
 
@@ -1704,3 +1798,26 @@ class LayoutFitTest(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+class TheDesignSizeIsTheWidestMeasuredPlatform(unittest.TestCase):
+    """مقاس التصميم لازم يشيل أكتر منصة بنشحن لها، مش أضيقها.
+
+    العربي على Windows بيطلب 1058 بكسل محتوى (run 52010689395 على head 0d59694،
+    ar 100%: 1058x555 مقابل مقاس 1046x746). الحارس ده بيثبّت القرار: مقاس
+    التصميم ناقص سمك الشريط لازم يكون 1058 على الأقل. لو حد رجّعه لـ1060،
+    التست بيحمر ويقول السبب - مش بيستنى CI على منصة تانية عشان يكتشفه.
+    """
+
+    MEASURED_ARABIC_WINDOWS = 1058
+
+    def test_the_design_size_holds_the_widest_measured_platform(self):
+        app = QtWidgets.QApplication.instance() or QtWidgets.QApplication([])
+        style = app.style()
+        thickness = style.pixelMetric(QtWidgets.QStyle.PM_ScrollBarExtent, None, None)
+        available = WINDOW_W - thickness
+        self.assertGreaterEqual(
+            available, self.MEASURED_ARABIC_WINDOWS,
+            "the design size gives the layout %d px of width, and Arabic on Windows "
+            "needs %d: the design size is a claim about the widest platform we ship "
+            "to, not the narrowest one we happen to measure on"
+            % (available, self.MEASURED_ARABIC_WINDOWS))

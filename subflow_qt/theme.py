@@ -1,5 +1,6 @@
 # -*- coding: utf-8 -*-
 """الألوان والخطوط والـQSS. نفس هوية SubFlow (الأخضر الداكن) بس بشكل أحدث."""
+import re
 import os
 import sys
 import tempfile
@@ -47,6 +48,43 @@ FONT_FAMILIES = ["Noto Sans Arabic", "Segoe UI", "Noto Naskh Arabic UI", "Tahoma
 FONT_FILES = ("NotoSansArabic-Regular.ttf", "NotoSansArabic-Medium.ttf", "NotoSansArabic-Bold.ttf")
 _LOADED_FONTS = []
 
+# جدول الأدوار: المقاس والوزن لكل دور في الواجهة، باللاتيني والعربي. العربي
+# بياخد درجة أكبر (15 مش 14) ووزن 500، لأن الخط العربي في نفس المقاس بيبان
+# أصغر وأرفع من اللاتيني جنبه. الجدول هو المصدر: أي مقاس في QSS أو في كود
+# بياخد قيمته من هنا، والحارس في tests/test_the_type_scale.py بيفشل لو حد كتب
+# مقاس مش في الجدول.
+ROLE_SCALE = {
+    # role: (latin_px, latin_weight, arabic_px, arabic_weight)
+    "brand":      (21, 700, 21, 700),
+    "h1":         (20, 700, 20, 700),
+    "h2":         (13, 600, 14, 600),
+    "panel_title": (15, 700, 16, 700),
+    "body":       (14, 400, 15, 500),
+    "button":     (14, 600, 15, 600),
+    "file_name":  (13, 600, 14, 600),
+    "meta":       (13, 400, 14, 400),
+    "caption":    (13, 400, 13, 400),
+    "mono":       (13, 400, 13, 400),
+}
+ARABIC = "ar"
+
+
+def role(role_name, weight=False):
+    """(المقاس، الوزن) للدور ده في اللغة الحالية."""
+    import i18n
+    latin_px, latin_weight, arabic_px, arabic_weight = ROLE_SCALE[role_name]
+    if i18n.language() == ARABIC:
+        size, size_weight = arabic_px, arabic_weight
+    else:
+        size, size_weight = latin_px, latin_weight
+    return (size, size_weight) if weight else size
+
+
+def role_css(role_name):
+    """`font-size` و`font-weight` للدور، جاهزين للـQSS أو لستايل ودجت."""
+    size, weight = role(role_name, weight=True)
+    return "font-size: %dpx; font-weight: %d;" % (size, weight)
+
 
 def font_folder():
     """مجلد الخطوط: جوّه الحزمة لو البرنامج متجمّع، وجنب الكود في التشغيل العادي."""
@@ -80,7 +118,7 @@ _QSS = Template("""
 QMainWindow, QWidget#Root, QStackedWidget, QWidget#Page { background: $bg; }
 QWidget#Sidebar { background: $side; border: none; }
 QScrollArea#ScrollArea { border: none; border-bottom: 1px solid $border; background: $bg; }
-QLabel#Brand { font-size: 19px; font-weight: 700; color: $accent; }
+QLabel#Brand { font-size: 21px; font-weight: 700; color: $accent; }
 QLabel#Version, QLabel#Muted { color: $muted; }
 QLabel#H1 { font-size: 20px; font-weight: 700; }
 QLabel#H2 { font-size: 13px; font-weight: 600; color: $muted; }
@@ -143,7 +181,7 @@ QProgressBar { background: $soft; border: none; border-radius: 6px; height: 12px
                text-align: center; font-size: 1px; color: transparent; }
 QProgressBar::chunk { background: $accent; border-radius: 6px; }
 QPlainTextEdit { background: $input_bg; border: 1px solid $border; border-radius: 10px;
-                 padding: 8px; font-family: Consolas, "DejaVu Sans Mono", monospace; font-size: 13px; }
+                 padding: 8px; font-family: Consolas, "DejaVu Sans Mono", "Noto Sans Arabic", monospace; font-size: 13px; }
 QScrollBar:vertical { background: transparent; width: 10px; margin: 2px; }
 QScrollBar::handle:vertical { background: $border; border-radius: 4px; min-height: 30px; }
 QScrollBar::add-line:vertical, QScrollBar::sub-line:vertical { height: 0; }
@@ -341,6 +379,162 @@ def scale_css(text, font_scale=100):
     return _SIZE_RE.sub(one, text)
 
 
+# العربي بياخد درجة أكبر من اللاتيني في نفس الدور: الخط العربي في نفس المقاس
+# بيبان أصغر وأرفع. الدرجة دي هي فرق الدور في ROLE_SCALE (body 14/15،
+# meta 13/14، panel_title 15/16)، وبتتطبّق على الـQSS مرة واحدة هنا بدل ما
+# تتكتب ٤٩ مرة في القالب.
+def _arabic_steps():
+    """درجة العربي في المقاس والوزن، مشتقة من جدول الأدوار نفسه.
+
+    الجدول بيقول لكل دور: (لاتيني مقاس، لاتيني وزن، عربي مقاس، عربي وزن).
+    اللي بيتغيّر في العربي هو اللي بيتحط هنا - فالخطوة والجدول ما يقدروش
+    يختلفوا، وأي دور جديد بيتحسب لوحده. كانت الخطوة مكتوبة بإيد للمقاس بس،
+    والوزن العربي (500 للجسم) ما كانش بيوصل للشيت خالص: الاتنين كانوا
+    {600, 700} في اللغتين، فالعربي كان بيتعرض بوزن اللاتيني.
+    """
+    sizes, weights = {}, {}
+    for latin_px, latin_weight, arabic_px, arabic_weight in ROLE_SCALE.values():
+        if arabic_px != latin_px:
+            sizes[latin_px] = arabic_px
+        if arabic_weight != latin_weight:
+            weights[(latin_px, latin_weight)] = arabic_weight
+    return sizes, weights
+
+
+_ARABIC_STEP, _ARABIC_WEIGHT = _arabic_steps()
+# المقاس اللي الواجهة اتبنت عليه آخر مرة: الأهداف المثبّتة على العناصر
+# بتتحسب لكل مقاس لوحده، فمش بتتجمّد على أول واحد.
+_LAST_SCALE = 100
+# كل حاجة بتحسب مقاسها من المقاس الحالي بتتسجّل هنا. `apply()` بيناديها بعد
+# ما يحط الشيت - والمقاس بيتغيّر من أكتر من مدخل (الإعدادات، الوضع الليلي،
+# وأي مدخل جديد)، فالمكان الواحد اللي لازم يتنادى هو ده، مش كل مدخل لوحده.
+_SCALE_WATCHERS = []
+
+
+def on_scale_changed(callback):
+    """يسجّل دالة بتتحسب تاني كل ما المقاس يتغيّر."""
+    if callback not in _SCALE_WATCHERS:
+        _SCALE_WATCHERS.append(callback)
+
+
+def _notify_scale_changed():
+    for callback in list(_SCALE_WATCHERS):
+        try:
+            callback()
+        except RuntimeError:
+            # الودجت اتمسح والسجل لسه شايله: نشيله بدل ما نقع كل مرة.
+            if callback in _SCALE_WATCHERS:
+                _SCALE_WATCHERS.remove(callback)
+
+
+def one_height_in_both_languages(widgets):
+    """عناصر الشريط بنفس الارتفاع في اللغتين: المقاس الأكبر (درجة العربي) للاتنين.
+
+    كل عنصر في شريط الحرق وشريط المحرر كان بيطول ٢ بكسل بالعربي (13->14
+    و14->15)، فتلات صفوف = ٦ بكسل: الشريط 136 بالعربي و130 بالإنجليزي لنفس
+    المحتوى، وكل اللي تحته بيتزحزح لما الشخص بيغيّر اللغة.
+
+    الحل مش إن العربي ينزل لمقاس اللاتيني - الدرجة العربية قرار تصميم واتقاس -
+    الحل إن الإنجليزي ياخد نفس المقاس، فالارتفاع واحد ومش معتمد على اللغة.
+    """
+    import i18n
+    arabic = i18n.language() == ARABIC
+    for widget in widgets:
+        # الهدف بيتحسب مرة لكل **مقاس**، مش مرة واحدة في العمر. المقاس في
+        # اللغتين بييجي من مسارين: العربي من الشيت اللي apply بتستبدله،
+        # والإنجليزي من ستايل على العنصر نفسه بيكتبه التعديل ده مرة واحدة.
+        # فلما المقاس يتغيّر، العنصر بيفضل على مقاسه القديم (14 عند 140%
+        # كمان) - البار 136 -> 138 بدل 130 -> 165. بنشيل الستايل ونعمل
+        # unpolish/polish وupdateGeometry قبل ما نقرا الخط: الستايل ما
+        # بيوصلش للعنصر غير بعد الـpolish.
+        if widget.property("equalHeightScale") != _LAST_SCALE:
+            widget.setStyleSheet("")
+            style = widget.style()
+            style.unpolish(widget)
+            style.polish(widget)
+            widget.updateGeometry()
+            widget.setProperty("equalHeightScale", _LAST_SCALE)
+            widget.setProperty("equalHeightPx", None)
+        target = widget.property("equalHeightPx")
+        if target is None:
+            try:
+                px = widget.font().pixelSize()
+            except AttributeError:
+                continue
+            if px <= 0:
+                continue
+            # الخطوة بتتحسب على **المقاس الأساس** وبعدها تتطبّق عليها نسبة
+            # المستخدم، مش على المقاس المطبّق. الفرق مش نظري: عند 140%
+            # الإنجليزي 18 (من 13) والعربي 20 (من 14) لنفس الزرار، لأن
+            # التقريب بيحصل مرتين - مرة في الشيت ومرة في الخطوة - فالناتج
+            # 165 مقابل 177 في نفس المقاس. الحساب من الأساس بيدّي الاتنين
+            # نفس الرقم على أي نسبة.
+            base = int(round(px * 100.0 / max(1, _LAST_SCALE)))
+            target = base if arabic else stepped_px(base)
+            target = int(round(target * _LAST_SCALE / 100.0))
+            widget.setProperty("equalHeightPx", target)
+        try:
+            current = widget.font().pixelSize()
+        except AttributeError:
+            continue
+        if current != target:
+            widget.setStyleSheet("font-size: %dpx;" % target)
+
+
+def stepped_px(px):
+    """المقاس بعد درجة العربي، بغض النظر عن اللغة الحالية.
+
+    بيستخدمه أي عنصر لازم يبقى بنفس الارتفاع في اللغتين: ياخد المقاس الأكبر
+    (درجة العربي) في الاتنين، فمافيش عنصر بيتغيّر حجمه لما الشخص بيغيّر اللغة.
+    """
+    return _ARABIC_STEP.get(px, px)
+
+
+def arabic_step(text):
+    """مقاسات الـQSS بدرجة العربي. بيحصل قبل `scale_css` عشان نسبة المستخدم تتحسب فوقه."""
+    import i18n
+    if i18n.language() != ARABIC:
+        return text
+
+    def bump(match):
+        size = int(match.group(1))
+        return "font-size: %dpx" % _ARABIC_STEP.get(size, size)
+
+    def bump_block(match):
+        """الوزن بيتغيّر جوّه القاعدة، وبمقاسها.
+
+        الوزن العربي مش «400 تبقى 500 في كل حاجة»: الجدول بيقول إن **الجسم**
+        هو اللي بياخد 500، والـmeta والـcaption بيفضلوا 400. فلو الستايل
+        كتب الوزن على كل عنصر في القاعدة العامة، الأدوار اللي المفروض ما
+        تتغيّرش بتتغيّر - وده اللي كبّر «0 lines · 0 low confidence» لـ160
+        بكسل في 148 (test_layout_fit). الوزن هنا بيتحسب من (مقاس القاعدة،
+        وزنها) زي ما الجدول بيقول بالظبط.
+        """
+        head, body = match.group(1), match.group(2)
+        size_in_body = re.search(r"font-size:\s*(\d+)px", body)
+        latin_size = int(size_in_body.group(1)) if size_in_body else None
+
+        def bump_weight(weight_match):
+            weight = int(weight_match.group(1))
+            if latin_size is None:
+                return weight_match.group(0)
+            target = _ARABIC_WEIGHT.get((latin_size, weight))
+            return "font-weight: %d" % target if target else weight_match.group(0)
+
+        body = re.sub(r"font-size:\s*(\d+)px", bump, body)
+        body = re.sub(r"font-weight:\s*(\d+)", bump_weight, body)
+        # قاعدة ما كتبتش وزن خالص: وزنها الافتراضي 400، ولو المقاس ده في
+        # الجدول بياخد وزن تاني بالعربي (الجسم 14 -> 500) بنكتبه هنا، وإلا
+        # الخطوة مالهاش حاجة تكتبها والوزن العربي يفضل مش موجود.
+        if latin_size is not None and not re.search(r"font-weight", body):
+            default_weight = _ARABIC_WEIGHT.get((latin_size, 400))
+            if default_weight:
+                body = body.rstrip() + " font-weight: %d;" % default_weight
+        return head + "{" + body + "}"
+
+    return re.sub(r"([^{}]+)\{([^{}]*)\}", bump_block, text)
+
+
 def stylesheet(dark, font_scale=100):
     values = dict(palette(dark))
     values["arrow"] = _chevron(dark)
@@ -348,7 +542,7 @@ def stylesheet(dark, font_scale=100):
     if not values["arrow"]:
         # مفيش ملف سهم: نشيل الخاصية بدل ما نبعت url("") والستايل يبقى غلط
         text = text.replace('image: url("");', "")
-    return scale_css(text, font_scale)
+    return scale_css(arabic_step(text), font_scale)
 
 
 def font_point_size(font_scale=100):
@@ -362,6 +556,8 @@ def font_point_size(font_scale=100):
 
 
 def apply(app, dark, font_scale=100):
+    global _LAST_SCALE
+    _LAST_SCALE = int(font_scale)
     _DARK[0] = bool(dark)
     app.setStyle("Fusion")
     load_fonts()
@@ -378,3 +574,4 @@ def apply(app, dark, font_scale=100):
         pal.setColor(role, QtGui.QColor(p[key]))
     app.setPalette(pal)
     app.setStyleSheet(stylesheet(dark, font_scale))
+    _notify_scale_changed()
