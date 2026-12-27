@@ -23,7 +23,12 @@ LIGHT = dict(bg="#f5f3f1", card="#ffffff", border="#e3ded9", text="#201e1d", mut
              badge_pressed="#d2c9c0", chip_on_bg="#e2f1ec", progress_track="#ece8e4",
              player_fg="#201e1d", badge_fg="#4a453f", chip_on_fg="#14614e", chip_on_border="#9cc9ba",
              strip_bg="#fdf4dc", strip_border="#e4d3a4",
-             failed_bg="#fbecec", failed_border="#e6c2c2")
+             failed_bg="#fbecec", failed_border="#e6c2c2",
+             # الصف المختار في قايمة السطور: كان لونه غامق مكتوب بالإيد
+             # في الثيمين، فالسطر المختار في الفاتح كان نص غامق على
+             # خلفية غامقة (1.04:1). الخلفية والحد بقوا توكنز، والقيم
+             # الغامقة هي نفس القديمة بالحرف عشان رسم الثيم الغامق ما يتغيّرش.
+             line_selected_bg="#e2ecfc", line_selected_border="#1f6feb")
 DARK = dict(bg="#151617", card="#1e2022", border="#2d3033", text="#eceae8", muted="#9b9792",
             accent="#35a085", accent_hover="#2b8970", accent_text="#0d1512",
             danger="#ef7070", danger_hover="#d95a5a", soft="#272a2d", input_bg="#181a1c",
@@ -37,7 +42,8 @@ DARK = dict(bg="#151617", card="#1e2022", border="#2d3033", text="#eceae8", mute
             badge_pressed="#2b3540", chip_on_bg="#16302a", progress_track="#101418",
             player_fg="#ffffff", badge_fg="#9fb3c8", chip_on_fg="#4ade9b", chip_on_border="#1e6b4c",
             strip_bg="#1a1508", strip_border="#3a2e12",
-            failed_bg="#1c1315", failed_border="#3a1a1a")
+            failed_bg="#1c1315", failed_border="#3a1a1a",
+            line_selected_bg="#131c26", line_selected_border="#2f6fed")
 
 # ويندوز: Segoe UI فيه عربي. الباقي احتياطي لو الخط مش موجود.
 # الخط بيتبعت مع البرنامج (fonts/) ومش معتمد على اللي على جهاز المستخدم: خط
