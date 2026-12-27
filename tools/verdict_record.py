@@ -37,7 +37,18 @@ a rule that needs a network to test is a rule nobody tests.
 """
 
 import json
+import os
 import re
+import sys
+
+# The product name is one constant (brand.PRODUCT_NAME) and no module writes it
+# as text. This file sits in tools/, so the repository root has to be on the path
+# for the constant to be importable when the gate runs the script directly.
+_ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+if _ROOT not in sys.path:
+    sys.path.insert(0, _ROOT)
+
+import brand  # noqa: E402
 
 SCHEMA = "subflow.verdict/v1"
 
@@ -140,7 +151,7 @@ SIGNATURE_PHRASE = "written by his assistant"
 # a person, trialled before any rule depends on it. It is on the list so its records can bind;
 # nothing requires a second issuer yet, and the independence predicate is unchanged.
 ISSUER_NAMES = {"aasememam7800": ("Aasem Emam",),
-                "subflow-review-bot": ("Sardoon Review Bot",)}
+                "subflow-review-bot": (brand.PRODUCT_NAME + " Review Bot",)}
 
 
 def prose_of(body):
