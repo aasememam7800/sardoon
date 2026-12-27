@@ -116,8 +116,13 @@ class WorkspaceTest(WorkspaceFixture, unittest.TestCase):
         window.batch.set_state(1, "review", low=9, rows=412)
         self.app.processEvents()
         rows = window.workspace.queue.rows
-        self.assertEqual(rows[0].height(), 66)                # الفاشل أطول
-        self.assertEqual(rows[1].height(), 54)
+        # الارتفاع بقى من قياسات الخط مش من أرقام مثبّتة (17/17/22/18)، فالصف
+        # الفاشل لازم يبقى أطول من العادي، وكل ليبل لازم ياخد سطر بارتفاع خطه.
+        self.assertGreater(rows[0].height(), rows[1].height())
+        for row in rows:
+            for widget in (row.name, row.meta):
+                self.assertGreaterEqual(widget.height(),
+                                        widget.fontMetrics().height())
         self.assertIn("bad audio track", rows[0].reason.text())
         self.assertTrue(rows[0].retry.isVisible())
         self.assertIn("9", rows[1].chip.text())
@@ -827,9 +832,14 @@ class ProgressRefreshTest(WorkspaceFixture, unittest.TestCase):
         self.assertGreater(len(row_widths), 200,
                            "the failed-row sweep only reached %d row widths"
                            % len(row_widths))
-        self.assertEqual({FAILED_HEIGHT}, heights,
+        # الارتفاع بقى من المحتوى (الليبلات + سطر الأزرار)، مش من رقم. اللي
+        # لازم يفضل صح إنه ما بيتغيّرش مع العرض، وإنه ما ينزلش تحت أرضية
+        # FAILED_HEIGHT.
+        self.assertEqual(1, len(heights),
                          "the failed row's height changed with the width: %r"
                          % sorted(heights))
+        self.assertGreaterEqual(min(heights), FAILED_HEIGHT,
+                                "the failed row is shorter than its floor")
         self.assertFalse(tight,
                          "%d buttons are narrower than their own text at the "
                          "narrowest widths; the first is %r" % (len(tight), tight[:3]))
