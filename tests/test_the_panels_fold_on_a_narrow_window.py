@@ -92,48 +92,44 @@ class ThePanelsFoldOnANarrowWindow(unittest.TestCase):
         self.assertFalse(workspace.media_collapsed(),
                          "the preview folded on a window that has room for it")
 
-    # التست اللي بيقارن الجدول بالقياس لسه مش مكتوب: المقاس اللي المفروض
-    # يتقارن بيه (أقل عرض نافذة بيسيب المحتوى يدخل) لسه مش معرّف تعريف يخلي
-    # فيه رقم واحد - عرض البانلين نفسه بيتحسب من عرض النافذة، فالمعادلة بتلف
-    # على نفسها. الجدول هنا مقاس بسكان (1180 عند 100%، 1580/1560 عند 140%)
-    # واللي ناقص هو التست اللي يثبته.
-    def test_the_threshold_is_the_measured_fixed_point(self):
-        """العتبة هي نقطة ثابتة مقاسة، مش رقم مكتوب بالإحساس.
+    def test_the_fold_matches_the_need_at_the_width_it_is_at(self):
+        """الطي بيطابق المقارنة عند العرض اللي هو عليه، وما بيتذبذبش.
 
-        عرض البانلين نفسه بيتحسب من عرض المساحة، فـ"أقل عرض بيدخل المحتوى"
-        معادلة في نفسها: بنكرّرها لحد ما تستقر، والرقم اللي بتستقر عليه هو
-        اللي لازم يكون في الجدول. لو الجدول اتحرك 40 بكسل في أي اتجاه،
-        التست بيحمر ويقول الرقمين.
+        طلب البانل بيتحرك مع العرض (صفوف الطابور بتلفّ)، فالرقم اللي بيتقاس
+        عند عرض تاني مش دليل على حالة العرض ده. السطر بيسأل سؤالين: عند
+        العرض W الحالة = (W >= الطلب عند W)، وبعد ما التخطيط يستقر، إعادة
+        السؤال بتدّي نفس الإجابة. الطي اللي بيتذبذب أسوأ من الغلط: بيترفرف.
         """
-        from subflow_qt.workspace import Workspace
-        for scale in sorted(Workspace.BOTH_OPEN_NEED):
-            for index, lang in enumerate(("en", "ar")):
-                stated = Workspace.BOTH_OPEN_NEED[scale][index]
+        for scale in (100, 140):
+            for lang in ("en", "ar"):
                 window = self.make(lang, scale, width=1600)
                 workspace = window.workspace
                 workspace.queue.set_collapsed(False)
                 workspace.set_media_collapsed(False)
                 for _ in range(4):
                     self.app.processEvents()
-                width = stated + 200
-                for _ in range(8):
-                    before = width
-                    size_before = workspace.size()
-                    minimum_before = workspace.minimumSize()
-                    maximum_before = workspace.maximumSize()
-                    try:
+                need = workspace.both_open_need()
+                try:
+                    for width in (need + 40, need - 40):
                         workspace.setFixedSize(width, 800)
-                        for _ in range(4):
+                        for _ in range(6):
                             self.app.processEvents()
-                        width = workspace.minimumSizeHint().width()
-                    finally:
-                        workspace.setMinimumSize(minimum_before)
-                        workspace.setMaximumSize(maximum_before)
-                        workspace.resize(size_before)
-                    if abs(width - before) <= 1:
-                        break
-                self.assertLessEqual(
-                    abs(width - stated), 2,
-                    "%s at %d%%: the threshold table says %d and the measured fixed "
-                    "point is %d - the number and the measurement disagree"
-                    % (lang, scale, stated, width))
+                        at_width = workspace.both_open_need()
+                        folded = workspace.queue.collapsed()
+                        self.assertEqual(
+                            folded, width < at_width,
+                            "%s %d%%: at %d px the need is %d and the queue is %s"
+                            % (lang, scale, width, at_width,
+                               "folded" if folded else "open"))
+                        # الاستقرار: نفس السؤال تاني بعد ما التخطيط يستقر.
+                        workspace.queue.set_collapsed(folded)
+                        for _ in range(6):
+                            self.app.processEvents()
+                        again = workspace.both_open_need()
+                        self.assertEqual(
+                            workspace.queue.collapsed(), width < again,
+                            "%s %d%%: at %d px the fold changed its mind (%d -> %d)"
+                            % (lang, scale, width, at_width, again))
+                finally:
+                    workspace.setMinimumSize(0, 0)
+                    workspace.setMaximumSize(16777215, 16777215)

@@ -422,6 +422,13 @@ class LayoutFitTest(LayoutFitBase, unittest.TestCase):
             self.app.processEvents()
         # الطلب عند مقاس النافذة اللي التطبيق خده فعلًا، كشرط مسبق للتست
         # (مش مقارنة مع الحارس).
+        # المحتوى الحقيقي اللي بيخلّي شاشة ١٠٢٤ أضيق منه: شريط الحرق مفتوح
+        # عند ١٤٠٪ - ده محتوى بيوصله الشخص فعلًا. من غيره المحتوى المطبق
+        # بيطلب ٨٦٨ والنافذة ١٠١٠، فمفيش حاجة تتمرر أفقيًا والسطر ما بيثبتش
+        # حاجة (كان بيدور على شاشة أصغر، والشاشة الأصغر مش سيناريو).
+        window.workspace._toggle_burn_panel(True)
+        for _ in range(4):
+            self.app.processEvents()
         need = window.workspace.minimumSizeHint()
         window.resize(1, 1)
         for _ in range(6):

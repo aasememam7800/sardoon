@@ -20,6 +20,7 @@ from .state import (DONE, FAILED, REVIEW, RUNNING, WAITING, MODE_TRANSCRIBE,
 import translate
 
 from .strings import tr
+from . import widgets
 from .widgets import button, label
 
 # الملف اللي خلص خلاص: البدء بيتخطاه، و«إعادة» بترجّعه مستني.
@@ -976,6 +977,25 @@ class QueuePanel(QtWidgets.QWidget):
         self.batch.fileChanged.connect(self._refresh_one)
         self.retranslate()
         self.rebuild()
+
+    def open_need(self):
+        """أقل عرض للطابور مفتوح - من Qt، بحالته المفتوحة نفسها.
+
+        مش بجمع طلبات العناصر (Qt أدق: كارت في لوحة السطور بيطلع ٤٥٧ بالجمع
+        و١٦٧ عندها)، ومش بتخلي كل المخفي ظاهر (ده بيطلّع ٤٢٠ بدل ٣٥٠ لأن
+        فيه عناصر مخفية لسبب تاني غير الطي). بنفتح البانل، بنسأل، ونرجّعه.
+        """
+        if not self.collapsed():
+            return self.minimumSizeHint().width()
+        if getattr(self, "_asking_open_need", False):
+            return self.minimumSizeHint().width()
+        self._asking_open_need = True
+        try:
+            self.set_collapsed(False)
+            return self.minimumSizeHint().width()
+        finally:
+            self.set_collapsed(True)
+            self._asking_open_need = False
 
     def set_collapsed(self, collapsed):
         """الطابور بيتطبق لشريط: الأعداد والتقدّم بيفضلوا، والقايمة بتختفي.

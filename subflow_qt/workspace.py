@@ -22,6 +22,7 @@ from .state import (DONE, FAILED, REVIEW, RUNNING, WAITING, MODE_TRANSCRIBE,
                     MODE_TRANSCRIBE_TRANSLATE, MODE_TRANSLATE)
 from .statusstrip import ToolsStrip
 from .strings import tr
+from . import widgets
 from .widgets import button, label
 
 MODE_KEYS = {MODE_TRANSCRIBE: "mode_transcribe_chip",
@@ -404,6 +405,11 @@ class Workspace(QtWidgets.QWidget):
         # جوه المساحة كان بيسكرول مع المحتوى ويطلع برّه النافذة.
 
         self.batch.changed.connect(self.refresh)
+        # العتبة بتتحسب من طلب البانل مفتوح، وطلب الطابور بيكبر لما تدخله
+        # ملفات - فإضافة ملفات بتغيّر العتبة من غير أي resize، والقرار لازم
+        # يتاخد تاني وإلا نافذة ضيقة بيفضل فيها البانلين مفتوحين والمحتوى
+        # مش داخل.
+        self.batch.changed.connect(self._fold_the_panels_if_narrow)
         self.lineset.changed.connect(self.refresh_counts)
         self.lineset.selectionChanged.connect(self._selection)
         self.retranslate()
@@ -776,6 +782,20 @@ class Workspace(QtWidgets.QWidget):
     # 1160 عربي، 140% -> 1563 / 1549.
     BOTH_OPEN_NEED = {100: (1199, 1160), 140: (1563, 1549)}
 
+    def media_open_need(self):
+        """أقل عرض للوسائط مفتوحة - بنفس طريقة الطابور."""
+        if not self.media_collapsed():
+            return self.media.minimumSizeHint().width()
+        if getattr(self, "_asking_media_need", False):
+            return self.media.minimumSizeHint().width()
+        self._asking_media_need = True
+        try:
+            self.set_media_collapsed(False)
+            return self.media.minimumSizeHint().width()
+        finally:
+            self.set_media_collapsed(True)
+            self._asking_media_need = False
+
     def both_open_need(self):
         """أقل عرض للمحتوى والبانلين مفتوحين، عند مقاس الخط الحالي."""
         scale = QtWidgets.QApplication.instance().font().pointSizeF()
@@ -793,6 +813,24 @@ class Workspace(QtWidgets.QWidget):
         base = ar_low if arabic else en_low
         top = ar_high if arabic else en_high
         return int(round(base + (top - base) * ratio))
+
+    def _body_chrome(self):
+        """هوامش جسم المساحة والفراغات بين الأعمدة - من التخطيط مش رقم."""
+        layout = self.lines.parentWidget().layout()
+        margins = layout.contentsMargins()
+        return margins.left() + margins.right() + layout.spacing() * 2
+
+    def both_open_need(self):
+        """اللي المحتوى بيطلبه: مجموع أقل عرض لكل بانل **مفتوح** + الهوامش.
+
+        كل رقم من Qt نفسها (`minimumSizeHint` مع العناصر المخفية محسوبة)،
+        فمفيش قواعد أحجام نعيد كتابتها ومفيش جدول ومفيش معادلة. الحارس
+        والطي بيقروا الرقم ده نفسه.
+        """
+        return (self.queue.open_need()
+                + self.lines.minimumSizeHint().width()
+                + self.media_open_need()
+                + self._body_chrome())
 
     def _a_file_failed(self):
         """فيه ملف فشل في القايمة؟ الطي التلقائي بيسأل قبل ما يطبق الطابور."""
@@ -856,16 +894,23 @@ class Workspace(QtWidgets.QWidget):
         width = self.width()
         queue = max(312, min(380, int(width * 0.28)))
         media = max(320, min(480, int(width * 0.32)))
+        # الأدنى = اللي البانل محتاجه. العرض الفعلي = النسبة. الاتنين مش حاجة
+        # واحدة: setFixedWidth كان بيحط النسبة في الحد الأدنى كمان، فالحارس
+        # بيقيس تفضيل تصميم مش المحتوى (عند 1600: ١٢١٤ بدل ١٠٠٨).
         if self.queue.collapsed():
             self.queue.setFixedWidth(max(180, self.queue.sizeHint().width()))
             self.queue_layout.setStretch(0, 0)
         else:
-            self.queue.setFixedWidth(max(queue, self.queue.minimumSizeHint().width()))
+            need = self.queue.open_need()
+            self.queue.setMinimumWidth(need)
+            self.queue.setMaximumWidth(max(queue, need))
             self.queue_layout.setStretch(0, 1)
         if self.media_collapsed():
             self.media.setFixedWidth(max(140, self.media.sizeHint().width()))
         else:
-            self.media.setFixedWidth(max(media, self.media.minimumSizeHint().width()))
+            need = self.media_open_need()
+            self.media.setMinimumWidth(need)
+            self.media.setMaximumWidth(max(media, need))
 
     def resizeEvent(self, event):
         super().resizeEvent(event)
