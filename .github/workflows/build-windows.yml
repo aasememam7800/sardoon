@@ -363,13 +363,37 @@ jobs:
             exit 1
           }
           Write-Host "per-file ceiling from the timings table: $ceiling s"
-          python -X faulthandler tools/run_tests.py --marker $marker --file-timeout $ceiling --timings timings-shard-${{ matrix.shard }}.json @files
+          # ميزانية الملف من قياس مسجّل، والسقف العام زي ما هو: رقم في
+          # الـworkflow بيتقادم بصمت، ورقم في جدول بيبان في الفرق.
+          python -X faulthandler tools/run_tests.py --marker $marker --file-timeout $ceiling --file-budgets tools/file_budgets.json --report shard-report-${{ matrix.shard }}.json --timings timings-shard-${{ matrix.shard }}.json @files
           $code = $LASTEXITCODE
           if (-not (Test-Path $marker)) {
             Write-Error "the runner exited ${code} without writing ${marker}: the shard did not finish, whatever the exit code says"
             exit 1
           }
           exit $code
+
+      # ملف اتقتل عند السقف مش اختبار فشل. الشارد بيفضل أحمر - الدمج على
+      # اختبارات ما اشتغلتش أسوأ من أحمر بيقول السبب - بس الكلام لازم يقول
+      # «not evaluated» بدل ما يسيب اللي بيقرا يفهمه كأسيرشنات فشلت.
+      - name: Say what was not evaluated
+        if: always() && steps.scope.outputs.docs_only != 'true'
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $report = 'shard-report-${{ matrix.shard }}.json'
+          if (-not (Test-Path $report)) { exit 0 }
+          $data = Get-Content $report -Raw | ConvertFrom-Json
+          if (-not $data.not_evaluated -or $data.not_evaluated.Count -eq 0) { exit 0 }
+          $lines = @()
+          foreach ($item in $data.not_evaluated) {
+            $lines += ("NOT EVALUATED: {0} was killed at its {1}s per-file budget after {2}s. Nothing in it was evaluated, so no assertion in it failed - this shard is red because its work did not finish." -f $item.file, $item.budget, $item.seconds)
+          }
+          $text = ($lines -join "`n")
+          Write-Host $text
+          if ($env:GITHUB_STEP_SUMMARY) { Add-Content -Path $env:GITHUB_STEP_SUMMARY -Value $text }
+          Write-Error $text
+          exit 1
 
       # Per-test seconds, not a guess: this is what says which test is slow and
       # feeds the next balance of tools/test_timings.json.

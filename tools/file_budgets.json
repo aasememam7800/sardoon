@@ -1,0 +1,7 @@
+{
+ "_note": "Per-file time budgets, each one from a measurement rather than from whatever makes CI pass. The global ceiling stays what the timings table says; a file listed here gets its own number because its own measurement says the global one is a kill under load. Every entry carries its basis, and a test refuses an entry that does not.",
+ "tests/test_layout_fit.py": {
+  "basis": "102.4 s for 36 tests on an idle box on 2026-12-27, with no CI contention. That is 58 s inside the 160 s global ceiling when the box is idle, and outside it under any load - which is what happened on #617, where the file was killed at 160.2 s and nothing in it was evaluated. 240 s is its own measurement with room for a loaded runner, not a number chosen to turn a red green.",
+  "seconds": 240
+ }
+}
