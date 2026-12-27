@@ -19,6 +19,7 @@ ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 sys.path.insert(0, ROOT)
 
 from test_qt import WorkspaceFixture  # noqa: E402
+from subflow_qt.workspace import FORMATS  # noqa: E402
 
 try:
     from PySide6 import QtWidgets  # noqa: F401
@@ -38,6 +39,10 @@ class TheExportFormatsAreUsable(WorkspaceFixture, unittest.TestCase):
                 self.app.processEvents()
             self.addCleanup(bar.options.close)
             boxes = bar.checks
+            self.assertEqual(
+                sorted(key for key, _text in FORMATS), sorted(boxes),
+                "%s: the bar's boxes are %s and the app's formats are %s"
+                % (lang, sorted(boxes), [key for key, _text in FORMATS]))
             self.assertEqual(
                 8, len(boxes),
                 "%s: the bar has %d format boxes, not the eight formats"
