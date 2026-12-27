@@ -53,6 +53,13 @@ def main():
         engine.log_exception("high-DPI rounding policy failed")
 
     app = QtWidgets.QApplication(sys.argv)
+    # أزرار الحوارات القياسية بتترجم من Qt نفسه: من غير المترجم ده مربع
+    # السؤال في واجهة عربية بيطلع بأزرار إنجليزية.
+    try:
+        from subflow_qt import qtstrings
+        qtstrings.install(app, i18n.set_language(i18n.settings_language(settings)))
+    except Exception:
+        engine.log_exception("Qt standard translations could not be installed")
     # الثيم قبل أي نافذة، مش بعد ما نتأكد إننا صاحبين الجلسة: في نسخة تانية
     # مفتوحة بنطلّع رسالة هنا، والرسالة اللي بتطلع قبل الثيم بتبان مستطيل أبيض
     # على برنامج غامق. الثيم على QApplication كله، فمش محتاج نافذة.
