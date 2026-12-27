@@ -141,6 +141,14 @@ class _ToolPage(QtWidgets.QWidget):
         for widget in self._controls():
             widget.setEnabled(not self.busy)
         self.start_btn.setEnabled(not self.busy and not self.locked and self.can_start())
+        if self.busy:
+            self.start_btn.setToolTip(tr("why_start_busy"))
+        elif self.locked:
+            self.start_btn.setToolTip(tr("why_start_locked"))
+        elif not self.can_start():
+            self.start_btn.setToolTip(tr("why_start_empty"))
+        else:
+            self.start_btn.setToolTip("")
         self.cancel_btn.setVisible(self.busy)
         self.cancel_btn.setEnabled(self.busy)
 
