@@ -551,7 +551,10 @@ def collect(api, number, head_sha, issuers, comments=None, lands=None,
         "disjoint": (disjoint if disjoint is not None
                      else FilesThatMoved(api, number)),
         "merge_parents": _MergeParents(api, candidates),
-        "author": "",
+        # The author of the branch under review, so a record that declares its
+        # own author as the independent reviewer can be refused by name rather
+        # than passing because the account it was posted from is shared.
+        "author": ((pull.get("user") or {}).get("login") or "").strip(),
         "comment_at": aware(pull.get("created_at")),
         "issuers": issuers,
         "unreadable": unreadable,

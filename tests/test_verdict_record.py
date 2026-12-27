@@ -40,6 +40,13 @@ def record(**overrides):
         "scope": "engine.py, filestate.py",
         "evidence": ["7/7 checks on the head"],
         "not_tested": ["windowed Windows layer"],
+        # A record rests on an independent review, declared rather than inferred
+        # from the posting account: every record here comes from one shared
+        # account by his choice, so the declaration is what carries independence.
+        "dual_coverage": {"same_person": False,
+                          "rests_on": "independent review comment 7874499946",
+                          "reviewer": "reviewer-a",
+                          "head_sha": HEAD},
     }
     base.update(overrides)
     # A readiness verdict names the code record it rests on (#536). The default
@@ -330,6 +337,50 @@ class BindingTests(unittest.TestCase):
         rec = record()
         del rec["tested_merge_sha"]
         self.assertTrue(self.bind(rec)["ok"])
+
+
+class IndependenceTests(unittest.TestCase):
+    """The record's own declaration is what carries independence.
+
+    Every record here is posted from one shared account by his choice, so the
+    posting account cannot answer this question. What can is what the record
+    says it rests on, bound to the head it read, by someone who did not write
+    the change - and each of the three ways that can fail has its own reason.
+    """
+
+    def code_and_readiness(self, dual):
+        return [candidate(record(dual_coverage=dual), 1),
+                candidate(record(layer="readiness", dual_coverage=dual), 2)]
+
+    def test_a_record_that_declares_no_independent_review_is_refused(self):
+        result = vr.evaluate(self.code_and_readiness(None), ctx())
+        self.assertFalse(result["passed"])
+        self.assertEqual("no_independent_record",
+                         result["layers"]["code"]["refused_by"])
+        self.assertIn("no independent record on this head",
+                      result["layers"]["code"]["reason"])
+
+    def test_a_review_bound_to_another_head_is_refused(self):
+        result = vr.evaluate(self.code_and_readiness(
+            {"same_person": False, "rests_on": "independent review comment 7874499946",
+             "reviewer": "reviewer-a", "head_sha": OTHER}), ctx())
+        self.assertFalse(result["passed"])
+        self.assertEqual("no_independent_record",
+                         result["layers"]["code"]["refused_by"])
+        self.assertIn("bound to a different head", result["layers"]["code"]["reason"])
+
+    def test_a_review_by_the_author_is_refused(self):
+        result = vr.evaluate(self.code_and_readiness(
+            {"same_person": False, "rests_on": "independent review comment 7874499946",
+             "reviewer": "AasemEmam7800", "head_sha": HEAD}), ctx())
+        self.assertFalse(result["passed"])
+        self.assertIn("the author's own", result["layers"]["code"]["reason"])
+
+    def test_a_declared_review_on_this_head_passes(self):
+        result = vr.evaluate(self.code_and_readiness(
+            {"same_person": False, "rests_on": "independent review comment 7874499946",
+             "reviewer": "reviewer-a", "head_sha": HEAD}), ctx())
+        self.assertTrue(result["passed"], result["layers"]["code"].get("reason"))
 
 
 class EvaluateTests(unittest.TestCase):
