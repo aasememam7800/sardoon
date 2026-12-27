@@ -83,8 +83,7 @@ class TheTwoReportingJobs(unittest.TestCase):
             block = job_block(text, job)
             line = re.search(r"^    if: (.+)$", block, re.MULTILINE)
             self.assertTrue(line, "%s has no condition" % job)
-            self.assertEqual("needs.verdict.result == 'success'"
-                             " && github.event_name != 'issue_comment'",
+            self.assertEqual("always() && github.event_name != 'issue_comment'",
                              line.group(1).strip(),
                              "%s is gated on something other than the event and "
                              "the one result the deciding job always has" % job)
@@ -977,13 +976,16 @@ class TheDecidingJob(unittest.TestCase):
             self.assertTrue(line, "%s has no condition, so it runs on a cancelled "
                                   "decision and reports one" % job)
             condition = line.group(1).strip()
-            # الشرط بقى أقوى: الجوب ما بيشتغلش غير لما الحكم ينجح، فالقرار
-            # الملغي *والواقع* الاتنين ما بيكتبوش صف. الوقعة ليها صف باسمها
-            # (`verdict/gate-crashed`)، وهو اللي بيقول إن البوابة مكسورة.
-            self.assertIn("needs.verdict.result == 'success'", condition,
-                          "%s still runs when the decision was cancelled or "
-                          "crashed, and neither issues a verdict to report: %r"
-                          % (job, condition))
+            # والشرط رجع لـ`always()` بعد ما اتثبت إنه كان بيخلي الوقعة
+            # تعدّي: الجوب اللي شرطه false بيتسجل skipped، وskipped بيعدّي
+            # الفحص المطلوب زي success. فالقرار الملغي والقرار الواقع الاتنين
+            # بيسدّوا الدمج دلوقتي، والاختبار السلوكي في
+            # tests/test_a_crashed_gate_publishes_no_verdict.py هو اللي
+            # بيثبت الحالة، مش السطر ده.
+            self.assertIn("always()", condition,
+                          "%s does not run when the decision was cancelled or "
+                          "crashed, so it publishes skipped and skipped passes "
+                          "the required context: %r" % (job, condition))
             self.assertNotIn('= "cancelled"', block,
                              "%s still has a branch that turns a cancelled "
                              "decision into a check of its own" % job)

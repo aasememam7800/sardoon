@@ -156,6 +156,31 @@ EXPLICIT_SKIPS = {
         "needs an ffmpeg with the flac encoder; a build without it cannot write "
         "the flac the test feeds the pipeline",
 
+    # The three crash-path tests run a reporting step's own bash with a fake gh
+    # ahead of PATH. Where no bash can run a script - the Windows runner's first
+    # `bash` on PATH is the WSL launcher, which exits 1 saying it has no
+    # distribution - the state a crash leaves cannot be produced at all. Git
+    # Bash is tried second and is what runs them on the Windows job; this entry
+    # is for a machine that has neither, so the skip is declared rather than
+    # silent. The gate these tests judge runs on ubuntu-latest.
+    "tests/test_a_crashed_gate_publishes_no_verdict.py::ACrashedGateBlocksTheMerge."
+    "test_a_gate_that_did_not_decide_fails_the_layer_and_blocks":
+        "runs a reporting step's own bash with a fake gh ahead of PATH; on a "
+        "machine where no bash can run a script the crash state cannot be "
+        "produced. Git Bash is tried on Windows, and the gate itself runs on "
+        "ubuntu-latest",
+    "tests/test_a_crashed_gate_publishes_no_verdict.py::ACrashedGateBlocksTheMerge."
+    "test_a_real_decision_is_mirrored_and_not_displaced":
+        "runs a reporting step's own bash with a fake gh ahead of PATH; on a "
+        "machine where no bash can run a script the crash state cannot be "
+        "produced. Git Bash is tried on Windows, and the gate itself runs on "
+        "ubuntu-latest",
+    "tests/test_a_crashed_gate_publishes_no_verdict.py::ACrashedGateBlocksTheMerge."
+    "test_a_refusal_standing_on_the_head_is_not_replaced":
+        "runs a reporting step's own bash with a fake gh ahead of PATH; on a "
+        "machine where no bash can run a script the crash state cannot be "
+        "produced. Git Bash is tried on Windows, and the gate itself runs on "
+        "ubuntu-latest",
     "tests/test_publish_steps.py::RehearsalWorkflowTest.test_a_401_is_not_read_as_gone":
         "runs the publish step's own bash script with fake gh and git ahead of "
         "PATH; Windows resolves its own git.exe first, so the shim cannot be "
