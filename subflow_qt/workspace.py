@@ -321,6 +321,11 @@ class Workspace(QtWidgets.QWidget):
         # الشريط بيتحدّث قبل ما الليبل ده يتولد، والقراءة المباشرة محتاجة
         # إنه يكون معرّف من الأول - None معناها «لسه مفيش»، مش «مش موجود».
         self.media_state = None
+        self.queue_layout = None
+        # الطي اللي التخطيط عمله بيتفك لما النافذة تتوسّع؛ الطي اللي الشخص
+        # عمله ما بيتفكّش. من غير التمييز ده، نافذة صغيرة في أول رسمة بتسيب
+        # البانلين مطويين على شاشة كبيرة، وكل قياس بعدها بيتاخد على الطي.
+        self._folded_by_layout = False
         self._from_playback = False
         self.engine = engine
         self.settings = settings
@@ -373,6 +378,8 @@ class Workspace(QtWidgets.QWidget):
         queue_layout.setSpacing(6)
         queue_layout.addWidget(self.queue, 1)
         self.queue_layout = queue_layout
+        # الطي بيفتح ويقفل من غير resize، فالعرض بيتظبط عند التغيير نفسه.
+        self.queue.collapsedChanged.connect(lambda _on: self._apply_column_widths())
         self.watch_slot = QtWidgets.QVBoxLayout()
         self.watch_slot.setContentsMargins(0, 0, 0, 0)
         self.watch_slot.setSpacing(6)
@@ -506,6 +513,8 @@ class Workspace(QtWidgets.QWidget):
         """
         self._media_collapsed = bool(collapsed)
         self.media_body.setVisible(not self._media_collapsed)
+        # العرض بيتبع الحالة، مش بينتظر resize يجي من نفسه.
+        self._apply_column_widths()
         self.media_toggle.setText(tr("queue_expand") if self._media_collapsed
                                   else tr("queue_collapse"))
         self.media_toggle.setToolTip(tr("media_expand_tip") if self._media_collapsed
@@ -802,12 +811,53 @@ class Workspace(QtWidgets.QWidget):
             return
         if self.width() >= self.both_open_need():
             return
+        self._folded_by_layout = True
         if not self.queue.collapsed():
             self.queue.set_collapsed(True)
         if not self.media_collapsed():
             self.set_media_collapsed(True)
 
+    def _release_the_automatic_fold(self):
+        """النافذة بقت واسعة تكفي البانلين: الطي اللي التخطيط فرضه بيتفك.
+
+        الطي اللي الشخص عمله بيفضل: القرار بتاعه ما بيتاخدش منه.
+        """
+        if not self._folded_by_layout:
+            return
+        if not self.isVisible() or self.width() < self.both_open_need():
+            return
+        self._folded_by_layout = False
+        if self.queue.collapsed():
+            self.queue.set_collapsed(False)
+        if self.media_collapsed():
+            self.set_media_collapsed(False)
+
     # ---------- الحجم ----------
+    def _apply_column_widths(self):
+        """عرض العمودين من الحالة الحالية، في مكان واحد.
+
+        القيود هنا بتتظبط بـsetFixedWidth، يعني بتحدد الأدنى والأقصى مع بعض.
+        لما الحالة تتغيّر من غير resize، الأقصى القديم بيفضل - والعمود بيتفتح
+        وهو لسه على عرض الشريط. عشان كده التغيير بينادي الدالة دي، مش بيستنى
+        resize يجي من نفسه.
+        """
+        # أثناء البناء لسه مفيش تخطيط للعمودين، والقياس على النص مش قياس.
+        if self.queue_layout is None:
+            return
+        width = self.width()
+        queue = max(312, min(380, int(width * 0.28)))
+        media = max(320, min(480, int(width * 0.32)))
+        if self.queue.collapsed():
+            self.queue.setFixedWidth(max(180, self.queue.sizeHint().width()))
+            self.queue_layout.setStretch(0, 0)
+        else:
+            self.queue.setFixedWidth(max(queue, self.queue.minimumSizeHint().width()))
+            self.queue_layout.setStretch(0, 1)
+        if self.media_collapsed():
+            self.media.setFixedWidth(max(140, self.media.sizeHint().width()))
+        else:
+            self.media.setFixedWidth(max(media, self.media.minimumSizeHint().width()))
+
     def resizeEvent(self, event):
         super().resizeEvent(event)
         width = self.width()
@@ -822,19 +872,11 @@ class Workspace(QtWidgets.QWidget):
         # الطابور المطبق شريط: عرضه عرض الشريط، والباقي بيروح للمساحة. من غير
         # السطر ده كان setFixedWidth بيرجّعه لعرض العمود الكامل في كل resize،
         # فالطي بيوفّر طول بس - والعمود مش بيرجع.
-        if self.queue.collapsed():
-            self.queue.setFixedWidth(max(180, self.queue.sizeHint().width()))
-            self.queue_layout.setStretch(0, 0)
-        else:
-            self.queue.setFixedWidth(max(queue, self.queue.minimumSizeHint().width()))
-            self.queue_layout.setStretch(0, 1)
-        if self.media_collapsed():
-            # نفس قاعدة الطابور: الشريط بياخد عرضه هو، والباقي للسطور.
-            self.media.setFixedWidth(max(140, self.media.sizeHint().width()))
-        else:
-            self.media.setFixedWidth(max(media, self.media.minimumSizeHint().width()))
+        self._apply_column_widths()
         # سطح الفيديو بياخد نسبته، وبينزل مع نافذة قصيرة بدل ما يزق اللي تحته
         self._fold_the_panels_if_narrow()
+        self._release_the_automatic_fold()
+        self._apply_column_widths()
         height = int(max(120, min(180, (media - 20) * 9 / 16.0)))
         self.player.surface.setMinimumHeight(120)
         self.player.surface.setMaximumHeight(height)

@@ -842,6 +842,8 @@ PHASE_TEXT = {
 
 class QueuePanel(QtWidgets.QWidget):
     """العمود كله: العنوان، ملخص الدفعة، والملفات."""
+    collapsedChanged = QtCore.Signal(bool)
+
 
     addRequested = QtCore.Signal()
     clearRequested = QtCore.Signal()
@@ -969,7 +971,13 @@ class QueuePanel(QtWidgets.QWidget):
         self.rebuild()
 
     def set_collapsed(self, collapsed):
-        """الطابور بيتطبق لشريط: الأعداد والتقدّم بيفضلوا، والقايمة بتختفي."""
+        """الطابور بيتطبق لشريط: الأعداد والتقدّم بيفضلوا، والقايمة بتختفي.
+
+        الحالة بتتبلّغ برضه، مش بتتخزن وبس: عرض العمود بيتحسب من الحالة، ولو
+        الاستدعاء اللي بيحسبه ما جاش بعد التغيير، العمود بيفضل على العرض اللي
+        الحالة القديمة فرضته - 180 بعد ما يتفتح، بدل 380.
+        """
+        was = self._collapsed
         self._collapsed = bool(collapsed)
         if self.collapse_btn.isChecked() != self._collapsed:
             self.collapse_btn.setChecked(self._collapsed)
@@ -981,7 +989,11 @@ class QueuePanel(QtWidgets.QWidget):
         # ونفس الارتفاع تقريبًا - يعني ولا وفّر عرض ولا وفّر طول.
         # سطر التقدّم بيفضل: الشريط لازم يقول إن فيه شغل ماشي (1 من 3) حتى وهو
         # مطبق، وده كان في تست قايم. اللي بيتشال زراير الراس وسطر الوضع.
-        for widget in (self.start_btn, self.summary_mode, self.footer,
+        # «ابدأ» بيفضل ظاهر في الشريط المطبق: نافذة ضيقة بتطوي الطابور لوحدها،
+        # ولو الزرار اختفى معاه يبقى مفيش طريقة تبدأ شغل غير إنك تفتح القايمة
+        # الأول - والزرار اللي بيتخفي عند العرض الضيق هو العيب اللي التست
+        # `test_the_start_control_is_on_screen_at_the_narrow_width` بيمسكه.
+        for widget in (self.summary_mode, self.footer,
                        self.title, self.add_btn, self.clear_btn):
             widget.setVisible(not self._collapsed)
         self.summary_states.setVisible(True)
@@ -1002,6 +1014,11 @@ class QueuePanel(QtWidgets.QWidget):
             self.setMaximumWidth(self.sizeHint().width())
         else:
             self.setMaximumWidth(16777215)
+        if was != self._collapsed:
+            # بعد ما البانل ظبط أقصى عرضه، مش قبله: الإشارة بتخلّي المساحة
+            # تحسب عرض العمود، ولو سبقت سطر setMaximumWidth بتاع البانل
+            # الأخير بيرجّع الأقصى لرقمه هو.
+            self.collapsedChanged.emit(self._collapsed)
 
     def collapsed(self):
         return bool(self._collapsed)
