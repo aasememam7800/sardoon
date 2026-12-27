@@ -19,4 +19,8 @@
 # The signature line names the issuer's own name and may add the role the
 # assistant worked under ("under the role name Mohamed"). The role is not an
 # issuer; a line that names only the role is refused.
+# subflow-review-bot is an independent reviewer account, created 27 December 2026. It is a
+# bot rather than a person, and it is trialled before any rule depends on it: adding it
+# here makes a second issuer possible, it does not make separation required.
+subflow-review-bot
 aasememam7800
