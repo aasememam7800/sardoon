@@ -767,7 +767,7 @@ def rule_stamp():
     if problems:
         bad("17 exe version stamp", "; ".join(problems))
     else:
-        ok("17 exe version stamp", "both specs, from APP_VERSION %s" % version)
+        ok("17 exe version stamp", "the spec, from APP_VERSION %s" % version)
 
 
 def run_rules():

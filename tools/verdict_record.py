@@ -635,16 +635,18 @@ def reviewer_signature(body):
     # those over two or three lines. Measured on real records, requiring all
     # three on one line refused 109 of 113 published records - including every
     # genuine review - which blocks merges exactly as well as accepting fakes.
-    block = " ".join(usable[-6:]).lower()
-    # Three elements, anywhere in the block: a role, an identity, and the
-    # phrase saying an assistant wrote it. A reviewer signs either in the
-    # structured form (`role: ..., agent: ...`) or, as every record before this
-    # rule did, "under the role name ..." - where the role name is the identity.
-    named_role = re.search(r"role:\s*\S", block)
-    under_role = "under the role name" in block
-    has_role = bool(named_role) or under_role
-    has_identity = bool(re.search(r"agent:\s*\S", block)) or under_role
-    if has_role and has_identity and SIGNATURE_PHRASE in block:
+    # Inline code spans are somebody's words quoted, not a signature: strip
+    # them before the block is built, so `role: ..., agent: ...` inside
+    # backticks cannot count.
+    block = " ".join(re.sub(r"`[^`\n]*`", " ", line) for line in usable[-6:]).lower()
+    # The strict form only: a role and an agent identity, both named, plus the
+    # phrase saying an assistant wrote it. This knowingly refuses every record
+    # written before the rule existed - the prose form and "under the role
+    # name ..." - because accepting prose means accepting the author's own
+    # account of itself, which is the door this rule closes.
+    if (re.search(r"role:\s*\S", block)
+            and re.search(r"agent:\s*\S", block)
+            and SIGNATURE_PHRASE in block):
         return None
     return ("carries no reviewer signature: a review signs with role: ... and "
             "agent: ..., and says an assistant wrote it. Prose that describes a "
