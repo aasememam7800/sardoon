@@ -1,0 +1,117 @@
+# -*- coding: utf-8 -*-
+"""الملف المترجم بيقول غطّى إيه، مش بس اللي اتكتب فيه.
+
+العيب: مسار الترجمة في `after_transcribe` بيفحص المدى مقابل النص، وبيسيب
+`qc.transcription_completeness` من غير ما يتنادى. فترجمة بتسيب سطور - أو
+ترجمة من تفريغ مقطوع - بتطلع ملف باسم نضيف، ومحدش قال إنه ما غطّاش الوسائط.
+الاسم هو اللي بيقراه الشخص في الفولدر، فلازم يقول.
+
+الحكم نفسه متاح على الصفوف المترجمة: `transcription_completeness` بياخد
+الصفوف ومدة الوسائط، والاتنين موجودين في المسار ده.
+"""
+import ast
+import os
+import sys
+import unittest
+
+ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+sys.path.insert(0, ROOT)
+sys.path.insert(0, os.path.join(ROOT, "tools"))
+
+import tkstub  # noqa: E402
+
+tkstub.install()
+
+import qc  # noqa: E402
+import video_clean  # noqa: E402
+
+SOURCE = open(os.path.join(ROOT, "video_clean.py"), encoding="utf-8").read()
+
+
+def translation_holder():
+    tree = ast.parse(SOURCE)
+    for node in ast.walk(tree):
+        if not isinstance(node, ast.FunctionDef):
+            continue
+        body = ast.get_source_segment(SOURCE, node) or ""
+        if "translate_rows" in body:
+            return node
+    return None
+
+
+class TheTranslatedFileCarriesItsCoverageTest(unittest.TestCase):
+    def test_the_verdict_is_available_on_translated_rows(self):
+        """الصفوف المترجمة بتتحكم بنفس الحكم: صف واحد على ٦٠ ثانية مقطوع."""
+        short = qc.transcription_completeness([[0.0, 5.0, u"نص"]], 60.0)
+        full = qc.transcription_completeness(
+            [[0.0, 5.0, u"نص"], [50.0, 58.0, u"نص"]], 60.0)
+        self.assertEqual(short["verdict"], "truncated")
+        self.assertEqual(full["verdict"], "ok")
+
+    def test_a_translation_that_stops_early_is_named_as_partial(self):
+        """الاسم بيقول مقطوع، زي ما اسم التفريغ بيقول."""
+        name = video_clean.translated_output_name("clip", "ar", 0, verdict="truncated")
+        self.assertTrue(
+            name.endswith(".partial.srt"),
+            "a translation whose rows stop at 5 s of a 60 s file was named %r, which reads as a "
+            "finished file: the completeness verdict never reaches the name" % name)
+
+    def test_a_translation_that_covers_the_media_keeps_its_plain_name(self):
+        name = video_clean.translated_output_name("clip", "ar", 0, verdict="ok")
+        self.assertEqual(name, "clip_ar.srt")
+
+    def test_an_unknown_verdict_is_not_called_complete(self):
+        """«مش معروف» مش «تمام»: نفس القاعدة اللي في التفريغ."""
+        name = video_clean.translated_output_name("clip", "ar", 0, verdict="unknown")
+        self.assertTrue(name.endswith(".partial.srt"))
+
+    def test_the_answer_travels_from_the_judgement_to_the_name(self):
+        """الوصل: نفس الصفوف اللي بتتحكم هي اللي بتسمّي الملف.
+
+        لما الحكم والاسم كانوا في مكانين، المسار كان بيسأل الحكم ويرميه
+        ويكتب الاسم من غيره - والاختبارات تفضل خضر. الدالة الواحدة دي هي
+        اللي بتخلي الجواب ما يتفوتش.
+        """
+        name, verdict, coverage = video_clean.translated_output(
+            "clip", "ar", 0, [[0.0, 5.0, u"نص"]], 60.0)
+        self.assertEqual("truncated", verdict)
+        self.assertTrue(name.endswith(".partial.srt"),
+                        "the verdict was %r and the name was %r: the answer the judgement "
+                        "gave did not reach the name" % (verdict, name))
+        self.assertLess(coverage, 0.5)
+
+    def test_a_translation_that_covers_the_media_is_not_partial(self):
+        name, verdict, _coverage = video_clean.translated_output(
+            "clip", "ar", 0, [[0.0, 5.0, u"نص"], [50.0, 58.0, u"نص"]], 60.0)
+        self.assertEqual("ok", verdict)
+        self.assertEqual("clip_ar.srt", name)
+
+    def test_a_missing_duration_is_unknown_and_not_called_complete(self):
+        """من غير مدة مفيش حكم - و«مش معروف» مش «تمام»."""
+        name, verdict, _coverage = video_clean.translated_output(
+            "clip", "ar", 0, [[0.0, 5.0, u"نص"]], None)
+        self.assertEqual("unknown", verdict)
+        self.assertTrue(name.endswith(".partial.srt"))
+
+    def test_no_path_builds_the_name_without_the_verdict(self):
+        """مافيش مكان بيسمّي ملف الترجمة من غير ما يسأل الحكم.
+
+        ده اللي بيمنع الشكل اللي المراجع مسكه: مسار بيسأل ويرمي الجواب ويكتب
+        الاسم من غيره. لو حد نادى `translated_output_name` مباشرة في مكان
+        تاني، الاسم بيرجع من غير الحكم - والاختبار ده بيمسكه.
+        """
+        tree = ast.parse(SOURCE)
+        callers = []
+        for node in ast.walk(tree):
+            if not isinstance(node, ast.FunctionDef):
+                continue
+            calls = {getattr(call.func, "id", None) or getattr(call.func, "attr", None)
+                     for call in ast.walk(node) if isinstance(call, ast.Call)}
+            if "translated_output_name" in calls:
+                callers.append(node.name)
+        self.assertEqual(["translated_output"], callers,
+                         "a name is built outside translated_output, so a path can write a "
+                         "translated file without the coverage verdict: %r" % callers)
+
+if __name__ == "__main__":
+    unittest.main(verbosity=2)
