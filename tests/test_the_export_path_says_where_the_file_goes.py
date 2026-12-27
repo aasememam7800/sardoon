@@ -1,26 +1,29 @@
 # -*- coding: utf-8 -*-
-"""مسار التصدير في الشريط بيقول المكان الحقيقي، في العربي كمان.
+"""مسار التصدير بيتقري من الجذر، والجملة حواليه بتفضل باتجاه الواجهة.
 
-اللي بيتقال للشخص في الشريط هو المكان اللي الملف بيروح له. المسار ده
-بيفشل تلات حاجات:
+اللي بيتقال للشخص في الشريط هو المكان اللي الملف بيروح له، والجملة كلها
+`إلى <المسار>`. حاجتين لازم يكونوا صح في نفس الوقت:
 
-1. **الترتيب في العربي**: الشريط بيحط المسار في لابل بيورث اتجاه الواجهة،
-   والواجهة في العربي من اليمين لليسار. فالمقاطعات المعزولة بتترتب من
-   اليمين، والقراية تبدأ من آخر مجلد - يعني المسار بيتقري مقلوب.
-2. **القص من غير نقط**: اللابل مش بيقصّ بـ(…)، فالمسار الطويل بيتقطع عند
-   حافة اللابل من غير علامة، واللي اتشال مش معروف.
-3. **العرض الأدنى ١٢٠**: مع `QSizePolicy.Ignored` اللابل بيتكبس لأصغر عرض
-   ومفيش حاجة بتقول إن فيه باقي.
+1. **المسار** بيتقري من الجذر لآخر مجلد في كل لغة. في العربي الاتجاه بيعكس
+   ترتيب المقاطعات، فالمسار بيتقري من آخر مجلد للجذر - مقلوب. الحل مش قلب
+   اتجاه اللابل كله، لأن ده بيقلب **الجملة**: حرف الجر «إلى» بيروح على
+   الشمال والجملة تتقري من آخرها. الحل عزل المسار كوحدة LTR جوّه الجملة.
+2. **الجملة** بتفضل باتجاه الواجهة: أول حرف فيها على اليمين في العربي، وعلى
+   الشمال في الإنجليزي.
 
-الاختبار بيسأل عن الحالة: اتجاه اللابل، والنص اللي بيترسم فعلاً، وهل
-بيوصل آخر مجلد ولا بيتقطع في نصه.
+الاختبار بيقيس الاتنين من التخطيط الفعلي للّي اللابل بيرسمه، مش من خاصية
+على الودجت: `QTextLayout` على نفس النص ونفس الخط، وموضع أول حرف وموضع أول
+مقاطعة في المسار.
+
+والقص: المسار الطويل بيتقصّ في النص بـ(…) ويفضل طرفيه - الجذر واسم الملف -
+وعلى أقل عرض للّابل (١٢٠) لسه الطرفين موجودين.
 """
 import unittest
 
 from test_qt import HAVE_QT
 
 if HAVE_QT:
-    from test_qt import QtCore, QtWidgets
+    from test_qt import QtCore, QtGui, QtWidgets
 
 
 def long_path():
@@ -38,11 +41,11 @@ class TheExportPathSaysWhereTheFileGoes(unittest.TestCase):
         cls.app = QtWidgets.QApplication.instance() or QtWidgets.QApplication([])
         i18n.load()
 
-    def bar(self, lang="ar", width=420):
+    def bar(self, lang="ar", width=None):
         from subflow_qt import window as window_module
+        from test_qt import FakeEngine, destroy
         self.i18n.set_language(lang)
         self.theme.apply(self.app, False, 100)
-        from test_qt import FakeEngine, destroy
         engine = FakeEngine(None, None)
         values = engine.load_settings()
         values["ui_language"] = lang
@@ -53,52 +56,83 @@ class TheExportPathSaysWhereTheFileGoes(unittest.TestCase):
         self.app.processEvents()
         self.addCleanup(destroy, win)
         bar = win.workspace.export_bar
-        bar.resize(width, bar.height())
+        if width is not None:
+            bar.resize(width, bar.height())
         bar.set_path(long_path())
         self.app.processEvents()
         return bar
 
-    def test_the_path_is_laid_out_from_the_root_in_both_languages(self):
-        """من اليمين لليسار المسار بيتقري مقلوب، فاللابل لازم يكون LTR."""
+    def placed(self, widget):
+        """(موضع أول حرف، موضع أول مقاطعة في المسار، موضع اسم الملف، العرض)."""
+        text = widget.fullText()
+        font = widget.font()
+        option = QtGui.QTextOption()
+        option.setTextDirection(widget.layoutDirection())
+        layout = QtGui.QTextLayout(text, font)
+        layout.setTextOption(option)
+        layout.beginLayout()
+        line = layout.createLine()
+        line.setLineWidth(4000)
+        layout.endLayout()
+        drive = text.find("D:")
+        name = text.find("ترجمة_الحلقة")
+        return (line.cursorToX(0)[0], line.cursorToX(drive)[0],
+                line.cursorToX(name)[0], line.naturalTextWidth())
+
+    def test_the_sentence_keeps_the_interface_direction(self):
+        """حرف الجر على اليمين في العربي: الجملة ما اتقلبتش مع المسار."""
+        problems = []
+        for lang, want in (("ar", "right"), ("en", "left")):
+            widget = self.bar(lang).path
+            first, _drive, _name, width = self.placed(widget)
+            near_right = abs(first - width) < 12
+            near_left = first < 12
+            if want == "right" and not near_right:
+                problems.append("%s: the sentence starts at x=%.1f of a %.1f wide line, so it "
+                                "does not start at the right edge" % (lang, first, width))
+            if want == "left" and not near_left:
+                problems.append("%s: the sentence starts at x=%.1f, not at the left edge"
+                                % (lang, first))
+        self.assertEqual(problems, [], "; ".join(problems))
+
+    def test_the_path_reads_from_the_root(self):
+        """أول مقاطعة في المسار على شمال اسم الملف: المسار من الجذر لآخر مجلد."""
         problems = []
         for lang in ("ar", "en"):
-            bar = self.bar(lang)
-            direction = bar.path.layoutDirection()
-            if direction != QtCore.Qt.LeftToRight:
-                problems.append("%s: the path label lays out %s, so the folders run "
-                                "backwards" % (lang, "right to left"
-                                               if direction == QtCore.Qt.RightToLeft
-                                               else "by the parent"))
+            widget = self.bar(lang).path
+            _first, drive, name, _width = self.placed(widget)
+            if drive >= name:
+                problems.append("%s: the drive sits at x=%.1f and the file name at x=%.1f, so the "
+                                "path reads from the last folder back to the root"
+                                % (lang, drive, name))
         self.assertEqual(problems, [], "; ".join(problems))
 
     def test_a_long_path_is_cut_with_a_mark_and_keeps_its_ends(self):
-        """القص بيبان، وبداية المسار وآخره هما اللي بيفضلوا."""
+        """على أقل عرض للّابل: القص بيبان، والجذر واسم الملف لسه موجودين."""
         problems = []
         for lang in ("ar", "en"):
-            bar = self.bar(lang, width=300)
-            widget = bar.path
-            shown = widget.shown() if hasattr(widget, "shown") else widget.text()
+            widget = self.bar(lang).path
+            shown = widget.shown()
             room = widget.fontMetrics().horizontalAdvance(shown)
             if room > widget.width() + 1:
-                problems.append("%s: the shown text needs %d px in a %d px label, so it "
-                                "is cut with nothing to say it was cut"
+                problems.append("%s: the shown text needs %d px in a %d px label"
                                 % (lang, room, widget.width()))
+            if widget.fullText() != shown and "\u2026" not in shown:
+                problems.append("%s: a cut path with no ellipsis: %r" % (lang, shown))
             flat = shown.replace("\u2066", "").replace("\u2069", "")
             part = flat[flat.index("D:"):] if "D:" in flat else flat
             pieces = [piece for piece in part.split("\\") if piece]
-            last = long_path().split("\\")[-1]
             if pieces[:1] != ["D:"]:
-                problems.append("%s: the shown path does not start at the root: %r"
+                problems.append("%s: the shown path does not start at the root: %r" % (lang, shown))
+            if pieces[-1:] != [long_path().split("\\")[-1]]:
+                problems.append("%s: the shown path does not end with the file name: %r"
                                 % (lang, shown))
-            if pieces[-1:] != [last]:
-                problems.append("%s: the shown path does not end with the file name %r: %r"
-                                % (lang, last, shown))
-            if widget.fullText() != shown and "\u2026" not in shown:
-                problems.append("%s: a path was cut without an ellipsis: %r" % (lang, shown))
+            if widget.minimumWidth() < 120:
+                problems.append("%s: the label can be squeezed to %d px, where the middle cut "
+                                "keeps neither end" % (lang, widget.minimumWidth()))
         self.assertEqual(problems, [], "; ".join(problems))
 
     def test_the_whole_path_is_still_there(self):
-        """اللي اتقصّ لازم يكون موجود في مكان: التلميح هو المسار كامل."""
         bar = self.bar()
         self.assertEqual(bar.path.toolTip(), long_path())
 
