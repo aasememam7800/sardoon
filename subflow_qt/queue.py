@@ -925,6 +925,13 @@ class QueuePanel(QtWidgets.QWidget):
         summary_layout.addWidget(self.summary_line)
         summary_layout.addWidget(self.summary_mode)
         summary_layout.addWidget(self.summary_states)
+        # الشريط بار في التخطيط، فطوله لازم يبقى واحد في اللغتين: سطر الأعداد
+        # بالعربي أطول بدرجة، والشريط كان 72 إنجليزي و76 عربي عند 100%، و92
+        # مقابل 102 عند 140% - وكل اللي تحته بيتزحزح 10 بكسل لما الشخص
+        # بيغيّر اللغة. نفس القاعدة اللي اتعملت على شريط الحرق: الاتنين
+        # بياخدوا المقاس الأكبر، مش العربي ينزل للاتيني.
+        theme.on_scale_changed(self._one_height_in_both_languages)
+        self._one_height_in_both_languages()
         root.addWidget(self.summary)
 
         self.area = QtWidgets.QScrollArea()
@@ -1077,6 +1084,11 @@ class QueuePanel(QtWidgets.QWidget):
         self.clear_btn.setEnabled(not busy and bool(files))
         self.clear_btn.setToolTip(tr("queue_clear_tip") if files else tr("queue_clear_empty"))
 
+    def _one_height_in_both_languages(self):
+        """سطر الأعداد بنفس المقاس في اللغتين، فالارتفاع واحد."""
+        theme.one_height_in_both_languages(
+            [self.summary_line, self.summary_mode, self.summary_states])
+
     def retranslate(self):
         self.title.setText(tr("queue_title"))
         self.start_btn.setText(tr("start"))
@@ -1087,6 +1099,8 @@ class QueuePanel(QtWidgets.QWidget):
         self.empty.setText(tr("queue_empty"))
         if self.disclosure is not None:
             self.disclosure.setText(disclosure_text(self._engine_label(), self._engine_place()))
+        # بعد تغيير اللغة الشريط بيرجع لنفس المقاس، زي شريط الحرق.
+        self._one_height_in_both_languages()
         self.rebuild()
 
     # ---------- بناء ----------

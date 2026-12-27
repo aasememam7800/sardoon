@@ -38,6 +38,39 @@ class TheQueueCanCollapse(WorkspaceFixture, unittest.TestCase):
                       "the strip does not name the failed file: %r"
                       % queue.summary_states.text())
 
+    def test_the_strip_is_one_height_in_both_languages(self):
+        """الشريط بار في التخطيط، فطوله واحد في اللغتين عند كل مقاس.
+
+        المقاس قبل التوحيد: 72 إنجليزي و76 عربي عند 100%، و92 مقابل 102 عند
+        140%. يعني كل اللي تحت الطابور بيتزحزح 10 بكسل لما الشخص بيغيّر
+        اللغة - نفس عيب شريط الحرق، ونفس الحل: الاتنين بياخدوا المقاس الأكبر.
+        """
+        heights = {}
+        for lang in ("en", "ar"):
+            for pct in (100, 140):
+                _engine, window = self.make(lang=lang)
+                self.theme.apply(self.app, True, pct)
+                window.set_font_scale(pct)
+                folder, (a,) = self.files("a.mp4")
+                window.add_paths([a])
+                window.batch.set_state(0, "failed", error="bad audio track")
+                window.batch.files[0].phase = "failed"
+                queue = window.workspace.queue
+                queue.set_collapsed(True)
+                for _ in range(4):
+                    self.app.processEvents()
+                heights[(lang, pct)] = queue.summary.height()
+        for pct in (100, 140):
+            self.assertEqual(
+                heights[("en", pct)], heights[("ar", pct)],
+                "at %d%% the strip is %d px in English and %d in Arabic: a bar "
+                "that changes height with the language moves everything below it"
+                % (pct, heights[("en", pct)], heights[("ar", pct)]))
+        self.assertGreater(
+            heights[("en", 140)], heights[("en", 100)],
+            "the strip is %d px at 140%% and %d at 100%%: the scale does not "
+            "reach it" % (heights[("en", 140)], heights[("en", 100)]))
+
     def test_a_failure_opens_the_panel_by_itself(self):
         _engine, window = self.make(lang="en")
         folder, (a,) = self.files("a.mp4")
