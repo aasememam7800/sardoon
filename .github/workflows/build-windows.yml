@@ -653,7 +653,7 @@ jobs:
 
       - name: Build the exe (PyInstaller, one folder)
         if: steps.scope.outputs.docs_only != 'true'
-        run: python -m PyInstaller --noconfirm --clean subflow_qt.spec
+        run: python -m PyInstaller --noconfirm --clean Sardoon.spec
 
       - name: Make sure the exe was produced
         if: steps.scope.outputs.docs_only != 'true'

@@ -105,7 +105,7 @@ Sources: [GitHub latest-release API](https://docs.github.com/en/rest/releases/re
 The installer is saved under the current user's SubFlow app data in an isolated
 folder. A byte count and digest must both match before a Windows download mark
 is added and the file is exposed as an EXE. "Show installer" opens the folder,
-not the installer. The user saves work, exits SubFlow and starts Setup. The Qt
+not the installer. The user saves work, exits Sardoon and starts Setup. The Qt
 process mutex protects updater-equipped copies; older versions rely on the
 visible Windows Restart Manager prompt and the instruction to close the app.
 The startup check doesn't offer older builds. It cannot stop a person from
