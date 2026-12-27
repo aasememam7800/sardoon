@@ -115,6 +115,7 @@ class MusicPage(QtWidgets.QWidget):
         self.note.setText("" if state == "ready" else tr("music_need_install"))
         ready = state == "ready"
         self.demucs_cb.setEnabled(ready)
+        self.demucs_cb.setToolTip("" if ready else tr("why_demucs_not_ready"))
         if not ready and self.demucs_cb.isChecked():
             self.demucs_cb.setChecked(False)
         self.use_note.setText("" if ready else tr("music_need_install"))
