@@ -1100,8 +1100,6 @@ _TABLE = {
     'export_word': ('التصدير', 'Export'),
     # الصيغ بقت في قايمة جوه شريط التصدير: الزرار بيقول العدد، والقايمة
     # فيها الاسم الكامل لكل صيغة
-    'formats_picked': ('الصيغ (%s)', 'Formats (%s)'),
-    'formats_none': ('مفيش صيغة مختارة', 'No format chosen'),
     'burn_and_export': ('حرق وتصدير', 'Burn and export'),
     'to_path': ('إلى %s', 'to %s'),
     'low_left': ('%d سطور لسه منخفضة الثقة', '%d lines still low confidence'),

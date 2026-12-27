@@ -146,6 +146,7 @@ at all fails.
 | `ui-control:d_box` | reached | subflow_qt/preflight.py:device | tests/test_parity_controls.py::test_d_box_is_wired |
 | `ui-control:edit_btn` | reached | subflow_qt/burnpanel.py:subtitle_edit_btn | tests/test_parity_controls.py::test_edit_btn_is_wired |
 | `ui-control:engine_box` | gap | - | gap: no control in the built shell is named as carrying it; left open, not claimed |
+| `ui-control:formats_menu` | gap | nothing to show | removed 27 Dec: the boxes were owned by a `QWidgetAction` on a popup menu the redesign left behind, and that ownership is what kept all eight invisible. The menu is gone with the ownership; the boxes live in the export window, where the registry rows above prove they are reachable and the guard proves a person can press them. |
 | `ui-control:from_box` | gap | - | gap: no control in the built shell is named as carrying it; left open, not claimed |
 | `ui-control:go_burn_btn` | reached | subflow_qt/workspace.py:mode_chip | tests/test_parity_controls.py::test_go_burn_btn_is_wired |
 | `ui-control:go_translate_btn` | reached | subflow_qt/workspace.py:mode_chip | tests/test_parity_controls.py::test_go_translate_btn_is_wired |
@@ -175,6 +176,14 @@ at all fails.
 | `ui-registry:buttons[ssa]` | reached | subflow_qt/workspace.py:FORMATS | tests/test_parity_controls.py::test_buttons_ssa_is_wired |
 | `ui-registry:buttons[txt]` | reached | subflow_qt/workspace.py:FORMATS | tests/test_parity_controls.py::test_buttons_txt_is_wired |
 | `ui-registry:buttons[vtt]` | reached | subflow_qt/workspace.py:FORMATS | tests/test_parity_controls.py::test_buttons_vtt_is_wired |
+| `ui-registry:checks[ass]` | reached | subflow_qt/workspace.py:FORMATS | tests/test_the_export_formats_are_usable.py::test_every_format_box_is_visible_and_enabled_in_the_window |
+| `ui-registry:checks[docx]` | reached | subflow_qt/workspace.py:FORMATS | tests/test_the_export_formats_are_usable.py::test_every_format_box_is_visible_and_enabled_in_the_window |
+| `ui-registry:checks[mp4]` | reached | subflow_qt/workspace.py:FORMATS | tests/test_the_export_formats_are_usable.py::test_every_format_box_is_visible_and_enabled_in_the_window |
+| `ui-registry:checks[pdf]` | reached | subflow_qt/workspace.py:FORMATS | tests/test_the_export_formats_are_usable.py::test_every_format_box_is_visible_and_enabled_in_the_window |
+| `ui-registry:checks[srt]` | reached | subflow_qt/workspace.py:FORMATS | tests/test_the_export_formats_are_usable.py::test_every_format_box_is_visible_and_enabled_in_the_window |
+| `ui-registry:checks[ssa]` | reached | subflow_qt/workspace.py:FORMATS | tests/test_the_export_formats_are_usable.py::test_every_format_box_is_visible_and_enabled_in_the_window |
+| `ui-registry:checks[txt]` | reached | subflow_qt/workspace.py:FORMATS | tests/test_the_export_formats_are_usable.py::test_every_format_box_is_visible_and_enabled_in_the_window |
+| `ui-registry:checks[vtt]` | reached | subflow_qt/workspace.py:FORMATS | tests/test_the_export_formats_are_usable.py::test_every_format_box_is_visible_and_enabled_in_the_window |
 | `ui-registry:op_buttons[check]` | reached | subflow_qt/lines.py:tidyRequested | tests/test_parity_controls.py::test_op_buttons_check_is_wired |
 | `ui-registry:op_buttons[tidy]` | reached | subflow_qt/lines.py:tidyRequested | tests/test_parity_controls.py::test_op_buttons_tidy_is_wired |
 | `engine:has_video_stream` | reached | video_clean.py:video_track | tests/test_the_ui_does_not_wait_for_ffprobe.py::test_a_video_file_keeps_the_burn_stage |

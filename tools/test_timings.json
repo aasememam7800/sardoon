@@ -119,6 +119,7 @@
     "tests/test_the_disclosure_is_on_the_surface.py",
     "tests/test_the_estimate_comes_from_a_measured_rate.py",
     "tests/test_the_exe_is_built_from_the_lock.py",
+    "tests/test_the_export_formats_are_usable.py",
     "tests/test_the_guard_checks_the_recorded_bypass_read.py",
     "tests/test_the_installer_stops_a_running_copy.py",
     "tests/test_the_interface_does_not_lie_about_what_is_there.py",
