@@ -113,5 +113,58 @@ class TheRequiredListIsChecked(unittest.TestCase):
                          "lists it as required: %r" % (offenders,))
 
 
+def triggers(path):
+    """الـtriggers في بلوك `on:`، بأسمائها زي ما YAML بيقراها."""
+    lines = open(path, encoding="utf-8").read().splitlines()
+    start = None
+    for index, line in enumerate(lines):
+        if re.match(r"^on:\s*$", line):
+            start = index + 1
+            break
+    if start is None:
+        return set()
+    found = set()
+    for line in lines[start:]:
+        if line and not line.startswith(" "):
+            break
+        match = re.match(r"^\s{2}([A-Za-z0-9_-]+):", line)
+        if match:
+            found.add(match.group(1))
+    return found
+
+
+class TheQueueCanRunEveryRequiredCheck(unittest.TestCase):
+    """كل سياق مطلوب لازم يكون فيه workflow بيانتجه على `merge_group`.
+
+    السبب: الطابور بيبني دمج بنفسه وبيشغّل الفحوص المطلوبة على الكوميت ده
+    قبل ما main يتحرك. السياق المطلوب اللي مفيش حاجة بتنتجه على `merge_group`
+    بيسيب الطابور مستني فحص مش جاي - وده بيوقف الشغل بدل ما يسمح بأحمر يعدي.
+
+    الشرط مش «كل ملف فيه الوظيفة»: `verdict-on-merge.yml` بينشر نفس الاسم
+    بعد الدمج، وده مش مساره. الشرط إن فيه مسار واحد على الأقل بيانتجه على
+    كوميت الطابور، لأن ده اللي الطابور بيستناه.
+    """
+
+    def test_every_required_context_is_produced_on_merge_group(self):
+        jobs = job_names()
+        required = required_contexts()
+        missing = []
+        for context in sorted(required):
+            files = set()
+            for job, where in jobs.items():
+                if same_context(context, job):
+                    files |= where
+            if not files:
+                continue          # covered by the first test in this file
+            if not any("merge_group" in triggers(os.path.join(WORKFLOWS, name))
+                       for name in files):
+                missing.append((context, sorted(files)))
+        self.assertEqual(
+            missing, [],
+            "no workflow produces these required contexts on a merge_group "
+            "commit, so the merge queue would wait for them forever: %r"
+            % (missing,))
+
+
 if __name__ == "__main__":
     unittest.main(verbosity=2)

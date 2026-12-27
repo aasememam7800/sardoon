@@ -42,6 +42,11 @@ on:
   # price of the release gate.
   pull_request:
     branches: [ main ]
+  # The merge queue runs the required checks on the merge commit it builds
+  # before main moves. This job is one of the twenty, so it has to answer on
+  # that commit too - a required check that never runs on merge_group hangs
+  # every merge in the queue.
+  merge_group:
   workflow_dispatch:
 
 permissions:
