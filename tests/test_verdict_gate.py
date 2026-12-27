@@ -256,6 +256,9 @@ class UnreadableBlocks(unittest.TestCase):
             "issued_at": "2026-12-19T21:09:00Z", "head_sha": HEAD,
             "base_sha": BASE, "scope": "engine.py", "evidence": ["7/7 checks"],
             "not_tested": [],
+            "dual_coverage": {"same_person": False,
+                              "rests_on": "independent review comment 7874499946",
+                              "reviewer": "reviewer-a", "head_sha": HEAD},
         }
         code = signed("<!-- subflow-verdict v1\n%s\n-->" % json.dumps(rec))
         broken = ('<!-- subflow-verdict v1\n{"layer": "readiness", "pr": 173}'
@@ -275,6 +278,9 @@ class UnreadableBlocks(unittest.TestCase):
             "issued_at": "2026-12-19T21:09:00Z", "head_sha": HEAD,
             "base_sha": BASE, "scope": "engine.py", "evidence": ["7/7 checks"],
             "not_tested": [],
+            "dual_coverage": {"same_person": False,
+                              "rests_on": "independent review comment 7874499946",
+                              "reviewer": "reviewer-a", "head_sha": HEAD},
         }
         ready = dict(rec, layer="readiness", code_comment_id=1)
         api = FakeApi([comment(signed("<!-- subflow-verdict v1\n%s\n-->"
@@ -485,6 +491,9 @@ def code_record(**overrides):
         "issued_at": "2026-12-19T21:09:00Z", "head_sha": HEAD,
         "base_sha": BASE, "scope": "engine.py", "evidence": ["7/7 checks"],
         "not_tested": [],
+        "dual_coverage": {"same_person": False,
+                          "rests_on": "independent review comment 7874499946",
+                          "reviewer": "reviewer-a", "head_sha": HEAD},
     }
     rec.update(overrides)
     return rec
@@ -641,6 +650,9 @@ class ARecordHasToSayWhoSaysIt(unittest.TestCase):
             "issued_at": "2026-12-19T21:09:00Z", "head_sha": HEAD,
             "base_sha": BASE, "scope": "engine.py", "evidence": ["7/7 checks"],
             "not_tested": [],
+            "dual_coverage": {"same_person": False,
+                              "rests_on": "independent review comment 7874499946",
+                              "reviewer": "reviewer-a", "head_sha": HEAD},
         }
 
     def decide(self, body):
