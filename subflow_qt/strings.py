@@ -433,8 +433,6 @@ _TABLE = {
                             "The pack is installed but the model is missing. Finish the setup."),
     "music_terms": ('الحزمة بتسطّب demucs (رخصة MIT) وPyTorch (رخصة BSD-3-Clause) من PyPI، وبتنزّل أوزان موديل htdemucs من سيرفر Meta. شروط الأوزان دي بتحددها Meta، وإحنا ما نقدرش نمنحها بالنيابة عنها.',
                     "The pack installs demucs (MIT) and PyTorch (BSD-3-Clause) from PyPI, and downloads Meta's htdemucs model weights from Meta's server. The weights' terms are Meta's to set; we cannot grant them on Meta's behalf."),
-    "music_terms": ('الحزمة بتسطّب demucs (رخصة MIT) وPyTorch (رخصة BSD-3-Clause) من PyPI، وبتنزّل أوزان موديل htdemucs من سيرفر Meta. شروط الأوزان دي بتحددها Meta، وإحنا ما نقدرش نمنحها بالنيابة عنها.',
-                    "The pack installs demucs (MIT) and PyTorch (BSD-3-Clause) from PyPI, and downloads Meta's htdemucs model weights from Meta's server. The weights' terms are Meta's to set; we cannot grant them on Meta's behalf."),
     "music_install": ("نزّل الحزمة", "Install the pack"),
     "music_finish": ("كمّل التجهيز", "Finish the setup"),
     "music_cancel": ("إلغاء", "Cancel"),
