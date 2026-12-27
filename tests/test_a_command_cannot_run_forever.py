@@ -118,12 +118,23 @@ class ACommandCannotRunForever(unittest.TestCase):
         self.assertIn("error", seen,
                       "the command was allowed to finish, so nothing ended it")
         self.assertIn("stopped responding", str(seen["error"]))
+        # مفيش بديل صامت: لو ملف الـpid مش موجود، الاختبار بيفشل ويقول كده،
+        # مش بيقيس حاجة تانية. وده نفسه اللي بيتقاس: الموعد لازم يوقف الطفل،
+        # والطفل بيكتب الـpid قبل ما ينام.
+        self.assertTrue(os.path.exists(pid_file),
+                        "the child never wrote its pid file, so there is nothing to "
+                        "measure the deadline from - a deadline that did not start "
+                        "the command cannot be shown to have ended it")
         # من أول ما الطفل اشتغل، مش من أول ما البايثون قام. على رَنَّر ويندوز بارد
-        # قيام المفسّر وحدو بياخد أكتر من ثانيتين (27 ديسمبر: 3.3 ثانية على مهل
-        # 0.5)، فقياس من `started` كان بيقيس سرعة الرَنَّر مش الموعد. الوقت اللي
-        # بيتقاس هنا هو اللي الموعد بيملكه: من لحظة ما الطفل بقى شغال فعلاً.
-        if os.path.exists(pid_file):
-            elapsed = time.time() - os.path.getmtime(pid_file)
+        # قيام المفسّر وحدو بياخد أكتر من ثانيتين، فقياس من `started` كان بيقيس
+        # سرعة الرَنَّر مش الموعد. الوقت اللي بيتقاس هنا هو اللي الموعد بيملكه:
+        # من لحظة ما الطفل بقى شغال فعلاً، ومفيش مصدر تاني للقياس.
+        #
+        # 27 ديسمبر 2026: الفحص ده بقى أحمر على main (e1d4bfde) الساعة 20:04:55Z
+        # بـ 3.29826021194458 not less than 2.5، وأخضر على إعادة نفس الجوب الساعة
+        # 20:17:58Z والشجرة ما اتغيرتش. فحص مطلوب نتيجته بتعتمد على المحاولة
+        # اللي هو فيها مالهوش نتيجة.
+        elapsed = time.time() - os.path.getmtime(pid_file)
         self.assertLess(elapsed, 2.0,
                         "the command ran %.1f s after its child started: the deadline "
                         "did not end it" % elapsed)
