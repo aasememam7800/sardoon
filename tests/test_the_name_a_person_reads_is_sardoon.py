@@ -41,7 +41,7 @@ ADDRESS = re.compile(r"(\\|/)(SubFlow|Mihbar)|"
                      r"(SubFlow|Mihbar)4?(_Setup|_bundle|_Running)|"
                      r"subflow4")
 
-CHANGELOG = "الجديد بعد"
+CHANGELOG = "New after"
 
 
 def read(rel):

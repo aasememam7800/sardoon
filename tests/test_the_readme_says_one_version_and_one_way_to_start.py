@@ -15,7 +15,7 @@ import unittest
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 README = os.path.join(ROOT, "README.txt")
 VERSION = re.compile(r"\d+\.\d+\.\d+")
-CHANGELOG = "الجديد بعد"
+CHANGELOG = "New after"
 
 
 def text():
@@ -63,11 +63,12 @@ class TheReadmeSaysOneVersionAndOneWayToStart(unittest.TestCase):
 
     def test_setup_bat_is_not_offered_to_the_portable_copy(self):
         body = instructions()
-        self.assertIn("مفيش فيها Setup exe ولا setup.bat", body)
+        self.assertIn("no Setup exe and no setup.bat", body)
         for line in body.splitlines():
             if "setup.bat" in line:
                 self.assertTrue(
-                    "مش الزيب المحمول" in line or "مفيش فيها" in line or "بعد التسطيب" in line,
+                    "portable" in line or "installed copy" in line
+                    or "after installing" in line,
                     "a line offers setup.bat without saying which package it belongs to: %r" % line)
 
 
