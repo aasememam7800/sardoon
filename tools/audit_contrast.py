@@ -87,6 +87,23 @@ SURFACE_OF = {
 }
 
 
+def hardcoded_backgrounds(text):
+    """قواعد بتكتب خلفيتها بالهيكس بدل ما تاخدها من اللوحة.
+
+    الخلفية المكتوبة بالإيد مش بتتغير مع الثيم، والنص اللي فوقها بييجي من
+    اللوحة - ففي الثيم الفاتح النص الغامق بيقعد على خلفية غامقة. ولو القاعدة
+    ما كتبتش `color` (بتورّثه)، فحص التباين ما بيشوفهاش خالص: على main كانت
+    `QLineEdit#TimeField` و`QFrame#TimeBox` بخلفية `#0f1418` ونص 1.12:1،
+    والحارس بيقول صفر. القاعدة: الخلفيات من اللوحة، والحارس ده بيفرضها.
+    """
+    out = []
+    for selector, body in rules(text):
+        background = body.get("background", "")
+        if background.startswith("#"):
+            out.append("%s { background: %s }" % (selector, background))
+    return out
+
+
 def audit(dark):
     values = theme.palette(dark)
     text = theme.stylesheet(dark)
