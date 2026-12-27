@@ -1,4 +1,4 @@
-# SubFlow: the stability plan
+# Sardoon: the stability plan
 
 Written 19 December 2026 at Aasem's instruction of 06:34. No dates and no durations: the order and the gates govern, not the calendar.
 

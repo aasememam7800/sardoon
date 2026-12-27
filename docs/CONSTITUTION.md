@@ -1,4 +1,4 @@
-# SubFlow: the constitution
+# Sardoon: the constitution
 
 Version 1, written 18 December 2026 at Aasem's instruction that this be kept as one document and one reference so everyone works from it without drift. This is the public copy. Pricing and commercial argument are deliberately not in it and live privately with Aasem. The paid tier is named in Article 1 as product structure only, meaning which features are held back, never what anything costs.
 
