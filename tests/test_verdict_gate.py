@@ -682,6 +682,22 @@ class ARecordHasToSayWhoSaysIt(unittest.TestCase):
                          "beside the login passed: the author never reached the rule")
         self.assertIn("the author's own", result["layers"]["code"]["reason"])
 
+    def test_the_comment_set_comes_from_the_pull_request(self):
+        """A citation that names a comment this pull request does not carry fails.
+
+        If the gate ever supplies an empty comment set again, this record passes
+        - which is the same hole as an empty author.
+        """
+        rec = self.record()
+        rec["dual_coverage"]["rests_on"] = "independent review comment 999999"
+        body = signed("<!-- subflow-verdict v1\n%s\n-->" % json.dumps(rec))
+        result = self.decide(body)
+        self.assertFalse(result["layers"]["code"]["passed"],
+                         "a record citing a comment that is not on the pull request "
+                         "passed: the comment set never reached the rule")
+        self.assertIn("cites no comment on this pull request",
+                      result["layers"]["code"]["reason"])
+
     def block(self, layer="code"):
         return "<!-- subflow-verdict v1\n%s\n-->" % json.dumps(self.record(layer))
 

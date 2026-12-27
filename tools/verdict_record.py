@@ -199,6 +199,12 @@ def check_prose(body, record):
             return ("the signature line names the issuer as well as a role and an "
                     "agent: a reviewer signs with the role and the agent, not with "
                     "the owner's name")
+        # The same standard as the owner-name form: a signature says the record
+        # was written by an assistant, whichever form it takes. Two forms held
+        # to different standards is a door, not a format.
+        if SIGNATURE_PHRASE not in last.lower():
+            return ("the signature line %r does not say the record was %s"
+                    % (last[:80], SIGNATURE_PHRASE))
         return None
     if not any(name.lower() in last.lower() for name in names):
         return ("the signature line names %r, which is not the issuer %r "
@@ -592,12 +598,15 @@ def independence_problem(record, ctx):
       2. does that review name this head, exactly?
       3. is the reviewer someone other than the author, by any of the names the
          author is known by - not only by exact equality?
-      4. does it name the author's own agent, if it names an agent at all?
+
+    What it cannot check is who actually posted the cited comment, or which
+    agent wrote this branch: the gate has no source for either, and a clause
+    fed an empty value from the gate is a clause that cannot fire. That half
+    waits for records posted under a separate key, which is row 52.
     """
     dual = record.get("dual_coverage") or {}
     rests = (dual.get("rests_on") or "").strip()
     reviewer = (dual.get("reviewer") or "").strip()
-    agent = (dual.get("agent") or "").strip()
     named = (dual.get("head_sha") or "").strip()
     head = (ctx.get("head_sha") or "").strip()
     if not rests or not reviewer:
@@ -624,10 +633,6 @@ def independence_problem(record, ctx):
         return ("the independent review is the author's own: it names %r, and "
                 "every name this branch's author is known by is in that string. A "
                 "role beside the author's name is still the author." % reviewer)
-    author_agent = (ctx.get("author_agent") or "").strip()
-    if agent and author_agent and agent.lower() == author_agent.lower():
-        return ("the independent review names the author's own agent: %r wrote "
-                "this branch, so its review of it is not independent" % agent)
     return None
 
 

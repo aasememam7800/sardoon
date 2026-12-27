@@ -115,6 +115,41 @@ class ParsingTests(unittest.TestCase):
             vr.parse_body("<!-- subflow-verdict v1\nnot json\n-->")
 
 
+class SignatureTests(unittest.TestCase):
+    """Both signature forms are held to the same standard.
+
+    A reviewer signs with a role and an agent identity instead of the owner's
+    name, because a signature that has to spell the owner's name makes every
+    reviewer's line look like the owner's. The role-and-agent form is not a
+    weaker door: it has to say the record was written by an assistant, exactly
+    as the owner-name form does.
+    """
+
+    def body(self, line):
+        return ("**حكم الكود**\n\n<!-- subflow-verdict v1\n%s\n-->\n\n%s"
+                % (vr.json.dumps(record()), line))
+
+    def test_the_role_and_agent_form_passes(self):
+        self.assertIsNone(vr.check_prose(
+            self.body("\u2014 role: independent-reviewer-B, agent: agent-01ABC, "
+                      "written by his assistant"), vr.validate(record())))
+
+    def test_the_role_and_agent_form_must_say_an_assistant_wrote_it(self):
+        why = vr.check_prose(
+            self.body("\u2014 role: independent-reviewer-B, agent: agent-01ABC"),
+            vr.validate(record()))
+        self.assertTrue(why, "a signature with no phrase saying an assistant wrote "
+                             "the record passed because it used the newer form")
+        self.assertIn(vr.SIGNATURE_PHRASE, why)
+
+    def test_the_role_and_agent_form_may_not_name_the_owner(self):
+        why = vr.check_prose(
+            self.body("\u2014 role: independent-reviewer-B, agent: agent-01ABC, "
+                      "Aasem Emam, written by his assistant"), vr.validate(record()))
+        self.assertTrue(why)
+        self.assertIn("names the issuer", why)
+
+
 class ShapeTests(unittest.TestCase):
     def test_a_complete_record_validates(self):
         rec = vr.validate(record())
