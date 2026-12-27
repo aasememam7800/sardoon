@@ -9,7 +9,7 @@ from layout_fit_base import *  # noqa: F401,F403
 from layout_fit_base import LayoutFitBase
 
 
-class TheCards(LayoutFitBase):
+class TheCards(LayoutFitBase, unittest.TestCase):
     def test_the_progress_line_sits_inside_the_file_it_belongs_to(self):
         """سطر التقدّم جوه كارت الملف الشغّال، تحت اسمه — مش فوق الكروت.
 

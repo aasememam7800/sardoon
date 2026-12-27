@@ -9,7 +9,7 @@ from layout_fit_base import *  # noqa: F401,F403
 from layout_fit_base import LayoutFitBase
 
 
-class TheControls(LayoutFitBase):
+class TheControls(LayoutFitBase, unittest.TestCase):
     def test_the_opening_size_fits_the_screen(self):
         """حجم البداية اللي التطبيق بيختاره بيسع الشاشة، والحد الأدنى اللي
         بيعلنه (الحارس) بيسعها كمان، والمحتوى بيسع عند الحارس.

@@ -9,7 +9,7 @@ from layout_fit_base import *  # noqa: F401,F403
 from layout_fit_base import LayoutFitBase
 
 
-class TheBars(LayoutFitBase):
+class TheBars(LayoutFitBase, unittest.TestCase):
     def test_the_export_button_opens_the_dialog_instead_of_waiting_on_it(self):
         """زرار التصدير بيفتح النافذة ويرجع فوراً، والاختيار بيطلع بالإشارة.
 
