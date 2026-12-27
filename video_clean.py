@@ -3922,7 +3922,8 @@ def pack_failure(detail):
         return t("No internet connection, so nothing was downloaded. "
                  "The program is unchanged. Try again when the connection is back.")
     if detail == "disk":
-        return t("Not enough disk space for the music separation tool: it needs about 900 MB free.")
+        return (t("Not enough disk space for the music separation tool: it needs about %d MB free.")
+                % musicpack.NEED_FREE_MB)
     if detail == "busy":
         return t("Another {product} window is installing it now. Wait for it to finish.")
     if detail == "no-pip":
@@ -5241,7 +5242,8 @@ class App:
                                         command=self.start_music_pack)
             else:
                 self.pack_btn.configure(
-                    text=t("Download the music separation tool (optional, about 230 MB)"),
+                    text=t("Download the music separation tool (optional, about %d MB)")
+                    % musicpack.DOWNLOAD_MB,
                     command=self.start_music_pack)
             self.pack_btn.state(["!disabled"])
         except Exception:

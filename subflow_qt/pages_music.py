@@ -8,6 +8,7 @@
 from PySide6 import QtCore, QtWidgets
 
 from .pages import _scroll
+import musicpack
 from .strings import tr
 from .widgets import button, card, label
 
@@ -109,7 +110,8 @@ class MusicPage(QtWidgets.QWidget):
                 self.state_label.setText(tr("music_model_missing"))
                 self.action_btn.setText(tr("music_finish"))
             else:
-                self.state_label.setText(tr("music_missing"))
+                self.state_label.setText(tr("music_missing")
+                                         % (musicpack.DOWNLOAD_MB, musicpack.NEED_FREE_MB))
                 self.action_btn.setText(tr("music_install"))
             self.action_btn.setObjectName("Primary")
         self.note.setText("" if state == "ready" else tr("music_need_install"))
