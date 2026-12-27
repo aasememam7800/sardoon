@@ -1030,25 +1030,49 @@ class QueuePanel(QtWidgets.QWidget):
             # والفتح بيوصل للصف الفاشل، مش لأول القايمة: الشريط بيتحرّك لما
             # مدى التمرير يتغيّر، يعني لما التخطيط يخلص ويبقى للصف مكان حقيقي.
             self._scroll_pending = True
-            QtCore.QTimer.singleShot(0, self._scroll_to_the_failed_row)
+            self._scroll_tries = 0
+            for delay in (0, 60, 200, 500):
+                QtCore.QTimer.singleShot(delay, self._scroll_to_the_failed_row)
             QtCore.QTimer.singleShot(60, self._scroll_to_the_failed_row)
 
     def _scroll_to_the_failed_row(self, *_args):
-        """التمرير للصف الفاشل بعد ما التخطيط يحسب مكانه."""
+        """التمرير للصف الفاشل بعد ما التخطيط يحسب مكانه.
+
+        المحاولة الواحدة ما كانتش كفاية: على ويندوز، بأربعتاشر ملف، الصف كان
+        بيوصل 936 في مساحة 422 والتمرير ما اتحركش - لأن القيمة بتتحسب قبل ما
+        المحتوى يخلص بناء، فبتتقص لأقصى صغير، وبعدها المحتوى بيكبر والقيمة
+        بتفضل. فبعد كل محاولة بنسأل تاني: الصف جوه المساحة فعلًا؟ وبنعيد
+        لحد ما يدخل أو المحاولات تخلص.
+        """
         if not self._scroll_pending:
             return
-        if self.area.verticalScrollBar().maximum() <= 0:
-            return
+        bar = self.area.verticalScrollBar()
         for row in self.rows:
-            if row.entry.state == FAILED:
-                try:
-                    top = row.mapTo(self.area.widget(), QtCore.QPoint(0, 0)).y()
-                except RuntimeError:
-                    return
-                if top > 0:
-                    self.area.verticalScrollBar().setValue(max(0, top - 8))
-                    self._scroll_pending = False
+            if row.entry.state != FAILED:
+                continue
+            try:
+                top = row.mapTo(self.area.widget(), QtCore.QPoint(0, 0)).y()
+                height = row.height()
+            except RuntimeError:
                 return
+            viewport = self.area.viewport().height()
+            # «ظاهر» مش معناها إننا خلصنا: قبل ما التخطيط يبني الصفوف كلها،
+            # الصف الفاشل بيبان فوق وهو لسه هينزل تحت لما الباقي يدخل. فالحكم
+            # «ظاهر» ما بيتقالش غير لما يكون فيه مدى تمرير أصلًا.
+            if (bar.maximum() > 0
+                    and top >= bar.value()
+                    and top + height <= bar.value() + viewport):
+                self._scroll_pending = False
+                return
+            if bar.maximum() > 0:
+                bar.setValue(max(0, min(top - 8, bar.maximum())))
+            break
+        # التخطيط لسه بيكبر: محاولة تانية بعد ما يهدا، بعدد محدود.
+        self._scroll_tries = getattr(self, "_scroll_tries", 0) + 1
+        if self._scroll_pending and self._scroll_tries < 40:
+            QtCore.QTimer.singleShot(50, self._scroll_to_the_failed_row)
+        elif self._scroll_pending:
+            self._scroll_pending = False
 
     def add_progress(self, widget):
         """سطر التقدّم بيدخل جوه كارت الملف اللي بيتعالج، تحت اسمه."""
