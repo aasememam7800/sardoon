@@ -7,7 +7,8 @@ set "VPY=.venv-build\Scripts\python.exe"
 "%VPY%" -m pip install --disable-pip-version-check -r requirements-qt.txt -r requirements-build.txt || exit /b 1
 if not exist "build\tools\ffmpeg.exe" ( echo ERROR: build\tools\ffmpeg.exe missing - run build_exe.bat first & exit /b 1 )
 "%VPY%" -m unittest discover -s tests || ( echo ERROR: tests failed, not building. & exit /b 1 )
-"%VPY%" -m PyInstaller --noconfirm --clean Sardoon.spec || exit /b 1
+for /f "delims=" %%i in ('"%VPY%" -c "import brand; print(brand.PRODUCT_NAME + '.spec')"') do set "SPEC=%%i"
+"%VPY%" -m PyInstaller --noconfirm --clean "%SPEC%" || exit /b 1
 if not exist "dist\Sardoon\Sardoon.exe" ( echo ERROR: dist\Sardoon\Sardoon.exe was not produced & exit /b 1 )
 echo DONE: dist\Sardoon\Sardoon.exe  ^(test on a clean Windows machine before anything else^)
 exit /b 0

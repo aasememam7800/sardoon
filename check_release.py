@@ -432,7 +432,7 @@ def license_problems(root=HERE):
     for row in COLLECT_ALL_ROWS:
         if row.lower() not in inventory.lower():
             problems.append("THIRD_PARTY_LICENSES.md lacks row: %s" % row)
-    for spec in ("subflow.spec", "Sardoon.spec"):
+    for spec in (brand.PRODUCT_NAME + ".spec",):
         body = text(spec)
         for needle in ('"LICENSE"', '"README.txt"', "licenses", "ffmpeg.json",
                        "THIRD_PARTY_LICENSES.md"):
@@ -747,7 +747,7 @@ def rule_stamp():
             "tools/version_stamp.py cannot be imported: %s" % error)
         return
     problems = []
-    for name in ("Sardoon.spec", "subflow.spec"):
+    for name in (brand.PRODUCT_NAME + ".spec",):
         path = os.path.join(HERE, name)
         if not os.path.exists(path):
             problems.append("%s is missing" % name)
