@@ -82,7 +82,11 @@ class ElidedLabel(QtWidgets.QLabel):
         self.setTextFormat(QtCore.Qt.PlainText)
 
     def minimumSizeHint(self):
-        """أقل عرض للّيبل صفر: النص بيترسم مقصوص، فالليبل ما بيطلبش عرض.
+        """أقل عرض للّيبل نقطة-نقطة واحدة: مش النص، ومش صفر.
+
+        الصف نفسه لازم يقدر يبقى أضيق من اسمه، وإلا القص ما بيتنفذش أصلًا.
+        وصفر معناها إن التخطيط بيدي الليبل ولا حاجة، فالاسم بيترسم فاضي -
+        صف من غير اسم خالص، وده أسوأ من صف مقصوص.
 
         ده مش نفس سؤال «قد إيه عمود يستاهل يبقى عريض». الصف نفسه لازم يقدر
         يبقى أضيق من اسمه، وإلا القص ما بيتنفذش أصلًا - صفٌّ بيرفض ينعصر
@@ -91,7 +95,7 @@ class ElidedLabel(QtWidgets.QLabel):
         كميتين، ومستهلكين مختلفين، ومحدة مش هي التانية.
         """
         hint = super(ElidedLabel, self).minimumSizeHint()
-        return QtCore.QSize(0, hint.height())
+        return QtCore.QSize(self.fontMetrics().horizontalAdvance("…"), hint.height())
 
     def drawn_text(self):
         """النص اللي بيترسم فعلًا بالعرض الحالي.
@@ -1103,6 +1107,11 @@ class QueuePanel(QtWidgets.QWidget):
         self.setSizePolicy(QtWidgets.QSizePolicy.Preferred, policy)
         self.collapse_btn.setText(tr("queue_expand") if self._collapsed
                                   else tr("queue_collapse"))
+        # التحكم بيحتفظ بعرضه والعنوان هو اللي بيتنازل - نفس القاعدة في الصف
+        # وفي الرأس: «افتح» بالعربي ٤٤ مش ٤١.
+        for control in (self.collapse_btn, self.start_btn, self.pause_btn,
+                        self.add_btn, self.clear_btn):
+            control.setMinimumWidth(control.sizeHint().width())
         self.collapse_btn.setToolTip(tr("queue_expand_tip") if self._collapsed
                                      else tr("queue_collapse_tip"))
         if self._collapsed:
