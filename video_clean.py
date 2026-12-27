@@ -3412,7 +3412,7 @@ def burn_subs(video, srt_path, job, on_status, style="", top=False):
         return _burn_subs(video, srt_path, job, on_status, burn_dir, style, top)
 
 
-def _burn_subs(video, srt_path, job, on_status, burn_dir, style="", top=False):
+def _burn_subs(video, srt_path, job, on_status, burn_dir, style="", top=False, preview=False):
     ffmpeg = tool_path("ffmpeg")
     if not ffmpeg:
         raise RuntimeError(t("ffmpeg is not in PATH"))
@@ -3429,11 +3429,14 @@ def _burn_subs(video, srt_path, job, on_status, burn_dir, style="", top=False):
         raise RuntimeError(t("Nothing to burn: this subtitle file has no line with text in it, "
                              "so the video would come out with no captions. Fix a line and burn again."))
     name = fit_name(os.path.splitext(os.path.basename(video))[0])
+    # المعاينة والحرق النهائي مسار واحد: الفرق اللي بيشوفه الشخص هو اسم الملف
+    # وأول تلاتين ثانية، مش أمر تاني ولا ستايل تاني.
+    suffix = "_preview.mp4" if preview else "_subtitled.mp4"
     # الاسم النهائي ملك الحرق اللي خلص بس. ffmpeg بيكتب على اللي بيديهوله على
     # طول، فقتل العملية في النص (قفل الجهاز، إنهاء المهمة) كان بيسيب mp4 ناقص
     # بنفس اسم الناتج الجاهز، والحرق اللي بعده ياخد _2 ويسبه جنبه.
     # الحجز بيحصل هنا، قبل الترميز، مش بعد ما نختار اسم ونتأمل إنه يفضل لنا.
-    target, temp = claim_output(os.path.join(OUT_DIR, name + "_subtitled.mp4"))
+    target, temp = claim_output(os.path.join(OUT_DIR, name + suffix))
     # الصوت بيتقرر قبل الترميز، مش بعد فشله: ffmpeg بيقبل flac جوّه mp4، فـcopy
     # "بينجح" والملف بيطلع صامت على مشغلات كتير. لو الحاوية مش شايلة الكوديك،
     # بيتحوّل لـaac من الأول، والسبب بيتكتب في السجل.
@@ -3447,9 +3450,11 @@ def _burn_subs(video, srt_path, job, on_status, burn_dir, style="", top=False):
 
     def burn_cmd(audio):
         return [
-            ffmpeg, "-y", "-i", video,
+            ffmpeg, "-y",
+        ] + (["-t", "30"] if preview else []) + [
+            "-i", video,
         ] + maps + [
-            "-vf", "subtitles=subs.srt:force_style='%s'" % (style or "FontName=Arial,FontSize=18"),
+            "-vf", "subtitles=subs.srt:force_style='%s'" % (style or DEFAULT_BURN_STYLE),
             "-c:v", "libx264", "-crf", "20", "-preset", "veryfast",
             # libx264 بياخد عمق اللون وصيغة العيّنات من المصدر: فيديو موبايل
             # 10-بت أو 4:2:2 كان بيطلع زي ما دخل، ومش بيتفتح على مشغلات كتير
@@ -6792,36 +6797,1199 @@ class BurnTab:
             return self._run_ffmpeg(preview, video, srt, burn_dir, style, top)
 
     def _run_ffmpeg(self, preview, video, srt, burn_dir, style="", top=False):
-        ffmpeg = tool_path("ffmpeg")
-        if not has_video_stream(video):
-            # من غير الفحص ده كان بيطلع mp4 فيه الصوت بس من غير أي ترجمة،
-            # والمستخدم يفتكره ناتج جاهز
-            raise RuntimeError(t("Burning needs a file with a video track, and this file has none"))
-        os.makedirs(OUT_DIR, exist_ok=True)
-        write_burnable_srt(srt, os.path.join(burn_dir, "subs.srt"), top=top)
-        name = fit_name(os.path.splitext(os.path.basename(video))[0])
-        suffix = "_preview.mp4" if preview else "_subtitled.mp4"
-        # نفس قاعدة burn_subs، بعد ما كانت الحرقة دي بتكتب على الاسم النهائي
-        # على طول: ffmpeg بيكتب على الملف اللي بيديهوله، فقتل العملية في النص
-        # (قفل الجهاز، إنهاء المهمة) كان بيسيب mp4 ناقص بنفس اسم الناتج
-        # الجاهز، والمعاينة اللي بعده تاخد اسم تاني وتسيبه جنبه. والاسم نفسه
-        # بقى محجوز بالإنشاء الحصري، فحرقتين لنفس الفيديو بياخدوا اسمين.
-        target, temp = claim_output(os.path.join(OUT_DIR, name + suffix))
-        command = [ffmpeg, "-y"]
-        if preview:
-            command += ["-t", "30"]
-        command += ["-i", video,
-                    "-vf", "subtitles=subs.srt:force_style='%s'" % (style or DEFAULT_BURN_STYLE),
-                    "-c:v", "libx264", "-crf", "20", "-preset", "veryfast",
-                    "-c:a", "aac", "-b:a", "160k", temp]
+        """نفس مسار الحرق: المعاينة بتنادي `_burn_subs` مش بتبني أمر لوحدها.
+
+        التنفيذين المنفصلين كانوا بيدوا ستايلين ونتيجتين: المعاينة بستايل
+        مكتوب في مكانه ومافيش عندها بوابة «Nothing to burn»، فالملف اللي
+        الشخص بيقيس عليه مش اللي هيتسلّم. دلوقتي فيه مسار واحد.
+        """
+        # بعض التابات مالهاش `log`، وده مش سبب يبقى ليها أمر تاني.
+        on_status = getattr(self, "log", None) or (lambda text: None)
+        return _burn_subs(video, srt, self.job, on_status, burn_dir, style, top,
+                          preview=preview)
+
+    def show_bar(self, visible=True):
+        """الشريط بيظهر وقت الشغل بس."""
         try:
-            run_cmd(command, self.job, cwd=burn_dir)
-            os.replace(temp, target)
+            if visible and not self.bar.winfo_ismapped():
+                self.bar.pack(fill="x")
+            elif not visible and self.bar.winfo_ismapped():
+                self.bar.pack_forget()
         except Exception:
-            # الملف الناقص بيبان كأنه ناتج جاهز، فبنمسحه قبل ما نطلع الخطأ
-            _remove_quietly(temp)
-            raise
-        return target
+            diag.swallowed()
+
+    def _start_clock(self):
+        """ساعة واحدة شغالة طول التشغيل.
+
+        الخطوات الطويلة بتبعت تحديثاتها بنفسها، لكن لو خطوة سكتت أو خلص
+        الـticker بتاعها، الساعة دي بتضمن إن «عدّى» بيفضل بيتحرك ومايتجمّدش.
+        """
+        self._stop_clock()
+        self._clock_job = self.root.after(1000, self._clock_tick)
+
+    def _stop_clock(self):
+        job = getattr(self, "_clock_job", None)
+        if job:
+            try:
+                self.root.after_cancel(job)
+            except Exception:
+                diag.swallowed()
+        self._clock_job = None
+
+    def _clock_tick(self):
+        self._clock_job = None
+        if not self.busy:
+            return
+        state = getattr(self, "_progress_state", None)
+        if state and state[3]:
+            self.render_progress()
+        self._clock_job = self.root.after(1000, self._clock_tick)
+
+    def show_progress(self, percent, eta, note, busy=False):
+        if busy:
+            if getattr(self, "_busy_since", None) is None:
+                self._busy_since = time.time()
+        else:
+            self._busy_since = None
+        self._progress_state = (percent, eta, note, busy)
+        self.render_progress()
+
+    def set_bar_mode(self, busy, percent=0):
+        """الشريط بيلف لما الخطوة مش معروف طولها، وبيتملي لما فيه نسبة حقيقية."""
+        try:
+            mode = str(self.bar.cget("mode"))
+        except Exception:
+            return
+        try:
+            if busy:
+                if mode != "indeterminate":
+                    self.bar.stop()
+                    self.bar.configure(mode="indeterminate", maximum=100, value=0)
+                    self.bar.start(60)
+            else:
+                if mode == "indeterminate":
+                    self.bar.stop()
+                self.bar.configure(mode="determinate", maximum=100)
+                self.bar["value"] = percent
+        except Exception:
+            log("Progress bar mode failed:\n" + traceback.format_exc())
+
+    def render_progress(self):
+        state = getattr(self, "_progress_state", None)
+        if not state:
+            return
+        percent, eta, note, busy = state
+        self.set_bar_mode(busy, percent)
+        note_text = render(note) if note else ""
+        eta_text = render(eta) if eta else ""
+        if busy:
+            since = getattr(self, "_busy_since", None) or time.time()
+            clock = clock_text(time.time() - since)
+            text = (t("%s - %s so far") % (note_text, clock)) if note_text else clock
+        elif percent >= 100:
+            text = t("%d%%") % percent
+        elif eta_text and note_text:
+            text = t("%d%% - about %s left - %s") % (percent, eta_text, note_text)
+        elif eta_text:
+            text = t("%d%% - about %s left") % (percent, eta_text)
+        elif note_text:
+            text = t("%d%% - %s") % (percent, note_text)
+        else:
+            text = t("%d%%") % percent
+        try:
+            self.percent.configure(text=text)
+        except Exception:
+            diag.swallowed()
+
+    def reset_panel(self, status=None, color=COLOR_TEXT, buttons=True):
+        """بيرجّع كارت التفريغ لحالته الأولى كله مرة واحدة.
+
+        قبل كده كان كل حاجة بتترجع لوحدها، فأي مسار بينسى حاجة بيسيب
+        الشريط والعداد وسطر الملف على الشاشة بعد ما الشغل يخلص.
+        """
+        self._progress_state = None
+        self._busy_since = None
+        self.show_bar(False)
+        try:
+            self.bar.stop()
+            self.bar.configure(mode="determinate", maximum=100, value=0)
+        except Exception:
+            diag.swallowed()
+        try:
+            self.percent.configure(text="")
+        except Exception:
+            diag.swallowed()
+        try:
+            self.queue_label.configure(text="")
+        except Exception:
+            diag.swallowed()
+        try:
+            self.detail.configure(text=t("Output is saved in the output folder."))
+        except Exception:
+            diag.swallowed()
+        if buttons:
+            try:
+                self.cancel_btn.state(["disabled"])
+                self.cancel_btn.pack_forget()
+                self.choose.state(["!disabled"])
+                self.burn_btn.state(["!disabled"])
+            except Exception:
+                diag.swallowed()
+        if status is not None:
+            self.set_status(status, color)
+
+    def cancel(self):
+        if self.job is not None:
+            self.job["cancel"].set()
+            self.set_status(msg('Stopping...'))
+            self.cancel_btn.state(["disabled"])
+
+    def current_page(self):
+        """رقم التاب الظاهر. 0 = تاب التفريغ."""
+        try:
+            return int(self.notebook.index("current"))
+        except Exception:
+            return 0
+
+    def finish(self):
+        self.busy = False
+        self._stop_clock()
+        error = getattr(self, "_last_error", "")
+        if self.cancelled:
+            self.reset_panel(msg('Cancelled. What already finished is in the output folder.'), "#ed313e")
+            beep(False)
+        elif self.failures:
+            self.reset_panel(msg('Done, but %d file had a problem. Check the error log.', self.failures), "#ed313e")
+            if error:
+                try:
+                    self.detail.configure(text=error)
+                except Exception:
+                    diag.swallowed()
+            beep(False)
+        elif getattr(self, "_empty_files", 0) and not getattr(self, "_transcribed_files", 0):
+            text = (msg("No speech found in this file") if self._empty_files == 1
+                    else msg("No speech found in %d file(s)", self._empty_files))
+            self.reset_panel(text, "#73a89a")
+            self.detail.configure(text=t("No subtitle files were created."))
+            beep(True)
+        else:
+            if getattr(self, "burn_failed", False):
+                self.reset_panel(msg('Done. The files are ready in the output folder, '
+                                     'but burning the subtitles failed.'), "#ed313e")
+                try:
+                    self.detail.configure(text=t(
+                        "The subtitles are in the output folder; the burn did not finish. "
+                        "The log has the reason."))
+                except Exception:
+                    diag.swallowed()
+            elif getattr(self, "translation_skipped_language", False):
+                # اللغة مااتعرفتش: الملفات جاهزة زي ما اتفشّرت، وآخر سطر في
+                # التشغيل بيقول اللي حصل بدل ما يقول «تم» وخلاص
+                self.reset_panel(msg('Done. The files are ready in the output folder. '
+                                     'Translation was skipped: the language of the file '
+                                     'was not detected.'), "#73a89a")
+                try:
+                    self.detail.configure(text=t(
+                        "The subtitles stay as transcribed and are not translated: "
+                        "the language of the file could not be detected."))
+                except Exception:
+                    diag.swallowed()
+            elif getattr(self, "tail_skipped", False):
+                # التفريغ واقف بدري: الملفات جاهزة زي ما اتفشّرت، وما اترجمتش
+                # ولا اتحرقت، وآخر سطر في التشغيل بيقول كده بدل «تم» وخلاص
+                self.reset_panel(msg('Done. The files are ready in the output folder. '
+                                     'Translation and burning were skipped: the '
+                                     'transcript ends well before the end of the file.'),
+                                 "#73a89a")
+                try:
+                    self.detail.configure(text=t(
+                        "The subtitles stay as transcribed and are not translated or "
+                        "burned: the transcript ends well before the end of the file."))
+                except Exception:
+                    diag.swallowed()
+            elif (getattr(self, "burn_skipped_audio", False)
+                  and not getattr(self, "burned_any", False)):
+                # الجملة دي بس لو مفيش أي حرق حصل في التشغيل ده
+                self.reset_panel(msg('Done. The files are ready in the output folder. '
+                                     'No mp4 was made: the input is audio.'), "#73a89a")
+                try:
+                    self.detail.configure(text=t(
+                        "This file is audio, so there is no video to burn the subtitles into. "
+                        "The subtitles are in the output folder."))
+                except Exception:
+                    diag.swallowed()
+            else:
+                self.reset_panel(msg('Done. The files are ready in the output folder'), "#73a89a")
+            if getattr(self, "_empty_files", 0):
+                self.detail.configure(text=t("No speech found in %d file(s)") % self._empty_files)
+            beep(True)
+            # الفتح بيحترم خيار «افتح فولدر الناتج»، مش بيفتح على طول
+            self.maybe_open_output()
+        log("Run finished: cancelled=%s failures=%s" % (self.cancelled, self.failures))
+
+
+COLORS = [("White", "#FFFFFF"), ("Yellow", "#FFE066"),
+          ("Green", "#8CE99A"), ("Light blue", "#8ED6FF")]
+
+
+def color_hex(display):
+    """كود اللون من اللي معروض في القايمة، بأي لغة."""
+    key = i18n.key_for(str(display))
+    for label, value in COLORS:
+        if label == key or t(label) == display or label == display:
+            return value
+    return "#FFFFFF"
+
+
+def color_code(display):
+    key = i18n.key_for(str(display))
+    for label, _ in COLORS:
+        if label == key or t(label) == display or label == display:
+            return label
+    return COLORS[0][0]
+
+
+def family_from_language(language):
+    """عائلة اللغة من كود لغة التفريغ (أو arabic لو تلقائي)."""
+    return LANG_SCRIPT.get(str(language or "").lower(), "arabic")
+
+
+def family_from_srt(path):
+    """يخمّن عائلة الخط من نص الترجمة نفسها."""
+    try:
+        rows = subtitles.read_subs(path)
+    except Exception:
+        return "arabic"
+    return subtitles.family_from_text(" ".join(str(row[2]) for row in rows[:200]))
+
+
+def ass_color(hex_color):
+    value = str(hex_color).lstrip("#")
+    if len(value) != 6:
+        value = "FFFFFF"
+    return "&H00%s%s%s" % (value[4:6], value[2:4], value[0:2])
+
+
+FONT_CHOICES = ["Arial", "Segoe UI", "Tahoma", "Yu Gothic", "Malgun Gothic",
+                "Noto Sans CJK JP", "Noto Sans CJK KR"]
+POSITIONS = [("Bottom", "Bottom"), ("Top", "Top")]
+
+
+def burn_style(font_size, color, position, outline, font="Arial"):
+    """ستايل الحرق. المكان (فوق/تحت) مش هنا: شوف write_burnable_srt.
+
+    libass بيقرا Alignment اللي جاي من force_style بأرقام SSA القديمة، والرقم 8
+    (اللي معناه «فوق» في ASS الحديث) بيطلع النص في نص الكادر على الشمال. عشان
+    كده الستايل دايمًا 2 (تحت)، والمكان بيتحدد في نص كل سطر بعلامة {\an8} اللي
+    أرقامها ثابتة مهما كانت نسخة libass.
+    """
+    return ("FontName=%s,FontSize=%d,PrimaryColour=%s,OutlineColour=&H00000000,"
+            "BorderStyle=1,Outline=%d,Shadow=0,Alignment=2,MarginV=30"
+            % (font or "Arial", int(font_size), ass_color(color), int(outline)))
+
+
+# ستايل احتياطي لما مفيش ستايل محسوب (شغل قديم، أو خطأ في قراءة الودجتس).
+DEFAULT_BURN_STYLE = burn_style(18, "#FFFFFF", "Bottom", 2)
+# علامة ASS بتخلّي السطر ده فوق الكادر، مستقلة عن ستايل الفلتر.
+# القيمة نفسها في subtitles.TOP_TAG، وburn_ready_rows هي اللي بتحطها.
+TOP_TAG = subtitles.TOP_TAG
+
+
+def parse_time(value):
+    text = str(value).strip().replace(".", ",")
+    parts = text.split(":")
+    try:
+        if len(parts) == 3:
+            hours, minutes, rest = parts
+        elif len(parts) == 2:
+            hours, minutes, rest = "0", parts[0], parts[1]
+        else:
+            return None
+        if "," in rest:
+            seconds, millis = rest.split(",")
+        else:
+            seconds, millis = rest, "0"
+        millis = (millis + "000")[:3]
+        return int(hours) * 3600 + int(minutes) * 60 + int(seconds) + int(millis) / 1000.0
+    except Exception:
+        return None
+
+
+def parse_srt_text(text):
+    rows = []
+    for block in re.split(r"\r?\n\r?\n", text.strip()):
+        lines = [line for line in block.splitlines() if line.strip()]
+        if not lines:
+            continue
+        if lines[0].strip().isdigit():
+            lines = lines[1:]
+        if not lines or "-->" not in lines[0]:
+            continue
+        left, right = lines[0].split("-->", 1)
+        start = parse_time(left)
+        end = parse_time(right)
+        if start is None or end is None:
+            continue
+        rows.append([start, end, " ".join(lines[1:]).strip()])
+    return rows
+
+
+def write_ass_file(path, rows, settings):
+    """يكتب ass بنفس الخط والحجم واللون والمكان المختارين في البرنامج."""
+    settings = settings or {}
+    sample = " ".join(str(row[2]) for row in rows[:5])
+    family = subtitles.family_from_text(sample) if sample.strip() else "arabic"
+    font = settings.get("font_name") or subtitles.font_for(family)
+    return subtitles.write_ass(path, rows, font=font,
+                               size=int(settings.get("font_size", subtitles.DEFAULT_FONT_SIZE)
+                                  or subtitles.DEFAULT_FONT_SIZE),
+                               color=dict(COLORS).get(settings.get("font_color", "White"), "#FFFFFF"),
+                               # «بدون حدود» (0) اختيار حقيقي، و"" غياب: القرار
+                               # في مُحلّل واحد بدل نسخة تانية من القاعدة هنا
+                               outline=subtitles.outline_width(settings.get("outline")),
+                               position=settings.get("position", "Bottom"),
+                               literal=True)
+
+
+def write_srt_rows(path, rows):
+    blocks = []
+    for index, row in enumerate(rows, 1):
+        blocks.append(str(index))
+        blocks.append("%s --> %s" % (srt_time(row[0]), srt_time(row[1])))
+        text = str(row[2]).replace("\r\n", "\n").replace("\r", "\n")
+        lines = [" ".join(part.split()) for part in text.split("\n")]
+        blocks.extend([part for part in lines if part] or [""])
+        blocks.append("")
+    with atomic_write(path, encoding="utf-8", newline="\r\n") as handle:
+        handle.write("\n".join(blocks))
+
+
+def short_path(path):
+    """مسار طويل -> نسخة قصيرة للعرض (البداية + آخر جزئين)."""
+    if not path:
+        return ""
+    try:
+        parts = str(path).replace("/", "\\").split("\\")
+        parts = [part for part in parts if part]
+        if len(parts) <= 3:
+            return str(path)
+        head = parts[0]
+        tail = "\\".join(parts[-2:])
+        return head + "\\...\\" + tail
+    except Exception:
+        return str(path)
+
+
+def probe_video(path):
+    size = 0
+    try:
+        size = os.path.getsize(path) / (1024.0 * 1024.0)
+    except Exception:
+        diag.swallowed()
+    duration = ""
+    try:
+        ffmpeg = tool_path("ffmpeg")
+        if ffmpeg:
+            result = subprocess.run([ffmpeg, "-i", path], stdout=subprocess.PIPE,
+                                    stderr=subprocess.STDOUT, creationflags=NO_WINDOW,
+                                    text=True, encoding="utf-8", errors="replace",
+                                    timeout=20)
+            found = re.search(r"Duration:\s*(\d+):(\d+):(\d+)", result.stdout or "")
+            if found:
+                duration = "%d:%02d:%02d" % (int(found.group(1)), int(found.group(2)),
+                                             int(found.group(3)))
+    except Exception:
+        log("Could not read the video info:\n" + traceback.format_exc())
+    return size, duration
+
+
+def open_folder_path(path):
+    try:
+        os.makedirs(path, exist_ok=True)
+        if os.name == "nt":
+            os.startfile(path)
+        else:
+            subprocess.Popen(["xdg-open", path])
+    except Exception:
+        log("Could not open the folder:\n" + traceback.format_exc())
+
+
+def beep(ok=True):
+    try:
+        import winsound
+        winsound.MessageBeep(winsound.MB_OK if ok else winsound.MB_ICONHAND)
+    except Exception:
+        diag.swallowed()
+
+
+def newest_srt():
+    if os.path.isdir(OUT_DIR):
+        found = [os.path.join(OUT_DIR, name) for name in os.listdir(OUT_DIR)
+                 if name.lower().endswith(".srt")]
+        if found:
+            return max(found, key=os.path.getmtime)
+    return ""
+
+
+def open_path_in_subtitle_edit(path):
+    exe = find_subtitle_edit()
+    if not exe:
+        return t("Subtitle Edit is not in its default location")
+    try:
+        subprocess.Popen([exe, path], creationflags=NO_WINDOW)
+        return ""
+    except Exception:
+        log("Could not open Subtitle Edit:\n" + traceback.format_exc())
+        return t("Could not open Subtitle Edit")
+
+
+class EditorTab:
+    def __init__(self, parent, log_fn, settings=None):
+        self.log = log_fn
+        self.settings = settings or {}
+        self.rows = []
+        self.history = []
+        self.path = ""
+        self.frame = tk.Frame(parent, bg="#ffffff", padx=16, pady=6)
+
+        top = tk.Frame(self.frame, bg="#ffffff")
+        top.pack(fill="x")
+        ttk.Button(top, text=t("Open a subtitle file"), command=self.open_file).pack(side="right")
+        ttk.Button(top, text=t("Save"), command=self.save,
+                   style="Accent.TButton").pack(side="right", padx=(0, 6))
+        ttk.Button(top, text=t("Save as"), command=self.save_as).pack(side="right", padx=(0, 6))
+        ttk.Button(top, text=t("Open in Subtitle Edit"), command=self.open_in_se).pack(side="right", padx=(0, 6))
+        ttk.Button(top, text=t("Open the output folder"),
+                   command=lambda: open_folder_path(OUT_DIR)).pack(side="right", padx=(0, 6))
+        self.path_label = tk.Label(self.frame, text=t("No file open"), bg="#ffffff",
+                                   fg="#585254", font=("Segoe UI", 9), anchor="e")
+        self.path_label.pack(fill="x", pady=(6, 0))
+
+        mid = tk.Frame(self.frame, bg="#ffffff")
+        mid.pack(fill="both", expand=True, pady=(10, 0))
+        # height هنا أقل من المساحة المتاحة: الشجرة بتتمدّد لتحت برضه،
+        # والمقاس ده بس بيحدد أقل ارتفاع تطلبه، فبيسيب هامش أمان للخطوط الأكبر
+        self.tree = ttk.Treeview(mid, columns=("n", "start", "end", "text"),
+                                 show="headings", height=8)
+        for column, title, width, anchor in (("n", "#", 46, "center"),
+                                             ("start", t("Start"), 110, "center"),
+                                             ("end", t("End"), 110, "center"),
+                                             ("text", t("Text"), 520, "e")):
+            self.tree.heading(column, text=title)
+            self.tree.column(column, width=width, anchor=anchor)
+        scroll = ttk.Scrollbar(mid, orient="vertical", command=self.tree.yview)
+        self.tree.configure(yscrollcommand=scroll.set)
+        self.tree.pack(side="right", fill="both", expand=True)
+        scroll.pack(side="left", fill="y")
+        self.tree.bind("<Double-1>", self.on_double_click)
+        self.frame.bind_all("<Control-o>",
+                            lambda e: hotkey_if_visible(self.frame, self.open_file))
+        self.frame.bind_all("<Control-s>",
+                            lambda e: hotkey_if_visible(self.frame, self.save))
+        self.frame.bind_all("<Control-z>",
+                            lambda e: hotkey_if_visible(self.frame, self.undo))
+
+        row1 = tk.Frame(self.frame, bg="#ffffff")
+        row1.pack(fill="x", pady=(10, 0))
+        for text, command in ((t("Add line"), self.add_row), (t("Delete"), self.delete_rows),
+                              (t("Merge"), self.merge_rows), (t("Split"), self.split_row),
+                              (t("Find and replace"), self.open_find), (t("Undo"), self.undo)):
+            ttk.Button(row1, text=text, command=command).pack(side="right", padx=(0, 6))
+
+        row_export = tk.Frame(self.frame, bg="#ffffff")
+        row_export.pack(fill="x", pady=(6, 0))
+        for label, kind in ((t("Export PDF"), "pdf"), (t("Export Word"), "docx"),
+                            (t("Export ASS"), "ass"), (t("Export VTT"), "vtt")):
+            ttk.Button(row_export, text=label,
+                       command=lambda k=kind: self.export_as(k)).pack(side="right", padx=(0, 6))
+        tk.Label(row_export, text=t("Export the subtitles as:"), bg="#ffffff", fg="#585254",
+                 font=("Segoe UI", 9), anchor="e").pack(side="right", padx=(0, 10))
+
+        row1b = tk.Frame(self.frame, bg="#ffffff")
+        row1b.pack(fill="x", pady=(6, 0))
+        self.sync_button = None
+        for text, command in ((t("Tidy the lines"), self.tidy_rows),
+                              (t("Check the quality"), self.check_quality),
+                              (t("Sync with the video"), self.sync_with_video)):
+            button = ttk.Button(row1b, text=text, command=command)
+            button.pack(side="right", padx=(0, 6))
+            if command == self.sync_with_video:
+                self.sync_button = button
+        if FROZEN and not ffsubsync_available() and self.sync_button is not None:
+            # الحزمة بتيجي من غير ffsubsync، فالزرار مقفول وبيقول السبب بدل ما يفشل
+            self.sync_button.configure(state="disabled",
+                                       text=t("Sync with the video (not available)"))
+
+        row2 = tk.Frame(self.frame, bg="#ffffff")
+        row2.pack(fill="x", pady=(6, 0))
+        for label, delta in ((t("-5 s"), -5.0), (t("-0.5 s"), -0.5), (t("+0.5 s"), 0.5), (t("+5 s"), 5.0)):
+            ttk.Button(row2, text=label, command=lambda d=delta: self.shift(d)).pack(side="right", padx=(0, 6))
+        tk.Label(row2, text=t("The shift applies to the selection, or to everything when nothing is selected"),
+                 bg="#ffffff", fg="#585254", font=("Segoe UI", 9), anchor="e").pack(side="right", padx=(0, 14))
+        tk.Label(self.frame, text=t("Double-click any cell to edit it, Enter to save."),
+                 bg="#ffffff", fg="#585254", font=("Segoe UI", 9), anchor="e").pack(fill="x", pady=(8, 0))
+
+    def selected(self):
+        return sorted(int(item) for item in self.tree.selection())
+
+    def push(self):
+        self.history.append([list(row) for row in self.rows])
+        if len(self.history) > 60:
+            self.history.pop(0)
+
+    def undo(self):
+        if self.history:
+            self.rows = self.history.pop()
+            self.refresh()
+
+    def refresh(self):
+        self.tree.delete(*self.tree.get_children())
+        for index, row in enumerate(self.rows):
+            self.tree.insert("", "end", iid=str(index),
+                             values=(index + 1, srt_time(row[0]), srt_time(row[1]), row[2]))
+
+    def open_file(self):
+        path = filedialog.askopenfilename(title=t("Choose a subtitle file"), initialdir=OUT_DIR,
+                                          filetypes=[(t("Subtitle files"), "*.srt"), (t("All files"), "*.*")])
+        if path:
+            self.load(path)
+
+    def load(self, path):
+        try:
+            rows = subtitles.read_subs(path)
+            rows = [[float(row[0]), float(row[1]), str(row[2])] for row in rows]
+        except Exception:
+            self.log("Could not read the file:\n" + traceback.format_exc())
+            messagebox.showwarning(t("Could not open the subtitles"),
+                                   t("Could not read this file: ") + os.path.basename(str(path)))
+            return
+        if not rows:
+            self.log("No subtitle lines found in: " + str(path))
+            messagebox.showwarning(
+                t("Could not open the subtitles"),
+                t("This file has no subtitle lines that {product} can read, so it was not opened."))
+            return
+        self.rows = rows
+        self.history = []
+        # الملف اللي مش srt (زي ass) بنقراه، وبنحفظ في srt جديد جنبه،
+        # عشان Ctrl+S ما يكتبش فوق الملف الأصلي.
+        target = str(path)
+        if os.path.splitext(target)[1].lower() not in (".srt", ".vtt"):
+            target = os.path.splitext(target)[0] + ".srt"
+        self.path = target
+        self.path_label.configure(text=target)
+        self.refresh()
+        self.log("Opened: " + str(path) + ("" if target == str(path) else " -> " + target))
+
+    def save(self):
+        if not self.path:
+            self.save_as()
+            return
+        # حماية: مفيش كتابة ملف فاضي فوق ملف فيه ترجمة
+        try:
+            if not self.rows and os.path.exists(self.path) and os.path.getsize(self.path) > 0:
+                self.log("Refused to write an empty file over: " + self.path)
+                messagebox.showwarning(
+                    t("Nothing was saved"),
+                    t("{product} will not overwrite %s with an empty file.")
+                    % os.path.basename(self.path))
+                return
+        except Exception:
+            self.log("Overwrite check failed:\n" + traceback.format_exc())
+        try:
+            shutil.copyfile(self.path, self.path + ".bak")
+        except Exception:
+            self.log("Could not make a backup copy:\n" + traceback.format_exc())
+        try:
+            write_srt_rows(self.path, self.rows)
+            self.log("Saved: " + self.path)
+        except Exception:
+            self.log("Could not save:\n" + traceback.format_exc())
+
+    def save_as(self):
+        path = filedialog.asksaveasfilename(title=t("Save the subtitles as"), initialdir=OUT_DIR,
+                                            defaultextension=".srt",
+                                            filetypes=[(t("Subtitle files"), "*.srt")])
+        if path:
+            self.path = path
+            self.path_label.configure(text=path)
+            self.save()
+
+    def export_as(self, kind):
+        """تصدير الترجمة بصيغة زيادة: vtt / ass / docx / pdf."""
+        if not self.rows:
+            self.log("There is nothing to export yet")
+            messagebox.showinfo(t("Nothing to export"), t("Open or write some lines first."))
+            return
+        titles = {"vtt": "Export as WebVTT", "ass": "Export as ASS",
+                  "docx": "Export as Word", "pdf": "Export as PDF"}
+        extensions = {"vtt": ".vtt", "ass": ".ass", "docx": ".docx", "pdf": ".pdf"}
+        extension = extensions[kind]
+        base = os.path.splitext(os.path.basename(self.path or "subtitles"))[0]
+        path = filedialog.asksaveasfilename(
+            title=t(titles[kind]), initialdir=OUT_DIR,
+            initialfile=base + extension, defaultextension=extension,
+            filetypes=[(kind.upper(), "*" + extension)])
+        if not path:
+            return
+        try:
+            if kind == "vtt":
+                exports.write_vtt(path, self.rows)
+            elif kind == "ass":
+                write_ass_file(path, self.rows, self.settings)
+            elif kind == "docx":
+                exports.write_docx(path, self.rows, title=base)
+            else:
+                if not exports.pdf_available():
+                    raise RuntimeError(t("PDF export needs one extra library (fpdf2) - run the setup again to install it"))
+                exports.write_pdf(path, self.rows, title=base)
+        except Exception:
+            self.log("Export failed:\n" + traceback.format_exc())
+            messagebox.showwarning(t("Something went wrong"),
+                                   t("The file was not written. Details are in the log."))
+            return
+        self.log("Exported: " + path)
+        messagebox.showinfo(t("Done"), t("Saved:") + "\n" + path)
+
+    def open_in_se(self):
+        if self.path:
+            problem = open_path_in_subtitle_edit(self.path)
+            if problem:
+                self.log(problem)
+
+    def on_double_click(self, event):
+        if self.tree.identify("region", event.x, event.y) != "cell":
+            return
+        column = self.tree.identify_column(event.x)
+        item = self.tree.identify_row(event.y)
+        if not item or column == "#1":
+            return
+        box = self.tree.bbox(item, column)
+        if not box:
+            return
+        index = int(item)
+        key = {"#2": "start", "#3": "end", "#4": "text"}.get(column)
+        if key is None:
+            return
+        entry = tk.Entry(self.tree)
+        entry.place(x=box[0], y=box[1], width=box[2], height=box[3])
+        if key == "text":
+            entry.insert(0, self.rows[index][2])
+        else:
+            entry.insert(0, srt_time(self.rows[index][0 if key == "start" else 1]))
+        entry.focus()
+
+        def commit(event=None):
+            value = entry.get()
+            entry.destroy()
+            if key == "text":
+                self.push()
+                self.rows[index][2] = value
+            else:
+                seconds = parse_time(value)
+                if seconds is None:
+                    return
+                self.push()
+                self.rows[index][0 if key == "start" else 1] = seconds
+            self.refresh()
+
+        entry.bind("<Return>", commit)
+        entry.bind("<FocusOut>", commit)
+        entry.bind("<Escape>", lambda e: entry.destroy())
+
+    def add_row(self):
+        self.push()
+        chosen = self.selected()
+        if chosen:
+            position = chosen[-1] + 1
+            start = self.rows[chosen[-1]][1]
+        else:
+            position = len(self.rows)
+            start = self.rows[-1][1] if self.rows else 0.0
+        self.rows.insert(position, [start, start + 2.0, ""])
+        self.refresh()
+        self.tree.selection_set(str(position))
+
+    def delete_rows(self):
+        chosen = self.selected()
+        if chosen:
+            self.push()
+            for index in reversed(chosen):
+                del self.rows[index]
+            self.refresh()
+
+    def merge_rows(self):
+        chosen = self.selected()
+        if len(chosen) >= 2 and chosen[1] == chosen[0] + 1:
+            first, second = chosen[0], chosen[1]
+            self.push()
+            text = (self.rows[first][2] + " " + self.rows[second][2]).strip()
+            self.rows[first] = [self.rows[first][0], self.rows[second][1], text]
+            del self.rows[second]
+            self.refresh()
+
+    def split_row(self):
+        chosen = self.selected()
+        if chosen:
+            index = chosen[0]
+            start, end, text = self.rows[index]
+            middle = (start + end) / 2.0
+            words = text.split()
+            if len(words) < 2:
+                # كلمة واحدة مالهاش نصين، والتقسيم كان بيكرّرها في السطرين
+                self.log("Split skipped: the line has one word")
+                return
+            half = len(words) // 2
+            self.push()
+            self.rows[index] = [start, middle, " ".join(words[:half])]
+            self.rows.insert(index + 1, [middle, end, " ".join(words[half:])])
+            self.refresh()
+
+    def shift(self, delta):
+        chosen = self.selected() or list(range(len(self.rows)))
+        self.push()
+        for index in chosen:
+            start, end, text = self.rows[index]
+            self.rows[index] = [max(0.0, start + delta), max(0.0, end + delta), text]
+        self.refresh()
+
+    def current_family(self):
+        return subtitles.family_from_text(" ".join(str(row[2]) for row in self.rows[:200]))
+
+    def tidy_rows(self):
+        if not self.rows:
+            return
+        self.push()
+        family = self.current_family()
+        self.rows = subtitles.reflow(subtitles.fix_timings(self.rows), family)
+        self.refresh()
+        self.log("Lines are tidy now: %d" % len(self.rows))
+
+    def check_quality(self):
+        family = self.current_family()
+        notes = subtitles.issues(self.rows, family)
+        counts = {}
+        for note in notes:
+            counts[note["kind"]] = counts.get(note["kind"], 0) + 1
+        if not notes:
+            messagebox.showinfo(t("Quality check"), t("No problems found."))
+            return
+        lines = []
+        for kind, label in (("too_long", t("Too long: %d lines")),
+                            ("too_fast", t("Too fast: %d lines")),
+                            ("too_short", t("Too short: %d lines")),
+                            ("overlap", t("Overlapping: %d lines"))):
+            if counts.get(kind):
+                lines.append(label % counts[kind])
+        messagebox.showinfo(t("Quality check"), "\n".join(lines))
+
+    def sync_with_video(self):
+        if not self.path:
+            return
+        if not ffsubsync_available():
+            if FROZEN:
+                messagebox.showinfo(t("Sync with the video"),
+                                    t("Syncing needs ffsubsync, and it is not part of this version. "
+                                      "The normal setup.bat version can install it."))
+            else:
+                messagebox.showinfo(t("Sync with the video"),
+                                    t("Install ffsubsync first: py -3.11 -m pip install ffsubsync"))
+            return
+        video = filedialog.askopenfilename(
+            title=t("Choose the video to sync with"), initialdir=OUT_DIR,
+            filetypes=[(t("Video files"), "*.mp4 *.mov *.mkv *.m4v *.avi *.webm"),
+                       (t("All files"), "*.*")])
+        if not video:
+            return
+        target = self.path + ".synced.srt"
+        self.log("Syncing the subtitles with the audio...")
+        job = {"cancel": threading.Event(), "proc": None}
+
+        def work():
+            try:
+                if FROZEN:
+                    # جوّه الحزمة مفيش python: البرنامج نفسه بيشتغل في مود المزامنة
+                    cmd = [sys.executable, "--ffsubsync", video, "-i", self.path, "-o", target]
+                else:
+                    cmd = [console_python(), "-m", "ffsubsync.ffsubsync", video, "-i", self.path,
+                           "-o", target]
+                run_cmd(cmd, job)
+            except Exception:
+                detail = traceback.format_exc()
+                self.log("Sync failed:\n" + detail)
+                if ffsubsync_available():
+                    # ffsubsync موجود، فالمشكلة حاجة تانية: نعرض آخر سطر من الخطأ
+                    last = [line for line in detail.strip().splitlines() if line.strip()][-1:]
+                    shown = last[0] if last else detail.strip()[-200:]
+                else:
+                    shown = t("Install ffsubsync first: py -3.11 -m pip install ffsubsync")
+                ui_call(self.frame, lambda text=shown: messagebox.showerror(t("Sync failed"), text))
+                return
+            ui_call(self.frame, lambda: self.after_sync(target))
+
+        threading.Thread(target=work, daemon=True).start()
+
+    def after_sync(self, path):
+        if os.path.exists(path):
+            self.load(path)
+            self.log("Subtitles synced.")
+        else:
+            self.log("Sync failed:\n" + "no output file")
+
+    def open_find(self):
+        window = tk.Toplevel(self.frame)
+        window.title(t("Find and replace"))
+        window.configure(bg="#ffffff")
+        window.geometry("440x210")
+        tk.Label(window, text=t("Find"), bg="#ffffff", anchor="e").pack(fill="x", padx=14, pady=(12, 2))
+        find_entry = tk.Entry(window, justify="right")
+        find_entry.pack(fill="x", padx=14)
+        tk.Label(window, text=t("Replace with"), bg="#ffffff", anchor="e").pack(fill="x", padx=14, pady=(8, 2))
+        replace_entry = tk.Entry(window, justify="right")
+        replace_entry.pack(fill="x", padx=14)
+
+        def run(only_selected):
+            needle = find_entry.get()
+            if not needle:
+                return
+            targets = self.selected() if only_selected else list(range(len(self.rows)))
+            self.push()
+            count = 0
+            for index in targets:
+                if needle in self.rows[index][2]:
+                    self.rows[index][2] = self.rows[index][2].replace(needle, replace_entry.get())
+                    count += 1
+            self.refresh()
+            self.log("Replaced: %d lines" % count)
+            window.destroy()
+
+        buttons = tk.Frame(window, bg="#ffffff")
+        buttons.pack(fill="x", padx=14, pady=12)
+        ttk.Button(buttons, text=t("Replace all"), command=lambda: run(False)).pack(side="right")
+        ttk.Button(buttons, text=t("In selection"), command=lambda: run(True)).pack(side="right", padx=(0, 6))
+        ttk.Button(buttons, text=t("Cancel"), command=window.destroy).pack(side="left")
+
+
+class BurnTab:
+    def __init__(self, parent, log_fn, settings, on_burned=None):
+        self.log = log_fn
+        self.settings = settings
+        self.on_burned = on_burned
+        self.busy = False
+        self.job = None
+        self.last_output = ""
+        self.frame = tk.Frame(parent, bg="#ffffff", padx=16, pady=6)
+
+        self.video_var = tk.StringVar(value=settings.get("last_video", ""))
+        self.srt_var = tk.StringVar(value=settings.get("last_srt", ""))
+        self.pick_row(t("Video"), self.video_var, self.pick_video)
+        self.pick_row(t("Subtitle file"), self.srt_var, self.pick_srt)
+
+        # صفوف الإعدادات على عمودين، عشان الكارت يتملى بدل ما الكنترولز تتكدس يمين
+        def grid_row(parent, columns=2):
+            for index in range(columns):
+                parent.grid_columnconfigure(index, weight=1, uniform="cfg")
+            return parent
+
+        def cell(parent, row, column, label_text, factory):
+            holder = tk.Frame(parent, bg="#ffffff")
+            holder.grid(row=row, column=column, sticky="ew", padx=(10, 10), pady=(0, 6))
+            tk.Label(holder, text=label_text, bg="#ffffff", fg="#251f21", anchor="e",
+                     font=("Segoe UI", 10)).pack(side="right", padx=(0, 6))
+            widget = factory(holder)
+            widget.pack(side="right")
+            return widget
+
+        options = grid_row(tk.Frame(self.frame, bg="#ffffff"))
+        options.pack(fill="x", pady=(12, 0))
+        self.size_box = cell(options, 0, 0, t("Font size"),
+                             lambda p: ttk.Spinbox(p, from_=10, to=72, width=5))
+        self.size_box.set(settings.get("font_size", subtitles.DEFAULT_FONT_SIZE))
+        self.color_box = cell(options, 0, 1, t("Colour"),
+                              lambda p: ttk.Combobox(p, state="readonly", width=10,
+                                                     values=[t(label) for label, _ in COLORS]))
+        self.color_box.set(t(settings.get("font_color", COLORS[0][0])))
+        color_pairs = [(label, label) for label, _ in COLORS]
+        i18n.on_language_change(
+            lambda: fill_choices(self.color_box, color_pairs,
+                                 self.settings.get("font_color", "White")))
+        self.position_box = cell(options, 1, 0, t("Position"),
+                                 lambda p: ttk.Combobox(p, state="readonly", width=6,
+                                                        values=[t("Bottom"), t("Top")]))
+        self.position_box.set(t(settings.get("position", "Bottom")))
+        i18n.on_language_change(
+            lambda: fill_choices(self.position_box, POSITIONS, self.settings.get("position", "Bottom")))
+        self.outline_box = cell(options, 1, 1, t("Outline width"),
+                                lambda p: ttk.Spinbox(p, from_=0, to=8, width=5))
+        self.outline_box.set(settings.get("outline", subtitles.DEFAULT_OUTLINE))
+
+        font_row = grid_row(tk.Frame(self.frame, bg="#ffffff"))
+        font_row.pack(fill="x", pady=(8, 0))
+        self.font_box = cell(font_row, 0, 0, t("Font"),
+                             lambda p: ttk.Combobox(p, state="readonly", width=22,
+                                                    values=[t("Automatic (by language)")] + FONT_CHOICES))
+        self.font_box.set(settings.get("font_name") or t("Automatic (by language)"))
+        i18n.on_language_change(self.refresh_font_box)
+        self.preset_box = cell(font_row, 0, 1, t("Preset"),
+                               lambda p: ttk.Combobox(p, state="readonly", width=16,
+                                                      values=self.preset_names()))
+        self.preset_box.set(t("None"))
+        self.preset_box.bind("<<ComboboxSelected>>", self.apply_preset)
+        # قايمة البريسِت والاختيار الحالي لازم يترجموا مع تبديل اللغة
+        i18n.on_language_change(self.refresh_preset_box)
+
+        def button_cell(parent, row, column, label_text, command):
+            holder = tk.Frame(parent, bg="#ffffff")
+            holder.grid(row=row, column=column, sticky="ew", padx=(10, 10), pady=(4, 0))
+            ttk.Button(holder, text=label_text, command=command).pack(side="right")
+
+        button_cell(font_row, 1, 0, t("Save preset"), self.save_preset)
+        button_cell(font_row, 1, 1, t("Delete preset"), self.delete_preset)
+
+        actions = tk.Frame(self.frame, bg="#ffffff")
+        actions.pack(fill="x", pady=(16, 0))
+        self.burn_btn = ttk.Button(actions, text=t("Burn the subtitles"),
+                                   command=lambda: self.start(False), style="Accent.TButton")
+        self.burn_btn.pack(side="right")
+        self.preview_btn = ttk.Button(actions, text=t("Preview 30 seconds"), command=lambda: self.start(True))
+        self.preview_btn.pack(side="right", padx=(0, 8))
+        self.cancel_btn = ttk.Button(actions, text=t("Cancel"), command=self.cancel,
+                                     state="disabled", style="Cancel.TButton")
+        self.cancel_btn.pack(side="right", padx=(0, 8))
+        openers = tk.Frame(self.frame, bg="#ffffff")
+        openers.pack(fill="x", pady=(8, 0))
+        ttk.Button(openers, text=t("Open the burned video in Subtitle Edit"),
+                   command=self.open_output_in_se).pack(side="right")
+        ttk.Button(openers, text=t("Open the output folder"),
+                   command=lambda: open_folder_path(OUT_DIR)).pack(side="right", padx=(0, 8))
+        openers2 = tk.Frame(self.frame, bg="#ffffff")
+        openers2.pack(fill="x", pady=(6, 0))
+        ttk.Button(openers2, text=t("Open the video and subtitles in Subtitle Edit"),
+                   command=self.open_both).pack(side="right")
+        self.frame.bind_all("<F5>",
+                            lambda e: hotkey_if_visible(self.frame, lambda: self.start(False)))
+        self.frame.bind_all("<Escape>",
+                            lambda e: hotkey_if_visible(self.frame, self.cancel))
+        # فراغ بيتمدّد: الفورم فوق وحالة الشغل تحت، بدل ما الصفحة تبان ناقصة
+        spacer = tk.Frame(self.frame, bg="#ffffff")
+        spacer.pack(fill="both", expand=True)
+
+        self.status = tk.Label(self.frame, text=t("Choose a video and a subtitle file, then start."),
+                               bg="#ffffff", fg="#585254", font=("Segoe UI", 10),
+                               anchor="e", justify="right", wraplength=900)
+        self.status.pack(fill="x", pady=(16, 6))
+        self.status_line = StatusLine(self.status)
+        self.bar = ttk.Progressbar(self.frame, mode="determinate", maximum=100)
+        self.bar.pack(fill="x")
+        self.detail = tk.Label(self.frame, text="", bg="#ffffff", fg="#585254",
+                               font=("Segoe UI", 9), anchor="e", justify="right", wraplength=900)
+        self.detail.pack(fill="x", pady=(6, 0))
+
+    def pick_row(self, label, variable, command):
+        row = tk.Frame(self.frame, bg="#ffffff")
+        row.pack(fill="x", pady=(8, 0))
+        tk.Label(row, text=label, bg="#ffffff", anchor="e", width=12).pack(side="right")
+        make_field(row, variable).pack(side="right", fill="x", expand=True, padx=(8, 8))
+        ttk.Button(row, text=t("Choose"), command=command).pack(side="right")
+
+    def pick_video(self):
+        path = filedialog.askopenfilename(
+            title=t("Choose the video"),
+            filetypes=[(t("Video files"), "*.mp4 *.mov *.mkv *.m4v *.avi *.webm"), (t("All files"), "*.*")])
+        if path:
+            self.video_var.set(path)
+            self.settings["last_video"] = path
+            save_settings(self.settings)
+
+    def pick_srt(self):
+        path = filedialog.askopenfilename(title=t("Choose the subtitle file"), initialdir=OUT_DIR,
+                                          filetypes=[(t("Subtitle files"), "*.srt")])
+        if path:
+            self.srt_var.set(path)
+            self.settings["last_srt"] = path
+            save_settings(self.settings)
+
+    def refresh_preset_box(self):
+        """يحدّث أسماء البريسِت بلغة الواجهة الحالية من غير ما يغيّر اختياره."""
+        try:
+            current = str(self.preset_box.get())
+        except Exception:
+            current = ""
+        names = list(self.preset_names())
+        try:
+            self.preset_box.configure(values=names)
+        except Exception:
+            diag.swallowed()
+        if current in names:
+            try:
+                self.preset_box.set(current)
+            except Exception:
+                diag.swallowed()
+        else:
+            try:
+                self.preset_box.set(t("None"))
+            except Exception:
+                diag.swallowed()
+
+    def refresh_font_box(self):
+        chosen = self.settings.get("font_name") or t("Automatic (by language)")
+        self.font_box.configure(values=[t("Automatic (by language)")] + FONT_CHOICES)
+        self.font_box.set(chosen if chosen in FONT_CHOICES else t("Automatic (by language)"))
+
+    def family(self):
+        """عائلة اللغة من ملف الترجمة نفسه، وإلا من لغة التفريغ."""
+        srt = self.srt_var.get().strip()
+        if srt and os.path.exists(srt):
+            return family_from_srt(srt)
+        return family_from_language(self.settings.get("language"))
+
+    def font_name(self):
+        chosen = self.font_box.get()
+        if not chosen or chosen == t("Automatic (by language)"):
+            return subtitles.font_for(self.family())
+        return chosen
+
+    def position_code(self):
+        code = i18n.key_for(self.position_box.get())
+        return "Top" if str(code).lower() == "top" else "Bottom"
+
+    def style(self):
+        return burn_style(self.size_box.get(), color_hex(self.color_box.get()),
+                          self.position_code(), self.outline_box.get(),
+                          font=self.font_name())
+
+    def preset_names(self):
+        presets = self.settings.get("presets") or {}
+        return [t("None")] + sorted(presets.keys())
+
+    def current_style(self):
+        return {"font_size": self.size_box.get(),
+                "font_color": color_code(self.color_box.get()),
+                "position": self.position_code(),
+                "outline": self.outline_box.get(),
+                "font_name": "" if self.font_box.get() == t("Automatic (by language)")
+                else self.font_box.get()}
+
+    def apply_preset(self, event=None):
+        name = self.preset_box.get()
+        presets = self.settings.get("presets") or {}
+        if name in presets:
+            style = presets[name]
+            self.size_box.set(style.get("font_size", subtitles.DEFAULT_FONT_SIZE))
+            self.color_box.set(t(style.get("font_color", "White")))
+            self.position_box.set(t(style.get("position", "Bottom")))
+            self.outline_box.set(style.get("outline", subtitles.DEFAULT_OUTLINE))
+            self.font_box.set(style.get("font_name") or t("Automatic (by language)"))
+            self.save_options()
+
+    def save_preset(self):
+        name = simpledialog.askstring(t("Save preset"), t("Preset name:"),
+                                      parent=self.frame)
+        if not name:
+            return
+        presets = self.settings.get("presets") or {}
+        presets[name.strip()] = self.current_style()
+        self.settings["presets"] = presets
+        save_settings(self.settings)
+        self.preset_box.configure(values=self.preset_names())
+        self.preset_box.set(name.strip())
+        self.status_line.set(msg('Preset saved.'), "#73a89a")
+
+    def delete_preset(self):
+        name = self.preset_box.get()
+        presets = self.settings.get("presets") or {}
+        if name in presets:
+            presets.pop(name, None)
+            self.settings["presets"] = presets
+            save_settings(self.settings)
+            self.preset_box.configure(values=self.preset_names())
+            self.preset_box.set(t("None"))
+            self.status_line.set(msg('Preset deleted.'), "#73a89a")
+
+    def save_options(self):
+        style = self.current_style()
+        self.settings["font_size"] = style["font_size"]
+        self.settings["font_color"] = style["font_color"]
+        self.settings["position"] = style["position"]
+        self.settings["outline"] = style["outline"]
+        self.settings["font_name"] = style["font_name"]
+        save_settings(self.settings)
+
+    def start(self, preview):
+        if self.busy:
+            return
+        video = self.video_var.get().strip()
+        srt = self.srt_var.get().strip()
+        if not video or not os.path.exists(video):
+            self.status_line.set(msg('The video file does not exist.'), "#ed313e")
+            return
+        if not srt or not os.path.exists(srt):
+            self.status_line.set(msg('The subtitle file does not exist.'), "#ed313e")
+            return
+        if not tool_path("ffmpeg"):
+            self.status_line.set(msg('ffmpeg is not in PATH.'), "#ed313e")
+            return
+        self.save_options()
+        self.busy = True
+        self.job = {"cancel": threading.Event(), "proc": None}
+        self.burn_btn.state(["disabled"])
+        self.preview_btn.state(["disabled"])
+        self.cancel_btn.state(["!disabled"])
+        self.show_bar(True)
+        self.bar.configure(mode="indeterminate")
+        self.bar.start(12)
+        self.status_line.set(msg('Starting...'), "#251f21")
+        self.detail.configure(text=os.path.basename(video))
+        # ستايل الحرق بيتقرأ من الودجتس، فلازم يتقري على الخيط الرئيسي
+        # قبل ما نبدأ خيط الشغل (Tk مش آمن من خيوط تانية).
+        try:
+            style = self.style()
+        except Exception:
+            log("Could not read the burn style, using the default:\n" + traceback.format_exc())
+            style = DEFAULT_BURN_STYLE
+        # المكان بيتقرا هنا (الخيط الرئيسي) ويتنقل للخيط التاني كقيمة،
+        # عشان run_ffmpeg ميجيبش حاجة من الودجتس لوحده
+        top = self.position_code() == "Top"
+        threading.Thread(target=self.worker, args=(preview, video, srt, style, top),
+                         daemon=True).start()
+
+    def worker(self, preview, video, srt, style="", top=False):
+        try:
+            target = self.run_ffmpeg(preview, video, srt, style, top)
+        except Cancelled:
+            ui_call(self.frame, lambda: self.finish(t("Cancelled."), "#ed313e", ""))
+        except Exception as error:
+            self.log("Burning failed:\n%s\nLast command: %s" % (traceback.format_exc(), LAST_COMMAND))
+            message = friendly_error(error)[:300]
+            ui_call(self.frame, lambda: self.finish(t("An error occurred. Details are in the error log."),
+                                                    "#ed313e", message))
+        else:
+            self.last_output = target
+            self.log("Burning finished: " + target)
+            if self.on_burned is not None:
+                self.on_burned(target)
+            ui_call(self.frame, lambda: self.finish(t("Done. The file is ready in the output folder"),
+                                                    "#73a89a", os.path.basename(target)))
+            if preview:
+                try:
+                    if os.name == "nt":
+                        os.startfile(target)
+                    else:
+                        subprocess.Popen(["xdg-open", target])
+                except Exception:
+                    self.log("Could not open the file:\n" + traceback.format_exc())
+
+    def run_ffmpeg(self, preview, video, srt, style="", top=False):
+        """نفس فولدر الحرق بتاع burn_subs: كل محاولة ليها subs.srt بتاعها."""
+        with burn_work_dir() as burn_dir:
+            return self._run_ffmpeg(preview, video, srt, burn_dir, style, top)
+
+    def _run_ffmpeg(self, preview, video, srt, burn_dir, style="", top=False):
+        """نفس مسار الحرق: المعاينة بتنادي `_burn_subs` مش بتبني أمر لوحدها."""
+        # بعض التابات مالهاش `log`، وده مش سبب يبقى ليها أمر تاني.
+        on_status = getattr(self, "log", None) or (lambda text: None)
+        return _burn_subs(video, srt, self.job, on_status, burn_dir, style, top,
+                          preview=preview)
 
     def show_bar(self, visible=True):
         try:
