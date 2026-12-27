@@ -1,0 +1,49 @@
+name: Pack resolution refresh
+
+# The demucs pack's download size is the sum of a pinned resolution
+# (tools/pack_resolution.json). The test that holds the number is arithmetic on
+# that file and never touches the network, because a required check that
+# resolves PyPI is flaky by construction. This workflow is the other half: it
+# resolves the tree live and compares, so the pin cannot rot silently.
+#
+# It is deliberately NOT a required context. It is the slow, network-dependent
+# check, and it runs on a schedule and on demand rather than on every pull
+# request. When it goes red, the answer is `tools/pack_resolution.py --refresh`
+# and a commit - and the test then follows the pin.
+on:
+  schedule:
+    - cron: '17 4 * * 1'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  refresh-check:
+    name: The pinned pack resolution still matches PyPI
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - name: Check out the code
+        uses: actions/checkout@v4
+
+      - name: Prove the check can fail
+        run: python3 tools/pack_resolution.py --self-test
+
+      - name: The pin matches the live resolution
+        run: python3 tools/pack_resolution.py --check
+
+      - name: The pin sums to what the interface says
+        run: |
+          set -euo pipefail
+          total="$(python3 tools/pack_resolution.py --total)"
+          shown="$(python3 -c 'import musicpack; print(musicpack.DOWNLOAD_MB * 1000000)')"
+          echo "pin: $total bytes, screen: up to $shown bytes"
+          python3 -c "
+          import sys
+          total, shown = int(sys.argv[1]), int(sys.argv[2])
+          if not (shown - 1000000 < total <= shown):
+              print('::error::the screen says up to %d bytes and the pin sums to %d'
+                    % (shown, total))
+              sys.exit(1)
+          " "$total" "$shown"
