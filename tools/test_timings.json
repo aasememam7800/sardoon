@@ -160,7 +160,8 @@
     "tests/test_a_video_opens_in_the_player.py",
     "tests/test_every_string_key_resolves.py",
     "tests/test_no_getattr_self.py",
-    "tests/test_the_type_scale.py"
+    "tests/test_the_type_scale.py",
+    "tests/test_the_failed_card_keeps_its_buttons_inside.py"
   ],
   "_zero_measured": "measured 0.0 s in the run, which cannot be told apart from a file that ran nothing; weighted at the default 5 s: tests/test_bidi.py, tests/test_check_release.py, tests/test_clean_rows.py, tests/test_corrections.py, tests/test_default_engine.py, tests/test_empty_means_nothing_checked.py, tests/test_encoding_memory.py, tests/test_engine_reason.py, tests/test_engine_resilience.py, tests/test_filestate.py, tests/test_glossary.py, tests/test_glossary_tm.py, tests/test_key_sources.py, tests/test_no_speech_row.py, tests/test_no_speech_rule.py, tests/test_parity_controls.py, tests/test_qc.py, tests/test_reflow_duration.py, tests/test_release_signing_state.py, tests/test_text_translate.py, tests/test_translate_fallback.py, tests/test_translate_pair_source.py, tests/test_translate_route.py, tests/test_translation_qa.py, tests/test_verdict_record.py",
   "files": {
