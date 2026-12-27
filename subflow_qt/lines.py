@@ -818,8 +818,12 @@ class LinesPanel(QtWidgets.QWidget):
         low = self.lineset.low_count()
         self.counts.setText(tr("lines_count") % (total, low))
         self._refresh_protection_text()
-        self.undo_btn.setEnabled(self.lineset.can_undo())
-        self.redo_btn.setEnabled(self.lineset.can_redo())
+        # الزرار اللي مقفول بيقول ليه: «مفيش حاجة تترجع» مش إجابة يفهمها اللي بيبص.
+        can_undo, can_redo = self.lineset.can_undo(), self.lineset.can_redo()
+        self.undo_btn.setEnabled(can_undo)
+        self.undo_btn.setToolTip("" if can_undo else tr("why_undo_nothing"))
+        self.redo_btn.setEnabled(can_redo)
+        self.redo_btn.setToolTip("" if can_redo else tr("why_redo_nothing"))
         # سطر مختار = الأفعال اللي بتشتغل عليه متاحة؛ من غيره مقفولة وبتقول ليه.
         # `selected` فهرسه 0 حتى واللستة فاضية، فالسؤال هو هل الفهرس ده موجود
         # في اللستة، مش هل قيمته -1.
@@ -834,13 +838,16 @@ class LinesPanel(QtWidgets.QWidget):
         if not edits:
             self.strip_text.setText(tr("no_edits"))
             self.strip_undo.setEnabled(False)
+            self.strip_undo.setToolTip(tr("why_strip_undo_nothing"))
             return
         # الصيغة بتيجي من عدّاد بيعرف حالات العربي الأربعة، مش من قالب جمع واحد
         text = edited_count(edits)
         if self.lineset.last_edit:
             text += "  —  " + tr("last_edit_line") % int(self.lineset.last_edit)
         self.strip_text.setText(text)
-        self.strip_undo.setEnabled(self.lineset.can_undo())
+        can_undo = self.lineset.can_undo()
+        self.strip_undo.setEnabled(can_undo)
+        self.strip_undo.setToolTip("" if can_undo else tr("why_strip_undo_nothing"))
 
     # ---------- أدوات المحرر: أزرار ظاهرة وقايمة يمين واختصارات ----------
     SHORTCUTS = {

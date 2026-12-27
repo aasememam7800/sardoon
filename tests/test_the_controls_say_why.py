@@ -8,7 +8,8 @@ empty, and TheMarkedSetIsOneList keeps it that way - a new defect is fixed, not 
 
 import unittest
 
-from control_walk import HAVE_QT, QtWidgets, WorkspaceFixture, _preflight  # noqa: E402
+from control_walk import (HAVE_QT, QtWidgets, WalkMixin, WorkspaceFixture,  # noqa: E402
+                          _preflight, walk)
 
 
 @unittest.skipUnless(HAVE_QT, "PySide6 not installed")
@@ -189,3 +190,25 @@ class TheMarkedSetIsOneList(unittest.TestCase):
             self.assertIn("interface block", reason,
                           "%s does not name the queue item that owns it" % name)
 
+
+@unittest.skipUnless(HAVE_QT, "PySide6 not installed")
+class EveryUnavailableControlSaysWhy(WalkMixin, WorkspaceFixture, unittest.TestCase):
+    """كل مفتاح ظاهر ومقفول في النافذة الأولى بيقول ليه، مش بيسكت.
+
+    القاعدة اللي #596 حطها كانت على ستة مفاتيح بعينهم. الحارس ده بيحطها على
+    كل مفتاح في الشاشة: مقفول من غير سبب مكتوب = عيب، لأنه بيقول «مش متاح»
+    من غير ما يقول الشخص يعمل إيه. النهارده العدد صفر، واللي بيتغير بكرة
+    بيتقال هنا بالاسم.
+    """
+
+    def test_no_visible_control_is_unavailable_without_a_reason(self):
+        for lang in ("en", "ar"):
+            _engine, window = self.make(lang=lang)
+            self.app.processEvents()
+            found = walk(window)
+            silent = sorted(key for key, widget in found.items()
+                            if widget.isVisible() and not widget.isEnabledTo(window)
+                            and not (widget.toolTip() or "").strip())
+            self.assertEqual(silent, [],
+                             "%s: controls unavailable with no reason a person can read: %r"
+                             % (lang, silent))
