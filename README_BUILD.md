@@ -1,40 +1,40 @@
-# بناء Sardoon كـ exe مستقل (Windows 10/11 64-bit)
+# Building Sardoon as a standalone exe (Windows 10/11 64-bit)
 
-## المطلوب على جهاز البناء
-- Python 3.11 (64-bit) من python.org.
-- اختياري: NSIS (makensis) عشان يطلع ملف تسطيب `Mihbar_Setup_vX.exe`. من غيره بتاخد فولدر `dist\Mihbar`.
-- إنترنت (لتحميل المكتبات وffmpeg أول مرة).
+## What the build machine needs
+- Python 3.11 (64-bit) from python.org.
+- Optional: NSIS (makensis), so it produces an installer file `Mihbar_Setup_vX.exe`. Without it you get a `dist\Mihbar` folder.
+- Internet (to download the libraries and ffmpeg the first time).
 
-## الخطوات
-1. فك الملفات كلها في فولدر فاضي.
-2. دبل كليك على `build_exe.bat`. هو بيعمل: venv، تسطيب `requirements.txt`، تحميل ffmpeg/ffprobe في `build\tools`، تشغيل الاختبارات، PyInstaller، وبعدين NSIS لو موجود.
-3. الناتج: `dist\Mihbar\Mihbar.exe` و`dist\Mihbar_Setup_v<الإصدار>.exe`.
+## The steps
+1. Unzip everything into an empty folder.
+2. Double-click `build_exe.bat`. It does: venv, install `requirements.txt`, download ffmpeg/ffprobe into `build\tools`, run the tests, PyInstaller, and then NSIS if it is there.
+3. The result: `dist\Mihbar\Mihbar.exe` and `dist\Mihbar_Setup_v<version>.exe`.
 
-## مهم قبل ما توزّع
-- **لازم تجرّب على ويندوز نضيف من غير Python**: افتح البرنامج، فرّغ فيديو قصير، جرّب الترجمة وتصدير PDF/Word، وزرار الإضافات (demucs).
-- **وقّع الملفات** (signtool) وإلا هيطلع تحذير SmartScreen.
-- ffmpeg (نسخة gyan.dev essentials) رخصتها GPL: راجع شروط توزيعها مع الـexe.
-- الإصدارات في `requirements.txt` هي آخر إصدارات على PyPI وقت الكتابة، ما اتجربتش مع بعض على ويندوز.
-- أول تفريغ بينزّل موديل whisper من الإنترنت (مش مدمج في الـexe).
+## Important before you distribute
+- **You must try it on a clean Windows machine with no Python**: open the program, transcribe a short video, try translation and exporting PDF/Word, and the extras button (demucs).
+- **Sign the files** (signtool), or SmartScreen shows a warning.
+- ffmpeg (the gyan.dev essentials build) is GPL: check its distribution terms together with the exe.
+- The versions in `requirements.txt` are the latest on PyPI when this was written; they have not been tried together on Windows.
+- The first transcription downloads a whisper model from the internet (it is not inside the exe).
 
-## الواجهة الجديدة (PySide6) - تجريبية
-- تشغيل من الكود: `python subflow_qt_main.py` (محتاج `pip install -r requirements.txt`).
-- exe تجريبي: `build_qt_exe.bat` (بعد ما تشغّل `build_exe.bat` مرة). الناتج `dist\Mihbar4\Mihbar4.exe`.
-- **ما اتجرّبتش على ويندوز.** النسخة المستقرة لسه Tk (`Mihbar.exe`). التفاصيل في `DECISIONS.md`.
+## The new interface (PySide6) - trial
+- Run from the code: `python subflow_qt_main.py` (needs `pip install -r requirements.txt`).
+- Trial exe: `build_qt_exe.bat` (after running `build_exe.bat` once). The result is `dist\Sardoon\Sardoon.exe`.
+- **It has not been tried on Windows.** The stable copy is still Tk (`Mihbar.exe`). The details are in `DECISIONS.md`.
 
-## تشغيل الاختبارات محليًا (Linux / Bash)
-المشغّل بيرفض أي بايثون غير 3.11، لأن ده اللي Windows CI بيشغّل عليه. السكربت
-`tools/py311.sh` بيعمل البيئة مرة واحدة وبيطبع مسار المفسّر، وبعدها أي تشغيل
-بيستخدم نفس المسار من غير ما يعيد التثبيت. محتاج `uv` متثبت.
+## Running the tests locally (Linux / Bash)
+The runner refuses any Python that is not 3.11, because that is what Windows CI runs on. The script
+`tools/py311.sh` builds the environment once and prints the interpreter path, and after that every run
+uses the same path without installing again. It needs `uv` installed.
 
 ```bash
 PY=$(tools/py311.sh)
 QT_QPA_PLATFORM=offscreen "$PY" tools/run_tests.py
 ```
 
-لاختبار ملفات محددة، زوّد مساراتها في آخر الأمر. البيئة بتتخزن في
-`~/.cache/subflow-py311` مش في `/tmp`، عشان تفضل موجودة بعد إعادة التشغيل.
-التشغيل ده محلي ومش بديل لاختبار Windows أو نسخة FFmpeg المحددة في CI.
+To test specific files, add their paths at the end of the command. The environment is stored in
+`~/.cache/subflow-py311`, not in `/tmp`, so it stays after a restart.
+That run is local and is not a substitute for testing on Windows or for the FFmpeg build CI pins.
 
 ### Folder watch (Qt)
 
