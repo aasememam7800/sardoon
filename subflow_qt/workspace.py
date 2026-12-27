@@ -326,6 +326,8 @@ class Workspace(QtWidgets.QWidget):
         # عمله ما بيتفكّش. من غير التمييز ده، نافذة صغيرة في أول رسمة بتسيب
         # البانلين مطويين على شاشة كبيرة، وكل قياس بعدها بيتاخد على الطي.
         self._folded_by_layout = False
+        # أثناء قياس الحارس: لا طي تلقائي، البانلين بيتقاسوا في حالتهم المفتوحة.
+        self._measuring = False
         self._from_playback = False
         self.engine = engine
         self.settings = settings
@@ -807,7 +809,7 @@ class Workspace(QtWidgets.QWidget):
         """
         # قبل أول عرض النافذة لسه بتتقاس بمقاسات مؤقتة، ولو اتطوت هنا بتفضل
         # مطوية على شاشة كبيرة. القرار بيتاخد على مقاس حقيقي بس.
-        if not self.isVisible():
+        if not self.isVisible() or self._measuring:
             return
         if self.width() >= self.both_open_need():
             return
@@ -842,7 +844,10 @@ class Workspace(QtWidgets.QWidget):
         resize يجي من نفسه.
         """
         # أثناء البناء لسه مفيش تخطيط للعمودين، والقياس على النص مش قياس.
-        if self.queue_layout is None:
+        # وأثناء قياس الحارس: العرض المثبّت هنا بيتحسب من عرض النافذة الحالي،
+        # فلو اشتغل جوّه القياس بيرجّع الحارس يعتمد على مكان النافذة اللي
+        # بدأت منه - ١٣٥٣ من مكان و١٣٧٧ من مكان تاني لنفس المحتوى.
+        if self.queue_layout is None or self._measuring:
             return
         width = self.width()
         queue = max(312, min(380, int(width * 0.28)))

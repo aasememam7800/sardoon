@@ -680,13 +680,38 @@ class MainWindow(QtWidgets.QMainWindow):
         size = self.workspace.size()
         minimum = self.workspace.minimumSize()
         maximum = self.workspace.maximumSize()
+        # الحارس دالة في المحتوى والمقاس، مش في الحالة اللي التخطيط عليها
+        # دلوقتي: بانل مطوي بيخفي أبناءه فيصغر الحد، والطي التلقائي بيحصل
+        # أثناء القياس نفسه. القياس بيتم بالبانلين مفتوحين وبالحدود اللي
+        # المحتوى بيطلبها، والحالة بترجع زي ما كانت.
+        queue_folded = self.workspace.queue.collapsed()
+        media_folded = self.workspace.media_collapsed()
+        queue_limits = (self.workspace.queue.minimumWidth(), self.workspace.queue.maximumWidth())
+        media_limits = (self.workspace.media.minimumWidth(), self.workspace.media.maximumWidth())
+        self.workspace._measuring = True
         try:
+            if queue_folded:
+                self.workspace.queue.set_collapsed(False)
+            if media_folded:
+                self.workspace.set_media_collapsed(False)
+            for widget in (self.workspace.queue, self.workspace.media):
+                widget.setMinimumWidth(0)
+                widget.setMaximumWidth(16777215)
             panel.setVisible(False)
             self.workspace.setFixedSize(max(1, int(width)), max(1, int(height)))
             self._activate_layouts(self.workspace)
             return self.workspace.minimumSizeHint()
         finally:
             panel.setVisible(open_now)
+            self.workspace.queue.setMinimumWidth(queue_limits[0])
+            self.workspace.queue.setMaximumWidth(queue_limits[1])
+            self.workspace.media.setMinimumWidth(media_limits[0])
+            self.workspace.media.setMaximumWidth(media_limits[1])
+            if queue_folded:
+                self.workspace.queue.set_collapsed(True)
+            if media_folded:
+                self.workspace.set_media_collapsed(True)
+            self.workspace._measuring = False
             self.workspace.setMinimumSize(minimum)
             self.workspace.setMaximumSize(maximum)
             self.workspace.resize(size)
