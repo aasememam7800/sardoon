@@ -32,8 +32,9 @@ def chosen(author="aasememam7800"):
                        "not_tested": []}}
 
 
-def unreadable(author, comment_id=99):
+def unreadable(author, comment_id=99, head=HEAD):
     return {"comment_id": comment_id, "author": author, "layers": ["code"],
+            "head_sha": head,
             "message": "the signature line names nobody the gate can read"}
 
 
@@ -73,9 +74,54 @@ class AStrangersBlockCannotStopAMergeTest(unittest.TestCase):
         self.assertFalse(note([ours])["passed"])
 
 
-if __name__ == "__main__":
-    unittest.main()
+class AnAmbiguousBlockFailsClosedTest(unittest.TestCase):
+    """A block naming two heads is bound to none, and ambiguity fails closed.
+
+    Taking the first sha in the text would let one of ours carry a stale sha
+    above the real one and be filed as "about another head" - our own broken
+    record would pass. So `_head_in` returns the head only when the text names
+    exactly one; none or several means none, and a block bound to no head goes
+    into the author check.
+    """
+
+    def test_two_heads_in_our_block_fail_it(self):
+        entry = {"passed": True}
+        block = unreadable("aasememam7800")
+        block["head_sha"] = ""
+        vr._note_uncounted(entry, "code", [],
+                           {"comment_id": 11, "author": "aasememam7800",
+                            "record": {"issuer": "aasememam7800", "head_sha": HEAD,
+                                       "verdict": "approve", "_issued": 0.0,
+                                       "issued_at": "2026-12-27T22:00:00Z"}},
+                           {"head_sha": HEAD, "unreadable": [block]})
+        self.assertFalse(entry["passed"], "an ambiguous block of ours passed")
+
+    def test_two_heads_in_a_strangers_block_are_ignored(self):
+        entry = {"passed": True}
+        block = unreadable("mohamed-reviewer")
+        block["head_sha"] = ""
+        vr._note_uncounted(entry, "code", [],
+                           {"comment_id": 11, "author": "aasememam7800",
+                            "record": {"issuer": "aasememam7800", "head_sha": HEAD,
+                                       "verdict": "approve", "_issued": 0.0,
+                                       "issued_at": "2026-12-27T22:00:00Z"}},
+                           {"head_sha": HEAD, "unreadable": [block]})
+        self.assertTrue(entry["passed"])
+
+    def test_a_block_naming_exactly_one_other_head_is_ignored(self):
+        entry = {"passed": True}
+        block = unreadable("aasememam7800",
+                           head="b7085f2294569b03143719997424c230f8d88dc1")
+        vr._note_uncounted(entry, "code", [],
+                           {"comment_id": 11, "author": "aasememam7800",
+                            "record": {"issuer": "aasememam7800", "head_sha": HEAD,
+                                       "verdict": "approve", "_issued": 0.0,
+                                       "issued_at": "2026-12-27T22:00:00Z"}},
+                           {"head_sha": HEAD, "unreadable": [block]})
+        self.assertTrue(entry["passed"])
 
 
 if __name__ == "__main__":
     unittest.main()
+
+

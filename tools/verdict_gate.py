@@ -257,14 +257,21 @@ HEAD_IN_BLOCK = re.compile(r'\b[0-9a-f]{40}\b')
 
 
 def _head_in(text):
-    """The head an unreadable block names, or "" when it names none.
+    """The one head an unreadable block names, or "" when that is ambiguous.
 
     A verdict is about one head, so the head is read out of the raw text even
     when the rest of the block cannot be parsed: without it a stale block about
     a head that no longer exists could hold a fresh one down.
+
+    Ambiguity fails closed. A block naming exactly one head names it; a block
+    naming none, or naming more than one, names none - and a block bound to no
+    head goes into the author check, where our own malformed record still fails
+    the layer. Taking the first sha in the text would let one of ours carry a
+    stale sha above the real one and be filed as "about another head", which is
+    how our own broken record would pass.
     """
-    found = HEAD_IN_BLOCK.search(text or "")
-    return found.group(0) if found else ""
+    found = set(HEAD_IN_BLOCK.findall(text or ""))
+    return found.pop() if len(found) == 1 else ""
 
 
 def _uncounted_note(comment, error):
