@@ -175,6 +175,14 @@ at all fails.
 | `ui-registry:buttons[ssa]` | reached | subflow_qt/workspace.py:FORMATS | tests/test_parity_controls.py::test_buttons_ssa_is_wired |
 | `ui-registry:buttons[txt]` | reached | subflow_qt/workspace.py:FORMATS | tests/test_parity_controls.py::test_buttons_txt_is_wired |
 | `ui-registry:buttons[vtt]` | reached | subflow_qt/workspace.py:FORMATS | tests/test_parity_controls.py::test_buttons_vtt_is_wired |
+| `ui-registry:checks[ass]` | reached | subflow_qt/workspace.py:FORMATS | tests/test_the_export_formats_are_usable.py::TheExportFormatsAreUsable.test_every_format_box_is_visible_and_enabled_in_the_window |
+| `ui-registry:checks[docx]` | reached | subflow_qt/workspace.py:FORMATS | tests/test_the_export_formats_are_usable.py::TheExportFormatsAreUsable.test_every_format_box_is_visible_and_enabled_in_the_window |
+| `ui-registry:checks[mp4]` | reached | subflow_qt/workspace.py:FORMATS | tests/test_the_export_formats_are_usable.py::TheExportFormatsAreUsable.test_every_format_box_is_visible_and_enabled_in_the_window |
+| `ui-registry:checks[pdf]` | reached | subflow_qt/workspace.py:FORMATS | tests/test_the_export_formats_are_usable.py::TheExportFormatsAreUsable.test_every_format_box_is_visible_and_enabled_in_the_window |
+| `ui-registry:checks[srt]` | reached | subflow_qt/workspace.py:FORMATS | tests/test_the_export_formats_are_usable.py::TheExportFormatsAreUsable.test_every_format_box_is_visible_and_enabled_in_the_window |
+| `ui-registry:checks[ssa]` | reached | subflow_qt/workspace.py:FORMATS | tests/test_the_export_formats_are_usable.py::TheExportFormatsAreUsable.test_every_format_box_is_visible_and_enabled_in_the_window |
+| `ui-registry:checks[txt]` | reached | subflow_qt/workspace.py:FORMATS | tests/test_the_export_formats_are_usable.py::TheExportFormatsAreUsable.test_every_format_box_is_visible_and_enabled_in_the_window |
+| `ui-registry:checks[vtt]` | reached | subflow_qt/workspace.py:FORMATS | tests/test_the_export_formats_are_usable.py::TheExportFormatsAreUsable.test_every_format_box_is_visible_and_enabled_in_the_window |
 | `ui-registry:op_buttons[check]` | reached | subflow_qt/lines.py:tidyRequested | tests/test_parity_controls.py::test_op_buttons_check_is_wired |
 | `ui-registry:op_buttons[tidy]` | reached | subflow_qt/lines.py:tidyRequested | tests/test_parity_controls.py::test_op_buttons_tidy_is_wired |
 | `engine:has_video_stream` | reached | video_clean.py:video_track | tests/test_the_ui_does_not_wait_for_ffprobe.py::test_a_video_file_keeps_the_burn_stage |
