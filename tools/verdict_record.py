@@ -572,11 +572,23 @@ def reviewer_signature(body):
         prose = prose_of(body)
     except Exception:
         prose = body or ""
-    lines = [line.strip() for line in prose.splitlines() if line.strip()]
+    # Raw lines, so indentation survives: four spaces or a tab is a code block
+    # in Markdown, and a signature inside one is somebody else's words.
+    lines = [line.rstrip() for line in prose.splitlines() if line.strip()]
     if not lines:
         return "carries no text at all"
+    fenced = False
     for line in lines:
-        if line.startswith((">", "|")):
+        # Markdown first, lines second: a signature inside a blockquote, a fenced
+        # code block or an indented block is somebody else's words - the text
+        # being reviewed - and not the reviewer signing.
+        stripped = line.lstrip()
+        if stripped.startswith("```") or stripped.startswith("~~~"):
+            fenced = not fenced
+            continue
+        if fenced:
+            continue
+        if stripped.startswith((">", "|")) or line.startswith(("    ", "\t")):
             continue
         lowered = line.lower()
         if SIGNATURE_PHRASE not in lowered:

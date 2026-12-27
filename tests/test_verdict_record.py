@@ -497,6 +497,16 @@ class IndependenceTests(unittest.TestCase):
         self.assertFalse(result["passed"])
         self.assertIn("no verdict on this head", result["layers"]["code"]["reason"])
 
+    def test_a_signature_in_a_code_block_or_an_indented_block_is_not_a_signature(self):
+        signature = "\u2014 role: independent-reviewer-B, agent: agent-01REVIEW, written by his assistant"
+        for label, quoted in (("fenced", "```\n%s\n```" % signature),
+                              ("indented", "    " + signature),
+                              ("blockquote", "> " + signature)):
+            result = self.declare(self.cited(self.review_body(signature=quoted)))
+            self.assertFalse(result["passed"],
+                             "a signature inside a %s passed as the reviewer's" % label)
+            self.assertIn("not a review", result["layers"]["code"]["reason"])
+
     def test_the_reviewer_signature_must_say_an_assistant_wrote_it(self):
         result = self.declare(self.cited(self.review_body(
             signature="\u2014 role: independent-reviewer-B, agent: agent-01REVIEW")))
