@@ -2,9 +2,10 @@
 
 This tree is the single source of truth. The Tk app (`video_clean.py` / `Sardoon.vbs`) and the
 Qt app (`subflow_qt_main.py` / `SubFlow4.bat`) both run on the same engine modules. The Qt
-interface is named **SubFlow 4**, version **4.0.0**; the program version in `video_clean.py`
-(`APP_VERSION`) stays **3.4.36** and is what the status bar, `setup.bat` and `apply-update.bat`
-read. The two numbers are deliberately different so the two builds can never be confused.
+interface is named **Sardoon 4**. There is one program number, `APP_VERSION` in `video_clean.py`,
+and both interfaces, `setup.bat` and `apply-update.bat` read it; the engine number
+(`ENGINE_VERSION`) is separate and shown beside it. This paragraph said the program number stayed
+`3.4.36` - that was true when it was written and is false now.
 
 ## What was unified
 
@@ -41,7 +42,7 @@ partial-file deletion, ASS export at PlayResY 288, `clear_own_work`.
 - `requirements.txt` no longer pins `pysubs2==1.9.1` (needs Python 3.12). It is `1.8.1`, which
   installs on 3.11. PySide6 moved to `requirements-qt.txt` so the Tk exe does not bundle Qt.
 - Version identity: `subflow_qt/__init__.py` `UI_NAME`/`UI_VERSION`, shown in the sidebar,
-  the window title and the log line ("SubFlow 4 4.0.0 starting on engine 3.4.36").
+  the window title and the log line ("Sardoon 4 4.0.0 starting on engine 3.4.36").
 
 ## Tests that changed, and why
 
@@ -322,9 +323,9 @@ it, is a stale lock: it is removed and taken, so a crash cannot lock him out. Th
 starts without a lock, and `_kill_pid` is deleted.
 
 A blocked copy now tells him instead of dying quietly: the Tk app already showed a message box in
-his language, and SubFlow 4 now shows one too ("برنامج SubFlow مفتوح بالفعل...").
+his language, and Sardoon 4 now shows one too ("برنامج Sardoon مفتوح بالفعل...").
 
-SubFlow 4 also stopped depending on the Tk app for its packages: the Check page's repair list is
+Sardoon 4 also stopped depending on the Tk app for its packages: the Check page's repair list is
 built from `firstrun.REQUIRED` itself, so it covers every package the Tk first run installs,
 including fpdf2, arabic-reshaper and python-bidi, which the PDF export needs and which the page
 used to miss. The Transcribe page now says what is missing before a run starts and points at the
@@ -335,7 +336,7 @@ file with a dead pid taken; nonsense taken; a live pid that does not answer stil
 session taken again after the holder exits; no `_kill_pid` left), plus the real thing end to end:
 with the Qt app open, a second copy was refused; with a Tk-style copy holding the session, the Qt
 app was refused; with the Qt app holding it, the Tk-style copy was refused. The log lines are in
-the run log ("another SubFlow owns the session (pid N) - not starting").
+the run log ("another Sardoon owns the session (pid N) - not starting").
 
 For the packages: a test asserts that `engine.required_packages()` equals `firstrun.REQUIRED`, that
 every required module has a row on the Check page, and that `engine.missing_packages()` equals
@@ -574,7 +575,7 @@ Proven on both routes, with the old code next to it for comparison:
 
 Suite is 169 tests, all pass (119 of them Qt). check_release 11/11 READY, selftest 14/14.
 
-## Packaging SubFlow 4 for Windows (written here, never run anywhere)
+## Packaging Sardoon 4 for Windows (written here, never run anywhere)
 
 Everything below is written and in the tree. None of it has been executed, because it all needs a
 Windows machine: PyInstaller does not cross-compile and NSIS only runs on Windows. Treat the first
@@ -597,7 +598,7 @@ The files that do this work:
   pointed elsewhere), Arabic and English, refuses to install while SubFlow4.exe is running,
   shortcuts, its own uninstall key, and it keeps `%LOCALAPPDATA%\SubFlow` (models, outputs, logs,
   settings, shared with the Tk version) unless the user says to delete it. It installs to
-  `%LOCALAPPDATA%\Programs\SubFlow4` with the shortcut "SubFlow 4", so it sits beside the Tk app
+  `%LOCALAPPDATA%\Programs\SubFlow4` with the shortcut "Sardoon 4", so it sits beside the Tk app
   instead of replacing it; only one of them runs at a time, because the engine takes the same
   single-instance lock.
 
