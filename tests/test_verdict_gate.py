@@ -750,3 +750,51 @@ class TheSeenCountIsReadNotHandedIn(unittest.TestCase):
             % (decision["checks"]["seen"],))
         self.assertEqual(["tests (shard 1 of 4)"], decision["checks"]["pending"])
         self.assertEqual(["upgrade"], decision["checks"]["failed"])
+
+
+class TheGateReadsTheWholeHead(unittest.TestCase):
+    """A context another workflow created is on the head, and must be seen.
+
+    `filter=latest` returns the newest run inside one check suite, so a job
+    that another workflow reports - `Timings table matches the run` from
+    build-windows - was invisible to the gate, which then said a required
+    check "did not run" while it was green on the head. The ruleset read the
+    gate's answer and refused every merge.
+    """
+
+    def test_the_check_read_does_not_narrow_to_one_suite(self):
+        seen = []
+
+        class Recorder(object):
+            repo = FakeApi.repo
+
+            def get(self, path):
+                seen.append(path)
+                return {"check_runs": []}
+
+        verdict_gate.head_checks(Recorder(), "a" * 40)
+        self.assertTrue(seen)
+        for path in seen:
+            self.assertNotIn("filter=latest", path,
+                             "the read is narrowed to one check suite: " + path)
+
+    def test_the_newest_run_per_name_wins_across_suites(self):
+        runs = [
+            {"id": 10, "name": "Timings table matches the run",
+             "status": "completed", "conclusion": "success"},
+            {"id": 11, "name": "static", "status": "completed",
+             "conclusion": "failure"},
+            {"id": 12, "name": "static", "status": "completed",
+             "conclusion": "success"},
+        ]
+
+        class Api(object):
+            repo = FakeApi.repo
+
+            def get(self, path):
+                return {"check_runs": list(runs)}
+
+        pending, failed, newest = verdict_gate.head_checks(Api(), "a" * 40)
+        self.assertEqual(failed, [], "a superseded failure decided the head")
+        self.assertIn("Timings table matches the run", newest)
+        self.assertEqual(pending, [])
