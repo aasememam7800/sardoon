@@ -386,7 +386,11 @@ class ProtectionTest(unittest.TestCase):
         self.assertTrue(panel.run_editor_action("protect"))
         self.assertTrue(window.lineset.is_protected(1))
         self.assertFalse(window.lineset.is_protected(0))
-        self.assertIn("اتقفل", panel.strip_text.text())
+        # The lock is shown on the line, in whichever language the interface is
+        # in: the default is English now, and the fact under test is that the
+        # line says it is locked, not which language says so.
+        from subflow_qt.strings import tr as _tr
+        self.assertIn(_tr("protect_on").split(".")[0], panel.strip_text.text())
 
     def test_a_lock_survives_reopening_the_file(self):
         window, panel = self.make()
