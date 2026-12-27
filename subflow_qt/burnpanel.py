@@ -265,7 +265,9 @@ class BurnSettings(QtWidgets.QFrame):
         self.styleChanged.emit(style)
 
     def _sync_font_enabled(self):
-        self.font.setEnabled(not self.auto_font.isChecked())
+        automatic = self.auto_font.isChecked()
+        self.font.setEnabled(not automatic)
+        self.font.setToolTip(tr("why_font_auto") if automatic else "")
 
     def _on_auto_font(self, checked):
         self._sync_font_enabled()
