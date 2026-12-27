@@ -19,6 +19,7 @@ import io
 import json
 import os
 import re
+import shutil
 import subprocess
 import sys
 import tempfile
@@ -58,29 +59,44 @@ def condition_of(block):
     return match.group(1).strip()
 
 
-def posix_shell():
-    """The shell the reporting steps run in, if this runner has a working one.
+def usable_shell():
+    """(a bash that really runs, or "", and what each candidate answered).
 
-    The steps are bash and the gate runs them on ubuntu-latest. A Windows
-    runner also has a `bash` on PATH - the WSL launcher - and with no
-    distribution installed it prints "Windows Subsystem for Linux has no
-    installed distributions" and exits 1. So "bash is on PATH" is not the
-    question and the answer to it is the wrong one: the question is whether
-    bash runs. Where it does not, the state assertions below cannot be made on
-    that runner, and the test says so instead of failing on the runner's shell.
+    `bash` on PATH is not evidence of a bash. The Windows runner has the WSL
+    launcher in System32 first, which answers "Windows Subsystem for Linux has
+    no installed distributions" and returns 1: it is on PATH and it can run
+    nothing. So each candidate is asked to run a command whose output is known,
+    and the answer, not the path, decides. Git Bash ships with the Windows image
+    and is tried second, which is what lets these three tests run there instead
+    of being skipped. The candidates and the probe are the same ones
+    tests/test_publish_steps.py uses, for the same reason.
     """
-    for shell in ("bash", "sh"):
-        try:
-            done = subprocess.run([shell, "-c", "echo ok"],
-                                  capture_output=True, text=True, timeout=30)
-        except (OSError, subprocess.SubprocessError):
+    candidates = []
+    found = shutil.which("bash")
+    if found:
+        candidates.append(found)
+    if os.name == "nt":
+        candidates += [r"C:\Program Files\Git\bin\bash.exe",
+                       r"C:\Program Files (x86)\Git\bin\bash.exe"]
+    tried = []
+    for path in candidates:
+        if not path or not os.path.exists(path):
+            tried.append("%s: not present" % (path,))
             continue
-        if done.returncode == 0 and "ok" in done.stdout:
-            return shell
-    return None
+        try:
+            probe = subprocess.run([path, "-c", "echo ok"], stdout=subprocess.PIPE,
+                                   stderr=subprocess.STDOUT, timeout=60)
+        except OSError as error:
+            tried.append("%s: %s" % (path, error))
+            continue
+        if probe.returncode == 0 and probe.stdout.strip() == b"ok":
+            return path, tried
+        tried.append("%s: exit %d, said %r"
+                     % (path, probe.returncode, probe.stdout[:120]))
+    return "", tried
 
 
-SHELL = posix_shell()
+SHELL, SHELL_TRIED = usable_shell()
 
 
 def run_script(script, standing, result=""):
@@ -114,10 +130,11 @@ def run_script(script, standing, result=""):
 
 class ACrashedGateBlocksTheMerge(unittest.TestCase):
     def _needs_a_shell(self):
-        if SHELL is None:
-            self.skipTest("no working POSIX shell on this runner: the reporting steps are "
-                          "bash and this runner's bash does not run, so the state a crash "
-                          "leaves cannot be produced here")
+        if not SHELL:
+            self.skipTest("no bash on this machine can run a script, so the state a crash "
+                          "leaves cannot be produced here; each candidate was asked to run "
+                          "`echo ok` and this is what each answered: "
+                          + "; ".join(SHELL_TRIED))
 
     def test_the_reporting_layers_run_whatever_the_gate_did(self):
         for path in WORKFLOWS:
