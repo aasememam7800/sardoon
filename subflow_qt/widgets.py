@@ -375,3 +375,76 @@ def cap_to_screen(dialog, width, height):
         height = min(int(height), max(240, int(available.height()) - 40))
     dialog.setMinimumSize(int(width), int(height))
     return dialog
+
+
+def open_minimum(panel):
+    """أقل عرض للبانل وهو **مفتوح**، من Qt نفسها.
+
+    `minimumSizeHint()` بيتبع الحالة: البانل المطبق بيخفي عناصره، فبيرجّع عرض
+    الشريط مش عرض البانل مفتوح (الطابور ٤٤٨ مفتوح و٢٠٠ مطبق). الحل مش إننا
+    نعيد جمع طلب العناصر بإيدينا - Qt بتحسب الحد الأدنى بقواعد أحجامها
+    (Fixed/Minimum/Preferred/Ignored) والهوامش والفراغات، وأي حساب نكتبه
+    بيخسر قدامها في حاجة من غير ما يقول (كارت في لوحة السطور: جمع ٤٥٧
+    وحدها الحقيقي ١٦٧).
+
+    فالطريقة: نخلي المخفي ظاهر، نسأل Qt، ونرجّع الحالة زي ما كانت.
+    """
+    hidden = [child for child in panel.findChildren(QtWidgets.QWidget)
+              if not child.isVisible()]
+    if not hidden:
+        return panel.minimumSizeHint().width()
+    updates = panel.updatesEnabled()
+    panel.setUpdatesEnabled(False)
+    try:
+        for child in hidden:
+            child.setVisible(True)
+        return panel.minimumSizeHint().width()
+    finally:
+        for child in hidden:
+            child.setVisible(False)
+        panel.setUpdatesEnabled(updates)
+
+
+class _WidthKeeper(QtCore.QObject):
+    """بيخلي التحكم بعرضه اللي Qt بتقوله، ويعيد السؤال لما الخط يتغيّر.
+
+    الستايل بيدي الزرار خطه بعد البناء، فالعرض وقت `retranslate` مش هو العرض
+    بعد الستايل: «افتح» بالعربي ٤١ وقتها و٤٤ بعدها. القاعدة اتكتبت تلات مرات
+    الليلة في تلات أماكن، فبقت واحدة هنا.
+    """
+
+    def __init__(self, control):
+        super(_WidthKeeper, self).__init__(control)
+        self.control = control
+        self.hold()
+
+    def hold(self):
+        control = self.control
+        control.setMinimumWidth(max(control.sizeHint().width(),
+                                    control.minimumSizeHint().width()))
+        control.updateGeometry()
+        # الحد الأدنى الجديد ما بيعملش تخطيط لوحده: الليّ أوت الأب بيحتفظ
+        # بالحساب القديم لحد ما يتبطّل. ده اللي كان بيخلي الزرار ٤١ وحدّه
+        # الأدنى ٤٤ في نفس اللحظة - الرقم صح والتخطيط قديم.
+        parent = control.parentWidget()
+        layout = parent.layout() if parent is not None else None
+        if layout is not None:
+            layout.invalidate()
+            layout.activate()
+
+    def eventFilter(self, watched, event):
+        if event.type() in (QtCore.QEvent.FontChange, QtCore.QEvent.StyleChange,
+                            QtCore.QEvent.Polish):
+            self.hold()
+        return False
+
+
+def keep_its_width(control):
+    """التحكم بيحتفظ بعرضه؛ النص اللي جنبه هو اللي يتنازل."""
+    keeper = getattr(control, "_width_keeper", None)
+    if keeper is None:
+        keeper = _WidthKeeper(control)
+        control._width_keeper = keeper
+        control.installEventFilter(keeper)
+    keeper.hold()
+    return control

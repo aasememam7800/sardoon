@@ -148,7 +148,10 @@ class LineDelegate(QtWidgets.QStyledItemDelegate):
         height = self.wrapped_height(
             self._drawn(text, row_rtl), self._text_width(option),
             bidi.text_direction(text, row_rtl))
-        return max(SELECTED_HEIGHT, SELECTED_PAD_TOP + height + SELECTED_PAD_BOTTOM)
+        # الارتفاع من النص نفسه، مش من رقم مثبّت: ٥٨ كانت بتخلي الصف المختار
+        # ٥٨ بكسل لسطر محتاج ٢٩، يعني ٢٩ بكسل حاجة تانية مش موجودة. الحد
+        # الأدنى الحقيقي هو حشوة فوق + سطر + حشوة تحت، والخط بيحدد السطر.
+        return SELECTED_PAD_TOP + height + SELECTED_PAD_BOTTOM
 
     def sizeHint(self, option, index):
         if index.row() == self.panel.selected_row():
@@ -172,8 +175,11 @@ class LineDelegate(QtWidgets.QStyledItemDelegate):
         painter.setRenderHint(QtGui.QPainter.Antialiasing)
 
         if selected:
-            painter.setBrush(QtGui.QColor("#131c26"))
-            painter.setPen(QtGui.QPen(QtGui.QColor("#2f6fed"), 1))
+            # اللون من اللوحة، مش مكتوب هنا: الصف المختار في الثيم الفاتح
+            # كان بياخد خلفية غامقة ثابتة والنص بتاعه بيتبع الثيم، فالنتيجة
+            # نص غامق على خلفية غامقة. القيم الغامقة في اللوحة هي القديمة.
+            painter.setBrush(QtGui.QColor(colors["line_selected_bg"]))
+            painter.setPen(QtGui.QPen(QtGui.QColor(colors["line_selected_border"]), 1))
             painter.drawRoundedRect(QtCore.QRectF(rect), 9, 9)
         elif option.state & QtWidgets.QStyle.State_MouseOver:
             painter.setBrush(QtGui.QColor("#161b20"))
@@ -626,7 +632,12 @@ class LinesPanel(QtWidgets.QWidget):
         # تتنازل: هي معاينة مش المحرر نفسه، وبترجع أول ما المكان يكفي.
         height = self.height()
         if self.preview is not None:
-            self.preview.setVisible(height >= 560)
+            # المعاينة بتتنازل عن مكانها لما الارتفاع يقل - إلا لو جواها فشل.
+            # «جرّب تاني» مالوش مكان تاني، فحالة فشل مخفية معناها فشل من غير
+            # زرار: في العربي الرأس والصفوف أطول، فالارتفاع كان بيقل عن ٥٦٠
+            # والزرار يختفي مع البانل. الفشل ما بيتخبّاش.
+            self.preview.setVisible(height >= 560
+                                    or self.preview.shows_a_failure())
         # الشريط السفلي (أسلوب الحرق) بياكل الارتفاع: القايمة مش بتتنازل،
         # والكتل الأقل قيمة هي اللي بتختفي بالترتيب ده.
         if self.strip is not None:

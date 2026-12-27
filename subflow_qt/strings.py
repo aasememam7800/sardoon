@@ -226,6 +226,15 @@ _TABLE = {
     "queue_clear_confirm": ("نشيل كل الملفات من الطابور؟ الملفات على الجهاز ما بتتمسحش.",
                             "Remove every file from the queue? Files on disk are not deleted."),
     "queue_clear": ("مسح قائمة الانتظار", "Clear queue"),
+    "queue_collapse": ("اطوِ", "Collapse"),
+    "queue_expand": ("افتح", "Expand"),
+    "queue_collapse_tip": ("يطوي القايمة ويسيب الأعداد: الفشل بيفتحها لوحده.",
+                           "Collapses the list and keeps the counts: a failure opens it again."),
+    "queue_expand_tip": ("يفتح القايمة.", "Opens the list."),
+    "media_collapse_tip": ("يطوي المعاينة ويسيب اللي بيحصل فيها: شغل ماشي أو فيديو مش فاتح.",
+                           "Folds the preview and keeps what is happening in it: a run in progress, "
+                           "or a video that would not open."),
+    "media_expand_tip": ("يفتح المعاينة.", "Opens the preview."),
     "queue_clear_tip": ("يشيل كل الملفات من الطابور. الملفات نفسها مش بتتمسح.",
                         "Removes every file from the queue. The files themselves are not deleted."),
     "queue_cleared": ("الطابور اتفضّى: %d ملف اتشال.", "Queue cleared: %d file(s) removed."),
@@ -558,6 +567,10 @@ _TABLE = {
     "model_ready": ("الموديل جاهز على الجهاز.", "The model is ready on this PC."),
     "model_needed": ("محتاج تنزيل موديل (حوالي %d ميجا).", "A model download is needed (about %d MB)."),
     "download_model": ("نزّل الموديل", "Download the model"),
+    # المحرك اللي «تلقائي» بيفضّله: اللافتة بتسمّيه، فلازم يكون له طريق.
+    "model_needed_hymt3": ("Hy-MT3 مش منزّل. نزّله، أو اختار Argos.",
+                          "Hy-MT3 is not installed. Download it, or choose Argos."),
+    "downloading_model": ("بينزّل المحرك...", "Downloading the engine..."),
     "download_model_size": ("نزّل الموديل (%d ميجا)", "Download the model (%d MB)"),
     "download_model_done": ("الموديل نزل، تقدر تكمّل.", "The model is installed, you can carry on."),
     "download_window_title": ("تنزيل حزمة الترجمة", "Translation package download"),
@@ -1100,8 +1113,6 @@ _TABLE = {
     'export_word': ('التصدير', 'Export'),
     # الصيغ بقت في قايمة جوه شريط التصدير: الزرار بيقول العدد، والقايمة
     # فيها الاسم الكامل لكل صيغة
-    'formats_picked': ('الصيغ (%s)', 'Formats (%s)'),
-    'formats_none': ('مفيش صيغة مختارة', 'No format chosen'),
     'burn_and_export': ('حرق وتصدير', 'Burn and export'),
     'to_path': ('إلى %s', 'to %s'),
     'low_left': ('%d سطور لسه منخفضة الثقة', '%d lines still low confidence'),

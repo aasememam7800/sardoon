@@ -99,7 +99,7 @@ EXPLICIT_SKIPS = {
     "AQuietCommandThatIsWorkingIsNotAHang.test_the_reading_moves_with_real_work":
         "POSIX /proc only; the Windows sampler is proved by this file on the "
         "Windows job",
-    "tests/test_layout_fit.py::LayoutFitTest.test_the_opening_size_fits_the_screen":
+    "tests/test_layout_fit_the_controls.py::LayoutFitTest.test_the_opening_size_fits_the_screen":
         "the offscreen screen is a virtual 800x800, not a product screen; the fit "
         "is checked on the real-display job, which runs the same file",
     # The Explorer registration writes HKCU on Windows and refuses everywhere
@@ -156,6 +156,31 @@ EXPLICIT_SKIPS = {
         "needs an ffmpeg with the flac encoder; a build without it cannot write "
         "the flac the test feeds the pipeline",
 
+    # The three crash-path tests run a reporting step's own bash with a fake gh
+    # ahead of PATH. Where no bash can run a script - the Windows runner's first
+    # `bash` on PATH is the WSL launcher, which exits 1 saying it has no
+    # distribution - the state a crash leaves cannot be produced at all. Git
+    # Bash is tried second and is what runs them on the Windows job; this entry
+    # is for a machine that has neither, so the skip is declared rather than
+    # silent. The gate these tests judge runs on ubuntu-latest.
+    "tests/test_a_crashed_gate_publishes_no_verdict.py::ACrashedGateBlocksTheMerge."
+    "test_a_gate_that_did_not_decide_fails_the_layer_and_blocks":
+        "runs a reporting step's own bash with a fake gh ahead of PATH; on a "
+        "machine where no bash can run a script the crash state cannot be "
+        "produced. Git Bash is tried on Windows, and the gate itself runs on "
+        "ubuntu-latest",
+    "tests/test_a_crashed_gate_publishes_no_verdict.py::ACrashedGateBlocksTheMerge."
+    "test_a_real_decision_is_mirrored_and_not_displaced":
+        "runs a reporting step's own bash with a fake gh ahead of PATH; on a "
+        "machine where no bash can run a script the crash state cannot be "
+        "produced. Git Bash is tried on Windows, and the gate itself runs on "
+        "ubuntu-latest",
+    "tests/test_a_crashed_gate_publishes_no_verdict.py::ACrashedGateBlocksTheMerge."
+    "test_a_refusal_standing_on_the_head_is_not_replaced":
+        "runs a reporting step's own bash with a fake gh ahead of PATH; on a "
+        "machine where no bash can run a script the crash state cannot be "
+        "produced. Git Bash is tried on Windows, and the gate itself runs on "
+        "ubuntu-latest",
     "tests/test_publish_steps.py::RehearsalWorkflowTest.test_a_401_is_not_read_as_gone":
         "runs the publish step's own bash script with fake gh and git ahead of "
         "PATH; Windows resolves its own git.exe first, so the shim cannot be "
@@ -1187,7 +1212,8 @@ def main(argv):
         marker_path = argv[index + 1]
         argv = argv[:index] + argv[index + 2:]
     unknown = [a for a in argv if a.startswith("--")
-               and a not in ("--base", "--timings", "--check-baseline")]
+               and a not in ("--base", "--timings", "--check-baseline",
+                             "--file-budgets", "--report")]
     if unknown:
         print("unknown option(s): %s" % ", ".join(unknown))
         print("usage: python tools/run_tests.py [--check-baseline] "
@@ -1204,6 +1230,22 @@ def main(argv):
             return 2
         base_option = argv[index + 1]
         argv = argv[:index] + argv[index + 2:]
+    budgets_path = ""
+    if "--file-budgets" in argv:
+        index = argv.index("--file-budgets")
+        if index + 1 >= len(argv):
+            print("--file-budgets needs a path")
+            return 2
+        budgets_path = argv[index + 1]
+        argv = argv[:index] + argv[index + 2:]
+    report_path = ""
+    if "--report" in argv:
+        index = argv.index("--report")
+        if index + 1 >= len(argv):
+            print("--report needs a path")
+            return 2
+        report_path = argv[index + 1]
+        argv = argv[:index] + argv[index + 2:]
     timings_path = ""
     if "--timings" in argv:
         index = argv.index("--timings")
@@ -1212,6 +1254,26 @@ def main(argv):
             return 2
         timings_path = argv[index + 1]
         argv = argv[:index] + argv[index + 2:]
+    # ميزانية الملف: رقم من قياس، مش من «اللي يخلّي CI يعدّي». السقف العام
+    # بيفضل زي ما هو، والملف اللي بياخد أكتر منه بياخد رقمه من هنا مع سببه.
+    file_budgets = {}
+    if budgets_path:
+        try:
+            with open(budgets_path, encoding="utf-8") as handle:
+                raw_budgets = json.load(handle)
+        except (OSError, ValueError) as error:
+            print("could not read the per-file budgets: %s" % error)
+            return 2
+        for name, entry in raw_budgets.items():
+            if name.startswith("_"):
+                continue
+            seconds = entry.get("seconds") if isinstance(entry, dict) else entry
+            try:
+                file_budgets[name] = int(seconds)
+            except (TypeError, ValueError):
+                print("budget for %s is not a number of seconds: %r"
+                      % (name, seconds))
+                return 2
     selected = [a for a in argv if not a.startswith("--")]
     if selected:
         files = [Path(a) if os.path.isabs(a) else ROOT / a for a in selected]
@@ -1335,6 +1397,7 @@ def main(argv):
     intended = []
     finished = set()
     timeouts = {}
+    not_evaluated = []
     for path in files:
         rel = path.relative_to(ROOT).as_posix() if path.is_relative_to(ROOT) \
             else str(path)
@@ -1362,7 +1425,9 @@ def main(argv):
 
         # 2) التنفيذ في عملية لوحده، بمهلة لكل ملف: ملف بيتعلّق بيتقتل لوحده
         #    والشارد بيكمّل، ومافيش حالة بيئة بتتسرّب من ملف لملف.
-        child = run_one_in_child(rel, file_timeout)
+        # الميزانية الخاصة بالملف لو مسجّلة، وإلا السقف العام زي ما هو.
+        budget = file_budgets.get(rel, file_timeout)
+        child = run_one_in_child(rel, budget)
         if child["stdout"]:
             print(child["stdout"], end="", flush=True)
         if child["timed_out"]:
@@ -1371,6 +1436,15 @@ def main(argv):
             # «فشل» و«مهلة» يبان في اللوج وفي البيانات.
             totals["timeout"] = totals.get("timeout", 0) + 1
             timeouts[rel] = round(child["seconds"], 1)
+            # الملف ده ما اتقيّمش: مفيش أسيرشن فيه اتشغّل، فالصف الأحمر
+            # اللي جاي منه هو «الشغل ما خلصش»، مش «التطبيق فشل».
+            not_evaluated.append({"file": rel,
+                                  "seconds": round(child["seconds"], 1),
+                                  "budget": budget})
+            print("NOT EVALUATED %s: killed at the %ds per-file budget "
+                  "after %.1fs; nothing in this file was evaluated, so "
+                  "this is not an assertion failure"
+                  % (rel, budget, child["seconds"]), flush=True)
             file_seconds[rel] = round(child["seconds"], 1)
             # الملف اتكشفت اختباراته (الأب عنده الجرد) وما اتنفذتش، فبتتحسب
             # في «discovered» زي أي ملف تاني: الصفر كان بيوهم إن الملف فاضي.
@@ -1548,6 +1622,18 @@ def main(argv):
         print("slowest files:")
         for name, seconds in slow_files:
             print("  %7.2fs %s" % (seconds, name))
+    if report_path:
+        # التقرير المكني: الـworkflow بيقراه عشان يقول «not evaluated» على
+        # اللوحة بدل ما يسيبه يتقري كفشل أسيرشنات.
+        try:
+            with open(report_path, "w", encoding="utf-8") as handle:
+                json.dump({"ceiling": file_timeout,
+                           "not_evaluated": not_evaluated,
+                           "timeouts": dict(sorted(timeouts.items())),
+                           "totals": dict(totals)}, handle, indent=1)
+            print("report written: %s" % report_path)
+        except OSError as error:
+            problems.append("could not write the report: %s" % error)
     print("TOTAL pass=%(pass)d fail=%(fail)d error=%(error)d skip=%(skip)d "
           "expected_failure=%(expected_failure)d "
           "unexpected_success=%(unexpected_success)d timeout=%(timeout)d"

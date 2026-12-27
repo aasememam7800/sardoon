@@ -46,6 +46,29 @@ class DecisionFile(unittest.TestCase):
         self.assertFalse(decision["layers"]["readiness"]["passed"])
         self.assertFalse(decision["passed"])
 
+    def test_the_decision_carries_the_checks_it_was_reached_on(self):
+        """القرار بيقول على أنهي مجموعة فحوص اتقرر، مش «عدّى» وخلاص.
+
+        في #620 الجاهزية طلعت خضرا وشارد مطلوب كان لسه شغال، وملف القرار ما
+        كانش فيه أي حاجة تقول إيه اللي البوابة شافته - فمحدش قدر يعرف بعدها
+        إن كانت شافت الشارد أصلًا ولا لأ. الدليل بيتكتب مع القرار.
+        """
+        folder = tempfile.mkdtemp()
+        path = os.path.join(folder, "verdict-decision.json")
+        built = result(True, True)
+        built["checks_seen"] = 12
+        built["pending_checks"] = ["tests (shard 1 of 4)"]
+        built["failed_checks"] = []
+        built["required_set"] = {"count": 20}
+        verdict_gate.write_decision(path, 220, "3630aa55f46c", built)
+        with open(path, encoding="utf-8") as handle:
+            decision = json.load(handle)
+        self.assertEqual(
+            {"seen": 12, "pending": ["tests (shard 1 of 4)"], "failed": [],
+             "required": 20},
+            decision["checks"],
+            "the decision file does not say which checks it was reached on")
+
     def test_the_check_names_are_the_ones_the_ruleset_requires(self):
         """الاسم في الملف هو اللي بيتحط في الـruleset، فلازم يكون بالحرف."""
         decision = self.write(True, True)
@@ -691,3 +714,39 @@ class TheExitCodeIsNotTheDecision(unittest.TestCase):
             os.unlink(handle.name)
         self.assertEqual(code, 0,
                          "a blocked decision turned into a crashed workflow")
+
+
+class TheSeenCountIsReadNotHandedIn(unittest.TestCase):
+    """الرقم اللي في القرار بييجي من الـhead، مش من التست اللي بيحطه بإيده.
+
+    `write_decision` بتقرا `checks_seen`، ولو محدش بيحطها في النتيجة بتفضل صفر:
+    القرار يقول «شفت ٠ تشغيل» وهو شايف واحد وعشرين، واللي بيقرا بعدين ما يقدرش
+    يفرّق بين بوابة ما شافتش الفحوص وبوابة شافتها وعدّت. السطر ده بيسأل
+    `collect()` نفسه، اللي بيقرا الفحوص من الـAPI، ويقارن بالعدد اللي الـhead
+    بيرجّعه.
+    """
+
+    def test_the_decision_counts_the_check_runs_the_head_reports(self):
+        api = FakeApi([])
+        api.checks = (
+            {"id": 1, "name": "tests (shard 1 of 4)", "status": "in_progress"},
+            {"id": 2, "name": "build", "status": "completed",
+             "conclusion": "success"},
+            {"id": 3, "name": "upgrade", "status": "completed",
+             "conclusion": "failure"},
+        )
+        built = verdict_gate.collect(api, 173, HEAD, {"aasememam7800"})
+        self.assertEqual(
+            3, built.get("checks_seen"),
+            "collect() did not record how many check runs it saw on the head")
+        folder = tempfile.mkdtemp()
+        path = os.path.join(folder, "verdict-decision.json")
+        verdict_gate.write_decision(path, 173, HEAD, built)
+        with open(path, encoding="utf-8") as handle:
+            decision = json.load(handle)
+        self.assertEqual(
+            3, decision["checks"]["seen"],
+            "the decision says it saw %r check runs; the head reports 3"
+            % (decision["checks"]["seen"],))
+        self.assertEqual(["tests (shard 1 of 4)"], decision["checks"]["pending"])
+        self.assertEqual(["upgrade"], decision["checks"]["failed"])

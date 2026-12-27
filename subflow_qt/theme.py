@@ -6,7 +6,7 @@ import sys
 import tempfile
 from string import Template
 
-from PySide6 import QtGui
+from PySide6 import QtGui, QtWidgets
 
 LIGHT = dict(bg="#f5f3f1", card="#ffffff", border="#e3ded9", text="#201e1d", muted="#6b655f",
              accent="#1f7a64", accent_hover="#186553", accent_text="#ffffff",
@@ -23,7 +23,12 @@ LIGHT = dict(bg="#f5f3f1", card="#ffffff", border="#e3ded9", text="#201e1d", mut
              badge_pressed="#d2c9c0", chip_on_bg="#e2f1ec", progress_track="#ece8e4",
              player_fg="#201e1d", badge_fg="#4a453f", chip_on_fg="#14614e", chip_on_border="#9cc9ba",
              strip_bg="#fdf4dc", strip_border="#e4d3a4",
-             failed_bg="#fbecec", failed_border="#e6c2c2")
+             failed_bg="#fbecec", failed_border="#e6c2c2",
+             # الصف المختار في قايمة السطور: كان لونه غامق مكتوب بالإيد
+             # في الثيمين، فالسطر المختار في الفاتح كان نص غامق على
+             # خلفية غامقة (1.04:1). الخلفية والحد بقوا توكنز، والقيم
+             # الغامقة هي نفس القديمة بالحرف عشان رسم الثيم الغامق ما يتغيّرش.
+             line_selected_bg="#e2ecfc", line_selected_border="#1f6feb")
 DARK = dict(bg="#151617", card="#1e2022", border="#2d3033", text="#eceae8", muted="#9b9792",
             accent="#35a085", accent_hover="#2b8970", accent_text="#0d1512",
             danger="#ef7070", danger_hover="#d95a5a", soft="#272a2d", input_bg="#181a1c",
@@ -37,15 +42,22 @@ DARK = dict(bg="#151617", card="#1e2022", border="#2d3033", text="#eceae8", mute
             badge_pressed="#2b3540", chip_on_bg="#16302a", progress_track="#101418",
             player_fg="#ffffff", badge_fg="#9fb3c8", chip_on_fg="#4ade9b", chip_on_border="#1e6b4c",
             strip_bg="#1a1508", strip_border="#3a2e12",
-            failed_bg="#1c1315", failed_border="#3a1a1a")
+            failed_bg="#1c1315", failed_border="#3a1a1a",
+            line_selected_bg="#131c26", line_selected_border="#2f6fed")
 
 # ويندوز: Segoe UI فيه عربي. الباقي احتياطي لو الخط مش موجود.
 # الخط بيتبعت مع البرنامج (fonts/) ومش معتمد على اللي على جهاز المستخدم: خط
 # رفيع أو ناقص على ويندوز بيخلي العربي مش مقروء، والخط اللي بييجي متأخر أسوأ من
 # اللي موجود. Noto Sans Arabic بيغطي العربي واللاتيني والأرقام، فالسطر المخلوط
 # مايقلبش خط في نصه.
-FONT_FAMILIES = ["Noto Sans Arabic", "Segoe UI", "Noto Naskh Arabic UI", "Tahoma", "Arial"]
-FONT_FILES = ("NotoSansArabic-Regular.ttf", "NotoSansArabic-Medium.ttf", "NotoSansArabic-Bold.ttf")
+# الخط اللاتيني الأول، والعربي بيرجع لـNoto Sans Arabic. المنتج ما كانش
+# بيشيل خط لاتيني، فالنص اللاتيني كان بيترسم بـNoto Sans Arabic بارتفاع
+# سطر ٢٨ مقابل ١٥ لـLiberation - ضعف الارتفاع تقريبًا - وكل عيوب
+# التخطيط اللي اتعقبت كانت نتيجة لكده.
+FONT_FAMILIES = ["Liberation Sans", "Noto Sans Arabic", "Segoe UI",
+                 "Noto Naskh Arabic UI", "Tahoma", "Arial"]
+FONT_FILES = ("LiberationSans-Regular.ttf", "NotoSansArabic-Regular.ttf",
+              "NotoSansArabic-Medium.ttf", "NotoSansArabic-Bold.ttf")
 _LOADED_FONTS = []
 
 # جدول الأدوار: المقاس والوزن لكل دور في الواجهة، باللاتيني والعربي. العربي
@@ -64,7 +76,7 @@ ROLE_SCALE = {
     "file_name":  (13, 600, 14, 600),
     "meta":       (13, 400, 14, 400),
     "caption":    (13, 400, 13, 400),
-    "mono":       (13, 400, 13, 400),
+    "mono":       (13, 400, 14, 400),
 }
 ARABIC = "ar"
 
@@ -402,6 +414,64 @@ def _arabic_steps():
 
 
 _ARABIC_STEP, _ARABIC_WEIGHT = _arabic_steps()
+
+# كل قاعدة بتكتب مقاس خط، والدور اللي بتمثّله. المقاس في الـQSS ما بقاش رقم
+# حر: الشيت بيقراه من ROLE_SCALE بالدور ده، فلو الجدول اتغيّر الشيت بيتغيّر
+# معاه - وده اللي الحارس بيقيسه. الاختيار هنا **بالحكم على اللي القاعدة
+# بتنسّقه**، مش بالرقم اللي كانت شايلاه: مقاس 13 فيه خمس أدوار (h2،
+# file_name، meta، caption، mono) والفرق بينهم مش باين في الشيت النهاردة
+# لأن الخمسة ليهم نفس القيمة - فأي غلط في السطر ده مش بيبان في الفرق،
+# وبيبان أول ما دور منهم يتغيّر لوحده.
+ROLE_OF = {
+    "QCheckBox#ExportCheck": "meta",
+    "QComboBox#Small": "meta",
+    "QHeaderView::section": "meta",
+    "QLabel#Brand": "brand",
+    "QLabel#BurnLabel": "meta",
+    "QLabel#DetailMeta": "meta",
+    "QLabel#DetailTitle": "button",
+    "QLabel#ExportCount": "meta",
+    "QLabel#ExportPath": "meta",
+    "QLabel#H1": "h1",
+    "QLabel#H2": "h2",
+    "QLabel#Hint": "meta",
+    "QLabel#Ok": "body",
+    "QLabel#OutputName": "meta",
+    "QLabel#PanelCount": "meta",
+    "QLabel#PanelFooter": "meta",
+    "QLabel#PanelTitle": "panel_title",
+    "QLabel#PlayerBadge": "meta",
+    "QLabel#PlayerTime": "meta",
+    "QLabel#QueueMeta": "meta",
+    "QLabel#QueueName": "file_name",
+    "QLabel#QueueReason": "meta",
+    "QLabel#StageLine": "meta",
+    "QLabel#StageTitle": "file_name",
+    "QLabel#Status": "body",
+    "QLabel#StatusText": "meta",
+    "QLabel#SummaryLine": "meta",
+    "QLabel#SummaryMode": "meta",
+    "QLabel#TimeCaption": "meta",
+    "QLabel#UndoText": "meta",
+    "QLabel#Warn": "body",
+    "QLineEdit#Field": "meta",
+    "QLineEdit#InlineEdit": "body",
+    "QLineEdit#TimeField": "meta",
+    "QPlainTextEdit": "mono",
+    "QPushButton#Danger": "button",
+    "QPushButton#FilterChip": "meta",
+    "QPushButton#HeaderChip": "meta",
+    "QPushButton#Mini": "meta",
+    "QPushButton#ModeChip": "meta",
+    "QPushButton#Nav": "button",
+    "QPushButton#PlayButton": "button",
+    "QPushButton#Primary": "button",
+    "QPushButton#PrimaryBlue": "button",
+    "QPushButton#Toggle": "meta",
+    "QTableWidget#PreflightTable": "meta",
+    "QToolButton#Mini": "meta",
+}
+
 # المقاس اللي الواجهة اتبنت عليه آخر مرة: الأهداف المثبّتة على العناصر
 # بتتحسب لكل مقاس لوحده، فمش بتتجمّد على أول واحد.
 _LAST_SCALE = 100
@@ -455,8 +525,11 @@ def one_height_in_both_languages(widgets):
             widget.updateGeometry()
             widget.setProperty("equalHeightScale", _LAST_SCALE)
             widget.setProperty("equalHeightPx", None)
+            widget.setProperty("lineBoxPx", None)
         target = widget.property("equalHeightPx")
-        if target is None:
+        applied = widget.property("lineBoxPx")
+        box = applied
+        if target is None or box is None:
             try:
                 px = widget.font().pixelSize()
             except AttributeError:
@@ -470,15 +543,64 @@ def one_height_in_both_languages(widgets):
             # 165 مقابل 177 في نفس المقاس. الحساب من الأساس بيدّي الاتنين
             # نفس الرقم على أي نسبة.
             base = int(round(px * 100.0 / max(1, _LAST_SCALE)))
-            target = base if arabic else stepped_px(base)
-            target = int(round(target * _LAST_SCALE / 100.0))
-            widget.setProperty("equalHeightPx", target)
+            if target is None:
+                target = base if arabic else stepped_px(base)
+                target = int(round(target * _LAST_SCALE / 100.0))
+                widget.setProperty("equalHeightPx", target)
+            # صندوق السطر: من مقاس الخط ونسبة، مش من صعود الخط وهبوطه. صعود
+            # Noto Sans Arabic وهبوطه بيدّوا ٣٠ بكسل عند ١٤ (اللاتيني ١٦)،
+            # فالعنصر اللي نصه عربي بيطول معاهم لوحده: الكارت ١٣٠ بالعربي
+            # و٩٣ بالإنجليزي لنفس المحتوى. الصندوق رقم واحد في اللغتين،
+            # والارتفاع بيبقى واحد بالفعل مش بحساب كل خط لوحده.
+            box = int(round(line_box(target) * _LAST_SCALE / 100.0))
+            # المؤشّر (الـcheckbox) مش نص: صندوق أصغر منه بيقصّه، فبياخد
+            # الأكبر. المقاس من الستايل نفسه، مش رقم مكتوب.
+            indicator = widget.style().pixelMetric(
+                QtWidgets.QStyle.PM_IndicatorHeight, None, widget)
+            if isinstance(widget, QtWidgets.QCheckBox) and indicator > box:
+                box = indicator
         try:
             current = widget.font().pixelSize()
         except AttributeError:
             continue
-        if current != target:
-            widget.setStyleSheet("font-size: %dpx;" % target)
+        if current != target or applied != box:
+            widget.setStyleSheet(
+                "font-size: %dpx; min-height: %dpx; max-height: %dpx;"
+                % (target, box, box))
+            widget.setProperty("lineBoxPx", box)
+
+
+# نسبة صندوق السطر الواحد. العربي عند ١٤ بكسل: صندوق ١٨ بيقصّ عنوان الكارت
+# من فوق (الحبر بيبدأ من أول صف)، و٢٢ بيدّي اللابل بكسل تحت، و٢٤ بيدّي
+# الـcheckbox بكسل تحت. الرقم من القياس بالبكسل على نصوص الكارت، مش من صعود
+# الخط: الصندوق الواحد اللي بيسيب بكسل في كل عنصر هو ٢٤ عند ١٤ بكسل.
+LINE_BOX = 1.72
+
+
+def line_box(px):
+    """ارتفاع صندوق سطر واحد لمقاس خط معين - رقم واحد للغتين."""
+    return max(1, int(round(px * LINE_BOX)))
+
+
+# الهامش الرأسي جوه صف: ٤ فوق و٤ تحت النص.
+ROW_PADDING = 4
+
+
+def row_height(font):
+    """ارتفاع الصف اللي بيشيل النص: أطول خط مشحون، مش اللاتيني.
+
+    صف واحد بيشيل عربي وإنجليزي، فطوله من أطول الخطين: Noto Sans Arabic
+    عند ١٤ نقطة ٤٠ بكسل واللاتيني ٢١، والصف ٤٤ - والإنجليزي بياخد ٤٤ لنفس
+    السبب. نفس قاعدة شريط الحرق: ارتفاع واحد للغتين، اللي بيحدده الأطول.
+    الرقم مشتق من الخط نفسه، فلو الخط اتغيّر الرقم بيتغيّر معاه.
+    """
+    tallest = 0
+    for family in FONT_FAMILIES:
+        probe = QtGui.QFont(font)
+        probe.setFamily(family)
+        probe.setFamilies([family])
+        tallest = max(tallest, QtGui.QFontMetrics(probe).height())
+    return tallest + ROW_PADDING
 
 
 def stepped_px(px):
@@ -496,49 +618,46 @@ def arabic_step(text):
     if i18n.language() != ARABIC:
         return text
 
-    def bump(match):
-        size = int(match.group(1))
-        return "font-size: %dpx" % _ARABIC_STEP.get(size, size)
+    # الوزن كمان بقى من الجدول في bind_role_sizes: الدور بيقول
+    # وزنه العربي، ومفيش خريطة بالمقاس بتخترع وزن لحد. الحارس
+    # القديم كان بيدي meta و mono وزن الجسم (500) وهما بيقولوا 400.
+    return text
 
-    def bump_block(match):
-        """الوزن بيتغيّر جوّه القاعدة، وبمقاسها.
 
-        الوزن العربي مش «400 تبقى 500 في كل حاجة»: الجدول بيقول إن **الجسم**
-        هو اللي بياخد 500، والـmeta والـcaption بيفضلوا 400. فلو الستايل
-        كتب الوزن على كل عنصر في القاعدة العامة، الأدوار اللي المفروض ما
-        تتغيّرش بتتغيّر - وده اللي كبّر «0 lines · 0 low confidence» لـ160
-        بكسل في 148 (test_layout_fit). الوزن هنا بيتحسب من (مقاس القاعدة،
-        وزنها) زي ما الجدول بيقول بالظبط.
-        """
+
+def bind_role_sizes(text):
+    """مقاسات الـQSS بتتقرا من ROLE_SCALE بالدور، مش من الرقم المكتوب.
+
+    كل قاعدة ليها دور في `ROLE_OF`، والمقاس بييجي من الجدول للغة الحالية.
+    الرقم اللي في القالب بقى وصف للدور مش مصدره: لو الجدول اتغيّر الشيت
+    بيتغيّر معاه. القواعد اللي مش في الجدول (مقاس 1 المخفي) بتسيب رقمها.
+    """
+    def fix(match):
         head, body = match.group(1), match.group(2)
-        size_in_body = re.search(r"font-size:\s*(\d+)px", body)
-        latin_size = int(size_in_body.group(1)) if size_in_body else None
-
-        def bump_weight(weight_match):
-            weight = int(weight_match.group(1))
-            if latin_size is None:
-                return weight_match.group(0)
-            target = _ARABIC_WEIGHT.get((latin_size, weight))
-            return "font-weight: %d" % target if target else weight_match.group(0)
-
-        body = re.sub(r"font-size:\s*(\d+)px", bump, body)
-        body = re.sub(r"font-weight:\s*(\d+)", bump_weight, body)
-        # قاعدة ما كتبتش وزن خالص: وزنها الافتراضي 400، ولو المقاس ده في
-        # الجدول بياخد وزن تاني بالعربي (الجسم 14 -> 500) بنكتبه هنا، وإلا
-        # الخطوة مالهاش حاجة تكتبها والوزن العربي يفضل مش موجود.
-        if latin_size is not None and not re.search(r"font-weight", body):
-            default_weight = _ARABIC_WEIGHT.get((latin_size, 400))
-            if default_weight:
-                body = body.rstrip() + " font-weight: %d;" % default_weight
+        selector = " ".join(head.split())
+        role_name = ROLE_OF.get(selector)
+        if role_name is None or not re.search(r"font-size:\s*\d+px", body):
+            return match.group(0)
+        size, weight = role(role_name, weight=True)
+        body = re.sub(r"font-size:\s*\d+px", "font-size: %dpx" % size, body)
+        # الوزن كمان من الدور: العربي للجسم 500 واللاتيني 400. القاعدة اللي
+        # ما كتبتش وزن بتاخده لو الدور بيفرق، وإلا تفضل زي ما هي.
+        if "font-weight" in body:
+            body = re.sub(r"font-weight:\s*\d+", "font-weight: %d" % weight, body)
+        elif weight != 400:
+            # نفس المسافة اللي القاعدة كانت بتخلص بيها، عشان الشيت يطلع
+            # مطابق حرفيًا للي كان قبل التغيير.
+            gap = " " if body != body.rstrip() else ""
+            body = body.rstrip() + " font-weight: %d;" % weight + gap
         return head + "{" + body + "}"
 
-    return re.sub(r"([^{}]+)\{([^{}]*)\}", bump_block, text)
+    return re.sub(r"([^{}]+)\{([^{}]*)\}", fix, text)
 
 
 def stylesheet(dark, font_scale=100):
     values = dict(palette(dark))
     values["arrow"] = _chevron(dark)
-    text = _QSS.substitute(values) + _QSS_WORKSPACE.substitute(values)
+    text = bind_role_sizes(_QSS.substitute(values) + _QSS_WORKSPACE.substitute(values))
     if not values["arrow"]:
         # مفيش ملف سهم: نشيل الخاصية بدل ما نبعت url("") والستايل يبقى غلط
         text = text.replace('image: url("");', "")

@@ -680,13 +680,38 @@ class MainWindow(QtWidgets.QMainWindow):
         size = self.workspace.size()
         minimum = self.workspace.minimumSize()
         maximum = self.workspace.maximumSize()
+        # الحارس دالة في المحتوى والمقاس، مش في الحالة اللي التخطيط عليها
+        # دلوقتي: بانل مطوي بيخفي أبناءه فيصغر الحد، والطي التلقائي بيحصل
+        # أثناء القياس نفسه. القياس بيتم بالبانلين مفتوحين وبالحدود اللي
+        # المحتوى بيطلبها، والحالة بترجع زي ما كانت.
+        queue_folded = self.workspace.queue.collapsed()
+        media_folded = self.workspace.media_collapsed()
+        queue_limits = (self.workspace.queue.minimumWidth(), self.workspace.queue.maximumWidth())
+        media_limits = (self.workspace.media.minimumWidth(), self.workspace.media.maximumWidth())
+        self.workspace._measuring = True
         try:
+            if queue_folded:
+                self.workspace.queue.set_collapsed(False)
+            if media_folded:
+                self.workspace.set_media_collapsed(False)
+            for widget in (self.workspace.queue, self.workspace.media):
+                widget.setMinimumWidth(0)
+                widget.setMaximumWidth(16777215)
             panel.setVisible(False)
             self.workspace.setFixedSize(max(1, int(width)), max(1, int(height)))
             self._activate_layouts(self.workspace)
             return self.workspace.minimumSizeHint()
         finally:
             panel.setVisible(open_now)
+            self.workspace.queue.setMinimumWidth(queue_limits[0])
+            self.workspace.queue.setMaximumWidth(queue_limits[1])
+            self.workspace.media.setMinimumWidth(media_limits[0])
+            self.workspace.media.setMaximumWidth(media_limits[1])
+            if queue_folded:
+                self.workspace.queue.set_collapsed(True)
+            if media_folded:
+                self.workspace.set_media_collapsed(True)
+            self.workspace._measuring = False
             self.workspace.setMinimumSize(minimum)
             self.workspace.setMaximumSize(maximum)
             self.workspace.resize(size)
@@ -822,6 +847,11 @@ class MainWindow(QtWidgets.QMainWindow):
         # النص اتغيّر، وعرضه اتغيّر معاه: الحارس لازم يتقاس تاني على المحتوى
         # الجديد، وإلا النافذة تفضل مسموح لها بمقاس يكفي اللغة القديمة.
         self._apply_minimum_size()
+        # وعرض الأعمدة كمان: أدنى عرض لكل عمود بيتحسب من طلب البانل، وطلب
+        # البانل بيتغيّر مع اللغة. من غير ده العمود بيفضل على مقاس اللغة
+        # القديمة، والتخطيط بيوزّع النقص على اللي جواه - و«افتح» بالعربي
+        # بياخد ٤١ وهو طالبه ٤٤.
+        self.workspace._apply_column_widths()
         self.languageChanged.emit(code)
         # الرفض بيتقال، والاختيار شغال في الذاكرة لحد ما البرنامج يقفل
         self._save_settings()
@@ -850,6 +880,8 @@ class MainWindow(QtWidgets.QMainWindow):
         # الخط كبر أو صغر، واللي المحتوى محتاجه اتغيّر معاه: نفس الحارس القديم
         # كان بيفضل ١٠٠٠×٦٤٠ عند ١٤٠٪ والمحتوى محتاج أكتر منه.
         self._apply_minimum_size()
+        # ونفس السبب للأعمدة: مقاس الخط بيغيّر طلب كل بانل.
+        self.workspace._apply_column_widths()
 
     # ---------- الطابور ----------
     def add_paths(self, paths):
@@ -1348,7 +1380,23 @@ class MainWindow(QtWidgets.QMainWindow):
         dialog.musicRequested.connect(self.open_music)
         dialog.downloadRequested.connect(
             lambda pairs: self.download_translation_models(pairs, dialog))
+        # Hy-MT3: نفس الضغطة، ومسار التنزيل بتاعه في صفحة الأدوات - المكان
+        # الوحيد اللي بيمرّر consent=True.
+        dialog.hymt3Requested.connect(self.install_hymt3_from_preflight)
         dialog.exec()
+
+    def install_hymt3_from_preflight(self):
+        """«قبل البدء» بيطلب تنزيل Hy-MT3: بيتنفّذ على صفحة الأدوات.
+
+        الصفحة هي اللي بتملك المحرك ومسار التنزيل والموافقة، فالحوار ما
+        بيكرّرش المسار - بيطلب، والصفحة بتنزّل.
+        """
+        page = self.open_translate("")
+        install = getattr(page, "install_hymt3", None)
+        if install is None:
+            return False
+        install()
+        return True
 
     def _space_hours(self, entries):
         """ساعات الدفعة من المدد اللي الطابور شايلها، من غير ffprobe على خيط الواجهة.

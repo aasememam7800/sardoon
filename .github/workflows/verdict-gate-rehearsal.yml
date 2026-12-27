@@ -85,6 +85,7 @@ jobs:
           sparse-checkout: |
             tools/verdict_record.py
             tools/verdict_gate.py
+            brand.py
             .github/verdict-issuers.txt
             .github/ruleset-baseline.json
             docs/review-chain.md
@@ -134,16 +135,39 @@ jobs:
   verdict-code:
     name: rehearsal/verdict/code
     needs: verdict
-    if: always() && github.event_name != 'issue_comment' && needs.verdict.result != 'cancelled'
+    if: always() && github.event_name != 'issue_comment'
     runs-on: ubuntu-latest
     timeout-minutes: 5
     steps:
       - name: verdict/code
         env:
           RESULT: ${{ needs.verdict.outputs.code }}
+          VERDICT_RESULT: ${{ needs.verdict.result }}
           REASON: ${{ needs.verdict.outputs.code_reason }}
         run: |
           set -euo pipefail
+          # البوابة ما قررتش: الطبقة دي لازم تسد، مش تعدّي.
+          #
+          # الشرط بقى `always()` لأن الجوب اللي شرطه false بيتسجل skipped،
+          # وskipped بيعدّي الفحص المطلوب زي success بالظبط - فالصف اللي كان
+          # المفروض يمنع الدمج بقى هو نفسه اللي بيفتحه.
+          #
+          # ولو قرار حقيقي واقف على الـhead، الطبقة دي ما بتزحزحهوش: بتعمل
+          # زيه وتقول إنها عملت زيه.
+          if [ "${RESULT:-}" != "pass" ] && [ "${RESULT:-}" != "fail" ]; then
+            standing="$(gh api "repos/$GITHUB_REPOSITORY/commits/${HEAD:-HEAD}/check-runs?per_page=100" \
+                        --jq '[.check_runs[] | select(.name == "verdict/code") | select(.conclusion == "success" or .conclusion == "failure")] | sort_by(.completed_at) | last | .conclusion // "none"' 2>/dev/null || echo none)"
+            if [ "$standing" = "success" ]; then
+              echo "::notice title=verdict/code::the gate did not decide, but a real decision already stands on this head (success). This row mirrors it and replaces nothing."
+              exit 0
+            fi
+            if [ "$standing" = "failure" ]; then
+              echo "::error::verdict/code: the gate did not decide. A refusal already stands on this head and is not replaced by this row - read the earlier verdict/code row for its reason."
+              exit 1
+            fi
+            echo "::error::verdict/code: the gate did not decide (the verdict job ended '${VERDICT_RESULT:-unknown}'). This is the gate being broken, not this pull request being refused: nothing was evaluated, so nothing was refused. Read the verdict job's log for the cause."
+            exit 1
+          fi
           if [ "${RESULT:-}" = "pass" ]; then
             echo "rehearsal/verdict/code: pass"
             exit 0
@@ -154,19 +178,72 @@ jobs:
   verdict-readiness:
     name: rehearsal/verdict/readiness
     needs: verdict
-    if: always() && github.event_name != 'issue_comment' && needs.verdict.result != 'cancelled'
+    if: always() && github.event_name != 'issue_comment'
     runs-on: ubuntu-latest
     timeout-minutes: 5
     steps:
       - name: verdict/readiness
         env:
           RESULT: ${{ needs.verdict.outputs.readiness }}
+          VERDICT_RESULT: ${{ needs.verdict.result }}
           REASON: ${{ needs.verdict.outputs.readiness_reason }}
         run: |
           set -euo pipefail
+          # البوابة ما قررتش: الطبقة دي لازم تسد، مش تعدّي.
+          #
+          # الشرط بقى `always()` لأن الجوب اللي شرطه false بيتسجل skipped،
+          # وskipped بيعدّي الفحص المطلوب زي success بالظبط - فالصف اللي كان
+          # المفروض يمنع الدمج بقى هو نفسه اللي بيفتحه.
+          #
+          # ولو قرار حقيقي واقف على الـhead، الطبقة دي ما بتزحزحهوش: بتعمل
+          # زيه وتقول إنها عملت زيه.
+          if [ "${RESULT:-}" != "pass" ] && [ "${RESULT:-}" != "fail" ]; then
+            standing="$(gh api "repos/$GITHUB_REPOSITORY/commits/${HEAD:-HEAD}/check-runs?per_page=100" \
+                        --jq '[.check_runs[] | select(.name == "verdict/readiness") | select(.conclusion == "success" or .conclusion == "failure")] | sort_by(.completed_at) | last | .conclusion // "none"' 2>/dev/null || echo none)"
+            if [ "$standing" = "success" ]; then
+              echo "::notice title=verdict/readiness::the gate did not decide, but a real decision already stands on this head (success). This row mirrors it and replaces nothing."
+              exit 0
+            fi
+            if [ "$standing" = "failure" ]; then
+              echo "::error::verdict/readiness: the gate did not decide. A refusal already stands on this head and is not replaced by this row - read the earlier verdict/readiness row for its reason."
+              exit 1
+            fi
+            echo "::error::verdict/readiness: the gate did not decide (the verdict job ended '${VERDICT_RESULT:-unknown}'). This is the gate being broken, not this pull request being refused: nothing was evaluated, so nothing was refused. Read the verdict job's log for the cause."
+            exit 1
+          fi
           if [ "${RESULT:-}" = "pass" ]; then
             echo "rehearsal/verdict/readiness: pass"
             exit 0
           fi
           echo "::error::verdict/readiness did not pass (${RESULT:-no decision from the gate}): ${REASON:-the gate produced no decision}"
+          exit 1
+
+  # الوقعة مش رفض، واللوحة كانت بتعرضهم بنفس الصف الأحمر.
+  #
+  # في 27 ديسمبر 2026 البوابة وقعت على `ModuleNotFoundError` قبل ما تقرر،
+  # والجوبين اللي فوق نشروا «مفيش قرار من البوابة» كفشل تحت الاسمين
+  # المطلوبين: `main` بقت حمراء على فحص مطلوب، وكل PR اتقفل، واللي بيقرا
+  # اللوحة شاف رفضًا حيث ما كانش فيه حكم أصلًا.
+  #
+  # الجوب ده علامة صادقة، مش الحماية. الحماية في الطبقتين اللي فوق: شرطهم
+  # `always()`، ولما البوابة ما تقررش بينشروا فشل بالسبب الصح.
+  #
+  # والفرق بين «غايب» و«فاشل» اتقال غلط هنا قبل كده، فلازم يتصحح: فحص مطلوب
+  # غايب **مش** بيمنع الدمج زي الفشل. الجوب اللي شرطه false بيتسجل skipped،
+  # وskipped بيعدّي الفحص المطلوب زي success. فلو الطبقتين ما اشتغلوش، الدمج
+  # بيمشي - وده اللي حصل على main في 27 ديسمبر 2026: الصفين الجداد كانوا
+  # skipped وGitHub عدّاهم.
+  verdict-crashed:
+    name: verdict/gate-crashed
+    needs: verdict
+    if: always() && github.event_name != 'issue_comment' && needs.verdict.result != 'success'
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - name: verdict/gate-crashed
+        env:
+          RESULT: ${{ needs.verdict.result }}
+        run: |
+          set -euo pipefail
+          echo "::error::verdict/gate-crashed: the gate did not decide (the verdict job ended '${{ needs.verdict.result }}'). No verdict was published under verdict/code or verdict/readiness, because a run that did not look has no verdict to record. This is the gate being broken, not this pull request being refused - read the verdict job's log, not this row, for the cause."
           exit 1

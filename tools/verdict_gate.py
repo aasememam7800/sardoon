@@ -55,7 +55,10 @@ sys.path.insert(0, HERE)
 
 import verdict_record as vr  # noqa: E402
 
-API = "https://api.github.com"
+# العنوان ده بيتقري من البيئة لأن Actions بيحطّه، ولأن GitHub Enterprise
+# بيعطيه عنوان تاني؛ والاختبار اللي بيشغّل البوابة من مجلد فيه ملفات
+# الـsparse checkout بس بيلفّه على سيرفر محلي بدل الشبكة.
+API = (os.environ.get("GITHUB_API_URL") or "https://api.github.com").rstrip("/")
 CHECK_NAMES = {"code": "verdict/code", "readiness": "verdict/readiness"}
 
 # الفحص اللي بيقرا الريكوردات هو نفسه verdict/code وverdict/readiness، والحكم
@@ -559,6 +562,10 @@ def collect(api, number, head_sha, issuers, comments=None, lands=None,
     pending, failed, seen = head_checks(api, head_sha)
     result["pending_checks"] = pending
     result["failed_checks"] = failed
+    # عدد التشغيلات اللي اتشافت على الـhead. من غير السطر ده، `write_decision`
+    # بتقرا مفتاح مش موجود فبتكتب صفر دايمًا - والقرار يقول «شفت ٠ تشغيل» وهو
+    # شايف واحد وعشرين. الرقم بيتحسب هنا من اللي اتقرا، مش من اللي بيدخل التست.
+    result["checks_seen"] = len(seen)
     readiness = result["layers"].get("readiness") or {}
     expected, set_stamp = required_contexts(base_sha=base_tip)
     result["required_set"] = {
@@ -861,6 +868,15 @@ def write_decision(path, number, head_sha, result):
         # only inside the reason of a layer that had already failed, which is
         # exactly the case where nobody needs to be told.
         "unreadable": list(result.get("problems") or []),
+        # اللي القرار شافه على الـhead. من غير السطور دي القرار بيقول «عدّى»
+        # وما يقولش على أنهي مجموعة فحوص، واللي بيقرا بعدين ما يقدرش يعرف
+        # إن كان فيه شارد لسه شغال وقتها.
+        "checks": {
+            "seen": int(result.get("checks_seen") or 0),
+            "pending": list(result.get("pending_checks") or []),
+            "failed": list(result.get("failed_checks") or []),
+            "required": int((result.get("required_set") or {}).get("count") or 0),
+        },
         "layers": {},
     }
     for layer in vr.LAYERS:
