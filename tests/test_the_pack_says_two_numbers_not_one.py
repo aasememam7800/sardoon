@@ -33,11 +33,13 @@ import musicpack  # noqa: E402
 TORCH_WHEEL_BYTES = 124113906      # torch-2.14.1-cp312-cp312-win_amd64.whl, PyPI
 DEMUCS_WHEEL_BYTES = 100567        # demucs-4.1.0-py3-none-any.whl, PyPI
 MODEL_BYTES = 84141911             # htdemucs 955717e8-8726e21a.th, content-length
-DEPENDENCIES_BYTES = 12720647      # the other 15 resolved wheels, win_amd64/cp312:
-#   sympy 6299353, networkx 1723263, sphn 1613763, huggingface_hub 874943,
-#   setuptools 876263, safetensors 355540, fsspec 221738, pyyaml 154977,
-#   jinja2 134899, filelock 133003, lameenc 119551, tqdm 80326, einops 65638,
-#   typing_extensions 45571, julius 21819
+DEPENDENCIES_BYTES = 18728578    # the other 27 resolved wheels, win_amd64/cp312:
+#   sympy 6299353, hf-xet 4147924, networkx 2142205, sphn 1613763, setuptools 876263,
+#   huggingface_hub 874943, mpmath 567787, safetensors 355540, filelock 250968,
+#   fsspec 221738, pyyaml 154977, packaging 140049, jinja2 134899, anyio 134521,
+#   click 126163, lameenc 119551, httpx2 100319, httpcore2 87423, tqdm 80326,
+#   idna 70668, einops 65638, typing_extensions 45571, h11 37515, colorama 25335,
+#   julius 21819, truststore 19017, MarkupSafe 14303
 MEASURED_MB = (TORCH_WHEEL_BYTES + DEMUCS_WHEEL_BYTES + MODEL_BYTES
                + DEPENDENCIES_BYTES) / 1000000.0
 
