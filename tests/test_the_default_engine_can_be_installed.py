@@ -12,6 +12,7 @@
 """
 import os
 import sys
+import time
 import unittest
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
@@ -60,6 +61,12 @@ class _StubEngine:
     def translate_model_mb(self, pairs):
         return 0
 
+    def save_settings(self, settings=None):
+        return True
+
+    def log_exception(self, message):
+        return None
+
     # حالة Hy-MT3: مش منزّل، وبعد التنزيل بقى منزّل.
     def hymt3_ready(self):
         return bool(self.installed)
@@ -99,7 +106,11 @@ class TheDefaultEngineCanBeInstalled(unittest.TestCase):
         page = self.make()
         self.select(page, "auto")
         page.download_btn.click()
-        self.app.processEvents()
+        # التنزيل بيشتغل على runner، فالانتظار هنا جزء من الاختبار مش تسامح.
+        deadline = time.time() + 10.0
+        while time.time() < deadline and not page.engine.installed:
+            self.app.processEvents()
+            time.sleep(0.01)
         self.assertTrue(page.engine.installed,
                         "pressing the button did not install the engine it names")
 
