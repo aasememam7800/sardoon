@@ -1716,6 +1716,19 @@ def keep_work_for_retry(work):
             diag.swallowed()
 
 
+def translated_output(name, target, offenders, rows, duration):
+    """اسم ملف الترجمة والحكم اللي اتقال عليه، من نفس الصفوف.
+
+    الحكم والاسم في دالة واحدة عن قصد: لما الاتنين كانوا في مكانين، مسار
+    الترجمة كان بيسأل الحكم ويرميه ويكتب الاسم من غيره - والاختبارات كانت
+    هتفضل خضر لأنها بتشوف الاتنين لوحدهم.
+    """
+    judged = qc.transcription_completeness(rows, duration or 0)
+    verdict = str(judged.get("verdict") or "")
+    return (translated_output_name(name, target, offenders, verdict=verdict), verdict,
+            float(judged.get("coverage") or 0.0))
+
+
 def translated_output_name(name, target, offenders=0, verdict=""):
     """اسم ملف الترجمة بيوصف الصفوف اللي جواه.
 
@@ -5039,15 +5052,6 @@ class App:
                                               subtitles.family_for(target))
                     # الفحص على اللي بيتكتب، مش على اللي جه قبله: صفوف الترجمة
                     # هي المخرج اللي المستخدم هياخده، ومحدش فحصها قبل كده.
-                    # والاكتمال بيتسأل على الصفوف اللي بتتكتب، مش على اللي جت
-                    # قبلها: ترجمة بتسيب سطور بتغطي أقل من الوسائط، والاسم
-                    # لازم يقول كده. المدة من تقرير الثقة اللي جنب التفريغ.
-                    translated_tail = qc.transcription_completeness(
-                        result, tail.get("duration") or 0)
-                    if translated_tail.get("verdict") in ("truncated", "unknown"):
-                        log("Translated file covers %.0f%% of the media (%s)"
-                            % (100.0 * float(translated_tail.get("coverage") or 0),
-                               translated_tail.get("verdict")))
                     unfillable = qc.spans_its_text_cannot_fill(
                         result, subtitles.family_for(target))
                     for item in unfillable:
@@ -5055,10 +5059,21 @@ class App:
                             % (item["index"] + 1, item["seconds"], item["needed"],
                                item.get("why", "")))
                     name = os.path.splitext(os.path.basename(srt_path))[0]
-                    translated = unique_path(os.path.join(
-                        OUT_DIR, translated_output_name(
-                            name, target, len(unfillable),
-                            verdict=translated_tail.get("verdict") or "")))
+                    # والاكتمال بيتسأل على الصفوف اللي بتتكتب، مش على اللي جت
+                    # قبلها، والاسم بيتكتب من نفس الجواب. المدة من تقرير الثقة
+                    # اللي جنب التفريغ؛ ومن غيرها الحكم «مش معروف» - وده مش
+                    # «تمام»، بس برضه مش «قصير»: السجل بيقول أنهي واحد.
+                    media_duration = tail.get("duration")
+                    translated_name, translated_verdict, coverage = translated_output(
+                        name, target, len(unfillable), result, media_duration)
+                    if translated_verdict in ("truncated", "unknown"):
+                        if not media_duration:
+                            log("Translated file: no media duration was recorded beside the "
+                                "transcript, so its coverage is unknown")
+                        else:
+                            log("Translated file covers %.0f%% of the media (%s)"
+                                % (100.0 * coverage, translated_verdict))
+                    translated = unique_path(os.path.join(OUT_DIR, translated_name))
                     subtitles.write_srt(translated, result)
                     srt_path = translated
                     log("Saved: " + translated)
