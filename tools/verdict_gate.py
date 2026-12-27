@@ -499,6 +499,10 @@ def collect(api, number, head_sha, issuers, comments=None, lands=None,
     pending, failed = head_checks(api, head_sha)
     result["pending_checks"] = pending
     result["failed_checks"] = failed
+    # عدد التشغيلات اللي اتشافت على الـhead. من غير السطر ده، `write_decision`
+    # بتقرا مفتاح مش موجود فبتكتب صفر دايمًا - والقرار يقول «شفت ٠ تشغيل» وهو
+    # شايف واحد وعشرين. الرقم بيتحسب هنا من اللي اتقرا، مش من اللي بيدخل التست.
+    result["checks_seen"] = len(seen)
     readiness = result["layers"].get("readiness") or {}
     if readiness.get("passed") and (pending or failed):
         why = []
