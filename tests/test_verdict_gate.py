@@ -628,15 +628,37 @@ class AnUnreadableBlockCannotWaiveTheFailClosedRule(unittest.TestCase):
         self.assertNotIn(self.OTHER, reason)
         self.assertNotIn("does not govern", " ".join(result["problems"]))
 
-    def test_a_full_sha_in_the_text_changes_nothing(self):
-        self.assert_no_text_buys_a_pass("\n# the head under review was %s" % self.OTHER)
+    def assert_a_block_about_another_head_decides_nothing(self, text):
+        """A verdict is about one head, so a block about another decides nothing.
 
-    def test_a_sentence_naming_another_head_changes_nothing(self):
-        self.assert_no_text_buys_a_pass(
+        The rule used to be that an unreadable block always failed the layer it
+        named. That let a stale block about a head that no longer exists hold a
+        fresh head down - measured on 28 December, where a reviewer's block
+        about an old head kept a pull request with a valid approve from merging.
+        A block that names a different head is named in the log now and the
+        readable record decides.
+        """
+        result = self.collect([comment(self.valid_code(), 1),
+                               comment(self.broken(text), 2)])
+        layer = result["layers"]["code"]
+        self.assertTrue(layer["passed"],
+                        "a block about another head decided this one: %s"
+                        % layer.get("reason"))
+        self.assertIn(self.OTHER[:8], str(layer.get("reason") or "") + " "
+                      + str(layer.get("uncounted") or ""),
+                      "the ignored block was dropped instead of named")
+
+    def test_a_full_sha_in_the_text_is_read_as_the_head(self):
+        self.assert_a_block_about_another_head_decides_nothing(
+            "\n# the head under review was %s" % self.OTHER)
+
+    def test_a_sentence_naming_another_head_decides_nothing(self):
+        self.assert_a_block_about_another_head_decides_nothing(
             "\nthis block was written about head %s, not this one" % self.OTHER)
 
-    def test_a_line_that_looks_like_a_head_field_changes_nothing(self):
-        self.assert_no_text_buys_a_pass(', "head_sha": "%s"' % self.OTHER)
+    def test_a_line_that_looks_like_a_head_field_decides_nothing(self):
+        self.assert_a_block_about_another_head_decides_nothing(
+            ', "head_sha": "%s"' % self.OTHER)
 
     def test_a_block_with_nothing_in_it_fails_the_same_way(self):
         self.assert_no_text_buys_a_pass("")

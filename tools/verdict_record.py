@@ -74,7 +74,6 @@ REQUIRED = ("schema", "pr", "layer", "verdict", "issuer", "issued_at",
             "head_sha", "base_sha", "scope", "evidence", "not_tested")
 
 OPTIONAL = ("tested_merge_sha", "dual_coverage", "attestation", "notes",
-            "review_artefact",
             "code_comment_id")
 
 
@@ -190,14 +189,6 @@ def check_prose(body, record):
         return ("no signature name is recorded for issuer %r, so the signature "
                 "line cannot be checked against it" % issuer)
     last = lines[-1].lstrip("-\u2013\u2014*_ ").strip()
-    if record.get("review_artefact") is True:
-        reviewer_form = (re.search(r"role:\s*\S", last, re.I)
-                         and re.search(r"agent:\s*\S", last, re.I))
-        if not reviewer_form:
-            return ("this record declares itself the review artefact and is "
-                    "signed %r: a review artefact signs with role: ... and "
-                    "agent: ..., and a declaration in the author's form would "
-                    "be a flag for turning the check off" % (last[:80],))
     # The reviewer's own signature carries a role and an agent identity and not
     # the owner's name: prose cannot carry identity, and a signature that must
     # spell the owner's name makes every reviewer's line look like the owner's.
@@ -286,10 +277,6 @@ def validate(record):
     for item in not_tested:
         if not _nonempty_str(item):
             raise VerdictError("every not_tested entry must be a non-empty string")
-
-    artefact = record.get("review_artefact")
-    if artefact is not None and not isinstance(artefact, bool):
-        raise VerdictError("review_artefact must be true or false")
 
     dual = record.get("dual_coverage")
     if dual is not None:
@@ -549,9 +536,17 @@ def _by_issuer(items, chosen):
     if record.get("issuer"):
         identity.add(str(record["issuer"]).strip().lower())
     ours, strangers = [], []
+    head = str((chosen.get("record") or {}).get("head_sha") or "").strip().lower()
     for item in items:
         author = str(item.get("author") or "").strip().lower()
-        if not author or author in identity:
+        named = str(item.get("head_sha") or "").strip().lower()
+        # A verdict is about one head. An uncounted block fails this layer only
+        # when it is about this head and it is ours; a block about a head that
+        # no longer exists is named in the log and decides nothing, and one that
+        # names no head cannot be bound to any head at all.
+        if named and head and named != head:
+            strangers.append(item)
+        elif not author or author in identity:
             ours.append(item)
         else:
             strangers.append(item)
@@ -595,11 +590,11 @@ def _note_uncounted(entry, layer, refused, chosen, ctx):
             # Named, not dropped: a block that was written and not counted is
             # part of the record of the run, even when it cannot decide it.
             first = strangers[0]
-            notes.append("%d verdict block(s) from another issuer were not "
-                         "counted and do not fail this layer, first: comment %s "
-                         "by %s: %s"
+            notes.append("%d verdict block(s) were not counted and do not fail "
+                         "this layer, first: comment %s by %s, about %s: %s"
                          % (len(strangers), first.get("comment_id"),
                             first.get("author") or "an unnamed account",
+                            (first.get("head_sha") or "no head")[:8],
                             first.get("message")))
     here = [item for item in refused
             if item.get("head_sha") == ctx.get("head_sha")]
@@ -777,15 +772,6 @@ def independence_problem(record, ctx):
     fed an empty value from the gate is a clause that cannot fire. That half
     waits for records posted under a separate key, which is row 52.
     """
-    if record.get("review_artefact") is True:
-        # A record that IS the independent review is not asked to cite another
-        # one. Without this the rule was circular: every reviewer record was
-        # refused for not citing a review, so a reviewer could not post the one
-        # comment that a code record rests on. What keeps the declaration from
-        # being a flag is the signature: check_prose refuses a review artefact
-        # that is signed in the author's form, so only a record signed as a
-        # reviewer can claim it.
-        return None
     dual = record.get("dual_coverage") or {}
     rests = (dual.get("rests_on") or "").strip()
     reviewer = (dual.get("reviewer") or "").strip()

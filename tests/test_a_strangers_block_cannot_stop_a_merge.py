@@ -77,43 +77,5 @@ if __name__ == "__main__":
     unittest.main()
 
 
-class AReviewArtefactIsNotAskedToCiteOneTest(unittest.TestCase):
-    """The review itself is not refused for not citing a review.
-
-    Every reviewer record was refused by the independence check for carrying no
-    `dual_coverage`, so a reviewer could not post the one comment a code record
-    rests on - circular. A record that declares itself the review artefact is
-    exempt from that check, and the declaration only stands with a reviewer's
-    signature: the author's form is a flag for turning the check off.
-    """
-
-    def record(self, **extra):
-        record = {"schema": "subflow.verdict/v1", "pr": 668, "layer": "code",
-                  "verdict": "approve", "issuer": "aasememam7800",
-                  "issued_at": "2026-12-27T23:00:00Z", "head_sha": HEAD,
-                  "base_sha": "405e5b06b46550b62af1e408592f0ae7acbc550d",
-                  "scope": "the review", "evidence": ["read it"],
-                  "not_tested": ["nothing"]}
-        record.update(extra)
-        return record
-
-    def test_the_review_artefact_is_not_asked_for_another_review(self):
-        record = vr.validate(self.record(review_artefact=True))
-        self.assertIsNone(vr.independence_problem(record, {"head_sha": HEAD,
-                                                          "comment_ids": [1]}))
-
-    def test_a_record_that_is_not_a_review_still_has_to_cite_one(self):
-        record = vr.validate(self.record())
-        self.assertIsNotNone(vr.independence_problem(record, {"head_sha": HEAD,
-                                                             "comment_ids": [1]}))
-
-    def test_the_declaration_only_stands_with_a_reviewers_signature(self):
-        body = ("**The review, code layer.**\n\n"
-                "\u2014 Aasem Emam, written by his assistant\n")
-        record = vr.validate(self.record(review_artefact=True))
-        why = vr.check_prose(body, record)
-        self.assertIsNotNone(why, "an author-signed record declared itself a review")
-        reviewer = ("**The review, code layer.**\n\n"
-                    "\u2014 role: independent-reviewer-B, agent: agent-01, "
-                    "written by his assistant\n")
-        self.assertIsNone(vr.check_prose(reviewer, record))
+if __name__ == "__main__":
+    unittest.main()

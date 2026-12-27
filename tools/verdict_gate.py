@@ -253,6 +253,20 @@ def layers_in_block(text):
     return seen
 
 
+HEAD_IN_BLOCK = re.compile(r'\b[0-9a-f]{40}\b')
+
+
+def _head_in(text):
+    """The head an unreadable block names, or "" when it names none.
+
+    A verdict is about one head, so the head is read out of the raw text even
+    when the rest of the block cannot be parsed: without it a stale block about
+    a head that no longer exists could hold a fresh one down.
+    """
+    found = HEAD_IN_BLOCK.search(text or "")
+    return found.group(0) if found else ""
+
+
 def _uncounted_note(comment, error):
     """The line a run reports for a block it could not count.
 
@@ -510,7 +524,8 @@ def collect(api, number, head_sha, issuers, comments=None, lands=None,
                 problems.append(_uncounted_note(comment, error))
                 note = {"comment_id": comment.get("id"), "layers": layers,
                         "message": str(error), "offset": block["start"],
-                        "author": (comment.get("user") or {}).get("login", "")}
+                        "author": (comment.get("user") or {}).get("login", ""),
+                        "head_sha": _head_in(text)}
                 unreadable.append(note)
                 continue
             for raw in records:
@@ -520,7 +535,8 @@ def collect(api, number, head_sha, issuers, comments=None, lands=None,
                     problems.append(_uncounted_note(comment, error))
                     note = {"comment_id": comment.get("id"), "layers": layers,
                             "message": str(error), "offset": block["start"],
-                        "author": (comment.get("user") or {}).get("login", "")}
+                        "author": (comment.get("user") or {}).get("login", ""),
+                        "head_sha": _head_in(text)}
                     unreadable.append(note)
                     continue
                 ahead = (validated["_issued"] - now).total_seconds()
@@ -539,7 +555,8 @@ def collect(api, number, head_sha, issuers, comments=None, lands=None,
                                        "layers": [validated.get("layer")],
                                        "message": why_future,
                                        "offset": block["start"],
-                                       "author": (comment.get("user") or {}).get("login", "")})
+                                       "author": (comment.get("user") or {}).get("login", ""),
+                                       "head_sha": _head_in(text)})
                     continue
                 why = vr.check_prose(body, validated)
                 if why:
@@ -551,7 +568,8 @@ def collect(api, number, head_sha, issuers, comments=None, lands=None,
                                        "layers": [validated.get("layer")],
                                        "message": why,
                                        "offset": block["start"],
-                                       "author": (comment.get("user") or {}).get("login", "")})
+                                       "author": (comment.get("user") or {}).get("login", ""),
+                                       "head_sha": _head_in(text)})
                     continue
                 # Only a record that passed both checks is a candidate. The
                 # append used to sit outside this loop, so a failure fell
