@@ -463,7 +463,15 @@ def one_height_in_both_languages(widgets):
                 continue
             if px <= 0:
                 continue
-            target = px if arabic else stepped_px(px)
+            # الخطوة بتتحسب على **المقاس الأساس** وبعدها تتطبّق عليها نسبة
+            # المستخدم، مش على المقاس المطبّق. الفرق مش نظري: عند 140%
+            # الإنجليزي 18 (من 13) والعربي 20 (من 14) لنفس الزرار، لأن
+            # التقريب بيحصل مرتين - مرة في الشيت ومرة في الخطوة - فالناتج
+            # 165 مقابل 177 في نفس المقاس. الحساب من الأساس بيدّي الاتنين
+            # نفس الرقم على أي نسبة.
+            base = int(round(px * 100.0 / max(1, _LAST_SCALE)))
+            target = base if arabic else stepped_px(base)
+            target = int(round(target * _LAST_SCALE / 100.0))
             widget.setProperty("equalHeightPx", target)
         try:
             current = widget.font().pixelSize()

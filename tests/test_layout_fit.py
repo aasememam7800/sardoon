@@ -1379,6 +1379,30 @@ class LayoutFitTest(unittest.TestCase):
             "after 100%% -> 140%% -> 100%% the card is %r instead of %r: the "
             "height follows the first change and then goes stale" % (back, at_100))
 
+    def test_the_burn_bar_is_one_height_in_both_languages_at_140_percent(self):
+        """نفس الارتفاع في اللغتين عند 140% كمان، مش عند 100% بس.
+
+        الاسم `one_height_in_both_languages` بيوعد بحاجة واحدة، والحارس كان
+        بيقيسها عند المقاس اللي التست بيبني عليه بس. عند 140% الإنجليزي كان
+        165 والعربي 177: الخطوة كانت بتتحسب على المقاس المطبّق بدل الأساس،
+        فالتقريب بيحصل مرتين والناتج بيفرق 12 بكسل.
+        """
+        heights = {}
+        for lang in ("en", "ar"):
+            window = self.make(lang, queued=True)
+            window.workspace._toggle_burn_panel(True)
+            window.set_font_scale(140)
+            for _ in range(6):
+                self.app.processEvents()
+            card = window.findChild(burnpanel.BurnSettings)
+            self.assertIsNotNone(card, "%s: no burn card" % lang)
+            heights[lang] = card.height()
+        self.assertEqual(
+            heights["en"], heights["ar"],
+            "at 140%% the burn bar is %d px in English and %d px in Arabic: "
+            "the property holds at 100%% and not at the scale people run"
+            % (heights["en"], heights["ar"]))
+
     def test_the_progress_line_sits_inside_the_file_it_belongs_to(self):
         """سطر التقدّم جوه كارت الملف الشغّال، تحت اسمه — مش فوق الكروت.
 

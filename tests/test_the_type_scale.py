@@ -59,6 +59,28 @@ class TheTypeScale(unittest.TestCase):
                          "the Arabic step produced sizes outside the table: %r"
                          % (sorted(stray),))
 
+    def test_every_size_in_the_sheet_is_a_role_size_at_the_scale_asked_for(self):
+        """كل مقاس في الشيت = قيمة دور من الجدول × نسبة المستخدم.
+
+        الحارس القديم كان بيقيس الشيت عند 100% بس. والمقاس بيتغيّر من
+        الإعدادات، فالشيت عند 140% لازم يبقى الجدول مضروب في 1.4 - مش
+        الجدول زي ما هو. المقاس اللي بيفلت من النسبة (زي ما الأشرطة كانت
+        بتفضل 136 عند 140%) بيتقري هنا كرقم مش في الجدول ولا في نِسَبه.
+        """
+        for scale in (100, 140):
+            allowed = {int(round(px * scale / 100.0))
+                       for latin_px, _lw, arabic_px, _aw in theme.ROLE_SCALE.values()
+                       for px in (latin_px, arabic_px)}
+            allowed |= NOT_A_ROLE
+            for language in ("en", "ar"):
+                i18n.set_language(language)
+                emitted = sizes_in(theme.stylesheet(True, scale))
+                self.assertEqual(
+                    emitted - allowed, set(),
+                    "%s at %d%%: the sheet carries sizes that are not a role "
+                    "size at that scale: %r" % (language, scale,
+                                                sorted(emitted - allowed)))
+
     def test_the_arabic_weight_reaches_the_stylesheet(self):
         """الوزن العربي في الجدول لازم يوصل للشيت، مش يفضل حبر على ورق.
 
