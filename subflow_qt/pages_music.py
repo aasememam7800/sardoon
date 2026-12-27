@@ -41,6 +41,10 @@ class MusicPage(QtWidgets.QWidget):
         row.addStretch(1)
         pl.addWidget(self.pack_title)
         pl.addWidget(self.state_label)
+        self.terms = QtWidgets.QLabel("")
+        self.terms.setObjectName("Hint")
+        self.terms.setWordWrap(True)
+        pl.addWidget(self.terms)
         pl.addWidget(self.note)
         pl.addLayout(row)
         root.addWidget(self.pack_card)
@@ -115,6 +119,8 @@ class MusicPage(QtWidgets.QWidget):
                 self.action_btn.setText(tr("music_install"))
             self.action_btn.setObjectName("Primary")
         self.note.setText("" if state == "ready" else tr("music_need_install"))
+        # اللي بينزل ومين بيحدد شروطه: بيتقال جنب الزرار، مش في مستند تاني.
+        self.terms.setText(tr("music_terms"))
         ready = state == "ready"
         self.demucs_cb.setEnabled(ready)
         self.demucs_cb.setToolTip("" if ready else tr("why_demucs_not_ready"))
