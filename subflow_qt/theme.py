@@ -28,7 +28,13 @@ LIGHT = dict(bg="#f5f3f1", card="#ffffff", border="#e3ded9", text="#201e1d", mut
              # في الثيمين، فالسطر المختار في الفاتح كان نص غامق على
              # خلفية غامقة (1.04:1). الخلفية والحد بقوا توكنز، والقيم
              # الغامقة هي نفس القديمة بالحرف عشان رسم الثيم الغامق ما يتغيّرش.
-             line_selected_bg="#e2ecfc", line_selected_border="#1f6feb")
+             line_selected_bg="#e2ecfc", line_selected_border="#1f6feb",
+             # الصف المختار في القايمة: القاعدة كانت بتغيّر لون الحد بس،
+             # فالخلفية نفس خلفية كل صف تاني - يعني في الفاتح مفيش فرق
+             # تشوفه غير خط رفيع. ده توكن خلفية اختيار القايمة، منفصل عن
+             # بتاع قايمة السطور لأن السطحين مختلفين والقيمة الغامقة
+             # محتاجة فرق أكبر عشان تبان.
+             queue_selected_bg="#e2ecfc")
 DARK = dict(bg="#151617", card="#1e2022", border="#2d3033", text="#eceae8", muted="#9b9792",
             accent="#35a085", accent_hover="#2b8970", accent_text="#0d1512",
             danger="#ef7070", danger_hover="#d95a5a", soft="#272a2d", input_bg="#181a1c",
@@ -43,7 +49,8 @@ DARK = dict(bg="#151617", card="#1e2022", border="#2d3033", text="#eceae8", mute
             player_fg="#ffffff", badge_fg="#9fb3c8", chip_on_fg="#4ade9b", chip_on_border="#1e6b4c",
             strip_bg="#1a1508", strip_border="#3a2e12",
             failed_bg="#1c1315", failed_border="#3a1a1a",
-            line_selected_bg="#131c26", line_selected_border="#2f6fed")
+            line_selected_bg="#131c26", line_selected_border="#2f6fed",
+            queue_selected_bg="#1f2a36")
 
 # ويندوز: Segoe UI فيه عربي. الباقي احتياطي لو الخط مش موجود.
 # الخط بيتبعت مع البرنامج (fonts/) ومش معتمد على اللي على جهاز المستخدم: خط
@@ -227,7 +234,8 @@ QScrollArea#QueueScroll, QWidget#QueueHolder { background: transparent; border: 
 QFrame#QueueRow { background: $row; border: 1px solid transparent; border-radius: 10px; }
 QFrame#QueueRow:hover { background: $row_hover; }
 QFrame#QueueRow[state="failed"] { background: $failed_bg; border-color: $failed_border; }
-QFrame#QueueRow[selected="true"] { border-color: $blue; }
+QFrame#QueueRow[selected="true"] { background: $queue_selected_bg; border-color: $blue; }
+QFrame#QueueRow[state="failed"][selected="true"] { background: $failed_bg; }
 QLabel#QueueName { font-size: 13px; font-weight: 600; }
 QLabel#QueueMeta { color: $chip_text; font-size: 13px; }
 QLabel#QueueReason { color: $reason; font-size: 13px; }
