@@ -200,7 +200,8 @@
     "tests/test_a_cue_does_not_hold_an_end_its_words_do_not_fill.py",
     "tests/test_the_translated_file_carries_its_coverage.py",
     "tests/test_the_preview_is_the_burn.py",
-    "tests/test_the_standard_buttons_speak_the_interface.py"
+    "tests/test_the_standard_buttons_speak_the_interface.py",
+    "tests/test_no_string_key_is_defined_twice.py"
   ],
   "_zero_measured": "measured 0.0 s in the run, which cannot be told apart from a file that ran nothing; weighted at the default 5 s: tests/test_bidi.py, tests/test_check_release.py, tests/test_clean_rows.py, tests/test_corrections.py, tests/test_default_engine.py, tests/test_empty_means_nothing_checked.py, tests/test_encoding_memory.py, tests/test_engine_reason.py, tests/test_engine_resilience.py, tests/test_filestate.py, tests/test_glossary.py, tests/test_glossary_tm.py, tests/test_key_sources.py, tests/test_no_speech_row.py, tests/test_no_speech_rule.py, tests/test_parity_controls.py, tests/test_qc.py, tests/test_reflow_duration.py, tests/test_release_signing_state.py, tests/test_text_translate.py, tests/test_translate_fallback.py, tests/test_translate_pair_source.py, tests/test_translate_route.py, tests/test_translation_qa.py, tests/test_verdict_record.py",
   "files": {
