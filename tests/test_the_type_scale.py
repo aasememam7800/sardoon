@@ -59,6 +59,31 @@ class TheTypeScale(unittest.TestCase):
                          "the Arabic step produced sizes outside the table: %r"
                          % (sorted(stray),))
 
+    def test_the_arabic_weight_reaches_the_stylesheet(self):
+        """الوزن العربي في الجدول لازم يوصل للشيت، مش يفضل حبر على ورق.
+
+        الجدول بيقول إن الجسم بالعربي وزن 500، وده الفرق اللي بيعوّض إن الخط
+        العربي في نفس المقاس بيبان أرفع. واللي كان بيحصل إن `arabic_step`
+        بتعدّل `font-size` بس، فالوزن ما كانش بيوصل خالص: الشيت كان
+        {600, 700} في اللغتين، والعربي بيتعرض بوزن اللاتيني. الحارس ده
+        بيقرا **الشيت المطبوع** مش الجدول، عشان يقدر يفشل.
+        """
+        wanted = sorted({arabic_weight for _lp, latin_weight, _ap, arabic_weight
+                         in theme.ROLE_SCALE.values()
+                         if arabic_weight != latin_weight})
+        self.assertTrue(wanted, "the role table has no Arabic weight step to prove")
+        for weight in wanted:
+            i18n.set_language("ar")
+            arabic_sheet = theme.stylesheet(True, 100)
+            self.assertIn("font-weight: %d" % weight, arabic_sheet,
+                          "the Arabic sheet never carries weight %d, so the "
+                          "Arabic step in the role table does not reach the "
+                          "stylesheet" % weight)
+            i18n.set_language("en")
+            latin_sheet = theme.stylesheet(True, 100)
+            self.assertNotIn("font-weight: %d" % weight, latin_sheet,
+                             "the Latin sheet carries the Arabic weight %d" % weight)
+
     def test_arabic_is_never_smaller_than_latin_for_a_role(self):
         for name, (latin_px, latin_weight, arabic_px, arabic_weight) in \
                 sorted(theme.ROLE_SCALE.items()):

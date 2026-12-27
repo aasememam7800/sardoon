@@ -114,7 +114,7 @@ def load_fonts():
     return list(_LOADED_FONTS)
 
 _QSS = Template("""
-* { color: $text; }
+* { color: $text; font-weight: 400; }
 QMainWindow, QWidget#Root, QStackedWidget, QWidget#Page { background: $bg; }
 QWidget#Sidebar { background: $side; border: none; }
 QScrollArea#ScrollArea { border: none; border-bottom: 1px solid $border; background: $bg; }
@@ -383,7 +383,28 @@ def scale_css(text, font_scale=100):
 # بيبان أصغر وأرفع. الدرجة دي هي فرق الدور في ROLE_SCALE (body 14/15،
 # meta 13/14، panel_title 15/16)، وبتتطبّق على الـQSS مرة واحدة هنا بدل ما
 # تتكتب ٤٩ مرة في القالب.
-_ARABIC_STEP = {13: 14, 14: 15, 15: 16}
+def _arabic_steps():
+    """درجة العربي في المقاس والوزن، مشتقة من جدول الأدوار نفسه.
+
+    الجدول بيقول لكل دور: (لاتيني مقاس، لاتيني وزن، عربي مقاس، عربي وزن).
+    اللي بيتغيّر في العربي هو اللي بيتحط هنا - فالخطوة والجدول ما يقدروش
+    يختلفوا، وأي دور جديد بيتحسب لوحده. كانت الخطوة مكتوبة بإيد للمقاس بس،
+    والوزن العربي (500 للجسم) ما كانش بيوصل للشيت خالص: الاتنين كانوا
+    {600, 700} في اللغتين، فالعربي كان بيتعرض بوزن اللاتيني.
+    """
+    sizes, weights = {}, {}
+    for latin_px, latin_weight, arabic_px, arabic_weight in ROLE_SCALE.values():
+        if arabic_px != latin_px:
+            sizes[latin_px] = arabic_px
+        if arabic_weight != latin_weight:
+            weights[latin_weight] = arabic_weight
+    return sizes, weights
+
+
+_ARABIC_STEP, _ARABIC_WEIGHT = _arabic_steps()
+# المقاس اللي الواجهة اتبنت عليه آخر مرة: الأهداف المثبّتة على العناصر
+# بتتحسب لكل مقاس لوحده، فمش بتتجمّد على أول واحد.
+_LAST_SCALE = 100
 
 
 def one_height_in_both_languages(widgets):
@@ -438,7 +459,12 @@ def arabic_step(text):
         size = int(match.group(1))
         return "font-size: %dpx" % _ARABIC_STEP.get(size, size)
 
-    return re.sub(r"font-size:\s*(\d+)px", bump, text)
+    def bump_weight(match):
+        weight = int(match.group(1))
+        return "font-weight: %d" % _ARABIC_WEIGHT.get(weight, weight)
+
+    text = re.sub(r"font-size:\s*(\d+)px", bump, text)
+    return re.sub(r"font-weight:\s*(\d+)", bump_weight, text)
 
 
 def stylesheet(dark, font_scale=100):
@@ -462,6 +488,8 @@ def font_point_size(font_scale=100):
 
 
 def apply(app, dark, font_scale=100):
+    global _LAST_SCALE
+    _LAST_SCALE = int(font_scale)
     _DARK[0] = bool(dark)
     app.setStyle("Fusion")
     load_fonts()
