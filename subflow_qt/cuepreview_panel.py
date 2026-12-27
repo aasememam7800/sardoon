@@ -301,6 +301,17 @@ class CuePreviewPanel(QtWidgets.QFrame):
                 self.engine.log_exception("saving the preview state failed")
         self._say_summary()
 
+    def _hold_button_widths(self):
+        """الزرار بيحتفظ بعرضه، والنص هو اللي بيتقصّ.
+
+        العربي بوزن 600 أعرض من اللاتيني، وعلى ويندوز السطر بقى أضيق من
+        محتواه: «جرّب تاني» و«اختار» كانوا بيخرجوا من السطر أو بيبقوا مش
+        ظاهرين، فالحالة اللي مفيهاش فيديو ما بقاش ليها زرار. القاعدة نفسها
+        اللي على القايمة: التحكم بيحتفظ بعرضه، واللي بيسيب هو النص.
+        """
+        for control in (self.retry_btn, self.pick_btn):
+            control.setMinimumWidth(control.sizeHint().width())
+
     def _say_summary(self):
         """وسطر ملخّص في الرأس المطوي: الحالة بس، والشرح في التلميح."""
         if self.body.isVisible():
@@ -323,6 +334,7 @@ class CuePreviewPanel(QtWidgets.QFrame):
         self.retry_btn.setVisible(failed)
         self.pick_btn.setVisible(pick)
         self.pick_btn.setToolTip(self._status_text() if pick else "")
+        self._hold_button_widths()
 
     def _failed(self):
         """آخر حالة كانت فشل؟ (أي مفتاح مش معروف لنا معناه فشل)."""
