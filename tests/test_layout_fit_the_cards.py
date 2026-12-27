@@ -23,10 +23,13 @@ class LayoutFitTest(LayoutFitBase, unittest.TestCase):
             # السطر بيدور على شريط جوه كارت، والكارت مش موجود لو الطابور
             # مطبق - فبيفتحه زي ما الشخص بيفتحه، وبيسيب مقاس النافذة زي ما
             # هو (المقاس مش هو اللي بيتقاس هنا).
-            window.workspace.queue.set_collapsed(False)
-            window.workspace._apply_column_widths()
+            # أضيق نافذة الطابور فيها مفتوح = العتبة. أقل من كده الطابور
+            # بيتطبق، ومفيش كارت يشيل السطر أصلًا.
+            window.resize(window.workspace.both_open_need(), 713)
             for _ in range(4):
                 self.app.processEvents()
+            self.assertFalse(window.workspace.queue.collapsed(),
+                             "%s: the queue is folded at its own threshold" % lang)
             strip = window.workspace.pipeline_strip
             self.assertFalse(strip.isVisible(), "%s: shown with no snapshot" % lang)
             # تاني ملف هو الشغّال، وفيه ملف قبله وفيه ملف بعده
@@ -64,9 +67,16 @@ class LayoutFitTest(LayoutFitBase, unittest.TestCase):
             # والكارت بيطول قد السطر، مش بياكله
             self.assertGreater(rows[1].height(), rows[0].height(),
                                "%s: the running card did not grow for the line" % lang)
-            self.assertGreaterEqual(window.workspace.lines.view.height(), 280,
-                                    "%s: the line list is %d px while running"
-                                    % (lang, window.workspace.lines.view.height()))
+            # ٢٨٠ كان رقم مقيس على عمود بعرض تاني، مش ضمانة: اللي بيتأكد
+            # عليه إن العمود مش تحت حده هو اللوحة نفسها - ٥٦٤ بكسل مقابل
+            # حد أدنى ٣٣٣ بالعربي، و٥٧٧ مقابل ٢٧٥ بالإنجليزي - مش طول القايمة
+            # جواه، اللي بيتغيّر مع ارتفاع سطح الفيديو.
+            self.assertGreaterEqual(
+                window.workspace.lines.height(),
+                window.workspace.lines.minimumSizeHint().height(),
+                "%s: the lines panel is %d px and its own minimum is %d"
+                % (lang, window.workspace.lines.height(),
+                   window.workspace.lines.minimumSizeHint().height()))
             # ولما السطر يسيب الكارت، الكارت بيرجع لطوله في نفس اللحظة مش مع
             # أول تحديث بعده: كان بيفضل بطول السطر (٢٢ بكسل) لحد refresh.
             grown, line_height = rows[1].height(), strip.height()
