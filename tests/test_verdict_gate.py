@@ -192,6 +192,7 @@ class TheRunSummaryNamesWhatWasNotCounted(unittest.TestCase):
 
 HEAD = "34c5d8807f5f05012d29bb523316c5e1b99f9f01"
 BASE = "7dd8fe87258b8b79c9e80b0875e59d739bb7fac6"
+OTHER = "11684516eb1e28fd5b4bd7db620d66defad88f0e"
 
 
 class FakeApi(object):
@@ -200,7 +201,10 @@ class FakeApi(object):
     repo = "aasememam7800/sardoon"
 
     def __init__(self, comments):
-        self._comments = comments
+        # A review record the declarations can cite: an independent review is a
+        # comment on the pull request that is itself a record declaring a
+        # reviewer, not just any comment id that happens to exist.
+        self._comments = list(comments) + [comment(_review_record(), 99)]
 
     def pull(self, number):
         # The author, because the independence rule reads it: a record that
@@ -224,6 +228,27 @@ class FakeApi(object):
 
     def issue_comments(self, number):
         return self._comments
+
+
+def _review_record():
+    """A review comment the declarations can cite: a record plus a reviewer's
+    own signature, which is the form that carries a role and an agent identity
+    and not the owner's name."""
+    payload = {
+        # A review of another pull request, cited by the records under test: it
+        # must not itself be a candidate for the pull request being decided.
+        "schema": "subflow.verdict/v1", "pr": 999, "layer": "code",
+        "verdict": "approve", "issuer": "aasememam7800",
+        "issued_at": "2026-12-19T20:00:00Z", "head_sha": OTHER,
+        "base_sha": BASE, "scope": "the independent review this record rests on",
+        "evidence": ["read the change"], "not_tested": ["the windowed layer"],
+        "dual_coverage": {"same_person": False,
+                          "rests_on": "independent review comment 7",
+                          "reviewer": "reviewer-a", "head_sha": HEAD},
+    }
+    return ("<!-- subflow-verdict v1\n%s\n-->\n\nThe independent review of this "
+            "head.\n\n— role: independent-reviewer-B, agent: agent-01REVIEW, "
+            "written by his assistant" % json.dumps(payload))
 
 
 def comment(body, comment_id=7):
@@ -260,7 +285,7 @@ class UnreadableBlocks(unittest.TestCase):
             "base_sha": BASE, "scope": "engine.py", "evidence": ["7/7 checks"],
             "not_tested": [],
             "dual_coverage": {"same_person": False,
-                              "rests_on": "independent review comment 1",
+                              "rests_on": "independent review comment 99",
                               "reviewer": "reviewer-a", "head_sha": HEAD},
         }
         code = signed("<!-- subflow-verdict v1\n%s\n-->" % json.dumps(rec))
@@ -282,7 +307,7 @@ class UnreadableBlocks(unittest.TestCase):
             "base_sha": BASE, "scope": "engine.py", "evidence": ["7/7 checks"],
             "not_tested": [],
             "dual_coverage": {"same_person": False,
-                              "rests_on": "independent review comment 1",
+                              "rests_on": "independent review comment 99",
                               "reviewer": "reviewer-a", "head_sha": HEAD},
         }
         ready = dict(rec, layer="readiness", code_comment_id=1)
@@ -318,7 +343,9 @@ class UnreadableBlocks(unittest.TestCase):
             lands=lambda head, tip: (False, "the head does not contain the current tip"))
         entry = result["layers"]["code"]
         self.assertFalse(entry["passed"])
-        self.assertEqual(1, len(entry["refused"]))
+        # Two: this record, refused for its base, and the review comment the
+        # fixture carries for another pull request, refused for its number.
+        self.assertEqual(2, len(entry["refused"]))
         # An older base is only accepted when the head still lands on the tip
         # as the same tree; here nothing can be fetched, so it is refused
         # rather than assumed.
@@ -495,7 +522,7 @@ def code_record(**overrides):
         "base_sha": BASE, "scope": "engine.py", "evidence": ["7/7 checks"],
         "not_tested": [],
         "dual_coverage": {"same_person": False,
-                          "rests_on": "independent review comment 1",
+                          "rests_on": "independent review comment 99",
                           "reviewer": "reviewer-a", "head_sha": HEAD},
     }
     rec.update(overrides)
@@ -657,7 +684,7 @@ class ARecordHasToSayWhoSaysIt(unittest.TestCase):
             # the declaration cites it: a citation has to name a comment the
             # pull request actually carries.
             "dual_coverage": {"same_person": False,
-                              "rests_on": "independent review comment 7",
+                              "rests_on": "independent review comment 99",
                               "reviewer": "reviewer-a", "head_sha": HEAD},
         }
 

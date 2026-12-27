@@ -554,6 +554,20 @@ def _note_uncounted(entry, layer, refused, chosen, ctx):
                 entry["reason"] = text
 
 
+def reviewer_signature(body):
+    """Does this comment end with a reviewer's own signature?
+
+    The reviewer's form carries a role and an agent identity and not the owner's
+    name: a signature that has to spell the owner's name makes every reviewer's
+    line look like the owner's.
+    """
+    lines = [line.strip() for line in (body or "").splitlines() if line.strip()]
+    if not lines:
+        return False
+    last = lines[-1].lower()
+    return bool(re.search(r"role:\s*\S", last) and re.search(r"agent:\s*\S", last))
+
+
 def _words(text):
     """The lowercased alphanumeric tokens of a string."""
     return set(word for word in re.split(r"[^a-z0-9]+", (text or "").lower())
@@ -617,10 +631,26 @@ def independence_problem(record, ctx):
     known = ctx.get("comment_ids")
     if known is not None:
         cited = set(int(digits) for digits in re.findall(r"\d+", rests))
-        if not (cited & set(known)):
+        found = cited & set(known)
+        if not found:
             return ("the independent review cites no comment on this pull request: "
                     "dual_coverage.rests_on says %r, and a declaration that names "
                     "nothing checkable is not evidence of a review" % rests)
+        # موجود مش كفاية: التعليق لازم يكون مراجعة - توقيع مراجع بالشكل اللي
+        # بيحمل الدور والوكيل - ومش الريكورد ده نفسه. الفرق بين «اسم ظاهر»
+        # و«مراجعة موجودة».
+        by_id = ctx.get("comments_by_id")
+        if by_id is not None:
+            own = ctx.get("comment_id")
+            for number in sorted(found):
+                if own is not None and int(number) == int(own):
+                    return ("the independent review cites itself: dual_coverage.rests_on "
+                            "names comment %s, which is this record" % number)
+                body = (by_id.get(int(number)) or {}).get("body") or ""
+                if not reviewer_signature(body):
+                    return ("the independent review cites a comment that is not a "
+                            "review: comment %s carries no reviewer signature, so it "
+                            "cannot be the review this record rests on" % number)
     if not named:
         return ("the independent review is bound to no head: dual_coverage.head_sha "
                 "is missing, so it cannot be shown to be about %s" % head)
@@ -717,7 +747,9 @@ def evaluate(candidates, ctx):
     # review, and a review of another head is not a review of this one.
     code_layer = result["layers"]["code"]
     if code_layer["passed"] and code_layer["chosen"]:
-        problem = independence_problem(code_layer["chosen"], ctx)
+        problem = independence_problem(
+            code_layer["chosen"],
+            dict(ctx, comment_id=code_layer["chosen"].get("comment_id")))
         if problem:
             code_layer["passed"] = False
             code_layer["refused_by"] = "no_independent_record"

@@ -437,10 +437,33 @@ class IndependenceTests(unittest.TestCase):
         self.assertIn("cites no comment on this pull request",
                       result["layers"]["code"]["reason"])
 
+    def test_a_citation_pointing_at_itself_is_refused(self):
+        result = vr.evaluate(self.code_and_readiness(
+            {"same_person": False, "rests_on": "independent review comment 1",
+             "reviewer": "reviewer-b", "head_sha": HEAD}),
+            ctx(comment_ids={1}, comment_id=1,
+                comments_by_id={1: {"body": "\u2014 role: independent-reviewer-B, "
+                                            "agent: agent-01REVIEW, written by his assistant"}}))
+        self.assertFalse(result["passed"])
+        self.assertIn("cites itself", result["layers"]["code"]["reason"])
+
+    def test_a_citation_pointing_at_a_comment_that_is_not_a_review_is_refused(self):
+        result = vr.evaluate(self.code_and_readiness(
+            {"same_person": False, "rests_on": "independent review comment 5",
+             "reviewer": "reviewer-b", "head_sha": HEAD}),
+            ctx(comment_ids={5}, comment_id=2,
+                comments_by_id={5: {"body": "\u2014 Aasem Emam, written by his assistant"}}))
+        self.assertFalse(result["passed"])
+        self.assertIn("not a review", result["layers"]["code"]["reason"])
+
     def test_a_declared_review_on_this_head_passes(self):
         result = vr.evaluate(self.code_and_readiness(
             {"same_person": False, "rests_on": "independent review comment 7874499946",
-             "reviewer": "reviewer-a", "head_sha": HEAD}), ctx())
+             "reviewer": "reviewer-a", "head_sha": HEAD}),
+            ctx(comment_ids={7874499946}, comment_id=1,
+                comments_by_id={7874499946: {
+                    "body": "\u2014 role: independent-reviewer-B, agent: agent-01REVIEW, "
+                            "written by his assistant"}}))
         self.assertTrue(result["passed"], result["layers"]["code"].get("reason"))
 
 

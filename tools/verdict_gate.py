@@ -454,6 +454,20 @@ def required_contexts(base_sha=None, root=None):
     return names, str(data.get("updated_at") or "")
 
 
+def _validated_block(body):
+    """The comment's first verdict record, validated, or None."""
+    try:
+        blocks = vr.parse_body(body)
+    except Exception:
+        return None
+    for block in blocks:
+        try:
+            return vr.validate(block["record"])
+        except Exception:
+            continue
+    return None
+
+
 def collect(api, number, head_sha, issuers, comments=None, lands=None,
             disjoint=None):
     """The validated, bound decision for one pull request."""
@@ -562,6 +576,14 @@ def collect(api, number, head_sha, issuers, comments=None, lands=None,
         # cite one of them, so "trust me" is not a citation.
         "comment_ids": set(int(comment.get("id")) for comment in comments
                            if comment.get("id")),
+        # What each of those comments actually is, so a citation can be checked
+        # against a review rather than against a comment id that happens to
+        # exist: a record (its validated block) or a comment with no block.
+        "comments_by_id": dict(
+            (int(comment["id"]),
+             {"body": comment.get("body") or "",
+              "author": (comment.get("user") or {}).get("login", "")})
+            for comment in comments if comment.get("id")),
         "comment_at": aware(pull.get("created_at")),
         "issuers": issuers,
         "unreadable": unreadable,
