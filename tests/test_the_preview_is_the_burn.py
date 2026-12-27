@@ -11,7 +11,6 @@
 لـffmpeg في الحالتين.
 """
 import ast
-import inspect
 import io
 import os
 import sys
@@ -107,7 +106,7 @@ class ThePreviewIsTheBurn(unittest.TestCase):
 
     def test_the_panel_preview_is_refused_too(self):
         """ونفس الشيء من النافذة: البوابة مش في مسار واحد بس."""
-        holder = type("Holder", (), {"job": None, "log": lambda text: None})()
+        holder = type("Holder", (), {"job": None, "log": lambda *args, **kwargs: None})()
         with self.assertRaises(RuntimeError) as caught:
             video_clean.BurnTab._run_ffmpeg(holder, True, self.video, self.empty,
                                            self.folder, "", False)
@@ -116,6 +115,37 @@ class ThePreviewIsTheBurn(unittest.TestCase):
                         "the panel preview did not refuse: %r" % str(caught.exception))
         self.assertEqual([], self.calls)
 
+
+    def test_the_panel_runs_the_same_command_as_the_one_burn_path(self):
+        """النافذة بتتنفّذ فعلاً، مش بيتقرأ اسمها في المصدر.
+
+        الحرس القديم كان بيدوّر على `_burn_subs(` جوه نص `_run_ffmpeg` - سؤال
+        عن شكل الكود. حاجتين بيفوتوه: النافذة تنادي `_burn_subs` من غير
+        `preview=preview`، فالپرڤيو بيبقى حرق كامل وكل الاختبارات بتعدّي؛
+        والنافذة تنادي `_burn_subs` وبعدها تبني أمر بتاعها. الاتنين بيتقاسوا
+        هنا بالأمر اللي بيوصل لـffmpeg: واحد، ونفس أمر المسار الواحد.
+        """
+        holder = type("Holder", (), {"job": None, "log": lambda *args, **kwargs: None})()
+        video_clean.BurnTab._run_ffmpeg(holder, True, self.video, self.srt,
+                                        self.folder, "", False)
+        self.assertEqual(1, len(self.calls),
+                         "the panel preview reached ffmpeg %d time(s), not once: the panel is "
+                         "building a command of its own beside the one burn path"
+                         % len(self.calls))
+        panel = self.calls[0]
+        self.calls = []
+        self.burn(self.srt, preview=True)
+        self.assertEqual(1, len(self.calls))
+        direct = self.calls[0]
+        keep = lambda command: [part for part in command[:-1]
+                                if part not in ("-t", "30")]
+        self.assertEqual(keep(panel), keep(direct),
+                         "the panel preview and the one burn path build different commands")
+        self.assertIn("-t", panel,
+                      "the panel preview carries no duration limit, so the preview flag never "
+                      "reached the burn path and the panel burned the whole file")
+        self.assertEqual(panel[panel.index("-t") + 1], "30",
+                         "the panel preview is not limited to its first thirty seconds")
 
     def test_every_helper_is_defined_once(self):
         """التكرار مش بيتشاف بأي اختبار تاني: بايثون بياخد آخر تعريف ويسكت.
@@ -156,9 +186,10 @@ class ThePreviewIsTheBurn(unittest.TestCase):
         builds = [node.lineno for node in ast.walk(tree)
                   if isinstance(node, ast.Call) and getattr(node.func, "id", None) == "BurnTab"]
         self.assertTrue(builds, "nothing constructs the module-level BurnTab")
-        source = inspect.getsource(video_clean.BurnTab._run_ffmpeg)
-        self.assertIn("_burn_subs(", source,
-                      "the BurnTab the module exposes does not delegate to the one burn path")
+        # الاسم في المصدر مايتقاسش هنا: `_burn_subs(` ممكن تكون موجودة والنافذة
+        # تبني أمر بتاعها بعدها، أو تناديها من غير `preview=preview`. اللي
+        # بيتقاس هو الأمر اللي بيوصل لـffmpeg، في
+        # test_the_panel_runs_the_same_command_as_the_one_burn_path.
 
 
 if __name__ == "__main__":
