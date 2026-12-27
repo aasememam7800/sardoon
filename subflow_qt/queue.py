@@ -579,7 +579,12 @@ class QueueRow(QtWidgets.QFrame):
             # الاسم بيتقص وقت الرسم، والشارة بتاخد عرضها من الليّ أوت: الرسم
             # الجاي بيقرا العرض الجديد لوحده.
             self.name.update()
+            # الخط الجديد بيغيّر القياسات، فالأرضيات اللي اتحسبت بالخط القديم
+            # بتتحسب تاني، والتخطيط بيتسأل من جديد - وإلا الزرار بيفضل بالعرض
+            # القديم وminimumSizeHint بيقول الجديد (٤١ مقابل ٤٤ في العربي).
             self._hold_one_ellipsis()
+            self._hold_button_widths()
+            self.name.updateGeometry()
         if self.name.toolTip() != entry.path:
             self.name.setToolTip(entry.path)
         self._set_text(self.meta, self._meta_text())
@@ -1119,11 +1124,16 @@ class QueuePanel(QtWidgets.QWidget):
         self.collapse_btn.setText(tr("queue_expand") if self._collapsed
                                   else tr("queue_collapse"))
         # التحكم بيحتفظ بعرضه والعنوان هو اللي بيتنازل - نفس القاعدة في الصف
-        # وفي الرأس: «افتح» بالعربي ٤٤ مش ٤١.
+        # وفي الرأس: «افتح» بالعربي ٤٤ مش ٤١. والخط بيتغيّر بعد البناء، فالزرار
+        # بيلفّ على نفسه عشان الأرضية تتحسب تاني لما الستايل يديله خطه.
+        for control in (self.collapse_btn, self.start_btn, self.pause_btn,
+                        self.add_btn, self.clear_btn):
+            control.installEventFilter(self)
         for control in (self.collapse_btn, self.start_btn, self.pause_btn,
                         self.add_btn, self.clear_btn):
             control.setMinimumWidth(max(control.sizeHint().width(),
                                         control.minimumSizeHint().width()))
+            control.updateGeometry()
         self.collapse_btn.setToolTip(tr("queue_expand_tip") if self._collapsed
                                      else tr("queue_collapse_tip"))
         if self._collapsed:
@@ -1250,6 +1260,19 @@ class QueuePanel(QtWidgets.QWidget):
         # «مسح الطابور» وهو فاضي مش إجراء: الزرار بيتقفل وبيقول ليه، زي Start.
         self.clear_btn.setEnabled(not busy and bool(files))
         self.clear_btn.setToolTip(tr("queue_clear_tip") if files else tr("queue_clear_empty"))
+
+    def eventFilter(self, watched, event):
+        """الخط بيتغيّر على الزرار نفسه: الأرضية بتتحسب تاني.
+
+        الستايل بيدي الزرار خطه بعد البناء، فالعرض اللي Qt بتحسبه بيطلع ٤٤
+        بعد ما كان ٤١ وقت `retranslate`. من غير ده الزرار بيفضل ٤١
+        وminimumSizeHint بيقول ٤٤ - والليّ أوت مش هيسأل تاني لوحده.
+        """
+        if event.type() == QtCore.QEvent.FontChange:
+            watched.setMinimumWidth(max(watched.sizeHint().width(),
+                                        watched.minimumSizeHint().width()))
+            watched.updateGeometry()
+        return super(QueuePanel, self).eventFilter(watched, event)
 
     def _one_height_in_both_languages(self):
         """سطر الأعداد بنفس المقاس في اللغتين، فالارتفاع واحد."""
