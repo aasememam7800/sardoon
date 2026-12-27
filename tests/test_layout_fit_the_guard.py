@@ -513,18 +513,26 @@ class LayoutFitTest(LayoutFitBase, unittest.TestCase):
         # الوصول الرأسي على الشاشة الصغيرة: قاع لوحة السطور تحت الـviewport
         # عند أول السكرول، وجواه وقريب من حرفه عند آخره. `maximum() > 0`
         # اللي فوق بيقول إن فيه مدى، مش إن التمرير بيوصّل آخر المحتوى.
-        lines_panel = window.workspace.lines
+        # آخر المحتوى اللي بيسكرول: شريط الحرق لما يكون مفتوح، مش لوحة السطور
+        # على طول. اللوحة بتخلص ٢٠٣ بكسل فوق حرف الـviewport لما الشريط مفتوح
+        # تحتها - وده مش تمرير ناقص، ده عنصر تاني بعدها. السطر كان بيقيس
+        # الوصول لعنصر مش آخر حاجة.
+        # `size` على BurnSettings هو كومبو مقاس الخط مش QWidget.size، فالمقاس
+        # بيتاخد بالعرض والارتفاع مش بـ size().
+        end_panel = (window.workspace.burn_panel
+                     if window.workspace.burn_panel.isVisible()
+                     else window.workspace.lines)
         vertical = scroll.verticalScrollBar()
         vertical.setValue(0)
         for _ in range(6):
             self.app.processEvents()
-        start_box = QtCore.QRect(lines_panel.mapTo(port, QtCore.QPoint(0, 0)),
-                                 lines_panel.size())
+        start_box = QtCore.QRect(end_panel.mapTo(port, QtCore.QPoint(0, 0)),
+                                 QtCore.QSize(end_panel.width(), end_panel.height()))
         vertical.setValue(vertical.maximum())
         for _ in range(6):
             self.app.processEvents()
-        end_box = QtCore.QRect(lines_panel.mapTo(port, QtCore.QPoint(0, 0)),
-                               lines_panel.size())
+        end_box = QtCore.QRect(end_panel.mapTo(port, QtCore.QPoint(0, 0)),
+                               QtCore.QSize(end_panel.width(), end_panel.height()))
         self.assertGreater(
             start_box.bottom(), port.height() - 1,
             "the lines panel already ends inside the viewport at the start, so "

@@ -986,16 +986,31 @@ class QueuePanel(QtWidgets.QWidget):
         فيه عناصر مخفية لسبب تاني غير الطي). بنفتح البانل، بنسأل، ونرجّعه.
         """
         if not self.collapsed():
-            return self.minimumSizeHint().width()
+            return max(self.minimumSizeHint().width(), self._summary_text_need())
         if getattr(self, "_asking_open_need", False):
             return self.minimumSizeHint().width()
         self._asking_open_need = True
         try:
             self.set_collapsed(False)
-            return self.minimumSizeHint().width()
+            return max(self.minimumSizeHint().width(), self._summary_text_need())
         finally:
             self.set_collapsed(True)
             self._asking_open_need = False
+
+    def _summary_text_need(self):
+        """سطر الأعداد محتاج عرضه هو، وQt ما بتحسبهوش في الحد الأدنى.
+
+        الليبل ده بيتقصّ (سطر الشريط)، فطلبه في `minimumSizeHint` صفر -
+        والطابور بقى ينزل لعرض أقل من اللي السطر محتاجه، فالسطر اتقصّ عند
+        ٣٥٠ وهو محتاج ٣٨٢. النص موجود في أي حالة (سطر الوضع + الأعداد)،
+        فطلبه بيتقرأ من النص مش من الحالة.
+        """
+        layout = self.summary.layout()
+        margins = layout.contentsMargins()
+        best = 0
+        for line in (self.summary_line, self.summary_mode, self.summary_states):
+            best = max(best, line.fontMetrics().horizontalAdvance(line.text()))
+        return best + margins.left() + margins.right()
 
     def set_collapsed(self, collapsed):
         """الطابور بيتطبق لشريط: الأعداد والتقدّم بيفضلوا، والقايمة بتختفي.
