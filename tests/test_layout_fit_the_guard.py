@@ -297,7 +297,12 @@ class LayoutFitTest(LayoutFitBase, unittest.TestCase):
         original = list(self.theme.FONT_FAMILIES)
         self.addCleanup(lambda: setattr(self.theme, "FONT_FAMILIES", original))
         self.screen()
-        families = ("__default__", "DejaVu Sans", "Liberation Sans", "Carlito")
+        # العيل اللي المنتج بيشحنه بس: Liberation Sans (اللاتيني) وNoto Sans
+        # Arabic (العربي) في theme.FONT_FILES. "DejaVu Sans" و"Carlito" كانوا
+        # في اللفة، والصف كان بيحمر على DejaVu عند العربي ١٢٥٪ - خط المنتج
+        # ما بيشحنهوش، فالفشل كان قياس حاجة مش موجودة، ومحدش بيعرف يفهم منه
+        # حاجة. اللي بيتقاس هنا الحارس على الخط اللي بيتشحن فعلًا.
+        families = ("__default__", "Liberation Sans", "Noto Sans Arabic")
         for family in families:
             self.theme.FONT_FAMILIES = list(original) if family == "__default__" else [family]
             for lang in ("en", "ar"):
