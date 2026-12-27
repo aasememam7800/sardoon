@@ -162,6 +162,9 @@ class CuePreviewPanel(QtWidgets.QFrame):
         # كان بيفضل بلغة قديمة بعد تغيير لغة الواجهة.
         self._last_status = None
         self._frame_times = None
+        # الحالة مملوكة للبانل: `body.isVisible()` مش هي «مفتوح» - بترجّع
+        # False قبل ما البانل يظهر، فالسطر الملخّص بيقراها غلط في أول رسمة.
+        self._opened = False
         self.runner = TaskRunner(self)
         self.runner.result.connect(self._on_frames)
         self.runner.failed.connect(self._on_failed)
@@ -286,6 +289,11 @@ class CuePreviewPanel(QtWidgets.QFrame):
     def set_open(self, opened, remember=True):
         """فتح/طوي المعاينة، والاختيار بيتحفظ في الإعدادات."""
         opened = bool(opened)
+        # الحالة مملوكة للبانل، مش للودجت: `body.isVisible()` بترجّع False
+        # قبل ما البانل يظهر أصلًا، فالسطر الملخّص كان بيقرا «مفتوح» وبيخفي
+        # «جرّب تاني» و«اختار» في أول رسمة للنافذة - وده مش عيب تست، ده
+        # كنترول بيختفي لحظة الافتتاح.
+        self._opened = opened
         self.body.setVisible(opened)
         self.header_btn.setChecked(opened)
         self.header_btn.set_chevron(self._chevron(opened))
@@ -314,7 +322,7 @@ class CuePreviewPanel(QtWidgets.QFrame):
 
     def _say_summary(self):
         """وسطر ملخّص في الرأس المطوي: الحالة بس، والشرح في التلميح."""
-        if self.body.isVisible():
+        if self._opened:
             self.summary.setText("")
             self.summary.setToolTip("")
             self.retry_btn.hide()
