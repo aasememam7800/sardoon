@@ -99,7 +99,7 @@ EXPLICIT_SKIPS = {
     "AQuietCommandThatIsWorkingIsNotAHang.test_the_reading_moves_with_real_work":
         "POSIX /proc only; the Windows sampler is proved by this file on the "
         "Windows job",
-    "tests/test_layout_fit.py::LayoutFitTest.test_the_opening_size_fits_the_screen":
+    "tests/test_layout_fit_the_controls.py::LayoutFitTest.test_the_opening_size_fits_the_screen":
         "the offscreen screen is a virtual 800x800, not a product screen; the fit "
         "is checked on the real-display job, which runs the same file",
     # The Explorer registration writes HKCU on Windows and refuses everywhere
