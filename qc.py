@@ -676,7 +676,17 @@ def model_speech_seconds(model, path, start, end, ffmpeg=None):
         remove_slice_folder(folder)
 
 
-def spans_its_text_cannot_fill(rows, family=None):
+HOLD_ALLOWANCE = 0.5
+"""أقصى مدة يسمح بيها الكارت بعد آخر كلمة فيه.
+
+الكارت اللي كلماته خلصت عند ٢.٥ ومداه ٥ بيسيب الشاشة أربع ثواني ونص مفيهاش
+حاجة تتقري - وده مش مدى كلام، ده مدى مفتوح. النص لوحده ما يقدرش يقول كده:
+«نعم» في ٥ ثواني ممكن تكون وقفة شرعية. أوقات الكلمات هي اللي بتقول، والفحص
+كان بيقيس على السقف بدل عليها فكان ساكت عن الحالة العادية.
+"""
+
+
+def spans_its_text_cannot_fill(rows, family=None, word_spans=None):
     """الكروت اللي مداها أطول من اللي نصّها يقدر يملاه، بسقف كارت واحد.
 
     المدى الطويل اللي جوّه كلمة واحدة مش مدى كلام: محاذاة الموديل جوّه قطعة
@@ -694,10 +704,23 @@ def spans_its_text_cannot_fill(rows, family=None):
     for index, (start, end, text) in enumerate(rows):
         span = float(end) - float(start)
         needed = max(floor, subtitles.text_length(text) / cps)
+        words = None
+        if word_spans is not None and index < len(word_spans):
+            words = list(word_spans[index] or [])
+        if words:
+            # أوقات الكلمات هي الدليل لما تكون موجودة: الكارت مش المفروض يفضل
+            # على الشاشة بعد آخر كلمة فيه أكتر من السماحية.
+            last_word_end = max(float(_end) for _start, _end in words)
+            if span > (last_word_end - float(start)) + HOLD_ALLOWANCE + 1e-6:
+                out.append({"index": index, "start": float(start), "end": float(end),
+                            "seconds": round(span, 3),
+                            "needed": round(max(0.0, last_word_end - float(start)), 3),
+                            "text": text, "why": "words_end_early"})
+            continue
         if span > needed + cap + 1e-6:
             out.append({"index": index, "start": float(start), "end": float(end),
                         "seconds": round(span, 3), "needed": round(needed, 3),
-                        "text": text})
+                        "text": text, "why": "past_the_cap"})
     return out
 
 
