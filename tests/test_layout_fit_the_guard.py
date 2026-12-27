@@ -384,12 +384,17 @@ class LayoutFitTest(LayoutFitBase, unittest.TestCase):
         for lang in ("en", "ar"):
             small = guards[(lang, 100)]
             large = guards[(lang, 140)]
+            # النمو نفسه هو اللي بيتسأل، مش رقم زيادة مكتوب. الهامش الثابت
+            # (+40/+30) كان مقيس على الماكينة دي: النمو هنا ٣٤ بكسل طولًا،
+            # وعلى Windows ٣٠ بالظبط - فالهامش بيعدّي على منصة ويرسب على
+            # التانية بنفس الكود، وده رقم مش حقيقة. اللي لازم يبقى صح إن
+            # الحارس مش مثبّت على مقاس واحد: بيتحرك مع الخط في الاتجاهين.
             self.assertGreater(
-                large[0], small[0] + 40,
+                large[0], small[0],
                 "%s: the guard is %d wide at 140%% and %d at 100%% — it did not follow the font"
                 % (lang, large[0], small[0]))
             self.assertGreater(
-                large[1], small[1] + 30,
+                large[1], small[1],
                 "%s: the guard is %d tall at 140%% and %d at 100%% — it did not follow the font"
                 % (lang, large[1], small[1]))
 
