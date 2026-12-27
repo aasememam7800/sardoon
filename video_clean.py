@@ -1716,14 +1716,17 @@ def keep_work_for_retry(work):
             diag.swallowed()
 
 
-def translated_output_name(name, target, offenders=0):
+def translated_output_name(name, target, offenders=0, verdict=""):
     """اسم ملف الترجمة بيوصف الصفوف اللي جواه.
 
     الملف المترجم كان بياخد اسم التفريغ وبس، فملف فيه كارت مداه أطول من نصه
     كان بيبان ناتج نضيف. العلامة دي بتتقال في الاسم نفسه، زي `.partial` في
     التفريغ، عشان اللي بيقرا الفولدر يعرف من غير ما يفتح الملف.
     """
-    return "%s_%s%s.srt" % (name, target, ".flagged" if offenders else "")
+    # والحكم على التغطية بيدخل الاسم زي `.partial` في التفريغ: ملف الترجمة اللي
+    # صفوفه وقفت بدري مش ناتج نضيف، والاسم هو اللي بيقراه الشخص في الفولدر.
+    partial = ".partial" if str(verdict or "") in ("truncated", "unknown") else ""
+    return "%s_%s%s%s.srt" % (name, target, ".flagged" if offenders else "", partial)
 
 
 @contextlib.contextmanager
@@ -5036,6 +5039,15 @@ class App:
                                               subtitles.family_for(target))
                     # الفحص على اللي بيتكتب، مش على اللي جه قبله: صفوف الترجمة
                     # هي المخرج اللي المستخدم هياخده، ومحدش فحصها قبل كده.
+                    # والاكتمال بيتسأل على الصفوف اللي بتتكتب، مش على اللي جت
+                    # قبلها: ترجمة بتسيب سطور بتغطي أقل من الوسائط، والاسم
+                    # لازم يقول كده. المدة من تقرير الثقة اللي جنب التفريغ.
+                    translated_tail = qc.transcription_completeness(
+                        result, tail.get("duration") or 0)
+                    if translated_tail.get("verdict") in ("truncated", "unknown"):
+                        log("Translated file covers %.0f%% of the media (%s)"
+                            % (100.0 * float(translated_tail.get("coverage") or 0),
+                               translated_tail.get("verdict")))
                     unfillable = qc.spans_its_text_cannot_fill(
                         result, subtitles.family_for(target))
                     for item in unfillable:
@@ -5044,7 +5056,9 @@ class App:
                                item.get("why", "")))
                     name = os.path.splitext(os.path.basename(srt_path))[0]
                     translated = unique_path(os.path.join(
-                        OUT_DIR, translated_output_name(name, target, len(unfillable))))
+                        OUT_DIR, translated_output_name(
+                            name, target, len(unfillable),
+                            verdict=translated_tail.get("verdict") or "")))
                     subtitles.write_srt(translated, result)
                     srt_path = translated
                     log("Saved: " + translated)
