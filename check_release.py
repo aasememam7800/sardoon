@@ -77,15 +77,25 @@ def rule_compile():
 
 def rule_version():
     app = re.search(r'APP_VERSION\s*=\s*"([^"]+)"', read("video_clean.py"))
-    boot = re.search(r'APP_VERSION\s*=\s*"([^"]+)"', read("bootstrap.py"))
-    if not app or not boot:
-        bad("3 version present", "APP_VERSION not found")
+    if not app:
+        bad("3 version present", "APP_VERSION not found in video_clean.py")
         return None
     version = app.group(1)
-    if app.group(1) != boot.group(1):
-        bad("3 version matches", "video_clean=%s bootstrap=%s" % (app.group(1), boot.group(1)))
-    else:
+    boot_source = read("bootstrap.py")
+    boot = re.search(r'APP_VERSION\s*=\s*"([^"]+)"', boot_source)
+    if boot:
+        if boot.group(1) != version:
+            bad("3 version matches", "video_clean=%s bootstrap=%s" % (boot.group(1), version))
+            return None
         ok("3 version matches", version)
+    elif "app_version()" in boot_source and "video_clean.py" in boot_source:
+        # bootstrap runs before the packages are installed, so it cannot import
+        # video_clean; it reads the constant out of the file instead of keeping
+        # a second copy that can drift.
+        ok("3 version matches", version + " (read from video_clean.py)")
+    else:
+        bad("3 version present", "APP_VERSION not found in bootstrap.py and it does not read it")
+        return None
     rule_version_identity(version)
     return version
 
@@ -118,6 +128,7 @@ def rule_version_identity(app_version):
            % (app_version, engine.group(1), ui.group(1)))
 
 
+VERSION_IN_HEADER = re.compile(r"\bv(\d+\.\d+\.\d+)\b")
 README_FILE = re.compile(r"[A-Za-z0-9_][A-Za-z0-9_.-]*\.(?:exe|bat|zip|vbs)")
 README_INSTALLER = re.compile(r"[A-Za-z0-9_-]*[Ss]etup[A-Za-z0-9_.-]*\.exe")
 
@@ -136,8 +147,13 @@ def rule_readme(version):
     present = [name for name in named if os.path.exists(os.path.join(HERE, name))]
 
     problems = []
-    if version not in header:
-        problems.append("header does not name %s" % version)
+    # The header may name the version or name none: a number typed into prose
+    # went stale once already (title said one version, body another), so the
+    # readme is allowed to leave the number to the program. What it may not do
+    # is name a version that is not this build's.
+    typed = VERSION_IN_HEADER.search(header)
+    if typed and typed.group(1) != version:
+        problems.append("header names %s, this build is %s" % (typed.group(1), version))
     if not present:
         problems.append("names no file that is in the package")
     if problems:
@@ -416,7 +432,7 @@ def license_problems(root=HERE):
     for row in COLLECT_ALL_ROWS:
         if row.lower() not in inventory.lower():
             problems.append("THIRD_PARTY_LICENSES.md lacks row: %s" % row)
-    for spec in ("subflow.spec", "subflow_qt.spec"):
+    for spec in (brand.PRODUCT_NAME + ".spec",):
         body = text(spec)
         for needle in ('"LICENSE"', '"README.txt"', "licenses", "ffmpeg.json",
                        "THIRD_PARTY_LICENSES.md"):
@@ -731,7 +747,7 @@ def rule_stamp():
             "tools/version_stamp.py cannot be imported: %s" % error)
         return
     problems = []
-    for name in ("subflow_qt.spec", "subflow.spec"):
+    for name in (brand.PRODUCT_NAME + ".spec",):
         path = os.path.join(HERE, name)
         if not os.path.exists(path):
             problems.append("%s is missing" % name)
@@ -751,7 +767,7 @@ def rule_stamp():
     if problems:
         bad("17 exe version stamp", "; ".join(problems))
     else:
-        ok("17 exe version stamp", "both specs, from APP_VERSION %s" % version)
+        ok("17 exe version stamp", "the spec, from APP_VERSION %s" % version)
 
 
 def run_rules():

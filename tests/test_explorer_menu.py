@@ -379,7 +379,7 @@ class InstallersAgree(unittest.TestCase):
             self.assertIn("explorer_menu.py", handle.read().split())
 
     def test_both_windows_installers_register_and_unregister(self):
-        for name in ("installer.nsi", "installer_qt.nsi"):
+        for name in ("installer.nsi",):
             text = _read(name)
             self.assertIn("--register-shell", text, name)
             self.assertIn("--unregister-shell", text, name)
@@ -392,7 +392,7 @@ class InstallersAgree(unittest.TestCase):
 
     def test_the_qt_installers_name_the_key_they_own(self):
         # الاسم الصريح مش بس اسم الـexe: لو الـexe اتغيّر، الملكية تفضل هي هي
-        for name in ("installer_qt.nsi", "installer_qt.iss"):
+        for name in ("installer_qt.iss",):
             text = _read(name)
             self.assertIn("--register-shell --product subflow4", text, name)
             self.assertIn("--unregister-shell --product subflow4", text, name)

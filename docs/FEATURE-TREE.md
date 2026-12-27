@@ -1,4 +1,4 @@
-# SubFlow: the feature tree
+# Sardoon: the feature tree
 
 Read against main at `7b2d058` on 18 December 2026. That is the only line in this file that expires. Everything below is a capability, a decision or open work, and none of it is a status readout.
 
