@@ -841,6 +841,13 @@ class MainWindow(QtWidgets.QMainWindow):
     def set_language(self, code):
         code = "en" if str(code).startswith("en") else "ar"
         i18n.set_language(code)
+        # أزرار الحوارات القياسية بترجمتها Qt، فلازم تتبدّل مع اللغة زي أي
+        # نص تاني - وإلا الواجهة عربي والأزرار إنجليزي.
+        try:
+            from subflow_qt import qtstrings
+            qtstrings.install(QtWidgets.QApplication.instance(), code)
+        except Exception:
+            pass
         self.settings["ui_language"] = code
         self.apply_direction()
         self.retranslate()
