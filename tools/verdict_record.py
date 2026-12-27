@@ -136,7 +136,11 @@ def parse_body(body):
 # comment signed by someone else is a record about that person, not by the
 # issuer, and it is refused with both names rather than quietly accepted.
 SIGNATURE_PHRASE = "written by his assistant"
-ISSUER_NAMES = {"aasememam7800": ("Aasem Emam",)}
+# The second entry is an independent reviewer: a bot account created on 27 December 2026, not
+# a person, trialled before any rule depends on it. It is on the list so its records can bind;
+# nothing requires a second issuer yet, and the independence predicate is unchanged.
+ISSUER_NAMES = {"aasememam7800": ("Aasem Emam",),
+                "subflow-review-bot": ("Sardoon Review Bot",)}
 
 
 def prose_of(body):
