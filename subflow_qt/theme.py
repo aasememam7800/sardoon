@@ -576,6 +576,27 @@ def line_box(px):
     return max(1, int(round(px * LINE_BOX)))
 
 
+# الهامش الرأسي جوه صف: ٤ فوق و٤ تحت النص.
+ROW_PADDING = 4
+
+
+def row_height(font):
+    """ارتفاع الصف اللي بيشيل النص: أطول خط مشحون، مش اللاتيني.
+
+    صف واحد بيشيل عربي وإنجليزي، فطوله من أطول الخطين: Noto Sans Arabic
+    عند ١٤ نقطة ٤٠ بكسل واللاتيني ٢١، والصف ٤٤ - والإنجليزي بياخد ٤٤ لنفس
+    السبب. نفس قاعدة شريط الحرق: ارتفاع واحد للغتين، اللي بيحدده الأطول.
+    الرقم مشتق من الخط نفسه، فلو الخط اتغيّر الرقم بيتغيّر معاه.
+    """
+    tallest = 0
+    for family in FONT_FAMILIES:
+        probe = QtGui.QFont(font)
+        probe.setFamily(family)
+        probe.setFamilies([family])
+        tallest = max(tallest, QtGui.QFontMetrics(probe).height())
+    return tallest + ROW_PADDING
+
+
 def stepped_px(px):
     """المقاس بعد درجة العربي، بغض النظر عن اللغة الحالية.
 

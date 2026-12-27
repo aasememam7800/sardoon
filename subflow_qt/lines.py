@@ -629,7 +629,13 @@ class LinesPanel(QtWidgets.QWidget):
         # تتنازل: هي معاينة مش المحرر نفسه، وبترجع أول ما المكان يكفي.
         height = self.height()
         if self.preview is not None:
-            self.preview.setVisible(height >= 560)
+            # المعاينة بتختفي لما المكان ما يكفيش الاتنين، مش عند رقم ثابت:
+            # ٥٦٠ كانت بالإنجليزي، والعربي رأسُه وصفوفه أطول فالمعاينة كانت
+            # بتختفي عنده وهو لسه فيه مكان - و«جرّب تاني» بتاع الفشل جواها،
+            # فالفشل بقى من غير زرار في العربي.
+            room = self.view.minimumSizeHint().height() if self.view is not None else 0
+            self.preview.setVisible(
+                height - room >= self.preview.minimumSizeHint().height())
         # الشريط السفلي (أسلوب الحرق) بياكل الارتفاع: القايمة مش بتتنازل،
         # والكتل الأقل قيمة هي اللي بتختفي بالترتيب ده.
         if self.strip is not None:

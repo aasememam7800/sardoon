@@ -87,7 +87,8 @@ class ThePreflightTableScrolls(WorkspaceFixture, unittest.TestCase):
         dialog = PreflightDialog(window.batch, window)
         self.addCleanup(dialog.deleteLater)
         table = dialog.table
-        needed = table.fontMetrics().height() + 14
+        from subflow_qt import theme
+        needed = theme.row_height(table.font())
         self.assertEqual(max(30, needed),
                          table.verticalHeader().defaultSectionSize(),
                          "the row height is not following the font: the font needs "

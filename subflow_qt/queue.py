@@ -82,19 +82,16 @@ class ElidedLabel(QtWidgets.QLabel):
         self.setTextFormat(QtCore.Qt.PlainText)
 
     def minimumSizeHint(self):
-        """أقل عرض للّيبل: عرضه مقصوص، مش عرض النص ومش صفر.
+        """أقل عرض للّيبل صفر: النص بيترسم مقصوص، فالليبل ما بيطلبش عرض.
 
-        النص بيترسم مقصوص، فطوله الكامل مقاس مفضّل مش حد أدنى - لو دخل في
-        الحد الأدنى، صف فيه اسم طويل بيطلب عمود أوسع من اللي محتاجه فعلًا،
-        والعمود بياخد العرض من البانل اللي جنبه. وصفر كمان غلط: الصف يتعصر
-        لحد ما يبقى من غير اسم خالص، وده بيعدّي الاختبارات وبقى أسوأ في
-        الاستخدام. فالحد الأدنى هو اللي بيتعرف بيه: القص + حرف أو اتنين،
-        ومش دالة في اللي النص بيقوله.
+        ده مش نفس سؤال «قد إيه عمود يستاهل يبقى عريض». الصف نفسه لازم يقدر
+        يبقى أضيق من اسمه، وإلا القص ما بيتنفذش أصلًا - صفٌّ بيرفض ينعصر
+        بيرفض يقصّ. اللي بيتعرف بيه الاسم (القص + حرف أو اتنين) بيتحسب في
+        مكان واحد: `QueueRow.name_floor`، واللي بيستهلكه هو طلب البانل.
+        كميتين، ومستهلكين مختلفين، ومحدة مش هي التانية.
         """
         hint = super(ElidedLabel, self).minimumSizeHint()
-        metrics = self.fontMetrics()
-        room = metrics.horizontalAdvance("…") + metrics.averageCharWidth() * 2
-        return QtCore.QSize(room, hint.height())
+        return QtCore.QSize(0, hint.height())
 
     def drawn_text(self):
         """النص اللي بيترسم فعلًا بالعرض الحالي.
@@ -453,6 +450,7 @@ class QueueRow(QtWidgets.QFrame):
         actions.setSpacing(2)
         for widget in (self.retry, self.redo, self.log_btn, self.expand_btn):
             actions.addWidget(widget, 0, QtCore.Qt.AlignTop)
+        self._hold_button_widths()
         actions.addStretch(1)
         side.addLayout(actions)
         side.addStretch(1)
@@ -540,6 +538,8 @@ class QueueRow(QtWidgets.QFrame):
             self._fill_texts()
         finally:
             self._in_texts = False
+        # النص بيتغيّر مع الحالة ومع اللغة، وعرض الزرار يتغيّر معاه.
+        self._hold_button_widths()
 
     def _fill_texts(self):
         entry = self.entry
@@ -746,6 +746,25 @@ class QueueRow(QtWidgets.QFrame):
         if row:
             side += 2 + row
         return max(text, side) + 8          # هوامش الجسم 4 فوق و4 تحت
+
+    def name_floor(self):
+        """أقل عرض يستاهل يتقال عليه اسم: القص + حرف أو اتنين.
+
+        مش طول النص (الصف بيطلب عمود أوسع من محتاجه)، ومش صفر (الصف يبقى من
+        غير اسم خالص). ده رقم البانل، مش رقم الصف.
+        """
+        metrics = self.name.fontMetrics()
+        return metrics.horizontalAdvance("…") + metrics.averageCharWidth() * 2
+
+    def _hold_button_widths(self):
+        """الزرار بيحتفظ بعرضه، والاسم هو اللي بيتقصّ.
+
+        «افتح» بالعربي كان بياخد ٤١ بكسل وطلبه ٤٤، لأن التخطيط بيوزّع النقص
+        على الكل بالتساوي. التحكم مش نص: عرضه اللي محتاجه مش قابل للتفاوض،
+        واللي بيسيب هو اللي بيترسم مقصوص أصلًا.
+        """
+        for widget in (self.retry, self.redo, self.log_btn, self.expand_btn):
+            widget.setMinimumWidth(widget.sizeHint().width())
 
     def _apply_height(self):
         # أقل ارتفاع لكل ليبل = سطر بارتفاع خطه الحالي. من غير كده الليّ أوت
@@ -1025,7 +1044,10 @@ class QueuePanel(QtWidgets.QWidget):
         """
         best = 0
         for row in self.rows:
-            best = max(best, row.minimumSizeHint().width())
+            # الصف بيطلب الهيكل بس (الزرار والشارة)، والاسم بيضيف أرضيته هنا:
+            # العمود ما يبقاش أضيق من إن الشخص يشوف اسم، والصف نفسه يقدر
+            # ينعصر أقل من كده ويقص.
+            best = max(best, row.minimumSizeHint().width() + row.name_floor())
         if not best:
             return 0
         root = self.layout().contentsMargins()
