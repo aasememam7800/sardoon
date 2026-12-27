@@ -344,6 +344,10 @@ class CuePreviewPanel(QtWidgets.QFrame):
         self.pick_btn.setToolTip(self._status_text() if pick else "")
         self._hold_button_widths()
 
+    def shows_a_failure(self):
+        """فيه فشل معروض دلوقتي؟ الفشل ما بيتخبّاش مع البانل."""
+        return bool(self._failed())
+
     def _failed(self):
         """آخر حالة كانت فشل؟ (أي مفتاح مش معروف لنا معناه فشل)."""
         key = str(getattr(self._last_status, "key", "") or "")

@@ -1,13 +1,18 @@
 # -*- coding: utf-8 -*-
 """A verdict is not decided while the head's checks are still running.
 
-What happened, on a real pull request tonight: both verdict layers completed
-success while one test shard was still running, and that shard failed two and a
-half minutes later. The merge was one click away from being taken on a set of
-checks that was not finished. A gate that can decide on an incomplete set is
-worse than no gate, because everything else trusts it.
+The rule is about a set of checks that is not finished, not about any one
+incident: a decision taken while the head's checks are still running is a
+decision on evidence that does not exist yet, and a gate that can decide on an
+incomplete set is worse than no gate, because everything else trusts it.
 
-Two rules come out of that, and this file holds both:
+An earlier version of this paragraph told the story of #620 as the reason. That
+story was withdrawn: the shard was not running when the verdict was signed - it
+had concluded successfully a minute and forty-four seconds earlier - and the
+failure afterwards was on the merge commit, not the head. The rules below do not
+depend on that incident and are stated without it.
+
+Two rules, and this file holds both:
 
 - the decision waits: while any check on the head is still running, the
   readiness layer does not pass, and its reason names what it is waiting for;

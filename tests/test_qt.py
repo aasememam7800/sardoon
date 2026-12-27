@@ -730,6 +730,9 @@ class WorkspaceFixture:
         from subflow_qt import theme
         cls.i18n, cls.theme = i18n, theme
         cls.app = QtWidgets.QApplication.instance() or QtWidgets.QApplication([])
+        # الخط بقى في المنتج نفسه: theme.FONT_FILES بيحمّل Liberation Sans
+        # وأول عيلة في FONT_FAMILIES. فالاختبارات بتقيس نفس اللي التطبيق
+        # بيرسمه، من غير تثبيت خاص بالاختبارات.
         i18n.load()
 
     def files(self, *names):
