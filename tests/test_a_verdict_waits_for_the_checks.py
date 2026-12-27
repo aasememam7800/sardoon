@@ -47,6 +47,11 @@ def record(layer, comment_id):
         "base_sha": BASE, "tested_merge_sha": TRIAL,
         "scope": "the guards bundle", "evidence": ["129 tests pass"],
         "not_tested": ["Windows"],
+        # A record rests on an independent review by declaring it, because every
+        # record is posted from one shared account by his choice.
+        "dual_coverage": {"same_person": False,
+                          "rests_on": "independent review comment 7874499946",
+                          "reviewer": "reviewer-a", "head_sha": HEAD},
     }
     if layer == "readiness":
         payload["code_comment_id"] = 1
