@@ -64,7 +64,7 @@ ROLE_SCALE = {
     "file_name":  (13, 600, 14, 600),
     "meta":       (13, 400, 14, 400),
     "caption":    (13, 400, 13, 400),
-    "mono":       (13, 400, 13, 400),
+    "mono":       (13, 400, 14, 400),
 }
 ARABIC = "ar"
 
@@ -417,7 +417,7 @@ ROLE_OF = {
     "QLabel#Brand": "brand",
     "QLabel#BurnLabel": "meta",
     "QLabel#DetailMeta": "meta",
-    "QLabel#DetailTitle": "body",
+    "QLabel#DetailTitle": "button",
     "QLabel#ExportCount": "meta",
     "QLabel#ExportPath": "meta",
     "QLabel#H1": "h1",
@@ -434,7 +434,7 @@ ROLE_OF = {
     "QLabel#QueueName": "file_name",
     "QLabel#QueueReason": "meta",
     "QLabel#StageLine": "meta",
-    "QLabel#StageTitle": "caption",
+    "QLabel#StageTitle": "file_name",
     "QLabel#Status": "body",
     "QLabel#StatusText": "meta",
     "QLabel#SummaryLine": "meta",
@@ -447,17 +447,17 @@ ROLE_OF = {
     "QLineEdit#TimeField": "meta",
     "QPlainTextEdit": "mono",
     "QPushButton#Danger": "button",
-    "QPushButton#FilterChip": "caption",
-    "QPushButton#HeaderChip": "caption",
-    "QPushButton#Mini": "caption",
-    "QPushButton#ModeChip": "caption",
+    "QPushButton#FilterChip": "meta",
+    "QPushButton#HeaderChip": "meta",
+    "QPushButton#Mini": "meta",
+    "QPushButton#ModeChip": "meta",
     "QPushButton#Nav": "button",
     "QPushButton#PlayButton": "button",
     "QPushButton#Primary": "button",
     "QPushButton#PrimaryBlue": "button",
-    "QPushButton#Toggle": "caption",
+    "QPushButton#Toggle": "meta",
     "QTableWidget#PreflightTable": "meta",
-    "QToolButton#Mini": "caption",
+    "QToolButton#Mini": "meta",
 }
 
 # المقاس اللي الواجهة اتبنت عليه آخر مرة: الأهداف المثبّتة على العناصر

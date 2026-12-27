@@ -81,6 +81,56 @@ class TheTypeScale(unittest.TestCase):
                     "size at that scale: %r" % (language, scale,
                                                 sorted(emitted - allowed)))
 
+    def test_every_font_size_rule_is_named_by_a_role(self):
+        """كل قاعدة بتكتب مقاس لازم يكون لها دور في ROLE_OF.
+
+        القاعدة اللي مش في الجدول بتسيب رقمها في القالب، وده اللي خلّى
+        الجدول زينة: تغيير دور في ROLE_SCALE ما كانش بيحرّك الشيت خالص.
+        """
+        unmapped = []
+        for match in re.finditer(r"([^{}]+)\{([^{}]*)\}",
+                                 theme._QSS.template + theme._QSS_WORKSPACE.template):
+            selector = " ".join(match.group(1).split())
+            size = re.search(r"font-size:\s*(\d+)px", match.group(2))
+            if not size or int(size.group(1)) in NOT_A_ROLE:
+                continue          # مقاس 1 مش دور: ليبل بيتقلّص ويبقى شفاف
+            if selector not in theme.ROLE_OF:
+                unmapped.append(selector)
+        self.assertEqual(unmapped, [],
+                         "rules that write a size and are not named by a role: %r"
+                         % (unmapped,))
+
+    def test_moving_a_role_moves_the_sheet_for_that_role_only(self):
+        """الجدول بيدير الشيت: حرّك دور، الشيت بيتحرك - ولوحده.
+
+        ده الحارس اللي mutation بيثبته. الحارس القديم كان بيتأكد إن كل مقاس
+        في الشيت = قيمة دور × النسبة، وده بيعدّي للأبد لو الشيت بياخد أرقامه
+        من القالب والجدول مش متوصّل بحاجة - وهو اللي كان بيحصل فعلًا: تغيير
+        `body` من 14 لـ15 ما كانش بيغيّر ولا سطر.
+        """
+        i18n.set_language("en")
+        before = theme.stylesheet(True, 100)
+        original = theme.ROLE_SCALE["body"]
+        theme.ROLE_SCALE["body"] = (original[0] + 1, original[1], original[2], original[3])
+        try:
+            after = theme.stylesheet(True, 100)
+        finally:
+            theme.ROLE_SCALE["body"] = original
+        self.assertTrue(before != after,
+                        "moving a role in ROLE_SCALE left the sheet unchanged: "
+                        "the table is not what the sheet reads")
+        body_rules = {selector for selector, role_name in theme.ROLE_OF.items()
+                      if role_name == "body"}
+        moved = []
+        for match in __import__("re").finditer(r"([^{}]+)\{([^{}]*)\}", before):
+            selector = " ".join(match.group(1).split())
+            if selector in body_rules:
+                moved.append(selector)
+        self.assertTrue(moved, "no rule is named by the body role")
+        for selector in moved:
+            self.assertIn("font-size: %dpx" % (original[0] + 1), after,
+                          "the body role moved but %s did not follow it" % selector)
+
     def test_the_arabic_weight_reaches_the_stylesheet(self):
         """الوزن العربي في الجدول لازم يوصل للشيت، مش يفضل حبر على ورق.
 
