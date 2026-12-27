@@ -73,7 +73,7 @@ carry both, or two blocks (one per layer).
 | `scope` | yes | what the verdict covers |
 | `evidence` | yes | what was seen firsthand, non-empty |
 | `not_tested` | yes | what it does not cover, may be `[]` |
-| `dual_coverage` | no | `{"same_person": true, "rests_on": "..."}` |
+| `dual_coverage` | no | `{"same_person": true, "rests_on": "...", "reviewer": "...", "head_sha": "..."}` - the independent review the record rests on |
 | `attestation` | no | `{"channel": "...", "ref": "...", "at": "..."}` for a trusted-channel confirmation |
 | `code_comment_id` | readiness only | the comment id of the code record this readiness verdict rests on |
 | `notes` | no | free text for people |
@@ -498,6 +498,17 @@ decide. This document records the state of the platform, not the decision:
 - The repository has exactly one collaborator with write access.
 - The gate reports `same-person dual coverage` whenever both layers resolve to
   one login, and counts it as **one** reviewer, never two.
+- **Independence is declared by the record, not inferred from the account.**
+  Every record here is posted from one shared account by Aasem's choice, so the
+  posting account cannot say whether a change was reviewed independently. The
+  record says instead: `dual_coverage.rests_on` cites the review,
+  `dual_coverage.reviewer` names who gave it, and `dual_coverage.head_sha` names
+  the head it read. The code layer is refused, with the reason named, when the
+  declaration is missing ("no independent record on this head"), when it is
+  bound to another head, or when it names the author of the branch under review.
+  The issuer is never used to make this pass: `same_person_dual` stays reported
+  and is not what decides it.
+
 - A `dual_coverage` block with `same_person: true` must cite the extra review it
   rests on (`rests_on`), and is still never counted as two.
 - An `attestation` block lets a verdict cite a trusted-channel message by
