@@ -215,7 +215,13 @@ jobs:
           # head produces the head's own tree, and both questions are answered
           # in git, not inferred from the API. A shallow clone answers neither.
           fetch-depth: 0
+          # The checkout carries exactly what the gate imports, and nothing
+          # else. `brand.py` is here because verdict_record.py reads the product
+          # name from it rather than writing the name as text: without it the
+          # gate dies on ImportError before it can decide anything, and both
+          # layers publish an empty decision as a failure.
           sparse-checkout: |
+            brand.py
             tools/verdict_record.py
             tools/verdict_gate.py
             .github/verdict-issuers.txt

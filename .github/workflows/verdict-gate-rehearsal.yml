@@ -85,6 +85,7 @@ jobs:
           sparse-checkout: |
             tools/verdict_record.py
             tools/verdict_gate.py
+            brand.py
             .github/verdict-issuers.txt
             .github/ruleset-baseline.json
             docs/review-chain.md
