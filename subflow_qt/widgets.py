@@ -423,9 +423,18 @@ class _WidthKeeper(QtCore.QObject):
         control.setMinimumWidth(max(control.sizeHint().width(),
                                     control.minimumSizeHint().width()))
         control.updateGeometry()
+        # الحد الأدنى الجديد ما بيعملش تخطيط لوحده: الليّ أوت الأب بيحتفظ
+        # بالحساب القديم لحد ما يتبطّل. ده اللي كان بيخلي الزرار ٤١ وحدّه
+        # الأدنى ٤٤ في نفس اللحظة - الرقم صح والتخطيط قديم.
+        parent = control.parentWidget()
+        layout = parent.layout() if parent is not None else None
+        if layout is not None:
+            layout.invalidate()
+            layout.activate()
 
     def eventFilter(self, watched, event):
-        if event.type() == QtCore.QEvent.FontChange:
+        if event.type() in (QtCore.QEvent.FontChange, QtCore.QEvent.StyleChange,
+                            QtCore.QEvent.Polish):
             self.hold()
         return False
 

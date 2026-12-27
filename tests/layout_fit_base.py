@@ -118,8 +118,12 @@ def squeezed(widget):
         return ""
     needed = widget.minimumSizeHint().width()
     if needed and widget.width() < needed:
-        return "%s %r is %d px wide, needs %d" % (
-            widget.metaObject().className(), text_of(widget)[:32], widget.width(), needed)
+        parent = widget.parent()
+        return "%s %r is %d px wide, needs %d [name %r, parent %s, hint %d]" % (
+            widget.metaObject().className(), text_of(widget)[:32], widget.width(), needed,
+            widget.objectName(),
+            parent.metaObject().className() if parent is not None else None,
+            widget.sizeHint().width())
     return ""
 
 
