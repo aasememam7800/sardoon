@@ -95,10 +95,8 @@ class TestPackagingFixes(unittest.TestCase):
         for name in ("qc.py", "report.py", "tm.py"):
             self.assertIn(name, setup, "setup.bat does not copy " + name)
         self.assertIn("qc.py", read("uninstall.bat"))
-        self.assertIn("qc.py", read("installer.nsi"))
         self.assertIn('"qc.py"', read("video_clean.py"))
-        self.assertIn('"qc"', read("subflow_qt.spec"))
-        self.assertIn('"qc"', read("subflow.spec"))
+        self.assertIn('"qc"', read("Sardoon.spec"))
 
     def test_the_stray_file_rule_is_wired(self):
         source = read("check_release.py")

@@ -90,7 +90,7 @@ class TheInstallAndUninstallUseThatName(unittest.TestCase):
                       "nothing in the installer says why the mutex keeps the old name")
 
     def test_the_specs_name_the_folder_the_app_really_uses(self):
-        for name in ("subflow.spec", "subflow_qt.spec"):
+        for name in ("subflow.spec", "Sardoon.spec"):
             text = read(name)
             self.assertNotIn("%LOCALAPPDATA%\\SubFlow", text,
                              "%s names a folder the app does not write" % name)

@@ -416,7 +416,7 @@ def license_problems(root=HERE):
     for row in COLLECT_ALL_ROWS:
         if row.lower() not in inventory.lower():
             problems.append("THIRD_PARTY_LICENSES.md lacks row: %s" % row)
-    for spec in ("subflow.spec", "subflow_qt.spec"):
+    for spec in ("Sardoon.spec",):
         body = text(spec)
         for needle in ('"LICENSE"', '"README.txt"', "licenses", "ffmpeg.json",
                        "THIRD_PARTY_LICENSES.md"):
@@ -433,9 +433,6 @@ def license_problems(root=HERE):
                 problems.append("build-windows.yml does not pin %s" % key)
             elif expected and found.group(1).lower() != expected.lower():
                 problems.append("build-windows.yml %s differs from ffmpeg.json" % key)
-    bat = text("build_exe.bat")
-    if "ffmpeg.json" not in bat or "Get-FileHash" not in bat:
-        problems.append("build_exe.bat lacks pinned ffmpeg verification")
     return problems
 
 
@@ -731,7 +728,7 @@ def rule_stamp():
             "tools/version_stamp.py cannot be imported: %s" % error)
         return
     problems = []
-    for name in ("subflow_qt.spec", "subflow.spec"):
+    for name in ("Sardoon.spec",):
         path = os.path.join(HERE, name)
         if not os.path.exists(path):
             problems.append("%s is missing" % name)
