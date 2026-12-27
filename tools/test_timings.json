@@ -1,6 +1,6 @@
 {
   "_default_seconds": 5.0,
-  "_file_ceiling_seconds": 160,
+  "_file_ceiling_seconds": 140,
   "_note": "Weights come from the same kind of run the planner balances: the four headless Windows shards. The separate Qt display job's cost is deliberately not in these weights - the shards never pay it, so pricing it here made the planner reserve a shard for a file that costs 5 seconds there. A planning weight is not wall time on a developer machine.",
   "_source": "run 51335663552 (head b5900b72, 2026-12-23, four headless shards on windows-latest), merged from the four test-timings-shard-N.json artifacts: shard 1 artifact 17663547485 job 158593990357, shard 2 artifact 17663448205 job 158593990431, shard 3 artifact 17663843731 job 158593990328, shard 4 artifact 17663956731 job 158593990468",
   "_unmeasured": [
