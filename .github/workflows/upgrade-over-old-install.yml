@@ -164,7 +164,7 @@ jobs:
         shell: pwsh
         run: |
           $ErrorActionPreference = 'Stop'
-          python -m PyInstaller --noconfirm --clean subflow_qt.spec
+          python -m PyInstaller --noconfirm --clean Sardoon.spec
           if ($LASTEXITCODE -ne 0) { Write-Error 'the new exe did not build'; exit 1 }
           $match = Select-String -Path 'video_clean.py' -Pattern 'APP_VERSION\s*=\s*"([^"]+)"' | Select-Object -First 1
           $version = $match.Matches[0].Groups[1].Value
