@@ -147,6 +147,25 @@ class ThePreviewIsTheBurn(unittest.TestCase):
         self.assertEqual(panel[panel.index("-t") + 1], "30",
                          "the panel preview is not limited to its first thirty seconds")
 
+    def test_the_panel_preview_is_named_as_a_preview(self):
+        """الاسم نص الحكاية: اللي بيتسلّم مش هو اللي بيتشاف.
+
+        معاينة اسمها `_subtitled.mp4` بتقلب الحكاية في الاتجاه الغلط: الشخص
+        بيفتح ملف ويحسبه اللي هيتسلّم. النص مش كفاية - النافذة ممكن تعدّي
+        الپرڤيو صح وتسمّي الناتج غلط - فالاسم بيتقاس هنا على اللي راجع من
+        المسار نفسه.
+        """
+        holder = type("Holder", (), {"job": None, "log": lambda *args, **kwargs: None})()
+        preview = video_clean.BurnTab._run_ffmpeg(holder, True, self.video, self.srt,
+                                                 self.folder, "", False)
+        name = os.path.basename(preview or "")
+        self.assertIn("_preview", name,
+                      "the panel preview returns %r: a preview that is not named as one is "
+                      "the file a person judges the delivered one by" % name)
+        self.assertNotIn("_subtitled", name,
+                         "the panel preview returns %r: a thirty-second preview saved under "
+                         "the name of a delivered file" % name)
+
     def test_every_helper_is_defined_once(self):
         """التكرار مش بيتشاف بأي اختبار تاني: بايثون بياخد آخر تعريف ويسكت.
 
