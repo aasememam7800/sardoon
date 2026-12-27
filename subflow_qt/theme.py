@@ -6,7 +6,7 @@ import sys
 import tempfile
 from string import Template
 
-from PySide6 import QtGui
+from PySide6 import QtGui, QtWidgets
 
 LIGHT = dict(bg="#f5f3f1", card="#ffffff", border="#e3ded9", text="#201e1d", muted="#6b655f",
              accent="#1f7a64", accent_hover="#186553", accent_text="#ffffff",
@@ -44,8 +44,14 @@ DARK = dict(bg="#151617", card="#1e2022", border="#2d3033", text="#eceae8", mute
 # رفيع أو ناقص على ويندوز بيخلي العربي مش مقروء، والخط اللي بييجي متأخر أسوأ من
 # اللي موجود. Noto Sans Arabic بيغطي العربي واللاتيني والأرقام، فالسطر المخلوط
 # مايقلبش خط في نصه.
-FONT_FAMILIES = ["Noto Sans Arabic", "Segoe UI", "Noto Naskh Arabic UI", "Tahoma", "Arial"]
-FONT_FILES = ("NotoSansArabic-Regular.ttf", "NotoSansArabic-Medium.ttf", "NotoSansArabic-Bold.ttf")
+# الخط اللاتيني الأول، والعربي بيرجع لـNoto Sans Arabic. المنتج ما كانش
+# بيشيل خط لاتيني، فالنص اللاتيني كان بيترسم بـNoto Sans Arabic بارتفاع
+# سطر ٢٨ مقابل ١٥ لـLiberation - ضعف الارتفاع تقريبًا - وكل عيوب
+# التخطيط اللي اتعقبت كانت نتيجة لكده.
+FONT_FAMILIES = ["Liberation Sans", "Noto Sans Arabic", "Segoe UI",
+                 "Noto Naskh Arabic UI", "Tahoma", "Arial"]
+FONT_FILES = ("LiberationSans-Regular.ttf", "NotoSansArabic-Regular.ttf",
+              "NotoSansArabic-Medium.ttf", "NotoSansArabic-Bold.ttf")
 _LOADED_FONTS = []
 
 # جدول الأدوار: المقاس والوزن لكل دور في الواجهة، باللاتيني والعربي. العربي
@@ -513,8 +519,11 @@ def one_height_in_both_languages(widgets):
             widget.updateGeometry()
             widget.setProperty("equalHeightScale", _LAST_SCALE)
             widget.setProperty("equalHeightPx", None)
+            widget.setProperty("lineBoxPx", None)
         target = widget.property("equalHeightPx")
-        if target is None:
+        applied = widget.property("lineBoxPx")
+        box = applied
+        if target is None or box is None:
             try:
                 px = widget.font().pixelSize()
             except AttributeError:
@@ -528,15 +537,64 @@ def one_height_in_both_languages(widgets):
             # 165 مقابل 177 في نفس المقاس. الحساب من الأساس بيدّي الاتنين
             # نفس الرقم على أي نسبة.
             base = int(round(px * 100.0 / max(1, _LAST_SCALE)))
-            target = base if arabic else stepped_px(base)
-            target = int(round(target * _LAST_SCALE / 100.0))
-            widget.setProperty("equalHeightPx", target)
+            if target is None:
+                target = base if arabic else stepped_px(base)
+                target = int(round(target * _LAST_SCALE / 100.0))
+                widget.setProperty("equalHeightPx", target)
+            # صندوق السطر: من مقاس الخط ونسبة، مش من صعود الخط وهبوطه. صعود
+            # Noto Sans Arabic وهبوطه بيدّوا ٣٠ بكسل عند ١٤ (اللاتيني ١٦)،
+            # فالعنصر اللي نصه عربي بيطول معاهم لوحده: الكارت ١٣٠ بالعربي
+            # و٩٣ بالإنجليزي لنفس المحتوى. الصندوق رقم واحد في اللغتين،
+            # والارتفاع بيبقى واحد بالفعل مش بحساب كل خط لوحده.
+            box = int(round(line_box(target) * _LAST_SCALE / 100.0))
+            # المؤشّر (الـcheckbox) مش نص: صندوق أصغر منه بيقصّه، فبياخد
+            # الأكبر. المقاس من الستايل نفسه، مش رقم مكتوب.
+            indicator = widget.style().pixelMetric(
+                QtWidgets.QStyle.PM_IndicatorHeight, None, widget)
+            if isinstance(widget, QtWidgets.QCheckBox) and indicator > box:
+                box = indicator
         try:
             current = widget.font().pixelSize()
         except AttributeError:
             continue
-        if current != target:
-            widget.setStyleSheet("font-size: %dpx;" % target)
+        if current != target or applied != box:
+            widget.setStyleSheet(
+                "font-size: %dpx; min-height: %dpx; max-height: %dpx;"
+                % (target, box, box))
+            widget.setProperty("lineBoxPx", box)
+
+
+# نسبة صندوق السطر الواحد. العربي عند ١٤ بكسل: صندوق ١٨ بيقصّ عنوان الكارت
+# من فوق (الحبر بيبدأ من أول صف)، و٢٢ بيدّي اللابل بكسل تحت، و٢٤ بيدّي
+# الـcheckbox بكسل تحت. الرقم من القياس بالبكسل على نصوص الكارت، مش من صعود
+# الخط: الصندوق الواحد اللي بيسيب بكسل في كل عنصر هو ٢٤ عند ١٤ بكسل.
+LINE_BOX = 1.72
+
+
+def line_box(px):
+    """ارتفاع صندوق سطر واحد لمقاس خط معين - رقم واحد للغتين."""
+    return max(1, int(round(px * LINE_BOX)))
+
+
+# الهامش الرأسي جوه صف: ٤ فوق و٤ تحت النص.
+ROW_PADDING = 4
+
+
+def row_height(font):
+    """ارتفاع الصف اللي بيشيل النص: أطول خط مشحون، مش اللاتيني.
+
+    صف واحد بيشيل عربي وإنجليزي، فطوله من أطول الخطين: Noto Sans Arabic
+    عند ١٤ نقطة ٤٠ بكسل واللاتيني ٢١، والصف ٤٤ - والإنجليزي بياخد ٤٤ لنفس
+    السبب. نفس قاعدة شريط الحرق: ارتفاع واحد للغتين، اللي بيحدده الأطول.
+    الرقم مشتق من الخط نفسه، فلو الخط اتغيّر الرقم بيتغيّر معاه.
+    """
+    tallest = 0
+    for family in FONT_FAMILIES:
+        probe = QtGui.QFont(font)
+        probe.setFamily(family)
+        probe.setFamilies([family])
+        tallest = max(tallest, QtGui.QFontMetrics(probe).height())
+    return tallest + ROW_PADDING
 
 
 def stepped_px(px):

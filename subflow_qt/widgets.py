@@ -375,3 +375,31 @@ def cap_to_screen(dialog, width, height):
         height = min(int(height), max(240, int(available.height()) - 40))
     dialog.setMinimumSize(int(width), int(height))
     return dialog
+
+
+def open_minimum(panel):
+    """أقل عرض للبانل وهو **مفتوح**، من Qt نفسها.
+
+    `minimumSizeHint()` بيتبع الحالة: البانل المطبق بيخفي عناصره، فبيرجّع عرض
+    الشريط مش عرض البانل مفتوح (الطابور ٤٤٨ مفتوح و٢٠٠ مطبق). الحل مش إننا
+    نعيد جمع طلب العناصر بإيدينا - Qt بتحسب الحد الأدنى بقواعد أحجامها
+    (Fixed/Minimum/Preferred/Ignored) والهوامش والفراغات، وأي حساب نكتبه
+    بيخسر قدامها في حاجة من غير ما يقول (كارت في لوحة السطور: جمع ٤٥٧
+    وحدها الحقيقي ١٦٧).
+
+    فالطريقة: نخلي المخفي ظاهر، نسأل Qt، ونرجّع الحالة زي ما كانت.
+    """
+    hidden = [child for child in panel.findChildren(QtWidgets.QWidget)
+              if not child.isVisible()]
+    if not hidden:
+        return panel.minimumSizeHint().width()
+    updates = panel.updatesEnabled()
+    panel.setUpdatesEnabled(False)
+    try:
+        for child in hidden:
+            child.setVisible(True)
+        return panel.minimumSizeHint().width()
+    finally:
+        for child in hidden:
+            child.setVisible(False)
+        panel.setUpdatesEnabled(updates)

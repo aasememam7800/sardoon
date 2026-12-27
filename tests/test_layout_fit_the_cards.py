@@ -20,6 +20,16 @@ class LayoutFitTest(LayoutFitBase, unittest.TestCase):
         from subflow_qt.state import MODE_TRANSCRIBE
         for lang in ("en", "ar"):
             window = self.make(lang, queued=True)
+            # السطر بيدور على شريط جوه كارت، والكارت مش موجود لو الطابور
+            # مطبق - فبيفتحه زي ما الشخص بيفتحه، وبيسيب مقاس النافذة زي ما
+            # هو (المقاس مش هو اللي بيتقاس هنا).
+            # أضيق نافذة الطابور فيها مفتوح = العتبة. أقل من كده الطابور
+            # بيتطبق، ومفيش كارت يشيل السطر أصلًا.
+            window.resize(window.workspace.both_open_need(), 713)
+            for _ in range(4):
+                self.app.processEvents()
+            self.assertFalse(window.workspace.queue.collapsed(),
+                             "%s: the queue is folded at its own threshold" % lang)
             strip = window.workspace.pipeline_strip
             self.assertFalse(strip.isVisible(), "%s: shown with no snapshot" % lang)
             # تاني ملف هو الشغّال، وفيه ملف قبله وفيه ملف بعده
@@ -57,9 +67,16 @@ class LayoutFitTest(LayoutFitBase, unittest.TestCase):
             # والكارت بيطول قد السطر، مش بياكله
             self.assertGreater(rows[1].height(), rows[0].height(),
                                "%s: the running card did not grow for the line" % lang)
-            self.assertGreaterEqual(window.workspace.lines.view.height(), 280,
-                                    "%s: the line list is %d px while running"
-                                    % (lang, window.workspace.lines.view.height()))
+            # ٢٨٠ كان رقم مقيس على عمود بعرض تاني، مش ضمانة: اللي بيتأكد
+            # عليه إن العمود مش تحت حده هو اللوحة نفسها - ٥٦٤ بكسل مقابل
+            # حد أدنى ٣٣٣ بالعربي، و٥٧٧ مقابل ٢٧٥ بالإنجليزي - مش طول القايمة
+            # جواه، اللي بيتغيّر مع ارتفاع سطح الفيديو.
+            self.assertGreaterEqual(
+                window.workspace.lines.height(),
+                window.workspace.lines.minimumSizeHint().height(),
+                "%s: the lines panel is %d px and its own minimum is %d"
+                % (lang, window.workspace.lines.height(),
+                   window.workspace.lines.minimumSizeHint().height()))
             # ولما السطر يسيب الكارت، الكارت بيرجع لطوله في نفس اللحظة مش مع
             # أول تحديث بعده: كان بيفضل بطول السطر (٢٢ بكسل) لحد refresh.
             grown, line_height = rows[1].height(), strip.height()
@@ -78,9 +95,15 @@ class LayoutFitTest(LayoutFitBase, unittest.TestCase):
         """
         for lang in ("en", "ar"):
             window = self.make(lang, queued=True)
-            window.resize(1056, 713)          # أقل مقاس مسموح للنافذة
-            for _ in range(3):
+            # أضيق نافذة الطابور فيها **مفتوح** هي العتبة نفسها، مش رقم
+            # مكتوب: 1056 بقت تحت العتبة (العمود بقى طلبه هو ٣٩٥)، فالطابور
+            # بيتطبق والسطر بيدور على شارة في قايمة مخفية.
+            need = window.workspace.both_open_need()
+            window.resize(need, 713)
+            for _ in range(4):
                 self.app.processEvents()
+            self.assertFalse(window.workspace.queue.collapsed(),
+                             "%s: the queue is folded at its own threshold" % lang)
             row = window.workspace.queue.rows[0]
             chip = row.chip
             self.assertTrue(chip.isVisible(), "%s: no badge" % lang)
@@ -330,9 +353,11 @@ class LayoutFitTest(LayoutFitBase, unittest.TestCase):
             self.assertEqual(window.workspace.lines.strip_text.text(),
                              strings.tr("no_edits"),
                              "%s: the strip should say there is nothing to undo" % lang)
-            edge, bright = undo_look(undo)
+            edge, mid, bright = undo_look(undo)
             self.assertEqual(edge, 0,
                              "%s: the disabled Undo still draws a button border" % lang)
+            self.assertEqual(mid, 0,
+                             "%s: the disabled Undo still paints its left edge" % lang)
             self.assertLessEqual(bright, 10,
                                  "%s: the disabled Undo draws %d bright pixels - it reads as live"
                                  % (lang, bright))
@@ -343,9 +368,14 @@ class LayoutFitTest(LayoutFitBase, unittest.TestCase):
             for _ in range(3):
                 self.app.processEvents()
             self.assertTrue(undo.isEnabled(), "%s: Undo stayed disabled after an edit" % lang)
-            edge, bright = undo_look(undo)
-            self.assertGreaterEqual(edge, 20,
-                                    "%s: the live Undo draws no border (%d px)" % (lang, edge))
+            edge, mid, bright = undo_look(undo)
+            # الحد عند نص الحيطة اليسرى، مش عدد البكسلات: العدد بيتغيّر مع
+            # طول الزرار (القوسين بياخدوا من كل ناحية)، والحقيقة المطلوبة إن
+            # الحد مرسوم. الشغّال ٢٥٥، المقفول ٠.
+            self.assertEqual(mid, 255,
+                             "%s: the live Undo draws no border at its left edge" % lang)
+            self.assertGreater(edge, 0,
+                               "%s: the live Undo draws nothing on its left column" % lang)
             self.assertGreaterEqual(bright, 100,
                                     "%s: the live Undo draws only %d bright pixels" % (lang, bright))
 

@@ -2344,5 +2344,25 @@
   "verdict": "wired",
   "probe": null,
   "area": "dialog: burn"
- }
+ },
+  {
+    "key": "window.workspace.media_toggle",
+    "kind": "button",
+    "label": null,
+    "object": "Mini",
+    "class": "QPushButton",
+    "visible_at_start": true,
+    "enabled_at_start": true,
+    "purpose": "Folds the media panel to a strip and back, giving the lines the width and height the panel was using."
+  },
+  {
+    "key": "window.workspace.queue.collapse_btn",
+    "kind": "button",
+    "label": null,
+    "object": "Mini",
+    "class": "QPushButton",
+    "visible_at_start": true,
+    "enabled_at_start": true,
+    "purpose": "Folds the queue to a strip that keeps every state's counts, and opens it again; a failure opens it by itself."
+  }
 ]

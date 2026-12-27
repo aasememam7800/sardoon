@@ -17,6 +17,7 @@ from subtitles import DEFAULT_OUTLINE
 from . import bidi, closelog
 from .state import (MODE_TRANSCRIBE, MODE_TRANSCRIBE_TRANSLATE, MODE_TRANSLATE,
                     MODE_TRANSCRIBE_TRANSLATE_BURN, MIXED_SOURCE)
+from . import theme
 from .lines import FlowLayout
 from .strings import tr
 from .widgets import button, label
@@ -733,7 +734,7 @@ class PreflightDialog(QtWidgets.QDialog):
         # ارتفاع الصف من مقاس الخط مش رقم ثابت: ٣٠ كانت بتقص العربي لما
         # المستخدم يكبّر الواجهة (١٤٠٪)، والقايمة جوه الخلية بتطلع بره الصف.
         self.table.verticalHeader().setDefaultSectionSize(
-            max(30, self.fontMetrics().height() + 14))
+            max(30, theme.row_height(self.font())))
         self.table.horizontalHeader().setFixedHeight(max(26, self.fontMetrics().height() + 8))
         # الطابور كان مقفول عند 238 بكسل ومن غير شريط تمرير: من الملف السابع
         # الباقي مش على الشاشة أصلًا، ولغته ما تتظبطش، والفحص ما بيقولش إن فيه

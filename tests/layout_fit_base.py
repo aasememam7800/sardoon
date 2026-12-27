@@ -172,22 +172,27 @@ def chevron_ink(button):
 def undo_look(button):
     """شكل زرار «تراجع» اللي اترسم فعلًا، مش الستايل اللي مكتوب.
 
-    edge: عدد البكسلات المرسومة في أول عمود — يعني الحد بتاع الزرار.
+    edge: عدد البكسلات المرسومة في أول عمود (الحد من فوق لتحت).
+    mid:  قناة الألفا عند نص العمود الأول - الحد موجود هناك ولا لأ.
     bright: عدد بكسلات النص الفاتحة (فوق 600 من 765).
 
-    المقفول بيرسم نص خفيف ومن غير حد، والشغّال بيرسم حد ونص فاتح. الأرقام
-    المقاسة على 1060x760: مقفول 0 حد و0-4 فاتح، شغّال 29 حد و154-160 فاتح.
+    `edge` لوحده كان بيقيس **طول** الزرار مش الحد: الحد بيترسم مستقيم بين
+    القوسين (border-radius: 7px)، فالعدد بيطلع طول الزرار ناقص القوسين -
+    ١٦ عند زرار ٢٣ بكسل. الرقم اللي كان مكتوب هنا (٢٩) اتقاس على زرار أطول،
+    والسطر فضل أحمر بعد ما الزرار قصّر: عيب في الرقم مش في الزرار. `mid`
+    بيسأل السؤال اللي السطر بيقوله: الحد مرسوم على الحيطة اليسرى ولا لأ.
     """
     image = button.grab().toImage()
     edge = sum(1 for y in range(image.height())
                if image.pixelColor(0, y).alpha() > 0)
+    mid = image.pixelColor(0, image.height() // 2).alpha()
     bright = 0
     for x in range(image.width()):
         for y in range(image.height()):
             color = image.pixelColor(x, y)
             if color.alpha() > 0 and color.red() + color.green() + color.blue() > 600:
                 bright += 1
-    return edge, bright
+    return edge, mid, bright
 
 
 def walk(widget):
@@ -206,6 +211,8 @@ class LayoutFitBase(unittest.TestCase):
         from subflow_qt import theme
         cls.i18n, cls.theme = i18n, theme
         cls.app = QtWidgets.QApplication.instance() or QtWidgets.QApplication([])
+        # الخط بييجي من المنتج: Liberation Sans أول عيلة في theme.FONT_FAMILIES،
+        # وملفها في theme.FONT_FILES. الاختبارات ما بتثبّتش خط خاص بيها.
         i18n.load()
 
     def make(self, lang="en", queued=False, resize=True):
