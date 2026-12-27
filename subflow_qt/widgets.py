@@ -65,10 +65,18 @@ class ElidedLabel(QtWidgets.QLabel):
         """
         return self._full
 
+    def shown(self):
+        """النص اللي بيترسم فعلاً بعد القص.
+
+        `fullText()` هو المسار كامل، وده اللي الشخص شايفه على الشاشة - والفرق
+        بينهم هو اللي بيقول إن حاجة اتشالت، فلازم يتقري.
+        """
+        return self.fontMetrics().elidedText(self._full, self._mode, max(10, self.width()))
+
     def paintEvent(self, event):
         painter = QtGui.QPainter(self)
         painter.setPen(self.palette().color(QtGui.QPalette.WindowText))
-        shown = self.fontMetrics().elidedText(self._full, self._mode, max(10, self.width()))
+        shown = self.shown()
         painter.drawText(self.rect(), QtCore.Qt.AlignVCenter | QtCore.Qt.AlignLeading, shown)
 
 
