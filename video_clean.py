@@ -3412,7 +3412,7 @@ def burn_subs(video, srt_path, job, on_status, style="", top=False):
         return _burn_subs(video, srt_path, job, on_status, burn_dir, style, top)
 
 
-def _burn_subs(video, srt_path, job, on_status, burn_dir, style="", top=False):
+def _burn_subs(video, srt_path, job, on_status, burn_dir, style="", top=False, preview=False):
     ffmpeg = tool_path("ffmpeg")
     if not ffmpeg:
         raise RuntimeError(t("ffmpeg is not in PATH"))
@@ -3429,11 +3429,14 @@ def _burn_subs(video, srt_path, job, on_status, burn_dir, style="", top=False):
         raise RuntimeError(t("Nothing to burn: this subtitle file has no line with text in it, "
                              "so the video would come out with no captions. Fix a line and burn again."))
     name = fit_name(os.path.splitext(os.path.basename(video))[0])
+    # المعاينة والحرق النهائي مسار واحد: الفرق اللي بيشوفه الشخص هو اسم الملف
+    # وأول تلاتين ثانية، مش أمر تاني ولا ستايل تاني.
+    suffix = "_preview.mp4" if preview else "_subtitled.mp4"
     # الاسم النهائي ملك الحرق اللي خلص بس. ffmpeg بيكتب على اللي بيديهوله على
     # طول، فقتل العملية في النص (قفل الجهاز، إنهاء المهمة) كان بيسيب mp4 ناقص
     # بنفس اسم الناتج الجاهز، والحرق اللي بعده ياخد _2 ويسبه جنبه.
     # الحجز بيحصل هنا، قبل الترميز، مش بعد ما نختار اسم ونتأمل إنه يفضل لنا.
-    target, temp = claim_output(os.path.join(OUT_DIR, name + "_subtitled.mp4"))
+    target, temp = claim_output(os.path.join(OUT_DIR, name + suffix))
     # الصوت بيتقرر قبل الترميز، مش بعد فشله: ffmpeg بيقبل flac جوّه mp4، فـcopy
     # "بينجح" والملف بيطلع صامت على مشغلات كتير. لو الحاوية مش شايلة الكوديك،
     # بيتحوّل لـaac من الأول، والسبب بيتكتب في السجل.
@@ -3447,9 +3450,11 @@ def _burn_subs(video, srt_path, job, on_status, burn_dir, style="", top=False):
 
     def burn_cmd(audio):
         return [
-            ffmpeg, "-y", "-i", video,
+            ffmpeg, "-y",
+        ] + (["-t", "30"] if preview else []) + [
+            "-i", video,
         ] + maps + [
-            "-vf", "subtitles=subs.srt:force_style='%s'" % (style or "FontName=Arial,FontSize=18"),
+            "-vf", "subtitles=subs.srt:force_style='%s'" % (style or DEFAULT_BURN_STYLE),
             "-c:v", "libx264", "-crf", "20", "-preset", "veryfast",
             # libx264 بياخد عمق اللون وصيغة العيّنات من المصدر: فيديو موبايل
             # 10-بت أو 4:2:2 كان بيطلع زي ما دخل، ومش بيتفتح على مشغلات كتير
@@ -6792,36 +6797,17 @@ class BurnTab:
             return self._run_ffmpeg(preview, video, srt, burn_dir, style, top)
 
     def _run_ffmpeg(self, preview, video, srt, burn_dir, style="", top=False):
-        ffmpeg = tool_path("ffmpeg")
-        if not has_video_stream(video):
-            # من غير الفحص ده كان بيطلع mp4 فيه الصوت بس من غير أي ترجمة،
-            # والمستخدم يفتكره ناتج جاهز
-            raise RuntimeError(t("Burning needs a file with a video track, and this file has none"))
-        os.makedirs(OUT_DIR, exist_ok=True)
-        write_burnable_srt(srt, os.path.join(burn_dir, "subs.srt"), top=top)
-        name = fit_name(os.path.splitext(os.path.basename(video))[0])
-        suffix = "_preview.mp4" if preview else "_subtitled.mp4"
-        # نفس قاعدة burn_subs، بعد ما كانت الحرقة دي بتكتب على الاسم النهائي
-        # على طول: ffmpeg بيكتب على الملف اللي بيديهوله، فقتل العملية في النص
-        # (قفل الجهاز، إنهاء المهمة) كان بيسيب mp4 ناقص بنفس اسم الناتج
-        # الجاهز، والمعاينة اللي بعده تاخد اسم تاني وتسيبه جنبه. والاسم نفسه
-        # بقى محجوز بالإنشاء الحصري، فحرقتين لنفس الفيديو بياخدوا اسمين.
-        target, temp = claim_output(os.path.join(OUT_DIR, name + suffix))
-        command = [ffmpeg, "-y"]
-        if preview:
-            command += ["-t", "30"]
-        command += ["-i", video,
-                    "-vf", "subtitles=subs.srt:force_style='%s'" % (style or DEFAULT_BURN_STYLE),
-                    "-c:v", "libx264", "-crf", "20", "-preset", "veryfast",
-                    "-c:a", "aac", "-b:a", "160k", temp]
-        try:
-            run_cmd(command, self.job, cwd=burn_dir)
-            os.replace(temp, target)
-        except Exception:
-            # الملف الناقص بيبان كأنه ناتج جاهز، فبنمسحه قبل ما نطلع الخطأ
-            _remove_quietly(temp)
-            raise
-        return target
+        """نفس مسار الحرق: المعاينة بتنادي `_burn_subs` مش بتبني أمر لوحدها.
+
+        التنفيذين كانوا بيدوا ستايلين ونتيجتين: المعاينة بستايل مكتوب في
+        مكانه ومافيش عندها بوابة «Nothing to burn»، ولا stream maps ولا قرار
+        الصوت ولا pix_fmt/faststart - فالملف اللي الشخص بيقيس عليه مش اللي
+        هيتسلّم. دلوقتي فيه مسار واحد.
+        """
+        # التاب ده مالوش `log`، وده مش سبب يبقى ليه أمر تاني.
+        on_status = getattr(self, "log", None) or (lambda text: None)
+        return _burn_subs(video, srt, self.job, on_status, burn_dir, style, top,
+                          preview=preview)
 
     def show_bar(self, visible=True):
         try:
