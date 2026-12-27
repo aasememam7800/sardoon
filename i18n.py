@@ -35,11 +35,14 @@ LANGS = ("ar", "en")
 # نص زرار تبديل اللغة: بيعرض اسم اللغة التانية بلغتها
 LANG_BUTTON = {"ar": "English", "en": "العربية"}
 
-# اللغة اللي الواجهة بتفتح بيها قبل ما الإعدادات تتقرا. كانت "ar"، فأي نص
-# بيترسم قبل `set_language` كان بيطلع عربي على جهاز جديد حتى لو الافتراضي
-# إنجليزي - الافتراضي في مكانين وواحد منهم كان عربي.
-_current = "en"
-_previous = "en"
+# الافتراضي إنجليزي: الثابت هو المكان الوحيد اللي بيعرّفه، واللي تحته بيقراه.
+# كان معرّف تحت السطور دي، و`_current` كان بيبدأ بحرفي، فالثابت والحرفي قدروا
+# يختلفوا في صمت: غيّر الثابت لعربي والواجهة تفضل إنجليزي.
+DEFAULT_UI_LANGUAGE = "en"
+
+# اللغة اللي الواجهة بتفتح بيها قبل ما الإعدادات تتقرا - من الثابت، مش حرفي.
+_current = DEFAULT_UI_LANGUAGE
+_previous = DEFAULT_UI_LANGUAGE
 _strings = {}
 _reverse = {}
 _missing = []
@@ -150,9 +153,6 @@ def run_rerender():
             function()
         except Exception:
             diag.swallowed()
-
-
-DEFAULT_UI_LANGUAGE = "en"
 
 
 def settings_language(settings):
