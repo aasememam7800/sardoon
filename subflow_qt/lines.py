@@ -148,7 +148,10 @@ class LineDelegate(QtWidgets.QStyledItemDelegate):
         height = self.wrapped_height(
             self._drawn(text, row_rtl), self._text_width(option),
             bidi.text_direction(text, row_rtl))
-        return max(SELECTED_HEIGHT, SELECTED_PAD_TOP + height + SELECTED_PAD_BOTTOM)
+        # الارتفاع من النص نفسه، مش من رقم مثبّت: ٥٨ كانت بتخلي الصف المختار
+        # ٥٨ بكسل لسطر محتاج ٢٩، يعني ٢٩ بكسل حاجة تانية مش موجودة. الحد
+        # الأدنى الحقيقي هو حشوة فوق + سطر + حشوة تحت، والخط بيحدد السطر.
+        return SELECTED_PAD_TOP + height + SELECTED_PAD_BOTTOM
 
     def sizeHint(self, option, index):
         if index.row() == self.panel.selected_row():
