@@ -206,6 +206,20 @@ class LayoutFitBase(unittest.TestCase):
         from subflow_qt import theme
         cls.i18n, cls.theme = i18n, theme
         cls.app = QtWidgets.QApplication.instance() or QtWidgets.QApplication([])
+        # خط واحد لكل صفوف التخطيط على كل المنصات: الخط اللي المستودع بيحمله،
+        # مش خط النظام. خمس صفوف كانت خضرا هنا وحمرا على ويندوز في ليلة
+        # واحدة، وكلها أرقام بتتغيّر مع الخط - فالمقاس كان بيقيس خط تاني.
+        from PySide6 import QtGui as _QtGui
+        _path = os.path.join(ROOT, "fonts", "LiberationSans-Regular.ttf")
+        if os.path.exists(_path):
+            _index = _QtGui.QFontDatabase.addApplicationFont(_path)
+            _families = _QtGui.QFontDatabase.applicationFontFamilies(_index)
+            if _families:
+                cls.theme.FONT_FAMILIES = ([_families[0]]
+                                           + list(cls.theme.FONT_FAMILIES))
+                _font = _QtGui.QFont(_families[0])
+                _font.setPointSize(9)
+                cls.app.setFont(_font)
         i18n.load()
 
     def make(self, lang="en", queued=False, resize=True):

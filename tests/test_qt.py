@@ -730,6 +730,21 @@ class WorkspaceFixture:
         from subflow_qt import theme
         cls.i18n, cls.theme = i18n, theme
         cls.app = QtWidgets.QApplication.instance() or QtWidgets.QApplication([])
+        # خط واحد للاختبارات على كل المنصات: خمس صفوف تخطيط كانت خضرا هنا
+        # وحمرا على ويندوز في ليلة واحدة، وكلها أرقام بتتغيّر مع الخط. الخط
+        # اللي المستودع بيحمله بيتحمّل هنا، فالقياسات تبقى لنفس البايتات.
+        from PySide6 import QtGui as _QtGui
+        _font_path = os.path.join(ROOT, "fonts", "LiberationSans-Regular.ttf")
+        if os.path.exists(_font_path):
+            _id = _QtGui.QFontDatabase.addApplicationFont(_font_path)
+            _families = _QtGui.QFontDatabase.applicationFontFamilies(_id)
+            if _families:
+                cls.app.setFont(_QtGui.QFont(_families[0], 9))
+                # والثيم بيرجّع الخط من FONT_FAMILIES، فالعيلة المثبّتة بتتحط
+                # أول القايمة: الخط اللي المستودع بيحمله بيفوز على أي خط نظام،
+                # والقياسات تبقى لنفس البايتات على كل منصة.
+                cls.theme.FONT_FAMILIES = ([_families[0]]
+                                           + list(cls.theme.FONT_FAMILIES))
         i18n.load()
 
     def files(self, *names):

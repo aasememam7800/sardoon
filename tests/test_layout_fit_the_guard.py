@@ -619,6 +619,22 @@ class LayoutFitTest(LayoutFitBase, unittest.TestCase):
                                "and nothing scrolls sideways"
                                % (need.width(), guard.width()))
 
+    def test_the_layout_font_is_the_same_on_every_platform(self):
+        """الخط اللي التخطيط بيتقاس بيه: مطبوع، ومقارن بين المنصتين.
+
+        خمس صفوف تخطيط كانت خضرا هنا وحمرا على ويندوز في ليلة واحدة، وكلها
+        أرقام بتتغيّر مع الخط. السطر ده بيطبع اللي المنصة بتحله فعلًا - العيلة
+        والمقاس وعرض نص ثابت - عشان المقارنة تبقى رقمين مش انطباع.
+        """
+        from PySide6 import QtGui
+        self.make(lang="en")          # الثيم بيطبق الخط وقت بناء نافذة
+        font = self.app.font()
+        metrics = QtGui.QFontMetrics(font)
+        print("layout font: family=%r size=%.2fpx width_hello=%d line=%d platform=%s"
+              % (font.family(), font.pointSizeF(),
+                 metrics.horizontalAdvance("Hello SubFlow 123"),
+                 metrics.height(), self.app.platformName()))
+
 
 class TheDesignSizeIsTheWidestMeasuredPlatform(unittest.TestCase):
     """مقاس التصميم لازم يشيل أكتر منصة بنشحن لها، مش أضيقها.
