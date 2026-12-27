@@ -48,7 +48,10 @@ def font_for(style, pixel_size):
         theme.load_fonts()
         font = QtGui.QFont()
         font.setFamilies(theme.FONT_FAMILIES)
-    font.setPixelSize(max(FLOOR_PX, int(pixel_size)))
+    # مفيش أرضية هنا: المقياس هو اللي بيحدد الحجم. الأرضية كانت بترفع الحجم
+    # فوق اللي الصندوق اتحسب له، فالكتلة تطلع أطول من الصندوق وتتقصّ عند
+    # حافته - وده اللي كان بيقصّ سطرين في المعاينة.
+    font.setPixelSize(max(1, int(pixel_size)))
     font.setWeight(QtGui.QFont.DemiBold)
     return font
 
@@ -98,7 +101,14 @@ def lines(text, font, width, max_lines=MAX_LINES):
     room = max(1.0, float(width))
     size = font.pixelSize()
     best = None
-    while size >= FLOOR_PX:
+    first = True
+    while True:
+        # الأرضية بتمنع التصغير، مش بترفع الحجم: لو الحجم اللي المقياس طلبه
+        # أصغر من الأرضية أصلًا، بنلفّ عليه مرة واحدة وبنرجّع سطوره - مش
+        # بنرفعه للأرضية، لأن الرفع هو اللي كان بيطلّع الكتلة بره الصندوق.
+        if not first and size < FLOOR_PX:
+            break
+        first = False
         trial = font_for({"family": font.family()}, size)
         trial.setWeight(font.weight())
         layout = _layout(text, trial, room)
@@ -112,8 +122,11 @@ def lines(text, font, width, max_lines=MAX_LINES):
 
 def paint_size(rect_height, font_size):
     """حجم الخط على الشاشة: نفس مقياس libass (الخط معرّف على ارتفاع 288)."""
-    scale = max(0.35, float(rect_height) / GRID_HEIGHT)
-    return max(FLOOR_PX, int(float(font_size) * scale))
+    # المقياس من غير سقف ولا أرضية: ٠٫٣٥ كانت بترفع الحجم في المعاينة الصغيرة،
+    # و١٠ بكسل كانت بترفعه تاني، فالمعاينة كانت بترسم خط أكبر من اللي الحرق
+    # بيرسمه على نفس النسبة - معاينة لحرق تاني.
+    scale = float(rect_height) / GRID_HEIGHT
+    return max(1, int(round(float(font_size) * scale)))
 
 
 def draw(painter, rect, text, style=None, anchor=None):
