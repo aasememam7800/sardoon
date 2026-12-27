@@ -15,6 +15,7 @@ torch، وويل demucs، وملف الموديل، و١٥ ويل تانية م�
 للرقم القديم، وفيها كمان خلط MiB مع MB (١١٨.٤ MiB هي ١٢٤.١ MB).
 """
 import io
+import json
 import math
 import os
 import sys
@@ -27,21 +28,15 @@ sys.path.insert(0, os.path.join(ROOT, "subflow_qt"))
 import musicpack  # noqa: E402
 
 
-# المقاسات اللي الرقم مبني عليها، بالبايت. كل واحد منها مقروء من حاجة نقدر
-# نشاور عليها: ملف الويل على PyPI، أو content-length بتاع الموديل. التست بيجمعها
-# هنا، فالرقم اللي بيتعرض لازم يساوي المجموع - مش رقم في أي مكان جوه نافذة.
-TORCH_WHEEL_BYTES = 124113906      # torch-2.14.1-cp312-cp312-win_amd64.whl, PyPI
-DEMUCS_WHEEL_BYTES = 100567        # demucs-4.1.0-py3-none-any.whl, PyPI
-MODEL_BYTES = 84141911             # htdemucs 955717e8-8726e21a.th, content-length
-DEPENDENCIES_BYTES = 18728578    # the other 27 resolved wheels, win_amd64/cp312:
-#   sympy 6299353, hf-xet 4147924, networkx 2142205, sphn 1613763, setuptools 876263,
-#   huggingface_hub 874943, mpmath 567787, safetensors 355540, filelock 250968,
-#   fsspec 221738, pyyaml 154977, packaging 140049, jinja2 134899, anyio 134521,
-#   click 126163, lameenc 119551, httpx2 100319, httpcore2 87423, tqdm 80326,
-#   idna 70668, einops 65638, typing_extensions 45571, h11 37515, colorama 25335,
-#   julius 21819, truststore 19017, MarkupSafe 14303
-MEASURED_MB = (TORCH_WHEEL_BYTES + DEMUCS_WHEEL_BYTES + MODEL_BYTES
-               + DEPENDENCIES_BYTES) / 1000000.0
+# الرقم مش مكتوب هنا. الحل الكامل بيتقرأ من tools/pack_resolution.json - كل ويل
+# بالنسخة والحجم والهاش اللي PyPI بينشرها، والموديل بحجمه - والتست بيجمعهم
+# ويعمل حساب بس: مفيش شبكة في فحص مطلوب. الپين بيتجدد بـ--refresh، وبيتأكد من
+# الشبكة في --check اللي بيشتغل في workflow لوحده، فمش بيقدم في صمت.
+RESOLUTION = json.load(io.open(os.path.join(ROOT, "tools", "pack_resolution.json"),
+                               encoding="utf-8"))
+MEASURED_BYTES = (sum(entry["bytes"] for entry in RESOLUTION["wheels"])
+                  + RESOLUTION["model"]["bytes"])
+MEASURED_MB = MEASURED_BYTES / 1000000.0
 
 
 class ThePackSaysTwoNumbersNotOne(unittest.TestCase):
@@ -52,16 +47,31 @@ class ThePackSaysTwoNumbersNotOne(unittest.TestCase):
                         "the download cannot be the same number as the free space it needs: one "
                         "of them is borrowed from the other")
 
-    def test_the_download_size_is_the_sum_of_the_terms_it_names(self):
-        # ٢٢١.٠٨ ميجا مقيسة، فالثابت ٢٢٢. الرقم اللي بيزيد ٩٠ ميجا عن المقيس، أو
-        # اللي بيتنقص ٩٠، بيفشل هنا بالحساب بدل ما يعدّي زي ما كان.
+    def test_the_pin_is_the_complete_resolution(self):
+        names = [entry["name"].lower() for entry in RESOLUTION["wheels"]]
+        for root in ("torch", "demucs"):
+            self.assertIn(root, names,
+                          "the pin has to carry the two roots the pack installs")
+        for entry in RESOLUTION["wheels"]:
+            self.assertTrue(entry.get("filename") and entry.get("version"),
+                            "every wheel in the pin names its file and version")
+            self.assertGreater(entry.get("bytes") or 0, 0,
+                               "every wheel in the pin carries its size")
+            self.assertEqual(len(entry.get("sha256") or ""), 64,
+                             "every wheel in the pin carries the hash PyPI publishes, "
+                             "so a refresh can tell a moved file from a moved version")
+        self.assertGreater(RESOLUTION["model"]["bytes"], 0,
+                           "the model the pack downloads is part of the total")
+
+    def test_the_download_size_is_the_sum_of_the_pin(self):
+        # الرقم اللي بيتعرض = سقف مجموع الپين. ٢٢٧ ميجا (المجموع المقيس) بيفشل،
+        # و٣١٢ بيفشل، و٢٢٨ بيعدّي - بالحساب، من غير أي رقم مكتوب في التست.
         self.assertEqual(
             musicpack.DOWNLOAD_MB, int(math.ceil(MEASURED_MB)),
-            "the download size on screen is %d MB, and the terms this file carries "
-            "sum to %.2f MB (%d bytes). A download size is the sum of the files it "
-            "downloads, not a round number that reaches the one before it."
-            % (musicpack.DOWNLOAD_MB, MEASURED_MB,
-               TORCH_WHEEL_BYTES + DEMUCS_WHEEL_BYTES + MODEL_BYTES + DEPENDENCIES_BYTES))
+            "the download size on screen is %d MB, and the pinned resolution "
+            "sums to %.2f MB (%d bytes). A download size is the sum of the files "
+            "it downloads, not a round number that reaches the one before it."
+            % (musicpack.DOWNLOAD_MB, MEASURED_MB, MEASURED_BYTES))
 
     def test_the_interface_names_both_numbers_from_the_constants(self):
         from strings import _TABLE
