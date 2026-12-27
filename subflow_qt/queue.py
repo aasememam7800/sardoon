@@ -987,16 +987,32 @@ class QueuePanel(QtWidgets.QWidget):
         فيه عناصر مخفية لسبب تاني غير الطي). بنفتح البانل، بنسأل، ونرجّعه.
         """
         if not self.collapsed():
-            return max(self.minimumSizeHint().width(), self._summary_text_need())
+            return max(self.minimumSizeHint().width(), self._summary_text_need(),
+                       self._row_need())
         if getattr(self, "_asking_open_need", False):
             return self.minimumSizeHint().width()
         self._asking_open_need = True
         try:
             self.set_collapsed(False)
-            return max(self.minimumSizeHint().width(), self._summary_text_need())
+            return max(self.minimumSizeHint().width(), self._summary_text_need(),
+                       self._row_need())
         finally:
             self.set_collapsed(True)
             self._asking_open_need = False
+
+    def _row_need(self):
+        """أوسع صف في القايمة: الصفوف جوه سكرول، فطلبها مش في طلب البانل.
+
+        السكرول الأفقي مقفول، فصف أوسع من العمود بيتقصّ جواه - وده اللي كان
+        بيطلّع زرار «افتح» ٤١ بكسل وطلبه ٤٤ بالعربي.
+        """
+        best = 0
+        for row in self.rows:
+            best = max(best, row.minimumSizeHint().width())
+        if not best:
+            return 0
+        root = self.layout().contentsMargins()
+        return best + root.left() + root.right()
 
     def _summary_text_need(self):
         """سطر الأعداد محتاج عرضه هو، وQt ما بتحسبهوش في الحد الأدنى.

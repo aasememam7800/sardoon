@@ -470,6 +470,9 @@ class ProgressRefreshTest(WorkspaceFixture, unittest.TestCase):
                                    lang="en")
         folder, paths = self.files("a.mp4", "b.mp4")
         window.add_paths(paths)
+        # الطابور مفتوح عند العتبة: أقل من كده بيتطبق تلقائيًا، والصفوف
+        # بتختفي مع القايمة - والسطور دي بتتكلم عن صفوف ظاهرة.
+        window.resize(window.workspace.both_open_need(), 760)
         self.app.processEvents()
         return engine, window, window.workspace.queue
 
