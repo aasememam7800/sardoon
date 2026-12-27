@@ -378,6 +378,9 @@ class QueueRow(QtWidgets.QFrame):
         # عرض). Ignored بيخلّي العرض من الليّ أوت بس، والقص بيتقارب في لفة.
         self.name.setSizePolicy(QtWidgets.QSizePolicy.Ignored,
                                 QtWidgets.QSizePolicy.Preferred)
+        # محجوز له نقطة-نقطة واحدة على الأقل: السياسة دي بتخلي العرض من
+        # الليّ أوت، والليّ أوت بيقدر يديه صفر - والاسم بيترسم فاضي.
+        self._hold_one_ellipsis()
         # تغيير الخط (ثيم، مقاس واجهة، شاشة بمعدل تكبير مختلف) بيغيّر قياسات
         # النص من غير أي resize للصف، فالقص القديم بيفضل على الشاشة. الفلتر
         # ده بيوصل التغيير للي بيحسب القص.
@@ -576,6 +579,7 @@ class QueueRow(QtWidgets.QFrame):
             # الاسم بيتقص وقت الرسم، والشارة بتاخد عرضها من الليّ أوت: الرسم
             # الجاي بيقرا العرض الجديد لوحده.
             self.name.update()
+            self._hold_one_ellipsis()
         if self.name.toolTip() != entry.path:
             self.name.setToolTip(entry.path)
         self._set_text(self.meta, self._meta_text())
@@ -768,7 +772,10 @@ class QueueRow(QtWidgets.QFrame):
         واللي بيسيب هو اللي بيترسم مقصوص أصلًا.
         """
         for widget in (self.retry, self.redo, self.log_btn, self.expand_btn):
-            widget.setMinimumWidth(widget.sizeHint().width())
+            # الحد الأدنى من Qt نفسها: sizeHint بيقيس بخط الويدجت، والستايل
+            # بيدي الزرار خط تاني، فـminimumSizeHint هو اللي بيقول ٤٤.
+            widget.setMinimumWidth(max(widget.sizeHint().width(),
+                                       widget.minimumSizeHint().width()))
 
     def _apply_height(self):
         # أقل ارتفاع لكل ليبل = سطر بارتفاع خطه الحالي. من غير كده الليّ أوت
@@ -840,6 +847,10 @@ class QueueRow(QtWidgets.QFrame):
             return
         if self.failed and not self._in_texts:
             self._texts()
+
+    def _hold_one_ellipsis(self):
+        """أقل عرض للاسم: نقطة-نقطة واحدة، من خطه الحالي."""
+        self.name.setMinimumWidth(self.name.fontMetrics().horizontalAdvance("…"))
 
     def eventFilter(self, watched, event):
         """تغيير الخط بيعيد القص، وظهور سطر التقدّم واختفاؤه بيغيّر الارتفاع.
@@ -1111,7 +1122,8 @@ class QueuePanel(QtWidgets.QWidget):
         # وفي الرأس: «افتح» بالعربي ٤٤ مش ٤١.
         for control in (self.collapse_btn, self.start_btn, self.pause_btn,
                         self.add_btn, self.clear_btn):
-            control.setMinimumWidth(control.sizeHint().width())
+            control.setMinimumWidth(max(control.sizeHint().width(),
+                                        control.minimumSizeHint().width()))
         self.collapse_btn.setToolTip(tr("queue_expand_tip") if self._collapsed
                                      else tr("queue_collapse_tip"))
         if self._collapsed:
