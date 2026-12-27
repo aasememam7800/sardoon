@@ -365,7 +365,10 @@ class QueueRow(QtWidgets.QFrame):
         # النص من غير أي resize للصف، فالقص القديم بيفضل على الشاشة. الفلتر
         # ده بيوصل التغيير للي بيحسب القص.
         self.name.installEventFilter(self)
-        self.meta = label("", "QueueMeta")
+        # سطر البيانات بيقص بنفسه: الليبل العادي بياخد عرض أقل من نصه
+        # وبيقطع الحروف بدل ما يقول إن فيه حاجة مش ظاهرة (اتقاس على
+        # ويندوز: ١٠٤ بكسل لليبل محتاج ١٦٣).
+        self.meta = ElidedLabel("", "QueueMeta")
         self.meta.setAlignment(QtCore.Qt.AlignLeading | QtCore.Qt.AlignVCenter)
         # السبب هو محتوى الصف الفاشل، فاللينك مش بياخد من عرضه: اللينك زرار
         # في العمود الجانبي، والسبب بياخد عرض الكارت كله. القص بيحصل وقت
@@ -374,7 +377,7 @@ class QueueRow(QtWidgets.QFrame):
         self.reason.setAlignment(QtCore.Qt.AlignLeading | QtCore.Qt.AlignVCenter)
         self.reason.hide()
         # أرقام السطور اللي وقعت في الفحص: سطر لوحده تحت الحكم
-        self.cues = label("", "QueueCues")
+        self.cues = ElidedLabel("", "QueueCues")
         self.cues.setAlignment(QtCore.Qt.AlignLeading | QtCore.Qt.AlignVCenter)
         self.cues.setTextFormat(QtCore.Qt.PlainText)
         self.cues.hide()

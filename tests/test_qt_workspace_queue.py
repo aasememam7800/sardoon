@@ -544,8 +544,11 @@ class ProgressRefreshTest(WorkspaceFixture, unittest.TestCase):
         writes = []
         original = queue_mod.ElidedLabel.setText
 
+        # الاسم بس: الصف بيبني ليّبلات تانية (سطر البيانات والمؤشرات) وبقت
+        # ElidedLabel هي كمان. اللي بيتقاس هنا إن اسم الصف بيتكتب مرة واحدة.
         def counted(inner, value):
-            writes.append(value)
+            if inner.objectName() == "QueueName":
+                writes.append(value)
             return original(inner, value)
 
         queue_mod.ElidedLabel.setText = counted
@@ -588,8 +591,11 @@ class ProgressRefreshTest(WorkspaceFixture, unittest.TestCase):
         calls = []
         original = queue_mod.ElidedLabel.setText
 
+        # الاسم بس: سطر البيانات والمؤشرات بقوا ElidedLabel كمان، والعدد هنا
+        # بيخص الاسم - اللي القص بتاعه هو اللي بيتقاس عند الرسم.
         def counted(inner, value):
-            calls.append(1)
+            if inner is row.name:
+                calls.append(1)
             return original(inner, value)
 
         queue_mod.ElidedLabel.setText = counted
