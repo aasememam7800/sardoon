@@ -864,6 +864,11 @@ class QueuePanel(QtWidgets.QWidget):
         self.rows = []
         self._selected = 0
         self._expanded = 0
+        # الحالتين دول بيتقروا في `collapsed()` و`_scroll_to_the_failed_row`
+        # قبل ما أي حاجة تظبطهم، فالقراءة المباشرة محتاجة إنهم موجودين من
+        # الأول: `getattr(self, "_x", False)` بيخفي سمة ناقصة ورا False.
+        self._collapsed = False
+        self._scroll_pending = False
 
         root = QtWidgets.QVBoxLayout(self)
         # الهامش والمسافات أضيق شوية: على عمود 320 كان الرأس محتاج 326،
@@ -999,7 +1004,7 @@ class QueuePanel(QtWidgets.QWidget):
             self.setMaximumWidth(16777215)
 
     def collapsed(self):
-        return bool(getattr(self, "_collapsed", False))
+        return bool(self._collapsed)
 
     def _open_for_a_failure(self):
         """ملف فشل: الشريط بيتفتح لوحده، مش نقطة حمرا في شريط مقفول."""
@@ -1013,7 +1018,7 @@ class QueuePanel(QtWidgets.QWidget):
 
     def _scroll_to_the_failed_row(self, *_args):
         """التمرير للصف الفاشل بعد ما التخطيط يحسب مكانه."""
-        if not getattr(self, "_scroll_pending", False):
+        if not self._scroll_pending:
             return
         if self.area.verticalScrollBar().maximum() <= 0:
             return

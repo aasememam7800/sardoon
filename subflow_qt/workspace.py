@@ -318,6 +318,9 @@ class Workspace(QtWidgets.QWidget):
 
     def __init__(self, engine, settings, batch, lineset, parent=None):
         super().__init__(parent)
+        # الشريط بيتحدّث قبل ما الليبل ده يتولد، والقراءة المباشرة محتاجة
+        # إنه يكون معرّف من الأول - None معناها «لسه مفيش»، مش «مش موجود».
+        self.media_state = None
         self._from_playback = False
         self.engine = engine
         self.settings = settings
@@ -493,7 +496,7 @@ class Workspace(QtWidgets.QWidget):
         return panel
 
     def media_collapsed(self):
-        return bool(getattr(self, "_media_collapsed", False))
+        return bool(self._media_collapsed)
 
     def set_media_collapsed(self, collapsed):
         """المعاينة بتتطبق لشريط: اللي بيحصل فيها بيفضل مكتوب.
@@ -514,7 +517,7 @@ class Workspace(QtWidgets.QWidget):
 
     def refresh_media_state(self):
         """نص الشريط: الفشل الأول، وبعده الشغل الماشي، وبعده ولا حاجة."""
-        if not hasattr(self, "media_state"):
+        if self.media_state is None:
             return
         text = ""
         message = str(getattr(self.player, "message", "") or "")
