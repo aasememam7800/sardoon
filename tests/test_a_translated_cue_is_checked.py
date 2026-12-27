@@ -15,6 +15,10 @@ ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 sys.path.insert(0, ROOT)
 sys.path.insert(0, os.path.join(ROOT, "tools"))
 
+import tkstub  # noqa: E402
+
+tkstub.install()
+
 SOURCE = open(os.path.join(ROOT, "video_clean.py"), encoding="utf-8").read()
 TREE = ast.parse(SOURCE)
 CHECKS = {"spans_its_text_cannot_fill", "transcription_completeness", "confidence_report"}

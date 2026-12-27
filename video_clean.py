@@ -1716,6 +1716,16 @@ def keep_work_for_retry(work):
             diag.swallowed()
 
 
+def translated_output_name(name, target, offenders=0):
+    """اسم ملف الترجمة بيوصف الصفوف اللي جواه.
+
+    الملف المترجم كان بياخد اسم التفريغ وبس، فملف فيه كارت مداه أطول من نصه
+    كان بيبان ناتج نضيف. العلامة دي بتتقال في الاسم نفسه، زي `.partial` في
+    التفريغ، عشان اللي بيقرا الفولدر يعرف من غير ما يفتح الملف.
+    """
+    return "%s_%s%s.srt" % (name, target, ".flagged" if offenders else "")
+
+
 @contextlib.contextmanager
 def burn_work_dir():
     """فولدر حرق خاص بمحاولة واحدة: subs.srt محدش تاني بيكتبه.
@@ -5024,8 +5034,17 @@ class App:
                             count)))
                     result = subtitles.reflow(subtitles.fix_timings(result),
                                               subtitles.family_for(target))
+                    # الفحص على اللي بيتكتب، مش على اللي جه قبله: صفوف الترجمة
+                    # هي المخرج اللي المستخدم هياخده، ومحدش فحصها قبل كده.
+                    unfillable = qc.spans_its_text_cannot_fill(
+                        result, subtitles.family_for(target))
+                    for item in unfillable:
+                        log("Translated cue %d claims %.2f s for text that needs %.2f s (%s)"
+                            % (item["index"] + 1, item["seconds"], item["needed"],
+                               item.get("why", "")))
                     name = os.path.splitext(os.path.basename(srt_path))[0]
-                    translated = unique_path(os.path.join(OUT_DIR, "%s_%s.srt" % (name, target)))
+                    translated = unique_path(os.path.join(
+                        OUT_DIR, translated_output_name(name, target, len(unfillable))))
                     subtitles.write_srt(translated, result)
                     srt_path = translated
                     log("Saved: " + translated)
