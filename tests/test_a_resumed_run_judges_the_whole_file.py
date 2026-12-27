@@ -115,10 +115,15 @@ class TheJudgementUsesThatList(unittest.TestCase):
             name = getattr(function, "attr", None) or getattr(function, "id", None)
             if name == "transcription_completeness":
                 calls.append(node)
-        self.assertEqual(1, len(calls), "expected one completeness judgement")
-        first = calls[0].args[0]
-        self.assertIsInstance(first, ast.Call, "the judgement is handed a list built here")
-        self.assertEqual("completeness_rows", getattr(first.func, "id", None),
+        # المسار بقى فيه حكمين: واحد على التفريغ في `_process_one`، وواحد على
+        # صفوف الترجمة في `after_transcribe`. العدّ على الملف كله بقى بيقيس
+        # حاجة تانية، فالسؤال بقى عن الحكم اللي بيتبني له قايمة هنا - وده
+        # التفريغ، ولسه لازم ياخد الملف كله مش الذيل.
+        judging = [call for call in calls
+                   if call.args and isinstance(call.args[0], ast.Call)
+                   and getattr(call.args[0].func, "id", None) == "completeness_rows"]
+        self.assertEqual(1, len(judging), "expected exactly one judgement handed a list built here")
+        self.assertEqual("completeness_rows", getattr(judging[0].args[0].func, "id", None),
                          "the judgement must be handed the whole file, not the tail")
 
 
