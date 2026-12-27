@@ -9,7 +9,7 @@ from layout_fit_base import *  # noqa: F401,F403
 from layout_fit_base import LayoutFitBase
 
 
-class TheGuard(LayoutFitBase, unittest.TestCase):
+class LayoutFitTest(LayoutFitBase, unittest.TestCase):
     def test_the_guard_is_the_layout_need_at_the_reference_width(self):
         """الحارس ماشي مع المحتوى في الاتجاهين، من غير ما يعيد حساب المعادلة.
 
