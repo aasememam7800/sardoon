@@ -561,6 +561,15 @@ def _cut_by_word_clock(text, word_starts, target):
     return best
 
 
+HOLD_ALLOWANCE = 0.5
+"""أقصى مدة يسمح بيها الكارت بعد آخر كلمة فيه.
+
+الكارت اللي كلماته خلصت عند ٢.٥ ومداه ٥ بيسيب الشاشة أربع ثواني ونص مفيهاش
+حاجة تتقري - وده مش مدى كلام، ده مدى مفتوح. الرقم ده واحد: الفحص بيقيس بيه
+(`qc.spans_its_text_cannot_fill`) والنهاية بتتصلّح بيه هنا.
+"""
+
+
 def _end_its_word_supports(start, end, text, floor, cap, word_spans):
     """نهاية الكارت اللي ما ينفعش يتقسّم: عند آخر كلمة، وإلا عند السقف.
 
@@ -598,6 +607,22 @@ def _fit_duration(start, end, text, family, cap, floor, word_starts=None,
     """
     span = float(end) - float(start)
     if span <= cap + 1e-6:
+        # حتى جوّه السقف، الكارت ما يفضلش بعد آخر كلمة فيه: الكارت اللي مداه
+        # ٥ ثواني وكلماته خلصت عند ٢.٥ بيسيب الشاشة ثانيتين ونص مفيهاش حاجة
+        # تتقري. النهاية بتترجع لآخر كلمة + السماحية اللي الفحص بيسمح بيها،
+        # فالاتنين بيقروا من نفس الرقم. الكارت اللي كلماته مالية مداه ما
+        # بيتغيّرش، واللي مالوش أوقات كلمات ما بيتلمسش.
+        if word_spans:
+            last = float(word_spans[-1][1])
+            if last > float(start) + 1e-6 and last + HOLD_ALLOWANCE < float(end) - 1e-6:
+                used = max(last + HOLD_ALLOWANCE, float(start) + floor)
+                if used < float(end) - 1e-6:
+                    if notes is not None:
+                        notes.append({"start": round(float(start), 3),
+                                      "claimed_end": round(float(end), 3),
+                                      "used_end": round(float(used), 3),
+                                      "reason": "the cue held an end its words do not fill"})
+                    return [[float(start), float(used), text]]
         return [[float(start), float(end), text]]
     if span < 2 * floor:
         return [[float(start), float(start) + cap, text]]
