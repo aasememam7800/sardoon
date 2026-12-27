@@ -454,6 +454,20 @@ def required_contexts(base_sha=None, root=None):
     return names, str(data.get("updated_at") or "")
 
 
+def _validated_block(body):
+    """The comment's first verdict record, validated, or None."""
+    try:
+        blocks = vr.parse_body(body)
+    except Exception:
+        return None
+    for block in blocks:
+        try:
+            return vr.validate(block)
+        except Exception:
+            continue
+    return None
+
+
 def collect(api, number, head_sha, issuers, comments=None, lands=None,
             disjoint=None):
     """The validated, bound decision for one pull request."""
@@ -551,7 +565,25 @@ def collect(api, number, head_sha, issuers, comments=None, lands=None,
         "disjoint": (disjoint if disjoint is not None
                      else FilesThatMoved(api, number)),
         "merge_parents": _MergeParents(api, candidates),
-        "author": "",
+        # The author of the branch under review, so a record that declares its
+        # own author as the independent reviewer can be refused by name rather
+        # than passing because the account it was posted from is shared.
+        # The author of the branch under review, so a record that declares its
+        # own author as the independent reviewer can be refused by name rather
+        # than passing because the account it was posted from is shared.
+        "author": ((pull.get("user") or {}).get("login") or "").strip(),
+        # The comments this pull request actually carries: a declaration has to
+        # cite one of them, so "trust me" is not a citation.
+        "comment_ids": set(int(comment.get("id")) for comment in comments
+                           if comment.get("id")),
+        # What each of those comments actually is, so a citation can be checked
+        # against a review rather than against a comment id that happens to
+        # exist: a record (its validated block) or a comment with no block.
+        "comments_by_id": dict(
+            (int(comment["id"]),
+             {"body": comment.get("body") or "",
+              "author": (comment.get("user") or {}).get("login", "")})
+            for comment in comments if comment.get("id")),
         "comment_at": aware(pull.get("created_at")),
         "issuers": issuers,
         "unreadable": unreadable,
