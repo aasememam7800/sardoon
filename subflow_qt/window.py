@@ -1380,7 +1380,23 @@ class MainWindow(QtWidgets.QMainWindow):
         dialog.musicRequested.connect(self.open_music)
         dialog.downloadRequested.connect(
             lambda pairs: self.download_translation_models(pairs, dialog))
+        # Hy-MT3: نفس الضغطة، ومسار التنزيل بتاعه في صفحة الأدوات - المكان
+        # الوحيد اللي بيمرّر consent=True.
+        dialog.hymt3Requested.connect(self.install_hymt3_from_preflight)
         dialog.exec()
+
+    def install_hymt3_from_preflight(self):
+        """«قبل البدء» بيطلب تنزيل Hy-MT3: بيتنفّذ على صفحة الأدوات.
+
+        الصفحة هي اللي بتملك المحرك ومسار التنزيل والموافقة، فالحوار ما
+        بيكرّرش المسار - بيطلب، والصفحة بتنزّل.
+        """
+        page = self.open_translate("")
+        install = getattr(page, "install_hymt3", None)
+        if install is None:
+            return False
+        install()
+        return True
 
     def _space_hours(self, entries):
         """ساعات الدفعة من المدد اللي الطابور شايلها، من غير ffprobe على خيط الواجهة.
