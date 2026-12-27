@@ -67,22 +67,17 @@ class ExportBar(QtWidgets.QWidget):
         self.count = label("", "ExportCount")
         self.title = label("", "DetailMeta")
         self.checks = {}
-        self.formats_btn = QtWidgets.QToolButton()
-        self.formats_btn.setObjectName("Mini")
-        self.formats_btn.setPopupMode(QtWidgets.QToolButton.InstantPopup)
-        self.formats_btn.setToolButtonStyle(QtCore.Qt.ToolButtonTextOnly)
-        self.formats_menu = QtWidgets.QMenu(self.formats_btn)
+        # الصناديق دي بتتحط في نافذة التصدير (ExportOptions تحت)، مش في قايمة
+        # منبثقة. القايمة والـQWidgetAction اللي كانوا حوالينها فضلوا من
+        # التصميم القديم: `setDefaultWidget` بيملك الويدجت، فالويدجت بيفضل
+        # مخفي حتى بعد ما النافذة تحطه في تخطيطها - وثمانية صناديق صيغة
+        # اختفوا من المنتج كله والسويت كلها خضراء.
         for key, text_key in FORMATS:
             box = QtWidgets.QCheckBox()
             box.setObjectName("ExportCheck")
             box.setProperty("text_key", text_key)
             box.setChecked(key in ("mp4", "srt"))
-            box.toggled.connect(lambda _on: self._say_formats())
-            action = QtWidgets.QWidgetAction(self.formats_menu)
-            action.setDefaultWidget(box)
-            self.formats_menu.addAction(action)
             self.checks[key] = box
-        self.formats_btn.setMenu(self.formats_menu)
         self.last_run_btn = button("", "Mini")
         self.last_run_btn.clicked.connect(self.lastRunRequested.emit)
         self.last_run_btn.setEnabled(False)
@@ -152,7 +147,6 @@ class ExportBar(QtWidgets.QWidget):
         self.setup_btn.setText(tr("setup_open"))
         for key, text_key in FORMATS:
             self.checks[key].setText(tr(text_key))
-        self._say_formats()
         self.style_btn.setToolTip(tr("burn_style"))
         self.last_run_btn.setText(tr("last_run_folder") if self._last_run_kind == "folder"
                                   else tr("last_run_open"))
@@ -179,13 +173,6 @@ class ExportBar(QtWidgets.QWidget):
         self._full = str(path or "")
         self.path.setText(tr("to_path") % bidi.path_segments(self._full))
         self.path.setToolTip(self._full)
-
-    def _say_formats(self):
-        """الزرار بيقول كام صيغة مختارة، والقايمة نفسها فيها الأسماء."""
-        chosen = [tr(self.checks[key].property("text_key"))
-                  for key, _text in FORMATS if self.checks[key].isChecked()]
-        self.formats_btn.setText(tr("formats_picked") % bidi.isolate(str(len(chosen))))
-        self.formats_btn.setToolTip("\n".join(chosen) if chosen else tr("formats_none"))
 
     def set_counts(self, low, total):
         # مفيش سطور خالص: مفيش حاجة تتقال. «كل السطور تمام» على طابور فاضي
