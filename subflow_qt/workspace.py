@@ -900,8 +900,17 @@ class Workspace(QtWidgets.QWidget):
         # الأدنى = اللي البانل محتاجه. العرض الفعلي = النسبة. الاتنين مش حاجة
         # واحدة: setFixedWidth كان بيحط النسبة في الحد الأدنى كمان، فالحارس
         # بيقيس تفضيل تصميم مش المحتوى (عند 1600: ١٢١٤ بدل ١٠٠٨).
+        # الأرضيات بتتحسب تاني هنا: الدالة دي بتشتغل مع كل resize وكل تغيير
+        # لغة، وهي المكان الوحيد اللي بيعيد حساب عرض العمود. الحد الأدنى
+        # للزرار بيتغيّر مع الخط، والخط بيتغيّر بعد البناء - فاللي بيعيد
+        # السؤال لازم يكون اللي بيعيد التخطيط، مش حدث على الزرار.
+        for control in (self.media_toggle, self.queue.collapse_btn,
+                        self.queue.start_btn, self.queue.pause_btn,
+                        self.queue.add_btn, self.queue.clear_btn):
+            widgets.keep_its_width(control)
         if self.queue.collapsed():
-            self.queue.setFixedWidth(max(180, self.queue.sizeHint().width()))
+            self.queue.setFixedWidth(max(180, self.queue.sizeHint().width(),
+                                         self.queue.minimumSizeHint().width()))
             self.queue_layout.setStretch(0, 0)
         else:
             need = self.queue.open_need()
@@ -909,7 +918,8 @@ class Workspace(QtWidgets.QWidget):
             self.queue.setMaximumWidth(max(queue, need))
             self.queue_layout.setStretch(0, 1)
         if self.media_collapsed():
-            self.media.setFixedWidth(max(140, self.media.sizeHint().width()))
+            self.media.setFixedWidth(max(140, self.media.sizeHint().width(),
+                                         self.media.minimumSizeHint().width()))
         else:
             need = self.media_open_need()
             self.media.setMinimumWidth(need)
