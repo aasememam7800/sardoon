@@ -372,8 +372,12 @@ def head_checks(api, head_sha):
     runs = []
     page = 1
     while page <= 10:
+        # بلا filter=latest: ده بيرجّع أحدث تشغيل جوه سويت واحدة، فالفحص اللي
+        # بيعمله workflow تاني (زي «Timings table matches the run» من
+        # build-windows) مش بيبان خالص، والحكم بيقول «الفحص مش موجود» وهو موجود.
+        # الحكم على الـhead، مش على سويت واحدة. أحدث تشغيل لكل اسم بيتحسب تحت.
         batch = api.get("/repos/%s/commits/%s/check-runs"
-                        "?per_page=100&filter=latest&page=%d"
+                        "?per_page=100&page=%d"
                         % (api.repo, head_sha, page))
         chunk = (batch or {}).get("check_runs") or []
         runs.extend(chunk)
