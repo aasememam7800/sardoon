@@ -114,7 +114,7 @@ def load_fonts():
     return list(_LOADED_FONTS)
 
 _QSS = Template("""
-* { color: $text; font-weight: 400; }
+* { color: $text; }
 QMainWindow, QWidget#Root, QStackedWidget, QWidget#Page { background: $bg; }
 QWidget#Sidebar { background: $side; border: none; }
 QScrollArea#ScrollArea { border: none; border-bottom: 1px solid $border; background: $bg; }
@@ -397,7 +397,7 @@ def _arabic_steps():
         if arabic_px != latin_px:
             sizes[latin_px] = arabic_px
         if arabic_weight != latin_weight:
-            weights[latin_weight] = arabic_weight
+            weights[(latin_px, latin_weight)] = arabic_weight
     return sizes, weights
 
 
@@ -459,12 +459,39 @@ def arabic_step(text):
         size = int(match.group(1))
         return "font-size: %dpx" % _ARABIC_STEP.get(size, size)
 
-    def bump_weight(match):
-        weight = int(match.group(1))
-        return "font-weight: %d" % _ARABIC_WEIGHT.get(weight, weight)
+    def bump_block(match):
+        """الوزن بيتغيّر جوّه القاعدة، وبمقاسها.
 
-    text = re.sub(r"font-size:\s*(\d+)px", bump, text)
-    return re.sub(r"font-weight:\s*(\d+)", bump_weight, text)
+        الوزن العربي مش «400 تبقى 500 في كل حاجة»: الجدول بيقول إن **الجسم**
+        هو اللي بياخد 500، والـmeta والـcaption بيفضلوا 400. فلو الستايل
+        كتب الوزن على كل عنصر في القاعدة العامة، الأدوار اللي المفروض ما
+        تتغيّرش بتتغيّر - وده اللي كبّر «0 lines · 0 low confidence» لـ160
+        بكسل في 148 (test_layout_fit). الوزن هنا بيتحسب من (مقاس القاعدة،
+        وزنها) زي ما الجدول بيقول بالظبط.
+        """
+        head, body = match.group(1), match.group(2)
+        size_in_body = re.search(r"font-size:\s*(\d+)px", body)
+        latin_size = int(size_in_body.group(1)) if size_in_body else None
+
+        def bump_weight(weight_match):
+            weight = int(weight_match.group(1))
+            if latin_size is None:
+                return weight_match.group(0)
+            target = _ARABIC_WEIGHT.get((latin_size, weight))
+            return "font-weight: %d" % target if target else weight_match.group(0)
+
+        body = re.sub(r"font-size:\s*(\d+)px", bump, body)
+        body = re.sub(r"font-weight:\s*(\d+)", bump_weight, body)
+        # قاعدة ما كتبتش وزن خالص: وزنها الافتراضي 400، ولو المقاس ده في
+        # الجدول بياخد وزن تاني بالعربي (الجسم 14 -> 500) بنكتبه هنا، وإلا
+        # الخطوة مالهاش حاجة تكتبها والوزن العربي يفضل مش موجود.
+        if latin_size is not None and not re.search(r"font-weight", body):
+            default_weight = _ARABIC_WEIGHT.get((latin_size, 400))
+            if default_weight:
+                body = body.rstrip() + " font-weight: %d;" % default_weight
+        return head + "{" + body + "}"
+
+    return re.sub(r"([^{}]+)\{([^{}]*)\}", bump_block, text)
 
 
 def stylesheet(dark, font_scale=100):
