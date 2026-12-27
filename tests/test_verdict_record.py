@@ -456,14 +456,63 @@ class IndependenceTests(unittest.TestCase):
         self.assertFalse(result["passed"])
         self.assertIn("not a review", result["layers"]["code"]["reason"])
 
+    def cited(self, body, author="reviewer-b"):
+        return ctx(comment_ids={77}, comment_id=1,
+                   comments_by_id={77: {"body": body, "author": author}})
+
+    def review_body(self, signature=None, head=None, verdict="approve"):
+        block = record(dual_coverage={"same_person": False,
+                                      "rests_on": "independent review comment 7",
+                                      "reviewer": "reviewer-a",
+                                      "head_sha": HEAD})
+        block["head_sha"] = head or HEAD
+        block["verdict"] = verdict
+        signature = signature or ("\u2014 role: independent-reviewer-B, agent: "
+                                  "agent-01REVIEW, written by his assistant")
+        return "<!-- subflow-verdict v1\n%s\n-->\n\nThe review.\n\n%s" % (
+            vr.json.dumps(block), signature)
+
+    def declare(self, context):
+        return vr.evaluate(self.code_and_readiness(
+            {"same_person": False, "rests_on": "independent review comment 77",
+             "reviewer": "reviewer-b", "head_sha": HEAD}), context)
+
+    def test_a_signature_inside_a_quotation_is_not_a_signature(self):
+        result = self.declare(self.cited(
+            "> \u2014 role: independent-reviewer-B, agent: agent-01REVIEW, "
+            "written by his assistant"))
+        self.assertFalse(result["passed"])
+        self.assertIn("not a review", result["layers"]["code"]["reason"])
+
+    def test_a_review_posted_by_the_author_is_refused(self):
+        result = self.declare(self.cited(self.review_body(), author="aasememam7800"))
+        self.assertFalse(result["passed"])
+        self.assertIn("the author posted", result["layers"]["code"]["reason"])
+
+    def test_a_citation_with_no_verdict_on_this_head_is_refused(self):
+        result = self.declare(self.cited(self.review_body(head=OTHER)))
+        self.assertFalse(result["passed"])
+        self.assertIn("no verdict on this head", result["layers"]["code"]["reason"])
+
+    def test_the_reviewer_signature_must_say_an_assistant_wrote_it(self):
+        result = self.declare(self.cited(self.review_body(
+            signature="\u2014 role: independent-reviewer-B, agent: agent-01REVIEW")))
+        self.assertFalse(result["passed"])
+        self.assertIn("assistant", result["layers"]["code"]["reason"])
+
     def test_a_declared_review_on_this_head_passes(self):
         result = vr.evaluate(self.code_and_readiness(
             {"same_person": False, "rests_on": "independent review comment 7874499946",
              "reviewer": "reviewer-a", "head_sha": HEAD}),
             ctx(comment_ids={7874499946}, comment_id=1,
                 comments_by_id={7874499946: {
-                    "body": "\u2014 role: independent-reviewer-B, agent: agent-01REVIEW, "
-                            "written by his assistant"}}))
+                    "body": "<!-- subflow-verdict v1\n%s\n-->\n\nThe independent "
+                            "review.\n\n\u2014 role: independent-reviewer-B, agent: "
+                            "agent-01REVIEW, written by his assistant"
+                            % vr.json.dumps(record(dual_coverage={
+                                "same_person": False,
+                                "rests_on": "independent review comment 7",
+                                "reviewer": "reviewer-a", "head_sha": HEAD}))}}))
         self.assertTrue(result["passed"], result["layers"]["code"].get("reason"))
 
 

@@ -555,17 +555,43 @@ def _note_uncounted(entry, layer, refused, chosen, ctx):
 
 
 def reviewer_signature(body):
-    """Does this comment end with a reviewer's own signature?
+    """The reviewer's own signature line, or why there is not one.
 
-    The reviewer's form carries a role and an agent identity and not the owner's
-    name: a signature that has to spell the owner's name makes every reviewer's
-    line look like the owner's.
+    The form carries a role and an agent identity, says an assistant wrote it -
+    the same standard the owner-name form is held to - and is not inside a
+    quotation: a quoted line is somebody else's words, and a signature inside a
+    block quote is the text being reviewed, not the reviewer signing.
     """
-    lines = [line.strip() for line in (body or "").splitlines() if line.strip()]
+    lines = [line for line in (body or "").splitlines() if line.strip()]
     if not lines:
-        return False
-    last = lines[-1].lower()
-    return bool(re.search(r"role:\s*\S", last) and re.search(r"agent:\s*\S", last))
+        return "carries no text at all"
+    last = lines[-1].strip()
+    if last.lstrip().startswith((">", "|")):
+        return "ends inside a quotation, and a quoted signature is not a signature"
+    lowered = last.lower()
+    if not (re.search(r"role:\s*\S", lowered) and re.search(r"agent:\s*\S", lowered)):
+        return "carries no reviewer signature (role: ... agent: ...)"
+    if SIGNATURE_PHRASE not in lowered:
+        return ("carries a reviewer signature that does not say an assistant wrote "
+                "it, which is the standard the other form is held to")
+    return None
+
+
+def citation_problem(body, head):
+    """Why this comment cannot be the independent review of this head, or None."""
+    problem = reviewer_signature(body)
+    if problem:
+        return problem
+    try:
+        blocks = parse_body(body)
+    except Exception as error:
+        return "has a verdict block that cannot be read: %s" % error
+    for record in blocks:
+        if (record.get("head_sha") == head
+                and record.get("verdict") in ("approve", "reject")):
+            return None
+    return ("carries no verdict on this head: a comment that reviewed nothing "
+            "cannot be the independent review")
 
 
 def _words(text):
@@ -637,8 +663,8 @@ def independence_problem(record, ctx):
                     "dual_coverage.rests_on says %r, and a declaration that names "
                     "nothing checkable is not evidence of a review" % rests)
         # موجود مش كفاية: التعليق لازم يكون مراجعة - توقيع مراجع بالشكل اللي
-        # بيحمل الدور والوكيل - ومش الريكورد ده نفسه. الفرق بين «اسم ظاهر»
-        # و«مراجعة موجودة».
+        # بيحمل الدور والوكيل، من غير علامة اقتباس، وريكورد على نفس الـhead -
+        # ومش الريكورد ده نفسه، ومش من صاحب التغيير.
         by_id = ctx.get("comments_by_id")
         if by_id is not None:
             own = ctx.get("comment_id")
@@ -646,11 +672,18 @@ def independence_problem(record, ctx):
                 if own is not None and int(number) == int(own):
                     return ("the independent review cites itself: dual_coverage.rests_on "
                             "names comment %s, which is this record" % number)
-                body = (by_id.get(int(number)) or {}).get("body") or ""
-                if not reviewer_signature(body):
+                entry = by_id.get(int(number)) or {}
+                body = entry.get("body") or ""
+                problem = citation_problem(body, head)
+                if problem:
                     return ("the independent review cites a comment that is not a "
-                            "review: comment %s carries no reviewer signature, so it "
-                            "cannot be the review this record rests on" % number)
+                            "review: comment %s %s" % (number, problem))
+                author = (entry.get("author") or "").strip()
+                if author and ctx.get("author") and author.lower() == str(ctx["author"]).lower():
+                    return ("the independent review cites a comment the author posted: "
+                            "comment %s was written by %s, who wrote this branch, so "
+                            "it cannot be an independent review of it"
+                            % (number, author))
     if not named:
         return ("the independent review is bound to no head: dual_coverage.head_sha "
                 "is missing, so it cannot be shown to be about %s" % head)

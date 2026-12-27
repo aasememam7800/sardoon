@@ -204,7 +204,7 @@ class FakeApi(object):
         # A review record the declarations can cite: an independent review is a
         # comment on the pull request that is itself a record declaring a
         # reviewer, not just any comment id that happens to exist.
-        self._comments = list(comments) + [comment(_review_record(), 99)]
+        self._comments = list(comments) + [_review_record()]
 
     def pull(self, number):
         # The author, because the independence rule reads it: a record that
@@ -235,20 +235,25 @@ def _review_record():
     own signature, which is the form that carries a role and an agent identity
     and not the owner's name."""
     payload = {
-        # A review of another pull request, cited by the records under test: it
-        # must not itself be a candidate for the pull request being decided.
+        # A review of this head on another pull request, cited by the records
+        # under test: it must carry a verdict on this head, and it must not
+        # itself be a candidate for the pull request being decided.
         "schema": "subflow.verdict/v1", "pr": 999, "layer": "code",
         "verdict": "approve", "issuer": "aasememam7800",
-        "issued_at": "2026-12-19T20:00:00Z", "head_sha": OTHER,
+        "issued_at": "2026-12-19T20:00:00Z", "head_sha": HEAD,
         "base_sha": BASE, "scope": "the independent review this record rests on",
         "evidence": ["read the change"], "not_tested": ["the windowed layer"],
         "dual_coverage": {"same_person": False,
                           "rests_on": "independent review comment 7",
                           "reviewer": "reviewer-a", "head_sha": HEAD},
     }
-    return ("<!-- subflow-verdict v1\n%s\n-->\n\nThe independent review of this "
-            "head.\n\n— role: independent-reviewer-B, agent: agent-01REVIEW, "
-            "written by his assistant" % json.dumps(payload))
+    return {"id": 99,
+            "body": "<!-- subflow-verdict v1\n%s\n-->\n\nThe independent review of "
+                    "this head.\n\n— role: independent-reviewer-B, agent: "
+                    "agent-01REVIEW, written by his assistant" % json.dumps(payload),
+            "user": {"login": "subflow-review-bot"},
+            "created_at": "2026-12-19T20:00:00Z",
+            "html_url": "https://github.com/aasememam7800/sardoon/pull/173#c99"}
 
 
 def comment(body, comment_id=7):

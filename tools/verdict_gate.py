@@ -462,7 +462,7 @@ def _validated_block(body):
         return None
     for block in blocks:
         try:
-            return vr.validate(block["record"])
+            return vr.validate(block)
         except Exception:
             continue
     return None
