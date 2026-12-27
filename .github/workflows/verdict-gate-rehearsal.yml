@@ -135,7 +135,7 @@ jobs:
   verdict-code:
     name: rehearsal/verdict/code
     needs: verdict
-    if: always() && github.event_name != 'issue_comment' && needs.verdict.result != 'cancelled'
+    if: needs.verdict.result == 'success' && github.event_name != 'issue_comment'
     runs-on: ubuntu-latest
     timeout-minutes: 5
     steps:
@@ -155,7 +155,7 @@ jobs:
   verdict-readiness:
     name: rehearsal/verdict/readiness
     needs: verdict
-    if: always() && github.event_name != 'issue_comment' && needs.verdict.result != 'cancelled'
+    if: needs.verdict.result == 'success' && github.event_name != 'issue_comment'
     runs-on: ubuntu-latest
     timeout-minutes: 5
     steps:
@@ -170,4 +170,31 @@ jobs:
             exit 0
           fi
           echo "::error::verdict/readiness did not pass (${RESULT:-no decision from the gate}): ${REASON:-the gate produced no decision}"
+          exit 1
+
+  # الوقعة مش رفض، واللوحة كانت بتعرضهم بنفس الصف الأحمر.
+  #
+  # في 27 ديسمبر 2026 البوابة وقعت على `ModuleNotFoundError` قبل ما تقرر،
+  # والجوبين اللي فوق نشروا «مفيش قرار من البوابة» كفشل تحت الاسمين
+  # المطلوبين: `main` بقت حمراء على فحص مطلوب، وكل PR اتقفل، واللي بيقرا
+  # اللوحة شاف رفضًا حيث ما كانش فيه حكم أصلًا.
+  #
+  # الجوب ده بيفصل الحالتين: لو البوابة ما قررتش، الاتنين المطلوبين ما
+  # بينشروش صف خالص (الشرط بقى `needs.verdict.result == 'success'`)، والصف
+  # الأحمر الوحيد اللي بيظهر اسمه بيقول إن البوابة هي اللي مكسورة. غياب
+  # الفحص المطلوب بيمنع الدمج زي ما الفشل بيمنعه، والفرق إن الاسم بيقول
+  # الحقيقة بدل ما يدّعي حكمًا.
+  verdict-crashed:
+    name: verdict/gate-crashed
+    needs: verdict
+    if: always() && github.event_name != 'issue_comment' && needs.verdict.result != 'success'
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - name: verdict/gate-crashed
+        env:
+          RESULT: ${{ needs.verdict.result }}
+        run: |
+          set -euo pipefail
+          echo "::error::verdict/gate-crashed: the gate did not decide (the verdict job ended '${{ needs.verdict.result }}'). No verdict was published under verdict/code or verdict/readiness, because a run that did not look has no verdict to record. This is the gate being broken, not this pull request being refused - read the verdict job's log, not this row, for the cause."
           exit 1
