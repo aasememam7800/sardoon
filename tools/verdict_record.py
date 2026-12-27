@@ -265,7 +265,8 @@ def validate(record):
     if dual is not None:
         if not isinstance(dual, dict):
             raise VerdictError("dual_coverage must be an object")
-        unknown_dual = sorted(set(dual) - {"same_person", "rests_on"})
+        unknown_dual = sorted(set(dual) - {"same_person", "rests_on", "reviewer",
+                                           "head_sha"})
         if unknown_dual:
             raise VerdictError("dual_coverage has unknown field(s): %s"
                                % ", ".join(unknown_dual))
@@ -274,6 +275,10 @@ def validate(record):
         if dual["same_person"] and not _nonempty_str(dual.get("rests_on")):
             raise VerdictError("dual_coverage.rests_on must cite the extra "
                                "review a same-person claim rests on")
+        for field in ("reviewer", "head_sha"):
+            if field in dual and not _nonempty_str(dual.get(field)):
+                raise VerdictError("dual_coverage.%s must be a non-empty string"
+                                   % field)
 
     attestation = record.get("attestation")
     if attestation is not None:
@@ -532,6 +537,45 @@ def _note_uncounted(entry, layer, refused, chosen, ctx):
                 entry["reason"] = text
 
 
+def independence_problem(record, ctx):
+    """Why this record's independent review does not cover this head, or None.
+
+    Independence is judged by what the record declares, not by the GitHub
+    account that posted it: every record here is posted from one shared
+    account by his choice, so an issuer comparison would refuse every merge for
+    a reason that is a decision rather than a defect. The declaration has to do
+    the work instead, and it has to be bound the same way the verdict is - to
+    one exact head - so a review cannot outlive the head it read.
+
+    Three questions, and each has its own named answer:
+      1. does the record say what independent review it rests on?
+      2. does that review name this head, exactly?
+      3. is the reviewer someone other than the author of this branch?
+    """
+    dual = record.get("dual_coverage") or {}
+    rests = (dual.get("rests_on") or "").strip()
+    reviewer = (dual.get("reviewer") or "").strip()
+    named = (dual.get("head_sha") or "").strip()
+    head = (ctx.get("head_sha") or "").strip()
+    if not rests or not reviewer:
+        return ("no independent record on this head: the record declares no "
+                "independent review - dual_coverage has to cite it in rests_on "
+                "and name who gave it in reviewer, and this one says %r and %r"
+                % (rests, reviewer))
+    if not named:
+        return ("the independent review is bound to no head: dual_coverage.head_sha "
+                "is missing, so it cannot be shown to be about %s" % head)
+    if named != head:
+        return ("the independent review is bound to a different head: it names %s "
+                "and this pull request is on %s, so the review read a change that "
+                "is not the one being merged" % (named, head))
+    author = (ctx.get("author") or "").strip()
+    if author and reviewer.lower() == author.lower():
+        return ("the independent review is the author's own: it names %s, who wrote "
+                "this branch, so nothing independent covers this head" % reviewer)
+    return None
+
+
 def evaluate(candidates, ctx):
     """One decision per layer.
 
@@ -607,6 +651,18 @@ def evaluate(candidates, ctx):
             "refused": refused,
         }
         _note_uncounted(result["layers"][layer], layer, refused, chosen, ctx)
+
+    # Independence is a property of the record, checked here rather than left to
+    # whoever reads the board: a layer signed by the change's own author is not a
+    # review, and a review of another head is not a review of this one.
+    code_layer = result["layers"]["code"]
+    if code_layer["passed"] and code_layer["chosen"]:
+        problem = independence_problem(code_layer["chosen"], ctx)
+        if problem:
+            code_layer["passed"] = False
+            code_layer["refused_by"] = "no_independent_record"
+            code_layer["reason"] = _with_uncounted(problem, code_layer)
+            result["passed"] = False
 
     # The protocol says code first, then readiness: a readiness verdict answers
     # "is this ready to land", and nothing is ready before the change itself has
