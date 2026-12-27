@@ -871,6 +871,10 @@ class QueuePanel(QtWidgets.QWidget):
         # الأول: `getattr(self, "_x", False)` بيخفي سمة ناقصة ورا False.
         self._collapsed = False
         self._scroll_pending = False
+        # عدد محاولات التمرير للصف الفاشل. متعرّف هنا، مش مقروء بـgetattr:
+        # getattr(self, "x", default) ما بيفشلش أبدًا، فمش حارس - وده اللي
+        # tests/test_no_getattr_self.py بيمسكه، ووقعت فيه فعلًا.
+        self._scroll_tries = 0
 
         root = QtWidgets.QVBoxLayout(self)
         # الهامش والمسافات أضيق شوية: على عمود 320 كان الرأس محتاج 326،
@@ -1068,7 +1072,7 @@ class QueuePanel(QtWidgets.QWidget):
                 bar.setValue(max(0, min(top - 8, bar.maximum())))
             break
         # التخطيط لسه بيكبر: محاولة تانية بعد ما يهدا، بعدد محدود.
-        self._scroll_tries = getattr(self, "_scroll_tries", 0) + 1
+        self._scroll_tries += 1
         if self._scroll_pending and self._scroll_tries < 40:
             QtCore.QTimer.singleShot(50, self._scroll_to_the_failed_row)
         elif self._scroll_pending:
