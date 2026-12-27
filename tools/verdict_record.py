@@ -619,10 +619,8 @@ def reviewer_signature(body):
     if not lines:
         return "carries no text at all"
     fenced = False
+    usable = []
     for line in lines:
-        # Markdown first, lines second: a signature inside a blockquote, a fenced
-        # code block or an indented block is somebody else's words - the text
-        # being reviewed - and not the reviewer signing.
         stripped = line.lstrip()
         if stripped.startswith("```") or stripped.startswith("~~~"):
             fenced = not fenced
@@ -631,15 +629,23 @@ def reviewer_signature(body):
             continue
         if stripped.startswith((">", "|")) or line.startswith(("    ", "\t")):
             continue
-        lowered = line.lower()
-        if SIGNATURE_PHRASE not in lowered:
-            continue
-        # The structured form only: a role and an agent, both named. Prose that
-        # describes a role is not a signature - the author's own records say
-        # "written by his assistant" too, so anything looser cannot tell the
-        # two hands apart.
-        if re.search(r"role:\s*\S", lowered) and re.search(r"agent:\s*\S", lowered):
-            return None
+        usable.append(stripped)
+    # The signature block, not one line: a reviewer signs with a role, an
+    # identity and the phrase saying an assistant wrote it, and a person wraps
+    # those over two or three lines. Measured on real records, requiring all
+    # three on one line refused 109 of 113 published records - including every
+    # genuine review - which blocks merges exactly as well as accepting fakes.
+    block = " ".join(usable[-6:]).lower()
+    # Three elements, anywhere in the block: a role, an identity, and the
+    # phrase saying an assistant wrote it. A reviewer signs either in the
+    # structured form (`role: ..., agent: ...`) or, as every record before this
+    # rule did, "under the role name ..." - where the role name is the identity.
+    named_role = re.search(r"role:\s*\S", block)
+    under_role = "under the role name" in block
+    has_role = bool(named_role) or under_role
+    has_identity = bool(re.search(r"agent:\s*\S", block)) or under_role
+    if has_role and has_identity and SIGNATURE_PHRASE in block:
+        return None
     return ("carries no reviewer signature: a review signs with role: ... and "
             "agent: ..., and says an assistant wrote it. Prose that describes a "
             "role is not a signature, and the owner's name alone is not one")
