@@ -14,7 +14,11 @@ LIGHT = dict(bg="#f5f3f1", card="#ffffff", border="#e3ded9", text="#201e1d", mut
              deep="#eeeae6", panel="#ffffff", row="#f7f5f3", row_hover="#efece8",
              border_soft="#e6e1dc", blue="#1f6feb", blue_hover="#1a5fd0",
              amber="#7a5210", green="#1f7a64", chip_text="#4a453f", disabled_text="#8b857e",
-             reason="#a3261f")
+             reason="#a3261f",
+             # الخلفيات اللي كانت مكتوبة بالهيكس في الستايل: في الفاتح لازم تبقى
+             # فاتحة، وإلا النص الغامق بيقعد على خلفية غامقة (1.10:1).
+             strip_bg="#fdf4dc", strip_border="#e4d3a4",
+             failed_bg="#fbecec", failed_border="#e6c2c2")
 DARK = dict(bg="#151617", card="#1e2022", border="#2d3033", text="#eceae8", muted="#9b9792",
             accent="#35a085", accent_hover="#2b8970", accent_text="#0d1512",
             danger="#ef7070", danger_hover="#d95a5a", soft="#272a2d", input_bg="#181a1c",
@@ -22,7 +26,9 @@ DARK = dict(bg="#151617", card="#1e2022", border="#2d3033", text="#eceae8", mute
             deep="#0d0f11", panel="#14171a", row="#191d21", row_hover="#1d2227",
             border_soft="#23282d", blue="#2f6fed", blue_hover="#3b7bf5",
             amber="#d9a13b", green="#35a085", chip_text="#8b9299", disabled_text="#6b7278",
-            reason="#f2a29c")
+            reason="#f2a29c",
+            strip_bg="#1a1508", strip_border="#3a2e12",
+            failed_bg="#1c1315", failed_border="#3a1a1a")
 
 # ويندوز: Segoe UI فيه عربي. الباقي احتياطي لو الخط مش موجود.
 # الخط بيتبعت مع البرنامج (fonts/) ومش معتمد على اللي على جهاز المستخدم: خط
@@ -162,7 +168,7 @@ QLabel#SummaryMode { color: $green; font-size: 13px; }
 QScrollArea#QueueScroll, QWidget#QueueHolder { background: transparent; border: none; }
 QFrame#QueueRow { background: $row; border: 1px solid transparent; border-radius: 10px; }
 QFrame#QueueRow:hover { background: $row_hover; }
-QFrame#QueueRow[state="failed"] { background: #1c1315; border-color: #3a1a1a; }
+QFrame#QueueRow[state="failed"] { background: $failed_bg; border-color: $failed_border; }
 QFrame#QueueRow[selected="true"] { border-color: $blue; }
 QLabel#QueueName { font-size: 13px; font-weight: 600; }
 QLabel#QueueMeta { color: $chip_text; font-size: 13px; }
@@ -210,7 +216,7 @@ QCheckBox#ExportCheck::indicator { width: 14px; height: 14px; border-radius: 4px
 QCheckBox#ExportCheck::indicator:checked { background: $blue; border-color: $blue; }
 QLabel#ExportCount { color: $amber; font-size: 13px; }
 QLabel#ExportPath { color: $chip_text; font-size: 13px; }
-QFrame#StatusStrip { background: #1a1508; border: 1px solid #3a2e12; border-radius: 8px; }
+QFrame#StatusStrip { background: $strip_bg; border: 1px solid $strip_border; border-radius: 8px; }
 QLabel#StatusText { color: $amber; font-size: 13px; }
 QFrame#DetailCard { background: $row; border: 1px solid $border_soft; border-radius: 10px; }
 QLabel#DetailTitle { font-size: 14px; font-weight: 600; }
