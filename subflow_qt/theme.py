@@ -17,6 +17,10 @@ LIGHT = dict(bg="#f5f3f1", card="#ffffff", border="#e3ded9", text="#201e1d", mut
              reason="#a3261f",
              # الخلفيات اللي كانت مكتوبة بالهيكس في الستايل: في الفاتح لازم تبقى
              # فاتحة، وإلا النص الغامق بيقعد على خلفية غامقة (1.10:1).
+             field_bg="#ffffff", field_border="#c9c2bb",
+             player_bg="#efece8", badge_bg="#e9e4de", badge_hover="#ded7cf",
+             badge_pressed="#d2c9c0", chip_on_bg="#e2f1ec", progress_track="#ece8e4",
+             player_fg="#201e1d", badge_fg="#4a453f", chip_on_fg="#14614e", chip_on_border="#9cc9ba",
              strip_bg="#fdf4dc", strip_border="#e4d3a4",
              failed_bg="#fbecec", failed_border="#e6c2c2")
 DARK = dict(bg="#151617", card="#1e2022", border="#2d3033", text="#eceae8", muted="#9b9792",
@@ -27,6 +31,10 @@ DARK = dict(bg="#151617", card="#1e2022", border="#2d3033", text="#eceae8", mute
             border_soft="#23282d", blue="#2f6fed", blue_hover="#3b7bf5",
             amber="#d9a13b", green="#35a085", chip_text="#8b9299", disabled_text="#6b7278",
             reason="#f2a29c",
+            field_bg="#0f1418", field_border="#3d464f",
+            player_bg="#0a0c0e", badge_bg="#1a2027", badge_hover="#232b34",
+            badge_pressed="#2b3540", chip_on_bg="#16302a", progress_track="#101418",
+            player_fg="#ffffff", badge_fg="#9fb3c8", chip_on_fg="#4ade9b", chip_on_border="#1e6b4c",
             strip_bg="#1a1508", strip_border="#3a2e12",
             failed_bg="#1c1315", failed_border="#3a1a1a")
 
@@ -184,7 +192,7 @@ QToolButton#Mini:hover { background: $row_hover; }
 QToolButton#Mini:pressed { background: $selection; padding-top: 4px; padding-bottom: 2px; }
 QToolButton#Mini:disabled { color: $disabled_text; border-color: $border_soft; }
 QPushButton#Mini[role="undo"]:disabled { color: $chip_text; border-color: transparent; background: transparent; }
-QProgressBar#RowProgress { background: #101418; border: 1px solid #2f363d; border-radius: 3px;
+QProgressBar#RowProgress { background: $progress_track; border: 1px solid #2f363d; border-radius: 3px;
                            height: 6px; font-size: 1px; color: transparent; }
 QProgressBar#RowProgress::chunk { background: $blue; border-radius: 2px; }
 QListView#LinesView { background: transparent; border: none; outline: 0; }
@@ -192,27 +200,27 @@ QPushButton#FilterChip { background: transparent; border: 1px solid $border_soft
                          padding: 4px 10px; font-size: 13px; color: $chip_text; }
 QPushButton#FilterChip:hover { background: $row_hover; }
 QPushButton#FilterChip:pressed { background: $selection; }
-QPushButton#FilterChip:checked { background: $row_hover; color: $text; border-color: #3d464f; }
+QPushButton#FilterChip:checked { background: $row_hover; color: $text; border-color: $field_border; }
 QFrame#UndoStrip { background: $row; border: 1px solid $border_soft; border-radius: 8px; }
 QLabel#UndoText { color: $chip_text; font-size: 13px; }
-QLineEdit#InlineEdit { background: #0f1418; border: 1px solid $blue; border-radius: 6px;
+QLineEdit#InlineEdit { background: $field_bg; border: 1px solid $blue; border-radius: 6px;
                        padding: 2px 8px; font-size: 14px; }
 QPushButton#PrimaryBlue { background: $blue; color: #ffffff; border: none; border-radius: 10px;
                           padding: 9px 20px; font-size: 14px; font-weight: 600; }
 QPushButton#PrimaryBlue:hover { background: $blue_hover; }
 QPushButton#PrimaryBlue:pressed { background: $blue_hover; padding-top: 10px; padding-bottom: 8px; }
 QPushButton#PrimaryBlue:disabled { background: $row; color: $chip_text; }
-QFrame#Player { background: #0a0c0e; border: 1px solid $border_soft; border-radius: 10px; }
-QLabel#PlayerBadge { background: #1a2027; color: #9fb3c8; border-radius: 6px;
+QFrame#Player { background: $player_bg; border: 1px solid $border_soft; border-radius: 10px; }
+QLabel#PlayerBadge { background: $badge_bg; color: $badge_fg; border-radius: 6px;
                      padding: 2px 8px; font-size: 13px; }
 QLabel#PlayerTime { font-size: 13px; color: $text; }
-QPushButton#PlayButton { background: #1a2027; border: none; border-radius: 15px; color: #ffffff;
+QPushButton#PlayButton { background: $badge_bg; border: none; border-radius: 15px; color: $player_fg;
                          font-size: 14px; }
-QPushButton#PlayButton:hover { background: #232b34; }
-QPushButton#PlayButton:pressed { background: #2b3540; }
+QPushButton#PlayButton:hover { background: $badge_hover; }
+QPushButton#PlayButton:pressed { background: $badge_pressed; }
 QCheckBox#ExportCheck { font-size: 13px; spacing: 6px; }
 QCheckBox#ExportCheck::indicator { width: 14px; height: 14px; border-radius: 4px;
-                                   border: 1px solid #3d464f; background: #0f1418; }
+                                   border: 1px solid $field_border; background: $field_bg; }
 QCheckBox#ExportCheck::indicator:checked { background: $blue; border-color: $blue; }
 QLabel#ExportCount { color: $amber; font-size: 13px; }
 QLabel#ExportPath { color: $chip_text; font-size: 13px; }
@@ -221,13 +229,13 @@ QLabel#StatusText { color: $amber; font-size: 13px; }
 QFrame#DetailCard { background: $row; border: 1px solid $border_soft; border-radius: 10px; }
 QLabel#DetailTitle { font-size: 14px; font-weight: 600; }
 QLabel#DetailMeta { color: $chip_text; font-size: 13px; }
-QLineEdit#TimeField { background: #0f1418; border: 1px solid $border_soft; border-radius: 6px;
+QLineEdit#TimeField { background: $field_bg; border: 1px solid $border_soft; border-radius: 6px;
                       padding: 3px 8px; font-size: 13px; }
 QWidget#StageList, QWidget#PipelineStrip { background: transparent; }
 QLabel#StageTitle { color: $chip_text; font-size: 13px; font-weight: 600; }
 QLabel#StageLine { font-size: 13px; }
 QLabel#OutputName { color: $chip_text; font-size: 13px; }
-QFrame#TimeBox { background: #0f1418; border: 1px solid $border_soft; border-radius: 7px; }
+QFrame#TimeBox { background: $field_bg; border: 1px solid $border_soft; border-radius: 7px; }
 QLabel#TimeCaption { color: $chip_text; font-size: 13px; }
 QLineEdit#TimeField { background: transparent; border: none; padding: 0px 2px; }
 QFrame#Preflight { background: $panel; border: 1px solid $border; border-radius: 14px; }
@@ -238,7 +246,7 @@ QHeaderView::section { background: transparent; color: $chip_text; border: none;
                        font-size: 13px; padding: 3px 8px; }
 QPushButton#ModeChip { background: transparent; border: 1px solid $border_soft; border-radius: 8px;
                        padding: 5px 12px; font-size: 13px; color: $chip_text; }
-QPushButton#ModeChip:checked { background: #16302a; color: #4ade9b; border-color: #1e6b4c; }
+QPushButton#ModeChip:checked { background: $chip_on_bg; color: $chip_on_fg; border-color: $chip_on_border; }
 QPushButton#ModeChip:pressed { background: $selection; }
 QLabel#Hint { color: $chip_text; font-size: 13px; }
 QComboBox#Small { font-size: 13px; padding: 1px 6px; min-height: 0px; border-radius: 6px; }
@@ -249,7 +257,7 @@ QFrame#BurnCard { background: $row; border: 1px solid $border_soft; border-radiu
 QLabel#BurnLabel { color: $chip_text; font-size: 13px; }
 QPushButton#Toggle { background: transparent; border: 1px solid $border_soft; border-radius: 7px;
                      padding: 3px 8px; font-size: 13px; color: $chip_text; }
-QPushButton#Toggle:checked { background: #16302a; color: #4ade9b; border-color: #1e6b4c; }
+QPushButton#Toggle:checked { background: $chip_on_bg; color: $chip_on_fg; border-color: $chip_on_border; }
 QPushButton#Toggle:pressed { background: $selection; }
 """)
 

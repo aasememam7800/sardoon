@@ -6,6 +6,7 @@ $tokens بتتحوّل، فاللون اللي هنا هو اللون اللي �
 بتحدد لون نص من غير خلفية بتتقاس على خلفيات الشاشة الأساسية وأسوأها هو
 اللي بيتحاسب.
 """
+import io
 import os
 import sys
 import unittest
@@ -30,6 +31,20 @@ class ContrastTest(unittest.TestCase):
                    for ratio, selector, color, surface, line in rows
                    if ratio < AC.floor_for(selector)]
             self.assertEqual(bad, [], "%s: %s" % (name, "; ".join(bad)))
+
+    def test_no_rule_writes_its_background_as_a_hardcoded_colour(self):
+        """الخلفية من اللوحة، مش من هيكس: الهيكس بيفضل زي ما هو في الثيمين.
+
+        العيب اللي دفع القاعدة: `QLineEdit#TimeField` بخلفية `#0f1418` ونص
+        اللوحة الغامق فوقها في الثيم الفاتح = 1.12:1، وفحص التباين ما شافهوش
+        لأنه بيسأل عن قاعدة ليها `color`، والقاعدة دي بتورّث لونها.
+        """
+        # القالب الخام، مش الستايل بعد الاستبدال: بعد الاستبدال كل خلفية بتبقى
+        # هيكس لأن اللوحة بتحقن قيمها، والفحص ساعتها بيسأل السؤال الغلط.
+        # ملف الستايل نفسه: القوالب متقسّمة على أكتر من Template، والنص
+        # المستبدَل بيبقى هيكس كله، فالفحص على المصدر هو اللي بيسأل السؤال الصح.
+        stray = AC.hardcoded_backgrounds(io.open(theme.__file__, encoding="utf-8").read())
+        self.assertEqual(stray, [], "; ".join(stray))
 
     def test_no_visible_text_is_smaller_than_12px(self):
         for name, dark in (("dark", True), ("light", False)):
