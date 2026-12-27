@@ -55,7 +55,10 @@ sys.path.insert(0, HERE)
 
 import verdict_record as vr  # noqa: E402
 
-API = "https://api.github.com"
+# العنوان ده بيتقري من البيئة لأن Actions بيحطّه، ولأن GitHub Enterprise
+# بيعطيه عنوان تاني؛ والاختبار اللي بيشغّل البوابة من مجلد فيه ملفات
+# الـsparse checkout بس بيلفّه على سيرفر محلي بدل الشبكة.
+API = (os.environ.get("GITHUB_API_URL") or "https://api.github.com").rstrip("/")
 CHECK_NAMES = {"code": "verdict/code", "readiness": "verdict/readiness"}
 
 # الفحص اللي بيقرا الريكوردات هو نفسه verdict/code وverdict/readiness، والحكم
