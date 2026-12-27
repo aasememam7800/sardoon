@@ -513,6 +513,46 @@ def _with_uncounted(text, entry):
     return "%s; %s" % (text, notes) if notes else text
 
 
+def _by_issuer(items, chosen):
+    """(ours, strangers): only our own uncounted blocks may fail our layer.
+
+    Measured on 28 December: a reviewer's block whose signature line the strict
+    reader refuses failed the layer it named, so our own valid approve could
+    not carry the pull request. Anyone with comment permission could stop any
+    merge by posting a badly-formed block - a denial of service on the merge
+    path, which is worse than the shape gap the strict reader was closing.
+
+    A stranger's uncounted block is named and ignored; one of ours still fails
+    the layer, because a malformed record of our own is a defect on our side
+    and the layer has to fail closed on it. A block that names no author at all
+    is treated as ours: an unknown identity is not a friendly one.
+    """
+    if chosen is None:
+        return list(items), []
+    identity = set()
+    if chosen.get("author"):
+        identity.add(str(chosen["author"]).strip().lower())
+    record = chosen.get("record") or {}
+    if record.get("issuer"):
+        identity.add(str(record["issuer"]).strip().lower())
+    ours, strangers = [], []
+    head = str((chosen.get("record") or {}).get("head_sha") or "").strip().lower()
+    for item in items:
+        author = str(item.get("author") or "").strip().lower()
+        named = str(item.get("head_sha") or "").strip().lower()
+        # A verdict is about one head. An uncounted block fails this layer only
+        # when it is about this head and it is ours; a block about a head that
+        # no longer exists is named in the log and decides nothing, and one that
+        # names no head cannot be bound to any head at all.
+        if named and head and named != head:
+            strangers.append(item)
+        elif not author or author in identity:
+            ours.append(item)
+        else:
+            strangers.append(item)
+    return ours, strangers
+
+
 def _note_uncounted(entry, layer, refused, chosen, ctx):
     """A record the gate could not use never helps the layer it names.
 
@@ -537,13 +577,25 @@ def _note_uncounted(entry, layer, refused, chosen, ctx):
     unreadable = [item for item in (ctx.get("unreadable") or [])
                   if not item.get("layers") or layer in item.get("layers")]
     if unreadable:
-        first = unreadable[0]
-        entry["passed"] = False
-        entry.setdefault("refused_by", "unreadable_record")
-        notes.append("%d verdict block(s) on this pull request were not "
-                     "counted, first: comment %s: %s"
-                     % (len(unreadable), first.get("comment_id"),
-                        first.get("message")))
+        ours, strangers = _by_issuer(unreadable, chosen)
+        if ours:
+            first = ours[0]
+            entry["passed"] = False
+            entry.setdefault("refused_by", "unreadable_record")
+            notes.append("%d verdict block(s) on this pull request were not "
+                         "counted, first: comment %s: %s"
+                         % (len(ours), first.get("comment_id"),
+                            first.get("message")))
+        if strangers:
+            # Named, not dropped: a block that was written and not counted is
+            # part of the record of the run, even when it cannot decide it.
+            first = strangers[0]
+            notes.append("%d verdict block(s) were not counted and do not fail "
+                         "this layer, first: comment %s by %s, about %s: %s"
+                         % (len(strangers), first.get("comment_id"),
+                            first.get("author") or "an unnamed account",
+                            (first.get("head_sha") or "no head")[:8],
+                            first.get("message")))
     here = [item for item in refused
             if item.get("head_sha") == ctx.get("head_sha")]
     if here:

@@ -208,6 +208,7 @@
     "tests/test_the_name_a_person_reads_is_sardoon.py",
     "tests/test_one_build_path_and_one_installer.py",
     "tests/test_the_person_facing_docs_are_in_english.py",
+    "tests/test_a_strangers_block_cannot_stop_a_merge.py",
     "tests/test_the_interface_opens_english_whatever_the_locale.py",
     "tests/test_the_default_language_is_one_constant.py"
   ],
