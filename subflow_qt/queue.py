@@ -777,10 +777,7 @@ class QueueRow(QtWidgets.QFrame):
         واللي بيسيب هو اللي بيترسم مقصوص أصلًا.
         """
         for widget in (self.retry, self.redo, self.log_btn, self.expand_btn):
-            # الحد الأدنى من Qt نفسها: sizeHint بيقيس بخط الويدجت، والستايل
-            # بيدي الزرار خط تاني، فـminimumSizeHint هو اللي بيقول ٤٤.
-            widget.setMinimumWidth(max(widget.sizeHint().width(),
-                                       widget.minimumSizeHint().width()))
+            widgets.keep_its_width(widget)
 
     def _apply_height(self):
         # أقل ارتفاع لكل ليبل = سطر بارتفاع خطه الحالي. من غير كده الليّ أوت
@@ -1131,9 +1128,7 @@ class QueuePanel(QtWidgets.QWidget):
             control.installEventFilter(self)
         for control in (self.collapse_btn, self.start_btn, self.pause_btn,
                         self.add_btn, self.clear_btn):
-            control.setMinimumWidth(max(control.sizeHint().width(),
-                                        control.minimumSizeHint().width()))
-            control.updateGeometry()
+            widgets.keep_its_width(control)
         self.collapse_btn.setToolTip(tr("queue_expand_tip") if self._collapsed
                                      else tr("queue_collapse_tip"))
         if self._collapsed:

@@ -462,7 +462,7 @@ class Workspace(QtWidgets.QWidget):
         head = QtWidgets.QHBoxLayout()
         head.setSpacing(6)
         self.media_state = label("", "Hint")
-        self.media_toggle = button("", "Mini")
+        self.media_toggle = widgets.keep_its_width(button("", "Mini"))
         self.media_toggle.clicked.connect(
             lambda: self.set_media_collapsed(not self.media_collapsed()))
         head.addWidget(self.media_state, 1)
@@ -552,6 +552,7 @@ class Workspace(QtWidgets.QWidget):
                                   else tr("queue_collapse"))
         self.media_toggle.setToolTip(tr("media_expand_tip") if self._media_collapsed
                                      else tr("media_collapse_tip"))
+        widgets.keep_its_width(self.media_toggle)
         self.queue.retranslate()
         self.lines.retranslate()
         self.player.retranslate()

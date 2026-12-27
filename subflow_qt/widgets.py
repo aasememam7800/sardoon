@@ -403,3 +403,39 @@ def open_minimum(panel):
         for child in hidden:
             child.setVisible(False)
         panel.setUpdatesEnabled(updates)
+
+
+class _WidthKeeper(QtCore.QObject):
+    """بيخلي التحكم بعرضه اللي Qt بتقوله، ويعيد السؤال لما الخط يتغيّر.
+
+    الستايل بيدي الزرار خطه بعد البناء، فالعرض وقت `retranslate` مش هو العرض
+    بعد الستايل: «افتح» بالعربي ٤١ وقتها و٤٤ بعدها. القاعدة اتكتبت تلات مرات
+    الليلة في تلات أماكن، فبقت واحدة هنا.
+    """
+
+    def __init__(self, control):
+        super(_WidthKeeper, self).__init__(control)
+        self.control = control
+        self.hold()
+
+    def hold(self):
+        control = self.control
+        control.setMinimumWidth(max(control.sizeHint().width(),
+                                    control.minimumSizeHint().width()))
+        control.updateGeometry()
+
+    def eventFilter(self, watched, event):
+        if event.type() == QtCore.QEvent.FontChange:
+            self.hold()
+        return False
+
+
+def keep_its_width(control):
+    """التحكم بيحتفظ بعرضه؛ النص اللي جنبه هو اللي يتنازل."""
+    keeper = getattr(control, "_width_keeper", None)
+    if keeper is None:
+        keeper = _WidthKeeper(control)
+        control._width_keeper = keeper
+        control.installEventFilter(keeper)
+    keeper.hold()
+    return control
