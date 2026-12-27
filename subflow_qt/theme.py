@@ -402,6 +402,64 @@ def _arabic_steps():
 
 
 _ARABIC_STEP, _ARABIC_WEIGHT = _arabic_steps()
+
+# كل قاعدة بتكتب مقاس خط، والدور اللي بتمثّله. المقاس في الـQSS ما بقاش رقم
+# حر: الشيت بيقراه من ROLE_SCALE بالدور ده، فلو الجدول اتغيّر الشيت بيتغيّر
+# معاه - وده اللي الحارس بيقيسه. الاختيار هنا **بالحكم على اللي القاعدة
+# بتنسّقه**، مش بالرقم اللي كانت شايلاه: مقاس 13 فيه خمس أدوار (h2،
+# file_name، meta، caption، mono) والفرق بينهم مش باين في الشيت النهاردة
+# لأن الخمسة ليهم نفس القيمة - فأي غلط في السطر ده مش بيبان في الفرق،
+# وبيبان أول ما دور منهم يتغيّر لوحده.
+ROLE_OF = {
+    "QCheckBox#ExportCheck": "meta",
+    "QComboBox#Small": "meta",
+    "QHeaderView::section": "meta",
+    "QLabel#Brand": "brand",
+    "QLabel#BurnLabel": "meta",
+    "QLabel#DetailMeta": "meta",
+    "QLabel#DetailTitle": "body",
+    "QLabel#ExportCount": "meta",
+    "QLabel#ExportPath": "meta",
+    "QLabel#H1": "h1",
+    "QLabel#H2": "h2",
+    "QLabel#Hint": "meta",
+    "QLabel#Ok": "body",
+    "QLabel#OutputName": "meta",
+    "QLabel#PanelCount": "meta",
+    "QLabel#PanelFooter": "meta",
+    "QLabel#PanelTitle": "panel_title",
+    "QLabel#PlayerBadge": "meta",
+    "QLabel#PlayerTime": "meta",
+    "QLabel#QueueMeta": "meta",
+    "QLabel#QueueName": "file_name",
+    "QLabel#QueueReason": "meta",
+    "QLabel#StageLine": "meta",
+    "QLabel#StageTitle": "caption",
+    "QLabel#Status": "body",
+    "QLabel#StatusText": "meta",
+    "QLabel#SummaryLine": "meta",
+    "QLabel#SummaryMode": "meta",
+    "QLabel#TimeCaption": "meta",
+    "QLabel#UndoText": "meta",
+    "QLabel#Warn": "body",
+    "QLineEdit#Field": "meta",
+    "QLineEdit#InlineEdit": "body",
+    "QLineEdit#TimeField": "meta",
+    "QPlainTextEdit": "mono",
+    "QPushButton#Danger": "button",
+    "QPushButton#FilterChip": "caption",
+    "QPushButton#HeaderChip": "caption",
+    "QPushButton#Mini": "caption",
+    "QPushButton#ModeChip": "caption",
+    "QPushButton#Nav": "button",
+    "QPushButton#PlayButton": "button",
+    "QPushButton#Primary": "button",
+    "QPushButton#PrimaryBlue": "button",
+    "QPushButton#Toggle": "caption",
+    "QTableWidget#PreflightTable": "meta",
+    "QToolButton#Mini": "caption",
+}
+
 # المقاس اللي الواجهة اتبنت عليه آخر مرة: الأهداف المثبّتة على العناصر
 # بتتحسب لكل مقاس لوحده، فمش بتتجمّد على أول واحد.
 _LAST_SCALE = 100
@@ -496,10 +554,6 @@ def arabic_step(text):
     if i18n.language() != ARABIC:
         return text
 
-    def bump(match):
-        size = int(match.group(1))
-        return "font-size: %dpx" % _ARABIC_STEP.get(size, size)
-
     def bump_block(match):
         """الوزن بيتغيّر جوّه القاعدة، وبمقاسها.
 
@@ -521,7 +575,7 @@ def arabic_step(text):
             target = _ARABIC_WEIGHT.get((latin_size, weight))
             return "font-weight: %d" % target if target else weight_match.group(0)
 
-        body = re.sub(r"font-size:\s*(\d+)px", bump, body)
+        # المقاس جه من الجدول في bind_role_sizes؛ مش بنلمسه هنا تاني
         body = re.sub(r"font-weight:\s*(\d+)", bump_weight, body)
         # قاعدة ما كتبتش وزن خالص: وزنها الافتراضي 400، ولو المقاس ده في
         # الجدول بياخد وزن تاني بالعربي (الجسم 14 -> 500) بنكتبه هنا، وإلا
@@ -535,10 +589,36 @@ def arabic_step(text):
     return re.sub(r"([^{}]+)\{([^{}]*)\}", bump_block, text)
 
 
+def bind_role_sizes(text):
+    """مقاسات الـQSS بتتقرا من ROLE_SCALE بالدور، مش من الرقم المكتوب.
+
+    كل قاعدة ليها دور في `ROLE_OF`، والمقاس بييجي من الجدول للغة الحالية.
+    الرقم اللي في القالب بقى وصف للدور مش مصدره: لو الجدول اتغيّر الشيت
+    بيتغيّر معاه. القواعد اللي مش في الجدول (مقاس 1 المخفي) بتسيب رقمها.
+    """
+    def fix(match):
+        head, body = match.group(1), match.group(2)
+        selector = " ".join(head.split())
+        role_name = ROLE_OF.get(selector)
+        if role_name is None or not re.search(r"font-size:\s*\d+px", body):
+            return match.group(0)
+        size, weight = role(role_name, weight=True)
+        body = re.sub(r"font-size:\s*\d+px", "font-size: %dpx" % size, body)
+        # الوزن كمان من الدور: العربي للجسم 500 واللاتيني 400. القاعدة اللي
+        # ما كتبتش وزن بتاخده لو الدور بيفرق، وإلا تفضل زي ما هي.
+        if "font-weight" in body:
+            body = re.sub(r"font-weight:\s*\d+", "font-weight: %d" % weight, body)
+        elif weight != 400:
+            body = body.rstrip() + " font-weight: %d; " % weight
+        return head + "{" + body + "}"
+
+    return re.sub(r"([^{}]+)\{([^{}]*)\}", fix, text)
+
+
 def stylesheet(dark, font_scale=100):
     values = dict(palette(dark))
     values["arrow"] = _chevron(dark)
-    text = _QSS.substitute(values) + _QSS_WORKSPACE.substitute(values)
+    text = bind_role_sizes(_QSS.substitute(values) + _QSS_WORKSPACE.substitute(values))
     if not values["arrow"]:
         # مفيش ملف سهم: نشيل الخاصية بدل ما نبعت url("") والستايل يبقى غلط
         text = text.replace('image: url("");', "")
