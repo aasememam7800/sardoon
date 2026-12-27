@@ -15,8 +15,15 @@ INSTALL_MUTEX = "SubFlow4_Running_9C1B4A2E"
 # The installer's file name is the first thing a person sees, before any download,
 # so it carries the product name: Sardoon_Setup_vX.Y.Z.exe.
 #
-# There is no second name: no copy of this program was ever installed under the
-# old one, so a release ships the installer under this name and nothing else.
+# Going forward there is one name: a release ships the installer under this one
+# and nothing else. What is not true is that nothing was ever installed under the
+# old name - the old installer was published and downloaded (356 times by 27
+# December 2026), and those copies cannot use the in-app update path after the
+# repository was renamed: the updater in them builds its expected URL from the
+# old repository name and requires the release asset's URL to match it exactly,
+# so the check fails before the asset name is compared. They move by the download
+# page, not by the button, and a copy that asks is told it is up to date until
+# the failure is reported as a failure.
 ASSET_NAME = "Sardoon_Setup_v%s.exe"
 _VERSION = re.compile(r"v?(0|[1-9][0-9]{0,8})\.(0|[1-9][0-9]{0,8})\.(0|[1-9][0-9]{0,8})", re.ASCII)
 _SHA256 = re.compile(r"sha256:([0-9a-fA-F]{64})", re.ASCII)
