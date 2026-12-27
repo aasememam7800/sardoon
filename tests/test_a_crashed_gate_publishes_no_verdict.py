@@ -58,6 +58,31 @@ def condition_of(block):
     return match.group(1).strip()
 
 
+def posix_shell():
+    """The shell the reporting steps run in, if this runner has a working one.
+
+    The steps are bash and the gate runs them on ubuntu-latest. A Windows
+    runner also has a `bash` on PATH - the WSL launcher - and with no
+    distribution installed it prints "Windows Subsystem for Linux has no
+    installed distributions" and exits 1. So "bash is on PATH" is not the
+    question and the answer to it is the wrong one: the question is whether
+    bash runs. Where it does not, the state assertions below cannot be made on
+    that runner, and the test says so instead of failing on the runner's shell.
+    """
+    for shell in ("bash", "sh"):
+        try:
+            done = subprocess.run([shell, "-c", "echo ok"],
+                                  capture_output=True, text=True, timeout=30)
+        except (OSError, subprocess.SubprocessError):
+            continue
+        if done.returncode == 0 and "ok" in done.stdout:
+            return shell
+    return None
+
+
+SHELL = posix_shell()
+
+
 def run_script(script, standing, result=""):
     """Run a reporting step with a fake gh that answers with `standing`."""
     folder = tempfile.mkdtemp(prefix="gate-crash-")
@@ -83,11 +108,17 @@ def run_script(script, standing, result=""):
     script_path = os.path.join(folder, "step.sh")
     with io.open(script_path, "w", encoding="utf-8", newline="\n") as handle:
         handle.write(script)
-    done = subprocess.run(["bash", script_path], env=env, capture_output=True, text=True)
+    done = subprocess.run([SHELL, script_path], env=env, capture_output=True, text=True)
     return done
 
 
 class ACrashedGateBlocksTheMerge(unittest.TestCase):
+    def _needs_a_shell(self):
+        if SHELL is None:
+            self.skipTest("no working POSIX shell on this runner: the reporting steps are "
+                          "bash and this runner's bash does not run, so the state a crash "
+                          "leaves cannot be produced here")
+
     def test_the_reporting_layers_run_whatever_the_gate_did(self):
         for path in WORKFLOWS:
             text = read(path)
@@ -103,6 +134,7 @@ class ACrashedGateBlocksTheMerge(unittest.TestCase):
                     "context: %s" % (job, os.path.basename(path), condition))
 
     def test_a_gate_that_did_not_decide_fails_the_layer_and_blocks(self):
+        self._needs_a_shell()
         for path in WORKFLOWS:
             for job in ("verdict-code", "verdict-readiness"):
                 script = step_script(job_block(read(path), job))
@@ -116,6 +148,7 @@ class ACrashedGateBlocksTheMerge(unittest.TestCase):
                 self.assertIn("not this pull request being refused", output)
 
     def test_a_real_decision_is_mirrored_and_not_displaced(self):
+        self._needs_a_shell()
         for path in WORKFLOWS:
             for job in ("verdict-code", "verdict-readiness"):
                 script = step_script(job_block(read(path), job))
@@ -128,6 +161,7 @@ class ACrashedGateBlocksTheMerge(unittest.TestCase):
                 self.assertIn("already stands on this head", output)
 
     def test_a_refusal_standing_on_the_head_is_not_replaced(self):
+        self._needs_a_shell()
         for path in WORKFLOWS:
             for job in ("verdict-code", "verdict-readiness"):
                 script = step_script(job_block(read(path), job))
