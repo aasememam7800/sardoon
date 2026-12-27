@@ -5241,7 +5241,8 @@ class App:
                                         command=self.start_music_pack)
             else:
                 self.pack_btn.configure(
-                    text=t("Download the music separation tool (optional, about 230 MB)"),
+                    text=t("Download the music separation tool (optional, about %d MB)")
+                    % musicpack.DOWNLOAD_MB,
                     command=self.start_music_pack)
             self.pack_btn.state(["!disabled"])
         except Exception:
