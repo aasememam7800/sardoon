@@ -46,6 +46,29 @@ class DecisionFile(unittest.TestCase):
         self.assertFalse(decision["layers"]["readiness"]["passed"])
         self.assertFalse(decision["passed"])
 
+    def test_the_decision_carries_the_checks_it_was_reached_on(self):
+        """القرار بيقول على أنهي مجموعة فحوص اتقرر، مش «عدّى» وخلاص.
+
+        في #620 الجاهزية طلعت خضرا وشارد مطلوب كان لسه شغال، وملف القرار ما
+        كانش فيه أي حاجة تقول إيه اللي البوابة شافته - فمحدش قدر يعرف بعدها
+        إن كانت شافت الشارد أصلًا ولا لأ. الدليل بيتكتب مع القرار.
+        """
+        folder = tempfile.mkdtemp()
+        path = os.path.join(folder, "verdict-decision.json")
+        built = result(True, True)
+        built["checks_seen"] = 12
+        built["pending_checks"] = ["tests (shard 1 of 4)"]
+        built["failed_checks"] = []
+        built["required_set"] = {"count": 20}
+        verdict_gate.write_decision(path, 220, "3630aa55f46c", built)
+        with open(path, encoding="utf-8") as handle:
+            decision = json.load(handle)
+        self.assertEqual(
+            {"seen": 12, "pending": ["tests (shard 1 of 4)"], "failed": [],
+             "required": 20},
+            decision["checks"],
+            "the decision file does not say which checks it was reached on")
+
     def test_the_check_names_are_the_ones_the_ruleset_requires(self):
         """الاسم في الملف هو اللي بيتحط في الـruleset، فلازم يكون بالحرف."""
         decision = self.write(True, True)

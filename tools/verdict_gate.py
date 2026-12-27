@@ -756,6 +756,15 @@ def write_decision(path, number, head_sha, result):
         # only inside the reason of a layer that had already failed, which is
         # exactly the case where nobody needs to be told.
         "unreadable": list(result.get("problems") or []),
+        # اللي القرار شافه على الـhead. من غير السطور دي القرار بيقول «عدّى»
+        # وما يقولش على أنهي مجموعة فحوص، واللي بيقرا بعدين ما يقدرش يعرف
+        # إن كان فيه شارد لسه شغال وقتها.
+        "checks": {
+            "seen": int(result.get("checks_seen") or 0),
+            "pending": list(result.get("pending_checks") or []),
+            "failed": list(result.get("failed_checks") or []),
+            "required": int((result.get("required_set") or {}).get("count") or 0),
+        },
         "layers": {},
     }
     for layer in vr.LAYERS:
