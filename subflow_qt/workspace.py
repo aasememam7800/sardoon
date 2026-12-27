@@ -65,9 +65,9 @@ class ExportBar(QtWidgets.QWidget):
         # بيسيب الجذر وآخر مجلد - وهما اللي بيقولوا الملف رايح فين.
         self.path = widgets.ElidedLabel("", QtCore.Qt.ElideMiddle)
         self.path.setObjectName("ExportPath")
-        # والاتجاه LTR في كل لغة: في العربي الاتجاه بيقلب ترتيب المقاطعات،
-        # فالمسار بيتقري من آخر مجلد للجذر - يعني مقلوب.
-        self.path.setLayoutDirection(QtCore.Qt.LeftToRight)
+        # العرض الأدنى (١٢٠) جزء من السلوك: على ٤٠ بكسل القص من النص بياكل
+        # الطرفين اللي المفروض يفضلوا.
+        self.path.setMinimumWidth(120)
         self.path.mouseReleaseEvent = lambda _e: self.pathRequested.emit()
         self.count = label("", "ExportCount")
         self.title = label("", "DetailMeta")
@@ -176,7 +176,10 @@ class ExportBar(QtWidgets.QWidget):
 
     def set_path(self, path):
         self._full = str(path or "")
-        self.path.setText(tr("to_path") % bidi.path_segments(self._full))
+        # المسار كله في عزل LTR جوّه الجملة: المقاطعات بترجع ترتيبها من الجذر
+        # لآخر مجلد، والجملة نفسها بتفضل باتجاه الواجهة - لو قلبنا اتجاه
+        # اللابل كله، حرف الجر «إلى» بيروح على الشمال والجملة تتقري من آخرها.
+        self.path.setText(tr("to_path") % bidi.isolate(bidi.path_segments(self._full)))
         self.path.setToolTip(self._full)
 
     def set_counts(self, low, total):
