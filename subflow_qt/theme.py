@@ -44,8 +44,14 @@ DARK = dict(bg="#151617", card="#1e2022", border="#2d3033", text="#eceae8", mute
 # رفيع أو ناقص على ويندوز بيخلي العربي مش مقروء، والخط اللي بييجي متأخر أسوأ من
 # اللي موجود. Noto Sans Arabic بيغطي العربي واللاتيني والأرقام، فالسطر المخلوط
 # مايقلبش خط في نصه.
-FONT_FAMILIES = ["Noto Sans Arabic", "Segoe UI", "Noto Naskh Arabic UI", "Tahoma", "Arial"]
-FONT_FILES = ("NotoSansArabic-Regular.ttf", "NotoSansArabic-Medium.ttf", "NotoSansArabic-Bold.ttf")
+# الخط اللاتيني الأول، والعربي بيرجع لـNoto Sans Arabic. المنتج ما كانش
+# بيشيل خط لاتيني، فالنص اللاتيني كان بيترسم بـNoto Sans Arabic بارتفاع
+# سطر ٢٨ مقابل ١٥ لـLiberation - ضعف الارتفاع تقريبًا - وكل عيوب
+# التخطيط اللي اتعقبت كانت نتيجة لكده.
+FONT_FAMILIES = ["Liberation Sans", "Noto Sans Arabic", "Segoe UI",
+                 "Noto Naskh Arabic UI", "Tahoma", "Arial"]
+FONT_FILES = ("LiberationSans-Regular.ttf", "NotoSansArabic-Regular.ttf",
+              "NotoSansArabic-Medium.ttf", "NotoSansArabic-Bold.ttf")
 _LOADED_FONTS = []
 
 # جدول الأدوار: المقاس والوزن لكل دور في الواجهة، باللاتيني والعربي. العربي
