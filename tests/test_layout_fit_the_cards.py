@@ -330,9 +330,11 @@ class LayoutFitTest(LayoutFitBase, unittest.TestCase):
             self.assertEqual(window.workspace.lines.strip_text.text(),
                              strings.tr("no_edits"),
                              "%s: the strip should say there is nothing to undo" % lang)
-            edge, bright = undo_look(undo)
+            edge, mid, bright = undo_look(undo)
             self.assertEqual(edge, 0,
                              "%s: the disabled Undo still draws a button border" % lang)
+            self.assertEqual(mid, 0,
+                             "%s: the disabled Undo still paints its left edge" % lang)
             self.assertLessEqual(bright, 10,
                                  "%s: the disabled Undo draws %d bright pixels - it reads as live"
                                  % (lang, bright))
@@ -343,9 +345,14 @@ class LayoutFitTest(LayoutFitBase, unittest.TestCase):
             for _ in range(3):
                 self.app.processEvents()
             self.assertTrue(undo.isEnabled(), "%s: Undo stayed disabled after an edit" % lang)
-            edge, bright = undo_look(undo)
-            self.assertGreaterEqual(edge, 20,
-                                    "%s: the live Undo draws no border (%d px)" % (lang, edge))
+            edge, mid, bright = undo_look(undo)
+            # الحد عند نص الحيطة اليسرى، مش عدد البكسلات: العدد بيتغيّر مع
+            # طول الزرار (القوسين بياخدوا من كل ناحية)، والحقيقة المطلوبة إن
+            # الحد مرسوم. الشغّال ٢٥٥، المقفول ٠.
+            self.assertEqual(mid, 255,
+                             "%s: the live Undo draws no border at its left edge" % lang)
+            self.assertGreater(edge, 0,
+                               "%s: the live Undo draws nothing on its left column" % lang)
             self.assertGreaterEqual(bright, 100,
                                     "%s: the live Undo draws only %d bright pixels" % (lang, bright))
 
