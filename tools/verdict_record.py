@@ -189,6 +189,23 @@ def check_prose(body, record):
         return ("no signature name is recorded for issuer %r, so the signature "
                 "line cannot be checked against it" % issuer)
     last = lines[-1].lstrip("-\u2013\u2014*_ ").strip()
+    # The reviewer's own signature carries a role and an agent identity and not
+    # the owner's name: prose cannot carry identity, and a signature that must
+    # spell the owner's name makes every reviewer's line look like the owner's.
+    role_and_agent = (re.search(r"role:\s*\S", last, re.I)
+                      and re.search(r"agent:\s*\S", last, re.I))
+    if role_and_agent:
+        if any(name.lower() in last.lower() for name in names):
+            return ("the signature line names the issuer as well as a role and an "
+                    "agent: a reviewer signs with the role and the agent, not with "
+                    "the owner's name")
+        # The same standard as the owner-name form: a signature says the record
+        # was written by an assistant, whichever form it takes. Two forms held
+        # to different standards is a door, not a format.
+        if SIGNATURE_PHRASE not in last.lower():
+            return ("the signature line %r does not say the record was %s"
+                    % (last[:80], SIGNATURE_PHRASE))
+        return None
     if not any(name.lower() in last.lower() for name in names):
         return ("the signature line names %r, which is not the issuer %r "
                 "(expected one of: %s)" % (last[:80], issuer, ", ".join(names)))
@@ -265,7 +282,8 @@ def validate(record):
     if dual is not None:
         if not isinstance(dual, dict):
             raise VerdictError("dual_coverage must be an object")
-        unknown_dual = sorted(set(dual) - {"same_person", "rests_on"})
+        unknown_dual = sorted(set(dual) - {"same_person", "rests_on", "reviewer",
+                                           "head_sha", "agent"})
         if unknown_dual:
             raise VerdictError("dual_coverage has unknown field(s): %s"
                                % ", ".join(unknown_dual))
@@ -274,6 +292,10 @@ def validate(record):
         if dual["same_person"] and not _nonempty_str(dual.get("rests_on")):
             raise VerdictError("dual_coverage.rests_on must cite the extra "
                                "review a same-person claim rests on")
+        for field in ("reviewer", "head_sha", "agent"):
+            if field in dual and not _nonempty_str(dual.get(field)):
+                raise VerdictError("dual_coverage.%s must be a non-empty string"
+                                   % field)
 
     attestation = record.get("attestation")
     if attestation is not None:
@@ -354,7 +376,11 @@ def bind(record, ctx):
         return _reject("issuer %r is not on the verdict issuer list"
                        % (record["issuer"],))
     issued = record["_issued"]
-    if (issued - ctx["comment_at"]).total_seconds() > FUTURE_SKEW_SECONDS:
+    # بلا وقت نشر من السيرفر مفيش «مستقبل» نقيسه: الريكورد بيتحط الأول في
+    # الترتيب (نفس الأرضية في `_moment` وفي ترتيب الطبقتين)، ومش بيترفض عشان
+    # فجوة في الـAPI.
+    if ctx.get("comment_at") is not None and \
+            (issued - ctx["comment_at"]).total_seconds() > FUTURE_SKEW_SECONDS:
         return _reject("issued_at %s is later than the comment that carries it"
                        % record["issued_at"])
     # A verdict names one composition: this head on this base. The base moves
@@ -447,14 +473,38 @@ def bind(record, ctx):
     return {"ok": True, "reason": ""}
 
 
+_FLOOR = None
+
+
+def _floor():
+    """The oldest moment, for a record the server gave no publication time.
+
+    One floor for both orderings: a record with no publication time is the
+    oldest, so it can never pass readiness ahead of its code record and can
+    never be chosen as newest. An absent time is not a reason to refuse a
+    record - it is a reason to place it first.
+    """
+    global _FLOOR
+    if _FLOOR is None:
+        import datetime
+        _FLOOR = datetime.datetime.min.replace(tzinfo=datetime.timezone.utc)
+    return _FLOOR
+
+
 def _moment(item):
-    """When a record was issued, for ordering two records about one head."""
-    import datetime
+    """When a record reached us, for ordering two records about one head.
+
+    The server's publication time decides, never a value the record asserts
+    about itself. A record that can choose its own timestamp can choose to be
+    newest, which defeats the rule the ordering exists to protect: on #663 a
+    record written two minutes ahead of its own publication outranked an
+    independent record published after it, and the gate picked the author's.
+    """
     record = item.get("record") or item
-    floor = datetime.datetime.min.replace(tzinfo=datetime.timezone.utc)
-    return (record.get("_issued") or floor,
-            item.get("comment_at") or floor,
-            item.get("comment_id") or 0)
+    floor = _floor()
+    return (item.get("comment_at") or floor,
+            item.get("comment_id") or 0,
+            record.get("_issued") or floor)
 
 
 def _with_uncounted(text, entry):
@@ -504,12 +554,25 @@ def _note_uncounted(entry, layer, refused, chosen, ctx):
         # is named as a noun: "an approval", not "a approve".
         named = {"approve": "an approval", "reject": "a rejection"}[
             newest["verdict"]]
-        if chosen is not None and _moment(chosen) > _moment(newest):
+        same_second = (chosen is not None
+                       and newest.get("comment_at")
+                       and chosen.get("comment_at") == newest.get("comment_at"))
+        if chosen is not None and (_moment(chosen) > _moment(newest)
+                                   or (same_second
+                                       and chosen["record"]["verdict"]
+                                       == newest["verdict"])):
             # A readable record issued after this refusal supersedes it. The
             # refusal is still named, because it was written and not counted.
-            notes.append("%s naming this head could not be counted (%s) and "
-                         "a later readable record supersedes it"
-                         % (named, why))
+            if _moment(chosen) > _moment(newest):
+                notes.append("%s naming this head could not be counted (%s) and "
+                             "a later readable record supersedes it"
+                             % (named, why))
+            else:
+                # Same publication second, same verdict: one answer, written
+                # twice. The id only broke the tie.
+                notes.append("%s naming this head could not be counted (%s) and "
+                             "a readable record published in the same second "
+                             "says the same thing" % (named, why))
         elif newest["verdict"] == "approve":
             entry["passed"] = False
             entry.setdefault("refused_by", "uncounted_approve")
@@ -532,6 +595,173 @@ def _note_uncounted(entry, layer, refused, chosen, ctx):
                 entry["reason"] = text
 
 
+def reviewer_signature(body):
+    """The reviewer's signature in this comment's prose, or why there is not one.
+
+    A reviewer signs in the structured form - `role: independent-reviewer-B,
+    agent: agent-...` - and says an assistant wrote the record. Prose that
+    describes a role, and the owner's name alone, are not signatures: the
+    change's own records carry both, so accepting them would let the author's
+    own account of itself pass as an independent review.
+
+    The signature is looked for in the whole prose rather than on the last line,
+    because a genuine record closes with its verdict block and its signature
+    sits above it. A line inside a quotation is not a signature: a quoted line
+    is somebody else's words.
+    """
+    try:
+        prose = prose_of(body)
+    except Exception:
+        prose = body or ""
+    # Raw lines, so indentation survives: four spaces or a tab is a code block
+    # in Markdown, and a signature inside one is somebody else's words.
+    lines = [line.rstrip() for line in prose.splitlines() if line.strip()]
+    if not lines:
+        return "carries no text at all"
+    fenced = False
+    for line in lines:
+        # Markdown first, lines second: a signature inside a blockquote, a fenced
+        # code block or an indented block is somebody else's words - the text
+        # being reviewed - and not the reviewer signing.
+        stripped = line.lstrip()
+        if stripped.startswith("```") or stripped.startswith("~~~"):
+            fenced = not fenced
+            continue
+        if fenced:
+            continue
+        if stripped.startswith((">", "|")) or line.startswith(("    ", "\t")):
+            continue
+        lowered = line.lower()
+        if SIGNATURE_PHRASE not in lowered:
+            continue
+        # The structured form only: a role and an agent, both named. Prose that
+        # describes a role is not a signature - the author's own records say
+        # "written by his assistant" too, so anything looser cannot tell the
+        # two hands apart.
+        if re.search(r"role:\s*\S", lowered) and re.search(r"agent:\s*\S", lowered):
+            return None
+    return ("carries no reviewer signature: a review signs with role: ... and "
+            "agent: ..., and says an assistant wrote it. Prose that describes a "
+            "role is not a signature, and the owner's name alone is not one")
+
+
+def citation_problem(body, head):
+    """Why this comment cannot be the independent review of this head, or None."""
+    problem = reviewer_signature(body)
+    if problem:
+        return problem
+    try:
+        blocks = parse_body(body)
+    except Exception as error:
+        return "has a verdict block that cannot be read: %s" % error
+    for record in blocks:
+        if (record.get("head_sha") == head
+                and record.get("verdict") in ("approve", "reject")):
+            return None
+    return ("carries no verdict on this head: a comment that reviewed nothing "
+            "cannot be the independent review")
+
+
+def _words(text):
+    """The lowercased alphanumeric tokens of a string."""
+    return set(word for word in re.split(r"[^a-z0-9]+", (text or "").lower())
+               if word)
+
+
+def _author_names(ctx, record):
+    """Every string this branch's author is known by, as tokens.
+
+    The login, the display name the signature convention carries, and any name
+    the caller supplies. Compared as tokens rather than as whole strings,
+    because "aasememam7800 (independent reviewer B)" and "Aasem Emam" are the
+    author too - the first is the login with a role appended, the second is the
+    name every signature line in this repository carries.
+    """
+    names = [ctx.get("author") or "", ctx.get("author_name") or ""]
+    names.extend(ctx.get("author_aliases") or [])
+    issuer = (record.get("issuer") or "").strip()
+    names.extend(ISSUER_NAMES.get(issuer, []) if issuer else [])
+    tokens = set()
+    for name in names:
+        tokens |= _words(name)
+    return tokens
+
+
+def independence_problem(record, ctx):
+    """Why this record's independent review does not cover this head, or None.
+
+    Independence is judged by what the record declares, not by the GitHub
+    account that posted it: every record here is posted from one shared
+    account by his choice, so an issuer comparison would refuse every merge for
+    a reason that is a decision rather than a defect.
+
+    What this can do is catch accidents and mislabelled records. It cannot
+    prove independence: every record is posted under one account, so a
+    declaration is still a claim. Proving it needs records posted under a
+    separate key, which is the GitHub App row.
+
+    Four questions, each with its own named answer:
+      1. does the record say what review it rests on, citing a comment that
+         exists on this pull request?
+      2. does that review name this head, exactly?
+      3. is the reviewer someone other than the author, by any of the names the
+         author is known by - not only by exact equality?
+
+    What it cannot check is who actually posted the cited comment, or which
+    agent wrote this branch: the gate has no source for either, and a clause
+    fed an empty value from the gate is a clause that cannot fire. That half
+    waits for records posted under a separate key, which is row 52.
+    """
+    dual = record.get("dual_coverage") or {}
+    rests = (dual.get("rests_on") or "").strip()
+    reviewer = (dual.get("reviewer") or "").strip()
+    named = (dual.get("head_sha") or "").strip()
+    head = (ctx.get("head_sha") or "").strip()
+    if not rests or not reviewer:
+        return ("no independent record on this head: the record declares no "
+                "independent review - dual_coverage has to cite it in rests_on "
+                "and name who gave it in reviewer, and this one says %r and %r"
+                % (rests, reviewer))
+    known = ctx.get("comment_ids")
+    if known is not None:
+        cited = set(int(digits) for digits in re.findall(r"\d+", rests))
+        found = cited & set(known)
+        if not found:
+            return ("the independent review cites no comment on this pull request: "
+                    "dual_coverage.rests_on says %r, and a declaration that names "
+                    "nothing checkable is not evidence of a review" % rests)
+        # موجود مش كفاية: التعليق لازم يكون مراجعة - توقيع مراجع بالشكل اللي
+        # بيحمل الدور والوكيل، من غير علامة اقتباس، وريكورد على نفس الـhead -
+        # ومش الريكورد ده نفسه، ومش من صاحب التغيير.
+        by_id = ctx.get("comments_by_id")
+        if by_id is not None:
+            own = ctx.get("comment_id")
+            for number in sorted(found):
+                if own is not None and int(number) == int(own):
+                    return ("the independent review cites itself: dual_coverage.rests_on "
+                            "names comment %s, which is this record" % number)
+                entry = by_id.get(int(number)) or {}
+                body = entry.get("body") or ""
+                problem = citation_problem(body, head)
+                if problem:
+                    return ("the independent review cites a comment that is not a "
+                            "review: comment %s %s" % (number, problem))
+
+    if not named:
+        return ("the independent review is bound to no head: dual_coverage.head_sha "
+                "is missing, so it cannot be shown to be about %s" % head)
+    if named != head:
+        return ("the independent review is bound to a different head: it names %s "
+                "and this pull request is on %s, so the review read a change that "
+                "is not the one being merged" % (named, head))
+    author_tokens = _author_names(ctx, record)
+    if author_tokens and (_words(reviewer) & author_tokens):
+        return ("the independent review is the author's own: it names %r, and "
+                "every name this branch's author is known by is in that string. A "
+                "role beside the author's name is still the author." % reviewer)
+    return None
+
+
 def evaluate(candidates, ctx):
     """One decision per layer.
 
@@ -543,6 +773,7 @@ def evaluate(candidates, ctx):
     result = {"layers": {}, "same_person_dual": False,
               "independent_issuers": [], "records_seen": len(candidates)}
     chosen_issued = {}
+    chosen_at = {}
     for layer in LAYERS:
         valid = []
         refused = []
@@ -568,6 +799,29 @@ def evaluate(candidates, ctx):
         # الترتيب في مكان واحد: `_moment` تحت. النسخة المكرّرة هنا كانت
         # بتخلي تغيير واحدة يسيب التانية بتقول حاجة تانية.
         valid.sort(key=_moment)
+        tied_ids = set()
+        if valid:
+            newest_at = valid[-1].get("comment_at")
+            tied = [cand for cand in valid if cand.get("comment_at") == newest_at]
+            if len(tied) > 1:
+                if len({cand["record"]["verdict"] for cand in tied}) > 1:
+                    result["layers"][layer] = {
+                        "passed": False,
+                        "reason": ("two records on this head share a publication "
+                                   "second and disagree: comments %s. An "
+                                   "ambiguous state has no verdict, and picking "
+                                   "one by id would be picking arbitrarily."
+                                   % ", ".join(str(cand.get("comment_id"))
+                                               for cand in tied)),
+                        "chosen": None,
+                        "refused": refused,
+                    }
+                    _note_uncounted(result["layers"][layer], layer, refused,
+                                    None, ctx)
+                    continue
+                # They agree, so either answers: the id is a tie-break among
+                # records that already say the same thing, and nothing else.
+                tied_ids = {cand.get("comment_id") for cand in tied}
         if not valid:
             result["layers"][layer] = {
                 "passed": False,
@@ -582,6 +836,7 @@ def evaluate(candidates, ctx):
         chosen = valid[-1]
         record = chosen["record"]
         chosen_issued[layer] = record["_issued"]
+        chosen_at[layer] = chosen.get("comment_at") or _floor()
         result["layers"][layer] = {
             "passed": record["verdict"] == "approve",
             "reason": ("%s verdict from %s at %s"
@@ -590,6 +845,7 @@ def evaluate(candidates, ctx):
                       if record["verdict"] == "approve" else
                       ("reject from %s at %s" % (record["issuer"],
                                                  record["issued_at"])),
+            "tied_ids": sorted(tied_ids),
             "chosen": {
                 "comment_id": chosen.get("comment_id"),
                 "url": chosen.get("url"),
@@ -607,6 +863,20 @@ def evaluate(candidates, ctx):
             "refused": refused,
         }
         _note_uncounted(result["layers"][layer], layer, refused, chosen, ctx)
+
+    # Independence is a property of the record, checked here rather than left to
+    # whoever reads the board: a layer signed by the change's own author is not a
+    # review, and a review of another head is not a review of this one.
+    code_layer = result["layers"]["code"]
+    if code_layer["passed"] and code_layer["chosen"]:
+        problem = independence_problem(
+            code_layer["chosen"],
+            dict(ctx, comment_id=code_layer["chosen"].get("comment_id")))
+        if problem:
+            code_layer["passed"] = False
+            code_layer["refused_by"] = "no_independent_record"
+            code_layer["reason"] = _with_uncounted(problem, code_layer)
+            result["passed"] = False
 
     # The protocol says code first, then readiness: a readiness verdict answers
     # "is this ready to land", and nothing is ready before the change itself has
@@ -628,6 +898,10 @@ def evaluate(candidates, ctx):
                 cited = cand
                 break
         binding = (code.get("chosen") or {}).get("comment_id")
+        # Two code records that share a publication second and agree are one
+        # answer: readiness citing either of them rests on the verdict that
+        # decides this head, and the id only broke the tie.
+        also_binding = (code.get("tied_ids") or set())
         if not code["passed"]:
             readiness["passed"] = False
             readiness["refused_by"] = "no_code_verdict"
@@ -636,16 +910,16 @@ def evaluate(candidates, ctx):
                 "pass before the code verdict it is readying exists, so sign code "
                 "first and re-sign readiness on the same head"
                 % ctx["head_sha"][:7], readiness)
-        elif chosen_issued["code"] > chosen_issued["readiness"]:
+        elif chosen_at["code"] > chosen_at["readiness"]:
             readiness["passed"] = False
             readiness["refused_by"] = "code_after_readiness"
             readiness["reason"] = _with_uncounted(
-                "the code verdict was issued at %s, later than the readiness "
+                "the code verdict was published at %s, later than the readiness "
                 "verdict at %s: readiness was signed against a change the code "
                 "layer had not approved yet, so both have to be re-signed in "
                 "order on this head"
-                % (code["chosen"]["issued_at"],
-                   readiness["chosen"]["issued_at"]), readiness)
+                % (chosen_at["code"].strftime("%Y-%m-%dT%H:%M:%SZ"),
+                   chosen_at["readiness"].strftime("%Y-%m-%dT%H:%M:%SZ")), readiness)
         elif cited is None:
             readiness["passed"] = False
             readiness["refused_by"] = "code_record_absent"
@@ -653,7 +927,7 @@ def evaluate(candidates, ctx):
                 "the readiness record rests on code comment %s, which is not on "
                 "this pull request: a readiness verdict has to name a code "
                 "record that exists" % rests, readiness)
-        elif binding != rests:
+        elif binding != rests and rests not in also_binding:
             readiness["passed"] = False
             readiness["refused_by"] = "code_record_not_the_one_that_binds"
             readiness["reason"] = _with_uncounted(
