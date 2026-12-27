@@ -74,17 +74,42 @@ def line_of(selector, source):
     return 0
 
 
+# النص اللي بيقعد على خلفية أبوه، مش على خلفية الثيم. الحارس القديم كان
+# بيحسب $amber على bg/card/panel ويسيبه يعدّي، وفي الحقيقة النص ده جوه
+# QFrame#StatusStrip اللي ليه خلفيته الخاصة - واللي بيشوفه الشخص هو اللي
+# بيتقاس. على #603 الحارس كان أعمى عن الحالة دي، والنص في الثيم الفاتح كان
+# 1.10:1 وهو أخضر.
+SURFACE_OF = {
+    "QLabel#StatusText": "QFrame#StatusStrip",
+    "QLabel#QueueName": 'QFrame#QueueRow[state="failed"]',
+    "QLabel#QueueMeta": 'QFrame#QueueRow[state="failed"]',
+    "QLabel#QueueReason": 'QFrame#QueueRow[state="failed"]',
+}
+
+
 def audit(dark):
     values = theme.palette(dark)
     text = theme.stylesheet(dark)
     source = open(theme.__file__, encoding="utf-8").read()
     found = []
-    for selector, body in rules(text):
+    parsed = rules(text)
+    # خلفية كل قاعدة، عشان الأبناء اللي في SURFACE_OF يتحسبوا عليها
+    backgrounds = {}
+    for selector, body in parsed:
+        background = body.get("background", "")
+        if background.startswith("#"):
+            backgrounds[selector] = background
+    for selector, body in parsed:
         color = body.get("color", "")
         if not color.startswith("#"):
             continue
         own = body.get("background", "")
-        if own.startswith("#"):
+        parent = SURFACE_OF.get(selector)
+        if parent is not None:
+            # الخلفية اللي بيشوفها الشخص: بتاعت الأب لو ليه خلفية، وإلا خلفية الثيم.
+            above = backgrounds.get(parent, "")
+            candidates = [above] if above.startswith("#") else [values[name] for name in SURFACES]
+        elif own.startswith("#"):
             candidates = [own]
         else:
             candidates = [values[name] for name in SURFACES]
