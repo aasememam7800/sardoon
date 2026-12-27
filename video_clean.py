@@ -1716,14 +1716,30 @@ def keep_work_for_retry(work):
             diag.swallowed()
 
 
-def translated_output_name(name, target, offenders=0):
+def translated_output(name, target, offenders, rows, duration):
+    """اسم ملف الترجمة والحكم اللي اتقال عليه، من نفس الصفوف.
+
+    الحكم والاسم في دالة واحدة عن قصد: لما الاتنين كانوا في مكانين، مسار
+    الترجمة كان بيسأل الحكم ويرميه ويكتب الاسم من غيره - والاختبارات كانت
+    هتفضل خضر لأنها بتشوف الاتنين لوحدهم.
+    """
+    judged = qc.transcription_completeness(rows, duration or 0)
+    verdict = str(judged.get("verdict") or "")
+    return (translated_output_name(name, target, offenders, verdict=verdict), verdict,
+            float(judged.get("coverage") or 0.0))
+
+
+def translated_output_name(name, target, offenders=0, verdict=""):
     """اسم ملف الترجمة بيوصف الصفوف اللي جواه.
 
     الملف المترجم كان بياخد اسم التفريغ وبس، فملف فيه كارت مداه أطول من نصه
     كان بيبان ناتج نضيف. العلامة دي بتتقال في الاسم نفسه، زي `.partial` في
     التفريغ، عشان اللي بيقرا الفولدر يعرف من غير ما يفتح الملف.
     """
-    return "%s_%s%s.srt" % (name, target, ".flagged" if offenders else "")
+    # والحكم على التغطية بيدخل الاسم زي `.partial` في التفريغ: ملف الترجمة اللي
+    # صفوفه وقفت بدري مش ناتج نضيف، والاسم هو اللي بيقراه الشخص في الفولدر.
+    partial = ".partial" if str(verdict or "") in ("truncated", "unknown") else ""
+    return "%s_%s%s%s.srt" % (name, target, ".flagged" if offenders else "", partial)
 
 
 @contextlib.contextmanager
@@ -5043,8 +5059,21 @@ class App:
                             % (item["index"] + 1, item["seconds"], item["needed"],
                                item.get("why", "")))
                     name = os.path.splitext(os.path.basename(srt_path))[0]
-                    translated = unique_path(os.path.join(
-                        OUT_DIR, translated_output_name(name, target, len(unfillable))))
+                    # والاكتمال بيتسأل على الصفوف اللي بتتكتب، مش على اللي جت
+                    # قبلها، والاسم بيتكتب من نفس الجواب. المدة من تقرير الثقة
+                    # اللي جنب التفريغ؛ ومن غيرها الحكم «مش معروف» - وده مش
+                    # «تمام»، بس برضه مش «قصير»: السجل بيقول أنهي واحد.
+                    media_duration = tail.get("duration")
+                    translated_name, translated_verdict, coverage = translated_output(
+                        name, target, len(unfillable), result, media_duration)
+                    if translated_verdict in ("truncated", "unknown"):
+                        if not media_duration:
+                            log("Translated file: no media duration was recorded beside the "
+                                "transcript, so its coverage is unknown")
+                        else:
+                            log("Translated file covers %.0f%% of the media (%s)"
+                                % (100.0 * coverage, translated_verdict))
+                    translated = unique_path(os.path.join(OUT_DIR, translated_name))
                     subtitles.write_srt(translated, result)
                     srt_path = translated
                     log("Saved: " + translated)
