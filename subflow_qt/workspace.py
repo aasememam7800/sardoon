@@ -801,6 +801,13 @@ class Workspace(QtWidgets.QWidget):
         top = ar_high if arabic else en_high
         return int(round(base + (top - base) * ratio))
 
+    def _a_file_failed(self):
+        """فيه ملف فشل في القايمة؟ الطي التلقائي بيسأل قبل ما يطبق الطابور."""
+        try:
+            return any(entry.state == FAILED for entry in self.queue.batch.files)
+        except Exception:
+            return False
+
     def _fold_the_panels_if_narrow(self):
         """نافذة أضيق من اللي المحتوى بيطلبه: البانلين بيتطبقوا لوحدهم.
 
@@ -814,7 +821,11 @@ class Workspace(QtWidgets.QWidget):
         if self.width() >= self.both_open_need():
             return
         self._folded_by_layout = True
-        if not self.queue.collapsed():
+        # الطي التلقائي ما بيخفاش فشل: لو فيه ملف فشل، الطابور بيفضل مفتوح مهما
+        # كان عرض النافذة. الوعد اللي الطي بيقدمه هو إنه ما يخبيش فشل، وطي
+        # الطابور تاني بعد ما الفشل فتحه هو بالظبط اللي بيكسر الوعد ده - على
+        # 1024×720 عند ١٤٠٪ الطابور كان بيرجع مطوي في نفس اللحظة.
+        if not self.queue.collapsed() and not self._a_file_failed():
             self.queue.set_collapsed(True)
         if not self.media_collapsed():
             self.set_media_collapsed(True)

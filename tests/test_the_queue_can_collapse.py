@@ -147,3 +147,60 @@ class TheQueueCanCollapse(WorkspaceFixture, unittest.TestCase):
             "the panel opened and the failed row is not on screen: it sits at %d..%d "
             "in a viewport %d tall, so the person still has to find it"
             % (top, bottom, viewport.height()))
+
+    def test_a_failure_reopens_the_queue_and_the_failed_row_is_visible(self):
+        """الفشل بيفتح الطابور، والصف الفاشل نفسه بيتشاف من غير تمرير.
+
+        ده الوعد اللي الطي قايم عليه: طابور مطبق ما يخفاش فشل. على 1024×720
+        عند ١٤٠٪ الطي التلقائي كان بيرجّع الطابور مطوي في نفس اللحظة اللي
+        الفشل فتحه - يعني الوعد كان مكسور بالظبط عند المقاس اللي الطي اتعمل
+        عشانه. التست بتقيس الصف نفسه جوه المساحة، مش إن البانل مفتوح وخلاص.
+        """
+        from PySide6 import QtCore
+        for lang in ("en", "ar"):
+            for pct in (100, 140):
+                _engine, window = self.make(lang=lang)
+                self.addCleanup(window.close)
+                window_type = type(window)
+                original = window_type.__dict__["_available"]
+                window_type._available = staticmethod(
+                    lambda: QtCore.QRect(0, 0, 1024, 720))
+                self.addCleanup(setattr, window_type, "_available", original)
+                self.theme.apply(self.app, True, pct)
+                window.resize(1024, 720)
+                window.set_font_scale(pct)
+                _folder, names = self.files(
+                    *["clip%d.mp4" % index for index in range(8)])
+                window.add_paths(list(names))
+                for _ in range(4):
+                    self.app.processEvents()
+                queue = window.workspace.queue
+                queue.set_collapsed(True)
+                for _ in range(4):
+                    self.app.processEvents()
+                self.assertTrue(
+                    queue.collapsed(),
+                    "%s %d%%: the queue did not fold, so this case is not the "
+                    "one being tested" % (lang, pct))
+                window.batch.set_state(5, "failed", error="bad audio track")
+                window.batch.files[5].phase = "failed"
+                for _ in range(20):
+                    self.app.processEvents()
+                    QtCore.QThread.msleep(10)
+                self.assertFalse(
+                    queue.collapsed(),
+                    "%s %d%%: a file failed and the queue is still folded"
+                    % (lang, pct))
+                area = queue.area
+                viewport = area.viewport()
+                row = queue.rows[5]
+                top = row.mapTo(area.widget(), QtCore.QPoint(0, 0)).y()
+                bar = area.verticalScrollBar()
+                self.assertGreaterEqual(
+                    top, bar.value(),
+                    "%s %d%%: the failed row starts %d px above the viewport"
+                    % (lang, pct, bar.value() - top))
+                self.assertLessEqual(
+                    top + row.height(), bar.value() + viewport.height(),
+                    "%s %d%%: the failed row ends %d px below the viewport"
+                    % (lang, pct, top + row.height() - bar.value() - viewport.height()))
