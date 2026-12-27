@@ -227,7 +227,7 @@ class VersionResourceTest(unittest.TestCase):
                              exe)
 
     def test_every_spec_stamps_its_exe(self):
-        for spec, exe, product in (("subflow_qt.spec", "brand.PRODUCT_NAME", 'brand.PRODUCT_NAME + " 4"'),
+        for spec, exe, product in (("Sardoon.spec", "brand.PRODUCT_NAME", 'brand.PRODUCT_NAME + " 4"'),
                                    ("subflow.spec", '"Mihbar"', "brand.PRODUCT_NAME")):
             body = _read(spec)
             self.assertIn("name=%s" % exe, body, spec)
