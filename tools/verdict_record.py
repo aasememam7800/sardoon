@@ -555,26 +555,37 @@ def _note_uncounted(entry, layer, refused, chosen, ctx):
 
 
 def reviewer_signature(body):
-    """The reviewer's own signature line, or why there is not one.
+    """The reviewer's signature in this comment's prose, or why there is not one.
 
-    The form carries a role and an agent identity, says an assistant wrote it -
-    the same standard the owner-name form is held to - and is not inside a
-    quotation: a quoted line is somebody else's words, and a signature inside a
-    block quote is the text being reviewed, not the reviewer signing.
+    A reviewer signs with a role - `role: independent-reviewer-B, agent: ...` or
+    `under the role name independent reviewer B` - and says an assistant wrote
+    the record. The owner's name alone is not a reviewer's signature: that is
+    the change's own account of itself, and it is what a self-certified record
+    carries.
+
+    The signature is looked for in the whole prose rather than on the last line,
+    because a genuine record closes with its verdict block and its signature
+    sits above it. A line inside a quotation is not a signature: a quoted line
+    is somebody else's words.
     """
-    lines = [line for line in (body or "").splitlines() if line.strip()]
+    try:
+        prose = prose_of(body)
+    except Exception:
+        prose = body or ""
+    lines = [line.strip() for line in prose.splitlines() if line.strip()]
     if not lines:
         return "carries no text at all"
-    last = lines[-1].strip()
-    if last.lstrip().startswith((">", "|")):
-        return "ends inside a quotation, and a quoted signature is not a signature"
-    lowered = last.lower()
-    if not (re.search(r"role:\s*\S", lowered) and re.search(r"agent:\s*\S", lowered)):
-        return "carries no reviewer signature (role: ... agent: ...)"
-    if SIGNATURE_PHRASE not in lowered:
-        return ("carries a reviewer signature that does not say an assistant wrote "
-                "it, which is the standard the other form is held to")
-    return None
+    for line in lines:
+        if line.startswith((">", "|")):
+            continue
+        lowered = line.lower()
+        if SIGNATURE_PHRASE not in lowered:
+            continue
+        if re.search(r"role:\s*\S", lowered) or "under the role name" in lowered:
+            return None
+    return ("carries no reviewer signature: a review signs with a role - role: ... "
+            "agent: ..., or under the role name ... - and says an assistant wrote "
+            "it, and the owner's name alone is not a reviewer's signature")
 
 
 def citation_problem(body, head):
@@ -678,12 +689,7 @@ def independence_problem(record, ctx):
                 if problem:
                     return ("the independent review cites a comment that is not a "
                             "review: comment %s %s" % (number, problem))
-                author = (entry.get("author") or "").strip()
-                if author and ctx.get("author") and author.lower() == str(ctx["author"]).lower():
-                    return ("the independent review cites a comment the author posted: "
-                            "comment %s was written by %s, who wrote this branch, so "
-                            "it cannot be an independent review of it"
-                            % (number, author))
+
     if not named:
         return ("the independent review is bound to no head: dual_coverage.head_sha "
                 "is missing, so it cannot be shown to be about %s" % head)

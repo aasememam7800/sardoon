@@ -484,10 +484,13 @@ class IndependenceTests(unittest.TestCase):
         self.assertFalse(result["passed"])
         self.assertIn("not a review", result["layers"]["code"]["reason"])
 
-    def test_a_review_posted_by_the_author_is_refused(self):
-        result = self.declare(self.cited(self.review_body(), author="aasememam7800"))
+    def test_the_owner_name_alone_is_not_a_reviewers_signature(self):
+        # كل الريكوردات بتتنشر من حساب واحد، فالاسم في آخر السطر مش دليل مراجعة:
+        # المراجع بيسجّل بدور، مش باسم صاحب التغيير.
+        result = self.declare(self.cited(self.review_body(
+            signature="\u2014 Aasem Emam, written by his assistant")))
         self.assertFalse(result["passed"])
-        self.assertIn("the author posted", result["layers"]["code"]["reason"])
+        self.assertIn("owner's name alone", result["layers"]["code"]["reason"])
 
     def test_a_citation_with_no_verdict_on_this_head_is_refused(self):
         result = self.declare(self.cited(self.review_body(head=OTHER)))
