@@ -538,6 +538,12 @@ class Workspace(QtWidgets.QWidget):
         # الاسم بيتقرا بخط اللغة اللي شغالة، فتبديل اللغة لازم يعيد كتابته
         # زي أي لابل تاني في النافذة - وإلا النافذة بتقول اسمين.
         self.brand.setText(brand.ui("{product}"))
+        # زرار طي الوسائط زيه زي زرار الطي في الطابور: نصه كان بيتكتب وقت
+        # البناء ووقت الطي بس، فبيفضل بلغة قديمة بعد تغيير اللغة.
+        self.media_toggle.setText(tr("queue_expand") if self._media_collapsed
+                                  else tr("queue_collapse"))
+        self.media_toggle.setToolTip(tr("media_expand_tip") if self._media_collapsed
+                                     else tr("media_collapse_tip"))
         self.queue.retranslate()
         self.lines.retranslate()
         self.player.retranslate()

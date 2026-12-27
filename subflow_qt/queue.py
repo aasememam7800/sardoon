@@ -1150,6 +1150,13 @@ class QueuePanel(QtWidgets.QWidget):
         self.clear_btn.setText(tr("queue_clear"))
         self.clear_btn.setToolTip(tr("queue_clear_tip"))
         self.empty.setText(tr("queue_empty"))
+        # زرار الطي كان بياخد نصه في set_collapsed بس، فبعد تغيير اللغة كان
+        # بيفضل بلغة قديمة لحد ما حد يطوي القايمة. نفس عيب زرارين شريط
+        # التصدير اللي اتصلح قبل كده.
+        self.collapse_btn.setText(tr("queue_expand") if self._collapsed
+                                  else tr("queue_collapse"))
+        self.collapse_btn.setToolTip(tr("queue_expand_tip") if self._collapsed
+                                     else tr("queue_collapse_tip"))
         if self.disclosure is not None:
             self.disclosure.setText(disclosure_text(self._engine_label(), self._engine_place()))
         # بعد تغيير اللغة الشريط بيرجع لنفس المقاس، زي شريط الحرق.
