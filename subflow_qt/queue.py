@@ -20,6 +20,7 @@ from .state import (DONE, FAILED, REVIEW, RUNNING, WAITING, MODE_TRANSCRIBE,
 import translate
 
 from .strings import tr
+from . import widgets
 from .widgets import button, label
 
 # الملف اللي خلص خلاص: البدء بيتخطاه، و«إعادة» بترجّعه مستني.
@@ -79,6 +80,22 @@ class ElidedLabel(QtWidgets.QLabel):
             self.setObjectName(name)
         self._mode = mode
         self.setTextFormat(QtCore.Qt.PlainText)
+
+    def minimumSizeHint(self):
+        """أقل عرض للّيبل نقطة-نقطة واحدة: مش النص، ومش صفر.
+
+        الصف نفسه لازم يقدر يبقى أضيق من اسمه، وإلا القص ما بيتنفذش أصلًا.
+        وصفر معناها إن التخطيط بيدي الليبل ولا حاجة، فالاسم بيترسم فاضي -
+        صف من غير اسم خالص، وده أسوأ من صف مقصوص.
+
+        ده مش نفس سؤال «قد إيه عمود يستاهل يبقى عريض». الصف نفسه لازم يقدر
+        يبقى أضيق من اسمه، وإلا القص ما بيتنفذش أصلًا - صفٌّ بيرفض ينعصر
+        بيرفض يقصّ. اللي بيتعرف بيه الاسم (القص + حرف أو اتنين) بيتحسب في
+        مكان واحد: `QueueRow.name_floor`، واللي بيستهلكه هو طلب البانل.
+        كميتين، ومستهلكين مختلفين، ومحدة مش هي التانية.
+        """
+        hint = super(ElidedLabel, self).minimumSizeHint()
+        return QtCore.QSize(self.fontMetrics().horizontalAdvance("…"), hint.height())
 
     def drawn_text(self):
         """النص اللي بيترسم فعلًا بالعرض الحالي.
@@ -361,11 +378,17 @@ class QueueRow(QtWidgets.QFrame):
         # عرض). Ignored بيخلّي العرض من الليّ أوت بس، والقص بيتقارب في لفة.
         self.name.setSizePolicy(QtWidgets.QSizePolicy.Ignored,
                                 QtWidgets.QSizePolicy.Preferred)
+        # محجوز له نقطة-نقطة واحدة على الأقل: السياسة دي بتخلي العرض من
+        # الليّ أوت، والليّ أوت بيقدر يديه صفر - والاسم بيترسم فاضي.
+        self._hold_one_ellipsis()
         # تغيير الخط (ثيم، مقاس واجهة، شاشة بمعدل تكبير مختلف) بيغيّر قياسات
         # النص من غير أي resize للصف، فالقص القديم بيفضل على الشاشة. الفلتر
         # ده بيوصل التغيير للي بيحسب القص.
         self.name.installEventFilter(self)
-        self.meta = label("", "QueueMeta")
+        # سطر البيانات بيقص بنفسه: الليبل العادي بياخد عرض أقل من نصه
+        # وبيقطع الحروف بدل ما يقول إن فيه حاجة مش ظاهرة (اتقاس على
+        # ويندوز: ١٠٤ بكسل لليبل محتاج ١٦٣).
+        self.meta = ElidedLabel("", "QueueMeta")
         self.meta.setAlignment(QtCore.Qt.AlignLeading | QtCore.Qt.AlignVCenter)
         # السبب هو محتوى الصف الفاشل، فاللينك مش بياخد من عرضه: اللينك زرار
         # في العمود الجانبي، والسبب بياخد عرض الكارت كله. القص بيحصل وقت
@@ -374,7 +397,7 @@ class QueueRow(QtWidgets.QFrame):
         self.reason.setAlignment(QtCore.Qt.AlignLeading | QtCore.Qt.AlignVCenter)
         self.reason.hide()
         # أرقام السطور اللي وقعت في الفحص: سطر لوحده تحت الحكم
-        self.cues = label("", "QueueCues")
+        self.cues = ElidedLabel("", "QueueCues")
         self.cues.setAlignment(QtCore.Qt.AlignLeading | QtCore.Qt.AlignVCenter)
         self.cues.setTextFormat(QtCore.Qt.PlainText)
         self.cues.hide()
@@ -434,6 +457,7 @@ class QueueRow(QtWidgets.QFrame):
         actions.setSpacing(2)
         for widget in (self.retry, self.redo, self.log_btn, self.expand_btn):
             actions.addWidget(widget, 0, QtCore.Qt.AlignTop)
+        self._hold_button_widths()
         actions.addStretch(1)
         side.addLayout(actions)
         side.addStretch(1)
@@ -521,6 +545,8 @@ class QueueRow(QtWidgets.QFrame):
             self._fill_texts()
         finally:
             self._in_texts = False
+        # النص بيتغيّر مع الحالة ومع اللغة، وعرض الزرار يتغيّر معاه.
+        self._hold_button_widths()
 
     def _fill_texts(self):
         entry = self.entry
@@ -553,6 +579,12 @@ class QueueRow(QtWidgets.QFrame):
             # الاسم بيتقص وقت الرسم، والشارة بتاخد عرضها من الليّ أوت: الرسم
             # الجاي بيقرا العرض الجديد لوحده.
             self.name.update()
+            # الخط الجديد بيغيّر القياسات، فالأرضيات اللي اتحسبت بالخط القديم
+            # بتتحسب تاني، والتخطيط بيتسأل من جديد - وإلا الزرار بيفضل بالعرض
+            # القديم وminimumSizeHint بيقول الجديد (٤١ مقابل ٤٤ في العربي).
+            self._hold_one_ellipsis()
+            self._hold_button_widths()
+            self.name.updateGeometry()
         if self.name.toolTip() != entry.path:
             self.name.setToolTip(entry.path)
         self._set_text(self.meta, self._meta_text())
@@ -728,6 +760,25 @@ class QueueRow(QtWidgets.QFrame):
             side += 2 + row
         return max(text, side) + 8          # هوامش الجسم 4 فوق و4 تحت
 
+    def name_floor(self):
+        """أقل عرض يستاهل يتقال عليه اسم: القص + حرف أو اتنين.
+
+        مش طول النص (الصف بيطلب عمود أوسع من محتاجه)، ومش صفر (الصف يبقى من
+        غير اسم خالص). ده رقم البانل، مش رقم الصف.
+        """
+        metrics = self.name.fontMetrics()
+        return metrics.horizontalAdvance("…") + metrics.averageCharWidth() * 2
+
+    def _hold_button_widths(self):
+        """الزرار بيحتفظ بعرضه، والاسم هو اللي بيتقصّ.
+
+        «افتح» بالعربي كان بياخد ٤١ بكسل وطلبه ٤٤، لأن التخطيط بيوزّع النقص
+        على الكل بالتساوي. التحكم مش نص: عرضه اللي محتاجه مش قابل للتفاوض،
+        واللي بيسيب هو اللي بيترسم مقصوص أصلًا.
+        """
+        for widget in (self.retry, self.redo, self.log_btn, self.expand_btn):
+            widgets.keep_its_width(widget)
+
     def _apply_height(self):
         # أقل ارتفاع لكل ليبل = سطر بارتفاع خطه الحالي. من غير كده الليّ أوت
         # بيدي الليبل أقل من سطر، وآخر جزء من الحروف بيتقص - وده اللي الأرقام
@@ -799,6 +850,10 @@ class QueueRow(QtWidgets.QFrame):
         if self.failed and not self._in_texts:
             self._texts()
 
+    def _hold_one_ellipsis(self):
+        """أقل عرض للاسم: نقطة-نقطة واحدة، من خطه الحالي."""
+        self.name.setMinimumWidth(self.name.fontMetrics().horizontalAdvance("…"))
+
     def eventFilter(self, watched, event):
         """تغيير الخط بيعيد القص، وظهور سطر التقدّم واختفاؤه بيغيّر الارتفاع.
 
@@ -842,6 +897,8 @@ PHASE_TEXT = {
 
 class QueuePanel(QtWidgets.QWidget):
     """العمود كله: العنوان، ملخص الدفعة، والملفات."""
+    collapsedChanged = QtCore.Signal(bool)
+
 
     addRequested = QtCore.Signal()
     clearRequested = QtCore.Signal()
@@ -862,8 +919,19 @@ class QueuePanel(QtWidgets.QWidget):
         self.batch = batch
         self.setObjectName("QueuePanel")
         self.rows = []
+        self._asking_open_need = False
+        self._summary_open_line = ""
         self._selected = 0
         self._expanded = 0
+        # الحالتين دول بيتقروا في `collapsed()` و`_scroll_to_the_failed_row`
+        # قبل ما أي حاجة تظبطهم، فالقراءة المباشرة محتاجة إنهم موجودين من
+        # الأول: `getattr(self, "_x", False)` بيخفي سمة ناقصة ورا False.
+        self._collapsed = False
+        self._scroll_pending = False
+        # عدد محاولات التمرير للصف الفاشل. متعرّف هنا، مش مقروء بـgetattr:
+        # getattr(self, "x", default) ما بيفشلش أبدًا، فمش حارس - وده اللي
+        # tests/test_no_getattr_self.py بيمسكه، ووقعت فيه فعلًا.
+        self._scroll_tries = 0
 
         root = QtWidgets.QVBoxLayout(self)
         # الهامش والمسافات أضيق شوية: على عمود 320 كان الرأس محتاج 326،
@@ -885,11 +953,15 @@ class QueuePanel(QtWidgets.QWidget):
         self.add_btn.clicked.connect(self.addRequested.emit)
         self.clear_btn = button("", "Mini")
         self.clear_btn.clicked.connect(self.clearRequested.emit)
+        self.collapse_btn = button("", "Mini")
+        self.collapse_btn.setCheckable(True)
+        self.collapse_btn.toggled.connect(self.set_collapsed)
         head.addWidget(self.title)
         head.addWidget(self.count)
         head.addStretch(1)
         head.addWidget(self.clear_btn)
         head.addWidget(self.add_btn)
+        head.addWidget(self.collapse_btn)
         root.addLayout(head)
 
         # البدء في سطر لوحده تحت رأس القايمة: بعرض العمود كله، فوق الملفات
@@ -915,12 +987,20 @@ class QueuePanel(QtWidgets.QWidget):
         self.summary_line.setAlignment(QtCore.Qt.AlignCenter)
         self.summary_mode = label("", "SummaryMode")
         self.summary_mode.setAlignment(QtCore.Qt.AlignCenter)
+        self._summary_open_line = ""
         self.summary_states = label("", "SummaryLine")
         self.summary_states.setAlignment(QtCore.Qt.AlignCenter)
         self.summary_states.setWordWrap(True)
         summary_layout.addWidget(self.summary_line)
         summary_layout.addWidget(self.summary_mode)
         summary_layout.addWidget(self.summary_states)
+        # الشريط بار في التخطيط، فطوله لازم يبقى واحد في اللغتين: سطر الأعداد
+        # بالعربي أطول بدرجة، والشريط كان 72 إنجليزي و76 عربي عند 100%، و92
+        # مقابل 102 عند 140% - وكل اللي تحته بيتزحزح 10 بكسل لما الشخص
+        # بيغيّر اللغة. نفس القاعدة اللي اتعملت على شريط الحرق: الاتنين
+        # بياخدوا المقاس الأكبر، مش العربي ينزل للاتيني.
+        theme.on_scale_changed(self._one_height_in_both_languages)
+        self._one_height_in_both_languages()
         root.addWidget(self.summary)
 
         self.area = QtWidgets.QScrollArea()
@@ -946,10 +1026,179 @@ class QueuePanel(QtWidgets.QWidget):
         self.footer.setAlignment(QtCore.Qt.AlignCenter)
         root.addWidget(self.footer)
 
+        self.area.verticalScrollBar().rangeChanged.connect(self._scroll_to_the_failed_row)
         self.batch.changed.connect(self.rebuild)
         self.batch.fileChanged.connect(self._refresh_one)
         self.retranslate()
         self.rebuild()
+
+    def open_need(self):
+        """أقل عرض للطابور مفتوح - من Qt، بحالته المفتوحة نفسها.
+
+        مش بجمع طلبات العناصر (Qt أدق: كارت في لوحة السطور بيطلع ٤٥٧ بالجمع
+        و١٦٧ عندها)، ومش بتخلي كل المخفي ظاهر (ده بيطلّع ٤٢٠ بدل ٣٥٠ لأن
+        فيه عناصر مخفية لسبب تاني غير الطي). بنفتح البانل، بنسأل، ونرجّعه.
+        """
+        if not self.collapsed():
+            return max(self.minimumSizeHint().width(), self._summary_text_need(),
+                       self._row_need())
+        if self._asking_open_need:
+            return self.minimumSizeHint().width()
+        self._asking_open_need = True
+        try:
+            self.set_collapsed(False)
+            return max(self.minimumSizeHint().width(), self._summary_text_need(),
+                       self._row_need())
+        finally:
+            self.set_collapsed(True)
+            self._asking_open_need = False
+
+    def _row_need(self):
+        """أوسع صف في القايمة: الصفوف جوه سكرول، فطلبها مش في طلب البانل.
+
+        السكرول الأفقي مقفول، فصف أوسع من العمود بيتقصّ جواه - وده اللي كان
+        بيطلّع زرار «افتح» ٤١ بكسل وطلبه ٤٤ بالعربي.
+        """
+        best = 0
+        for row in self.rows:
+            # الصف بيطلب الهيكل بس (الزرار والشارة)، والاسم بيضيف أرضيته هنا:
+            # العمود ما يبقاش أضيق من إن الشخص يشوف اسم، والصف نفسه يقدر
+            # ينعصر أقل من كده ويقص.
+            best = max(best, row.minimumSizeHint().width() + row.name_floor())
+        if not best:
+            return 0
+        root = self.layout().contentsMargins()
+        return best + root.left() + root.right()
+
+    def _summary_text_need(self):
+        """سطر الأعداد محتاج عرضه هو، وQt ما بتحسبهوش في الحد الأدنى.
+
+        الليبل ده بيتقصّ (سطر الشريط)، فطلبه في `minimumSizeHint` صفر -
+        والطابور بقى ينزل لعرض أقل من اللي السطر محتاجه، فالسطر اتقصّ عند
+        ٣٥٠ وهو محتاج ٣٨٢. النص موجود في أي حالة (سطر الوضع + الأعداد)،
+        فطلبه بيتقرأ من النص مش من الحالة.
+        """
+        layout = self.summary.layout()
+        margins = layout.contentsMargins()
+        metrics = self.summary_line.fontMetrics()
+        best = metrics.horizontalAdvance(self._summary_open_line)
+        best = max(best, metrics.horizontalAdvance(self.summary_mode.text()))
+        root = self.layout().contentsMargins()
+        return (best + margins.left() + margins.right()
+                + root.left() + root.right())
+
+    def set_collapsed(self, collapsed):
+        """الطابور بيتطبق لشريط: الأعداد والتقدّم بيفضلوا، والقايمة بتختفي.
+
+        الحالة بتتبلّغ برضه، مش بتتخزن وبس: عرض العمود بيتحسب من الحالة، ولو
+        الاستدعاء اللي بيحسبه ما جاش بعد التغيير، العمود بيفضل على العرض اللي
+        الحالة القديمة فرضته - 180 بعد ما يتفتح، بدل 380.
+        """
+        was = self._collapsed
+        self._collapsed = bool(collapsed)
+        if self.collapse_btn.isChecked() != self._collapsed:
+            self.collapse_btn.setChecked(self._collapsed)
+        self.area.setVisible(not self._collapsed)
+        self.empty.setVisible(not self._collapsed and not self.rows)
+        self.disclosure.setVisible(not self._collapsed)
+        # الشريط المطبق شريط فعلًا: العنوان والأعداد بس. سطر الدفعة وسطر الوضع
+        # كانوا بيفضلوا ظاهرين، فالشريط كان بياخد عرض عمود الطابور كله تقريبًا
+        # ونفس الارتفاع تقريبًا - يعني ولا وفّر عرض ولا وفّر طول.
+        # سطر التقدّم بيفضل: الشريط لازم يقول إن فيه شغل ماشي (1 من 3) حتى وهو
+        # مطبق، وده كان في تست قايم. اللي بيتشال زراير الراس وسطر الوضع.
+        # «ابدأ» بيفضل ظاهر في الشريط المطبق: نافذة ضيقة بتطوي الطابور لوحدها،
+        # ولو الزرار اختفى معاه يبقى مفيش طريقة تبدأ شغل غير إنك تفتح القايمة
+        # الأول - والزرار اللي بيتخفي عند العرض الضيق هو العيب اللي التست
+        # `test_the_start_control_is_on_screen_at_the_narrow_width` بيمسكه.
+        for widget in (self.summary_mode, self.footer,
+                       self.title, self.add_btn, self.clear_btn):
+            widget.setVisible(not self._collapsed)
+        self.summary_states.setVisible(True)
+        # الارتفاع كمان: شريط بياخد ارتفاع العمود كله مش شريط.
+        policy = (QtWidgets.QSizePolicy.Maximum if self._collapsed
+                  else QtWidgets.QSizePolicy.Expanding)
+        self.setSizePolicy(QtWidgets.QSizePolicy.Preferred, policy)
+        self.collapse_btn.setText(tr("queue_expand") if self._collapsed
+                                  else tr("queue_collapse"))
+        # التحكم بيحتفظ بعرضه والعنوان هو اللي بيتنازل - نفس القاعدة في الصف
+        # وفي الرأس: «افتح» بالعربي ٤٤ مش ٤١. والخط بيتغيّر بعد البناء، فالزرار
+        # بيلفّ على نفسه عشان الأرضية تتحسب تاني لما الستايل يديله خطه.
+        for control in (self.collapse_btn, self.start_btn, self.pause_btn,
+                        self.add_btn, self.clear_btn):
+            control.installEventFilter(self)
+        for control in (self.collapse_btn, self.start_btn, self.pause_btn,
+                        self.add_btn, self.clear_btn):
+            widgets.keep_its_width(control)
+        self.collapse_btn.setToolTip(tr("queue_expand_tip") if self._collapsed
+                                     else tr("queue_collapse_tip"))
+        if self._collapsed:
+            # الشريط بيتحدّث قبل ما يقفل: الأعداد هي اللي بتقول اللي بيحصل
+            # والقايمة مش موجودة.
+            self.refresh_summary()
+            # العرض بيرجع للمساحة: أقصى عرض = أقل عرض الشريط المطبق، والمساحة
+            # هي اللي بتاخد الباقي.
+            self.setMaximumWidth(self.sizeHint().width())
+        else:
+            self.setMaximumWidth(16777215)
+        if was != self._collapsed:
+            # بعد ما البانل ظبط أقصى عرضه، مش قبله: الإشارة بتخلّي المساحة
+            # تحسب عرض العمود، ولو سبقت سطر setMaximumWidth بتاع البانل
+            # الأخير بيرجّع الأقصى لرقمه هو.
+            self.collapsedChanged.emit(self._collapsed)
+
+    def collapsed(self):
+        return bool(self._collapsed)
+
+    def _open_for_a_failure(self):
+        """ملف فشل: الشريط بيتفتح لوحده، مش نقطة حمرا في شريط مقفول."""
+        if self.collapsed() and any(entry.state == FAILED for entry in self.batch.files):
+            self.set_collapsed(False)
+            # والفتح بيوصل للصف الفاشل، مش لأول القايمة: الشريط بيتحرّك لما
+            # مدى التمرير يتغيّر، يعني لما التخطيط يخلص ويبقى للصف مكان حقيقي.
+            self._scroll_pending = True
+            self._scroll_tries = 0
+            for delay in (0, 60, 200, 500):
+                QtCore.QTimer.singleShot(delay, self._scroll_to_the_failed_row)
+            QtCore.QTimer.singleShot(60, self._scroll_to_the_failed_row)
+
+    def _scroll_to_the_failed_row(self, *_args):
+        """التمرير للصف الفاشل بعد ما التخطيط يحسب مكانه.
+
+        المحاولة الواحدة ما كانتش كفاية: على ويندوز، بأربعتاشر ملف، الصف كان
+        بيوصل 936 في مساحة 422 والتمرير ما اتحركش - لأن القيمة بتتحسب قبل ما
+        المحتوى يخلص بناء، فبتتقص لأقصى صغير، وبعدها المحتوى بيكبر والقيمة
+        بتفضل. فبعد كل محاولة بنسأل تاني: الصف جوه المساحة فعلًا؟ وبنعيد
+        لحد ما يدخل أو المحاولات تخلص.
+        """
+        if not self._scroll_pending:
+            return
+        bar = self.area.verticalScrollBar()
+        for row in self.rows:
+            if row.entry.state != FAILED:
+                continue
+            try:
+                top = row.mapTo(self.area.widget(), QtCore.QPoint(0, 0)).y()
+                height = row.height()
+            except RuntimeError:
+                return
+            viewport = self.area.viewport().height()
+            # «ظاهر» مش معناها إننا خلصنا: قبل ما التخطيط يبني الصفوف كلها،
+            # الصف الفاشل بيبان فوق وهو لسه هينزل تحت لما الباقي يدخل. فالحكم
+            # «ظاهر» ما بيتقالش غير لما يكون فيه مدى تمرير أصلًا.
+            if (bar.maximum() > 0
+                    and top >= bar.value()
+                    and top + height <= bar.value() + viewport):
+                self._scroll_pending = False
+                return
+            if bar.maximum() > 0:
+                bar.setValue(max(0, min(top - 8, bar.maximum())))
+            break
+        # التخطيط لسه بيكبر: محاولة تانية بعد ما يهدا، بعدد محدود.
+        self._scroll_tries += 1
+        if self._scroll_pending and self._scroll_tries < 40:
+            QtCore.QTimer.singleShot(50, self._scroll_to_the_failed_row)
+        elif self._scroll_pending:
+            self._scroll_pending = False
 
     def add_progress(self, widget):
         """سطر التقدّم بيدخل جوه كارت الملف اللي بيتعالج، تحت اسمه."""
@@ -1007,6 +1256,24 @@ class QueuePanel(QtWidgets.QWidget):
         self.clear_btn.setEnabled(not busy and bool(files))
         self.clear_btn.setToolTip(tr("queue_clear_tip") if files else tr("queue_clear_empty"))
 
+    def eventFilter(self, watched, event):
+        """الخط بيتغيّر على الزرار نفسه: الأرضية بتتحسب تاني.
+
+        الستايل بيدي الزرار خطه بعد البناء، فالعرض اللي Qt بتحسبه بيطلع ٤٤
+        بعد ما كان ٤١ وقت `retranslate`. من غير ده الزرار بيفضل ٤١
+        وminimumSizeHint بيقول ٤٤ - والليّ أوت مش هيسأل تاني لوحده.
+        """
+        if event.type() == QtCore.QEvent.FontChange:
+            watched.setMinimumWidth(max(watched.sizeHint().width(),
+                                        watched.minimumSizeHint().width()))
+            watched.updateGeometry()
+        return super(QueuePanel, self).eventFilter(watched, event)
+
+    def _one_height_in_both_languages(self):
+        """سطر الأعداد بنفس المقاس في اللغتين، فالارتفاع واحد."""
+        theme.one_height_in_both_languages(
+            [self.summary_line, self.summary_mode, self.summary_states])
+
     def retranslate(self):
         self.title.setText(tr("queue_title"))
         self.start_btn.setText(tr("start"))
@@ -1015,12 +1282,22 @@ class QueuePanel(QtWidgets.QWidget):
         self.clear_btn.setText(tr("queue_clear"))
         self.clear_btn.setToolTip(tr("queue_clear_tip"))
         self.empty.setText(tr("queue_empty"))
+        # زرار الطي كان بياخد نصه في set_collapsed بس، فبعد تغيير اللغة كان
+        # بيفضل بلغة قديمة لحد ما حد يطوي القايمة. نفس عيب زرارين شريط
+        # التصدير اللي اتصلح قبل كده.
+        self.collapse_btn.setText(tr("queue_expand") if self._collapsed
+                                  else tr("queue_collapse"))
+        self.collapse_btn.setToolTip(tr("queue_expand_tip") if self._collapsed
+                                     else tr("queue_collapse_tip"))
         if self.disclosure is not None:
             self.disclosure.setText(disclosure_text(self._engine_label(), self._engine_place()))
+        # بعد تغيير اللغة الشريط بيرجع لنفس المقاس، زي شريط الحرق.
+        self._one_height_in_both_languages()
         self.rebuild()
 
     # ---------- بناء ----------
     def rebuild(self):
+        self._open_for_a_failure()
         for row in self.rows:
             row.release_stage_line()
             row.setParent(None)
@@ -1044,6 +1321,7 @@ class QueuePanel(QtWidgets.QWidget):
         الاستبدال كان بيفصل الصف القديم قبل ما الجديد يبان، فكان فيه فراغ
         بيتشاف على الشاشة مع كل تحديث تقدّم، وكان كل تحديث بيتبني من الأول.
         """
+        self._open_for_a_failure()
         if 0 <= index < len(self.rows):
             entry = self.batch.files[index] if index < len(self.batch.files) else None
             if entry is None:
@@ -1112,10 +1390,20 @@ class QueuePanel(QtWidgets.QWidget):
                                               tr(PLACE_TEXT.get(self._engine_place(), "on_device")))
         else:
             eta = tr("eta_left") % bidi.duration(left)
-        parts = [bidi.duration(self.batch.total_duration()), eta,
-                 bidi.count("%d" % self.batch.finished_count(),
-                            tr("of_word") + " " + bidi.isolate(str(len(files))))]
-        self.summary_line.setText("  |  ".join(parts))
+        progress = bidi.count("%d" % self.batch.finished_count(),
+                              tr("of_word") + " " + bidi.isolate(str(len(files))))
+        # السطر الكامل بيتحسب ويتخزن دايمًا، والليبل بيعرض واحد من الاتنين
+        # حسب الحالة. طلب الطابور المفتوح بيتقاس من النص المخزّن ده، مش من
+        # اللي الليبل بيعرضه - وإلا الطلب بيتغيّر مع الطي، والعمود بيتغيّر
+        # معاه، ونرجع للدائرة اللي بدأنا منها.
+        parts = [bidi.duration(self.batch.total_duration()), eta, progress]
+        self._summary_open_line = "  |  ".join(parts)
+        if self.collapsed():
+            # الشريط المطبق بيعرض التقدّم لوحده: السطر الكامل (مدة + تقدير +
+            # تقدّم) بيوسّع الشريط لعرض العمود كله، والطي مش بيفضل طي.
+            self.summary_line.setText(progress)
+        else:
+            self.summary_line.setText(self._summary_open_line)
         self.summary_mode.setText(tr(MODE_TEXT.get(self.batch.mode, "mode_transcribe_short")))
         self.summary_states.setText(self._states_line())
         self.footer.setText(footer_text(self._engine_label(), self._engine_place()))

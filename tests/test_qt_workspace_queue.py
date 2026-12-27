@@ -465,11 +465,33 @@ if __name__ == "__main__":
 class ProgressRefreshTest(WorkspaceFixture, unittest.TestCase):
     """التقدّم بيلف على الصف من غير ما يهدّه: مفيش استبدال، ومفيش طوفان."""
 
+    def _row_wide_enough_to_elide(self, window, row):
+        """الطابور مفتوح والصف عنده مساحة: من غير كده الاسم بياخد «…» بس.
+
+        اتقاس على الشاشة: الصف ١٠٠ بكسل لاسم ١٠١ حرف، فالاسم ما يقدرش يتقص
+        أكتر لأنه أصلًا مش شايف غير نقطة-نقطة. الاختبارات دي عن القص، فلازم
+        تبدأ من صف فيه مساحة للقص فيه.
+        """
+        window.resize(max(window.width(), window.workspace.both_open_need()), 760)
+        window.workspace.queue.set_collapsed(False)
+        self.app.processEvents()
+        self.assertFalse(window.workspace.queue.collapsed(),
+                         "the queue is folded, so this row is not on screen: a folded "
+                         "row keeps the width it had before the fold and this test "
+                         "would be measuring that instead of the row")
+        self.assertGreater(row.width(), 240,
+                           "the row is %d px wide, so there is no room to elide into: "
+                           "this test would be measuring an ellipsis against an ellipsis"
+                           % row.width())
+
     def _queue_with_two(self):
         engine, window = self.make(behavior={"a.mp4": "normal", "b.mp4": "normal"},
                                    lang="en")
         folder, paths = self.files("a.mp4", "b.mp4")
         window.add_paths(paths)
+        # الطابور مفتوح عند العتبة: أقل من كده بيتطبق تلقائيًا، والصفوف
+        # بتختفي مع القايمة - والسطور دي بتتكلم عن صفوف ظاهرة.
+        window.resize(window.workspace.both_open_need(), 760)
         self.app.processEvents()
         return engine, window, window.workspace.queue
 
@@ -544,8 +566,11 @@ class ProgressRefreshTest(WorkspaceFixture, unittest.TestCase):
         writes = []
         original = queue_mod.ElidedLabel.setText
 
+        # الاسم بس: الصف بيبني ليّبلات تانية (سطر البيانات والمؤشرات) وبقت
+        # ElidedLabel هي كمان. اللي بيتقاس هنا إن اسم الصف بيتكتب مرة واحدة.
         def counted(inner, value):
-            writes.append(value)
+            if inner.objectName() == "QueueName":
+                writes.append(value)
             return original(inner, value)
 
         queue_mod.ElidedLabel.setText = counted
@@ -588,8 +613,11 @@ class ProgressRefreshTest(WorkspaceFixture, unittest.TestCase):
         calls = []
         original = queue_mod.ElidedLabel.setText
 
+        # الاسم بس: سطر البيانات والمؤشرات بقوا ElidedLabel كمان، والعدد هنا
+        # بيخص الاسم - اللي القص بتاعه هو اللي بيتقاس عند الرسم.
         def counted(inner, value):
-            calls.append(1)
+            if inner is row.name:
+                calls.append(1)
             return original(inner, value)
 
         queue_mod.ElidedLabel.setText = counted
@@ -618,6 +646,7 @@ class ProgressRefreshTest(WorkspaceFixture, unittest.TestCase):
         window.add_paths(paths)
         self.app.processEvents()
         row = window.workspace.queue.rows[0]
+        self._row_wide_enough_to_elide(window, row)
         self.assertNotEqual(long_name, row.name.drawn_text(),
                             "the label was not elided, so this test proves nothing")
 
@@ -637,7 +666,10 @@ class ProgressRefreshTest(WorkspaceFixture, unittest.TestCase):
                         "the badge did not get narrower, so this test proves nothing")
 
         self.assertNotEqual(wide_name, row.name.drawn_text(),
-                            "the name kept the elision it had for the wider badge")
+                            "the name kept the elision it had for the wider badge: "
+                            "label %d px, text %d chars, row %d px, badge %d -> %d px"
+                            % (row.name.width(), len(row.name.text()), row.width(),
+                               wide_chip, row.chip.sizeHint().width()))
         self.assertGreater(len(row.name.drawn_text()), len(wide_name),
                            "a narrower badge did not give the name more room: %r then %r"
                            % (wide_name, row.name.drawn_text()))
@@ -661,6 +693,7 @@ class ProgressRefreshTest(WorkspaceFixture, unittest.TestCase):
         window.add_paths(paths)
         self.app.processEvents()
         row = window.workspace.queue.rows[0]
+        self._row_wide_enough_to_elide(window, row)
         before = row.name.drawn_text()
         before_font = row.name.font().pixelSize()
         self.assertNotEqual(long_name, before,
@@ -932,6 +965,7 @@ class ProgressRefreshTest(WorkspaceFixture, unittest.TestCase):
         window.add_paths(paths)
         self.app.processEvents()
         row = window.workspace.queue.rows[0]
+        self._row_wide_enough_to_elide(window, row)
         before = row.name.drawn_text()
         self.assertNotEqual(long_name, before,
                             "the label was not elided, so this test proves nothing")
@@ -949,7 +983,10 @@ class ProgressRefreshTest(WorkspaceFixture, unittest.TestCase):
 
         after = row.name.drawn_text()
         self.assertNotEqual(before, after,
-                            "the elision did not change with the font, so nothing was recomputed")
+                            "the elision did not change with the font, so nothing was "
+                            "recomputed: label %d px, text %d chars, row %d px, font %s"
+                            % (row.name.width(), len(row.name.text()), row.width(),
+                               row.name.font().family()))
         self.assertLess(len(after), len(before),
                         "a bigger font kept the same number of characters, so the room "
                         "was not measured again: %r then %r" % (before, after))

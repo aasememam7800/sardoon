@@ -218,6 +218,13 @@ class StageUiTest(unittest.TestCase):
         entry = window.batch.files[0]
         entry.plan({"denoise": True}, MODE_TRANSCRIBE)
         entry.outputs = [{"kind": "srt", "path": make_srt(folder, "clip.srt", lines=1)}]
+        # شريط المراحل جوه الطابور نفسه، والطابور بيتطبق لوحده لما النافذة
+        # تبقى أضيق من اللي المحتوى بيطلبه - فالمقاس هنا بعد ما الملفات
+        # دخلت، والبانلين مفتوحين.
+        window.resize(window.workspace.both_open_need(), 760)
+        window.workspace.queue.set_collapsed(False)
+        window.workspace.set_media_collapsed(False)
+        self.app.processEvents()
         window.workspace.refresh_pipeline(entry)
         self.app.processEvents()
         row = window.workspace.queue.rows[0]
@@ -243,6 +250,10 @@ class StageUiTest(unittest.TestCase):
         entry = window.batch.files[0]
         entry.plan({}, MODE_TRANSCRIBE)
         entry.stage_message(("Transcribing", ()))
+        window.resize(window.workspace.both_open_need(), 760)
+        window.workspace.queue.set_collapsed(False)
+        window.workspace.set_media_collapsed(False)
+        self.app.processEvents()
         window.workspace.refresh_pipeline(entry)
         self.app.processEvents()
         self.assertTrue(window.workspace.pipeline_strip.isVisible())

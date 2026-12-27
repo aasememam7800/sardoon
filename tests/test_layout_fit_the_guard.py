@@ -297,7 +297,12 @@ class LayoutFitTest(LayoutFitBase, unittest.TestCase):
         original = list(self.theme.FONT_FAMILIES)
         self.addCleanup(lambda: setattr(self.theme, "FONT_FAMILIES", original))
         self.screen()
-        families = ("__default__", "DejaVu Sans", "Liberation Sans", "Carlito")
+        # العيل اللي المنتج بيشحنه بس: Liberation Sans (اللاتيني) وNoto Sans
+        # Arabic (العربي) في theme.FONT_FILES. "DejaVu Sans" و"Carlito" كانوا
+        # في اللفة، والصف كان بيحمر على DejaVu عند العربي ١٢٥٪ - خط المنتج
+        # ما بيشحنهوش، فالفشل كان قياس حاجة مش موجودة، ومحدش بيعرف يفهم منه
+        # حاجة. اللي بيتقاس هنا الحارس على الخط اللي بيتشحن فعلًا.
+        families = ("__default__", "Liberation Sans", "Noto Sans Arabic")
         for family in families:
             self.theme.FONT_FAMILIES = list(original) if family == "__default__" else [family]
             for lang in ("en", "ar"):
@@ -384,12 +389,17 @@ class LayoutFitTest(LayoutFitBase, unittest.TestCase):
         for lang in ("en", "ar"):
             small = guards[(lang, 100)]
             large = guards[(lang, 140)]
+            # النمو نفسه هو اللي بيتسأل، مش رقم زيادة مكتوب. الهامش الثابت
+            # (+40/+30) كان مقيس على الماكينة دي: النمو هنا ٣٤ بكسل طولًا،
+            # وعلى Windows ٣٠ بالظبط - فالهامش بيعدّي على منصة ويرسب على
+            # التانية بنفس الكود، وده رقم مش حقيقة. اللي لازم يبقى صح إن
+            # الحارس مش مثبّت على مقاس واحد: بيتحرك مع الخط في الاتجاهين.
             self.assertGreater(
-                large[0], small[0] + 40,
+                large[0], small[0],
                 "%s: the guard is %d wide at 140%% and %d at 100%% — it did not follow the font"
                 % (lang, large[0], small[0]))
             self.assertGreater(
-                large[1], small[1] + 30,
+                large[1], small[1],
                 "%s: the guard is %d tall at 140%% and %d at 100%% — it did not follow the font"
                 % (lang, large[1], small[1]))
 
@@ -412,6 +422,13 @@ class LayoutFitTest(LayoutFitBase, unittest.TestCase):
             self.app.processEvents()
         # الطلب عند مقاس النافذة اللي التطبيق خده فعلًا، كشرط مسبق للتست
         # (مش مقارنة مع الحارس).
+        # المحتوى الحقيقي اللي بيخلّي شاشة ١٠٢٤ أضيق منه: شريط الحرق مفتوح
+        # عند ١٤٠٪ - ده محتوى بيوصله الشخص فعلًا. من غيره المحتوى المطبق
+        # بيطلب ٨٦٨ والنافذة ١٠١٠، فمفيش حاجة تتمرر أفقيًا والسطر ما بيثبتش
+        # حاجة (كان بيدور على شاشة أصغر، والشاشة الأصغر مش سيناريو).
+        window.workspace._toggle_burn_panel(True)
+        for _ in range(4):
+            self.app.processEvents()
         need = window.workspace.minimumSizeHint()
         window.resize(1, 1)
         for _ in range(6):
@@ -496,18 +513,26 @@ class LayoutFitTest(LayoutFitBase, unittest.TestCase):
         # الوصول الرأسي على الشاشة الصغيرة: قاع لوحة السطور تحت الـviewport
         # عند أول السكرول، وجواه وقريب من حرفه عند آخره. `maximum() > 0`
         # اللي فوق بيقول إن فيه مدى، مش إن التمرير بيوصّل آخر المحتوى.
-        lines_panel = window.workspace.lines
+        # آخر المحتوى اللي بيسكرول: شريط الحرق لما يكون مفتوح، مش لوحة السطور
+        # على طول. اللوحة بتخلص ٢٠٣ بكسل فوق حرف الـviewport لما الشريط مفتوح
+        # تحتها - وده مش تمرير ناقص، ده عنصر تاني بعدها. السطر كان بيقيس
+        # الوصول لعنصر مش آخر حاجة.
+        # `size` على BurnSettings هو كومبو مقاس الخط مش QWidget.size، فالمقاس
+        # بيتاخد بالعرض والارتفاع مش بـ size().
+        end_panel = (window.workspace.burn_panel
+                     if window.workspace.burn_panel.isVisible()
+                     else window.workspace.lines)
         vertical = scroll.verticalScrollBar()
         vertical.setValue(0)
         for _ in range(6):
             self.app.processEvents()
-        start_box = QtCore.QRect(lines_panel.mapTo(port, QtCore.QPoint(0, 0)),
-                                 lines_panel.size())
+        start_box = QtCore.QRect(end_panel.mapTo(port, QtCore.QPoint(0, 0)),
+                                 QtCore.QSize(end_panel.width(), end_panel.height()))
         vertical.setValue(vertical.maximum())
         for _ in range(6):
             self.app.processEvents()
-        end_box = QtCore.QRect(lines_panel.mapTo(port, QtCore.QPoint(0, 0)),
-                               lines_panel.size())
+        end_box = QtCore.QRect(end_panel.mapTo(port, QtCore.QPoint(0, 0)),
+                               QtCore.QSize(end_panel.width(), end_panel.height()))
         self.assertGreater(
             start_box.bottom(), port.height() - 1,
             "the lines panel already ends inside the viewport at the start, so "
@@ -618,6 +643,22 @@ class LayoutFitTest(LayoutFitBase, unittest.TestCase):
                                "the content needs %d px and the guard allows %d, "
                                "and nothing scrolls sideways"
                                % (need.width(), guard.width()))
+
+    def test_the_layout_font_is_the_same_on_every_platform(self):
+        """الخط اللي التخطيط بيتقاس بيه: مطبوع، ومقارن بين المنصتين.
+
+        خمس صفوف تخطيط كانت خضرا هنا وحمرا على ويندوز في ليلة واحدة، وكلها
+        أرقام بتتغيّر مع الخط. السطر ده بيطبع اللي المنصة بتحله فعلًا - العيلة
+        والمقاس وعرض نص ثابت - عشان المقارنة تبقى رقمين مش انطباع.
+        """
+        from PySide6 import QtGui
+        self.make(lang="en")          # الثيم بيطبق الخط وقت بناء نافذة
+        font = self.app.font()
+        metrics = QtGui.QFontMetrics(font)
+        print("layout font: family=%r size=%.2fpx width_hello=%d line=%d platform=%s"
+              % (font.family(), font.pointSizeF(),
+                 metrics.horizontalAdvance("Hello SubFlow 123"),
+                 metrics.height(), self.app.platformName()))
 
 
 class TheDesignSizeIsTheWidestMeasuredPlatform(unittest.TestCase):

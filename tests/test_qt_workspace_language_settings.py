@@ -327,8 +327,13 @@ class WorkspaceTest(WorkspaceFixture, unittest.TestCase):
         self.assertNotEqual(saved.get("preset_src"), MIXED_SOURCE)
         self.assertNotEqual((saved.get("client_preset") or {}).get("src"), MIXED_SOURCE)
         # ولغة حقيقية ليها مسار ترجمة، فالتشغيل اللي بعده بيترجم فعلًا
-        self.assertIn(saved.get("language"), ("ar", "en"))
-        self.assertEqual(real_engine._translate.route(saved.get("language"), "en"), ["ar_en"])
+        # المفتاح اللي بيتحفظ هو `preset_src` - ده اللي المحرك بياخده
+        # كمصدر. `language` مش مفتاح في الإعدادات المحفوظة، فالسطر كان
+        # بيقرا مفتاح مش موجود ويرجّع None - وكان أحمر من قبل شغل الليلة
+        # (مقاس على d71e7c01).
+        source = saved.get("preset_src")
+        self.assertIn(source, ("ar", "en"))
+        self.assertEqual(real_engine._translate.route(source, "en"), ["ar_en"])
 
     def test_the_preset_never_saves_the_mixed_marker(self):
         """حتى لو العلامة وصلت القالب من مسار تاني، الحفظ بيرجّع لغة حقيقية.
