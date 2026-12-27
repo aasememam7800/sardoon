@@ -1,0 +1,125 @@
+name: Layout fit interleaved measurement
+on:
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  measure:
+    name: A-B-A-B on one Windows runner
+    runs-on: windows-latest
+    env:
+      QT_QPA_PLATFORM: windows
+      PYTHONUNBUFFERED: '1'
+      PYTHONFAULTHANDLER: '1'
+    steps:
+      - name: Checkout tree A for sample A1
+        uses: actions/checkout@v4
+        with:
+          ref: 668bdb5dfa61d96bfd8ee5cd0d8c2542b2dee817
+          path: source
+          fetch-depth: 1
+      - name: Set up Python 3.11 x64
+        uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+          architecture: x64
+      - name: Install Qt test requirements
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          python -m pip install --upgrade pip
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          python -m pip install -r source/requirements-qt.txt
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+      - name: Confirm the real Windows display
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          python -c "import sys; from PySide6 import QtWidgets; app = QtWidgets.QApplication([]); name = app.platformName(); screens = len(app.screens()); print('platformName:', name); print('screens:', screens); sys.exit(0 if name == 'windows' and screens > 0 else 1)"
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+      - name: Run sample A1 on 668bdb5dfa61d96bfd8ee5cd0d8c2542b2dee817
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $timer = [System.Diagnostics.Stopwatch]::StartNew()
+          $result = Join-Path $env:RUNNER_TEMP 'layout-A1.json'
+          $progress = Join-Path $env:RUNNER_TEMP 'layout-A1-progress.txt'
+          Push-Location source
+          try { python -u tools/run_tests.py --exec-one tests/test_layout_fit.py --out $result --progress $progress; $code = $LASTEXITCODE }
+          finally { Pop-Location; $timer.Stop() }
+          if ($code -ne 0) { Write-Error "runner exited $code"; exit $code }
+          $data = Get-Content -Raw -Path $result | ConvertFrom-Json
+          $executed = @($data.executed).Count
+          $problems = @($data.problems).Count
+          $seconds = [Math]::Round($timer.Elapsed.TotalSeconds, 3).ToString([System.Globalization.CultureInfo]::InvariantCulture)
+          Write-Host "MEASURE sample=A1 tree=668bdb5dfa61d96bfd8ee5cd0d8c2542b2dee817 duration_seconds=$seconds tests_discovered=$($data.discovered) tests_executed=$executed pass=$($data.totals.pass) fail=$($data.totals.fail) error=$($data.totals.error) skip=$($data.totals.skip)"
+          if ($problems -gt 0 -or $data.discovered -ne $executed) { $data.problems | ForEach-Object { Write-Error $_ }; exit 1 }
+      - name: Checkout tree B for sample B1
+        uses: actions/checkout@v4
+        with:
+          ref: 9bb79d5820c8be1386ca2b76fa8fbf4f0b7c3021
+          path: source
+          fetch-depth: 1
+      - name: Run sample B1 on 9bb79d5820c8be1386ca2b76fa8fbf4f0b7c3021
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $timer = [System.Diagnostics.Stopwatch]::StartNew()
+          $result = Join-Path $env:RUNNER_TEMP 'layout-B1.json'
+          $progress = Join-Path $env:RUNNER_TEMP 'layout-B1-progress.txt'
+          Push-Location source
+          try { python -u tools/run_tests.py --exec-one tests/test_layout_fit.py --out $result --progress $progress; $code = $LASTEXITCODE }
+          finally { Pop-Location; $timer.Stop() }
+          if ($code -ne 0) { Write-Error "runner exited $code"; exit $code }
+          $data = Get-Content -Raw -Path $result | ConvertFrom-Json
+          $executed = @($data.executed).Count
+          $problems = @($data.problems).Count
+          $seconds = [Math]::Round($timer.Elapsed.TotalSeconds, 3).ToString([System.Globalization.CultureInfo]::InvariantCulture)
+          Write-Host "MEASURE sample=B1 tree=9bb79d5820c8be1386ca2b76fa8fbf4f0b7c3021 duration_seconds=$seconds tests_discovered=$($data.discovered) tests_executed=$executed pass=$($data.totals.pass) fail=$($data.totals.fail) error=$($data.totals.error) skip=$($data.totals.skip)"
+          if ($problems -gt 0 -or $data.discovered -ne $executed) { $data.problems | ForEach-Object { Write-Error $_ }; exit 1 }
+      - name: Checkout tree A for sample A2
+        uses: actions/checkout@v4
+        with:
+          ref: 668bdb5dfa61d96bfd8ee5cd0d8c2542b2dee817
+          path: source
+          fetch-depth: 1
+      - name: Run sample A2 on 668bdb5dfa61d96bfd8ee5cd0d8c2542b2dee817
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $timer = [System.Diagnostics.Stopwatch]::StartNew()
+          $result = Join-Path $env:RUNNER_TEMP 'layout-A2.json'
+          $progress = Join-Path $env:RUNNER_TEMP 'layout-A2-progress.txt'
+          Push-Location source
+          try { python -u tools/run_tests.py --exec-one tests/test_layout_fit.py --out $result --progress $progress; $code = $LASTEXITCODE }
+          finally { Pop-Location; $timer.Stop() }
+          if ($code -ne 0) { Write-Error "runner exited $code"; exit $code }
+          $data = Get-Content -Raw -Path $result | ConvertFrom-Json
+          $executed = @($data.executed).Count
+          $problems = @($data.problems).Count
+          $seconds = [Math]::Round($timer.Elapsed.TotalSeconds, 3).ToString([System.Globalization.CultureInfo]::InvariantCulture)
+          Write-Host "MEASURE sample=A2 tree=668bdb5dfa61d96bfd8ee5cd0d8c2542b2dee817 duration_seconds=$seconds tests_discovered=$($data.discovered) tests_executed=$executed pass=$($data.totals.pass) fail=$($data.totals.fail) error=$($data.totals.error) skip=$($data.totals.skip)"
+          if ($problems -gt 0 -or $data.discovered -ne $executed) { $data.problems | ForEach-Object { Write-Error $_ }; exit 1 }
+      - name: Checkout tree B for sample B2
+        uses: actions/checkout@v4
+        with:
+          ref: 9bb79d5820c8be1386ca2b76fa8fbf4f0b7c3021
+          path: source
+          fetch-depth: 1
+      - name: Run sample B2 on 9bb79d5820c8be1386ca2b76fa8fbf4f0b7c3021
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $timer = [System.Diagnostics.Stopwatch]::StartNew()
+          $result = Join-Path $env:RUNNER_TEMP 'layout-B2.json'
+          $progress = Join-Path $env:RUNNER_TEMP 'layout-B2-progress.txt'
+          Push-Location source
+          try { python -u tools/run_tests.py --exec-one tests/test_layout_fit.py --out $result --progress $progress; $code = $LASTEXITCODE }
+          finally { Pop-Location; $timer.Stop() }
+          if ($code -ne 0) { Write-Error "runner exited $code"; exit $code }
+          $data = Get-Content -Raw -Path $result | ConvertFrom-Json
+          $executed = @($data.executed).Count
+          $problems = @($data.problems).Count
+          $seconds = [Math]::Round($timer.Elapsed.TotalSeconds, 3).ToString([System.Globalization.CultureInfo]::InvariantCulture)
+          Write-Host "MEASURE sample=B2 tree=9bb79d5820c8be1386ca2b76fa8fbf4f0b7c3021 duration_seconds=$seconds tests_discovered=$($data.discovered) tests_executed=$executed pass=$($data.totals.pass) fail=$($data.totals.fail) error=$($data.totals.error) skip=$($data.totals.skip)"
+          if ($problems -gt 0 -or $data.discovered -ne $executed) { $data.problems | ForEach-Object { Write-Error $_ }; exit 1 }
