@@ -203,7 +203,10 @@ class FakeApi(object):
         self._comments = comments
 
     def pull(self, number):
+        # The author, because the independence rule reads it: a record that
+        # names the branch's own author is not an independent review.
         return {"number": number, "base": {"ref": "main", "sha": BASE},
+                "user": {"login": "aasememam7800"},
                 "created_at": "2026-12-19T21:00:00Z"}
 
     # الفحوص بتتقري من الـhead نفسه. الافتراضي هنا «مفيش فحوص» عشان كل تست
@@ -257,7 +260,7 @@ class UnreadableBlocks(unittest.TestCase):
             "base_sha": BASE, "scope": "engine.py", "evidence": ["7/7 checks"],
             "not_tested": [],
             "dual_coverage": {"same_person": False,
-                              "rests_on": "independent review comment 7874499946",
+                              "rests_on": "independent review comment 1",
                               "reviewer": "reviewer-a", "head_sha": HEAD},
         }
         code = signed("<!-- subflow-verdict v1\n%s\n-->" % json.dumps(rec))
@@ -279,7 +282,7 @@ class UnreadableBlocks(unittest.TestCase):
             "base_sha": BASE, "scope": "engine.py", "evidence": ["7/7 checks"],
             "not_tested": [],
             "dual_coverage": {"same_person": False,
-                              "rests_on": "independent review comment 7874499946",
+                              "rests_on": "independent review comment 1",
                               "reviewer": "reviewer-a", "head_sha": HEAD},
         }
         ready = dict(rec, layer="readiness", code_comment_id=1)
@@ -492,7 +495,7 @@ def code_record(**overrides):
         "base_sha": BASE, "scope": "engine.py", "evidence": ["7/7 checks"],
         "not_tested": [],
         "dual_coverage": {"same_person": False,
-                          "rests_on": "independent review comment 7874499946",
+                          "rests_on": "independent review comment 1",
                           "reviewer": "reviewer-a", "head_sha": HEAD},
     }
     rec.update(overrides)
@@ -650,8 +653,11 @@ class ARecordHasToSayWhoSaysIt(unittest.TestCase):
             "issued_at": "2026-12-19T21:09:00Z", "head_sha": HEAD,
             "base_sha": BASE, "scope": "engine.py", "evidence": ["7/7 checks"],
             "not_tested": [],
+            # The comment this record is posted as is id 7 in this fixture, and
+            # the declaration cites it: a citation has to name a comment the
+            # pull request actually carries.
             "dual_coverage": {"same_person": False,
-                              "rests_on": "independent review comment 7874499946",
+                              "rests_on": "independent review comment 7",
                               "reviewer": "reviewer-a", "head_sha": HEAD},
         }
 
@@ -660,6 +666,21 @@ class ARecordHasToSayWhoSaysIt(unittest.TestCase):
         return verdict_gate.collect(
             api, 173, HEAD, {"aasememam7800"},
             lands=lambda head, tip: (True, ""))
+
+    def test_the_author_comes_from_the_pull_request(self):
+        """The author line is what this rule turns on, so it is measured here.
+
+        If the gate ever passes an empty author again, this case passes the
+        record it must refuse - which is how the line was empty for a night.
+        """
+        rec = self.record()
+        rec["dual_coverage"]["reviewer"] = "aasememam7800 (independent reviewer B)"
+        body = signed("<!-- subflow-verdict v1\n%s\n-->" % json.dumps(rec))
+        result = self.decide(body)
+        self.assertFalse(result["layers"]["code"]["passed"],
+                         "a record naming the pull request's own author with a role "
+                         "beside the login passed: the author never reached the rule")
+        self.assertIn("the author's own", result["layers"]["code"]["reason"])
 
     def block(self, layer="code"):
         return "<!-- subflow-verdict v1\n%s\n-->" % json.dumps(self.record(layer))

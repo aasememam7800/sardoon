@@ -376,6 +376,32 @@ class IndependenceTests(unittest.TestCase):
         self.assertFalse(result["passed"])
         self.assertIn("the author's own", result["layers"]["code"]["reason"])
 
+    def test_a_role_beside_the_author_login_is_still_the_author(self):
+        result = vr.evaluate(self.code_and_readiness(
+            {"same_person": False, "rests_on": "independent review comment 7874499946",
+             "reviewer": "aasememam7800 (independent reviewer B)", "head_sha": HEAD}),
+            ctx())
+        self.assertFalse(result["passed"])
+        self.assertIn("the author's own", result["layers"]["code"]["reason"])
+
+    def test_the_authors_display_name_is_still_the_author(self):
+        # "Aasem Emam" is the exact string every signature line in the repo
+        # carries, so naming him that way used to pass as an independent review.
+        result = vr.evaluate(self.code_and_readiness(
+            {"same_person": False, "rests_on": "independent review comment 7874499946",
+             "reviewer": "Aasem Emam", "head_sha": HEAD}), ctx())
+        self.assertFalse(result["passed"])
+        self.assertIn("the author's own", result["layers"]["code"]["reason"])
+
+    def test_a_declaration_that_cites_no_comment_is_refused(self):
+        result = vr.evaluate(self.code_and_readiness(
+            {"same_person": False, "rests_on": "trust me",
+             "reviewer": "reviewer-b", "head_sha": HEAD}),
+            ctx(comment_ids={7874499946}))
+        self.assertFalse(result["passed"])
+        self.assertIn("cites no comment on this pull request",
+                      result["layers"]["code"]["reason"])
+
     def test_a_declared_review_on_this_head_passes(self):
         result = vr.evaluate(self.code_and_readiness(
             {"same_person": False, "rests_on": "independent review comment 7874499946",

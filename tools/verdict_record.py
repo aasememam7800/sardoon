@@ -189,6 +189,17 @@ def check_prose(body, record):
         return ("no signature name is recorded for issuer %r, so the signature "
                 "line cannot be checked against it" % issuer)
     last = lines[-1].lstrip("-\u2013\u2014*_ ").strip()
+    # The reviewer's own signature carries a role and an agent identity and not
+    # the owner's name: prose cannot carry identity, and a signature that must
+    # spell the owner's name makes every reviewer's line look like the owner's.
+    role_and_agent = (re.search(r"role:\s*\S", last, re.I)
+                      and re.search(r"agent:\s*\S", last, re.I))
+    if role_and_agent:
+        if any(name.lower() in last.lower() for name in names):
+            return ("the signature line names the issuer as well as a role and an "
+                    "agent: a reviewer signs with the role and the agent, not with "
+                    "the owner's name")
+        return None
     if not any(name.lower() in last.lower() for name in names):
         return ("the signature line names %r, which is not the issuer %r "
                 "(expected one of: %s)" % (last[:80], issuer, ", ".join(names)))
@@ -266,7 +277,7 @@ def validate(record):
         if not isinstance(dual, dict):
             raise VerdictError("dual_coverage must be an object")
         unknown_dual = sorted(set(dual) - {"same_person", "rests_on", "reviewer",
-                                           "head_sha"})
+                                           "head_sha", "agent"})
         if unknown_dual:
             raise VerdictError("dual_coverage has unknown field(s): %s"
                                % ", ".join(unknown_dual))
@@ -275,7 +286,7 @@ def validate(record):
         if dual["same_person"] and not _nonempty_str(dual.get("rests_on")):
             raise VerdictError("dual_coverage.rests_on must cite the extra "
                                "review a same-person claim rests on")
-        for field in ("reviewer", "head_sha"):
+        for field in ("reviewer", "head_sha", "agent"):
             if field in dual and not _nonempty_str(dual.get(field)):
                 raise VerdictError("dual_coverage.%s must be a non-empty string"
                                    % field)
@@ -537,24 +548,56 @@ def _note_uncounted(entry, layer, refused, chosen, ctx):
                 entry["reason"] = text
 
 
+def _words(text):
+    """The lowercased alphanumeric tokens of a string."""
+    return set(word for word in re.split(r"[^a-z0-9]+", (text or "").lower())
+               if word)
+
+
+def _author_names(ctx, record):
+    """Every string this branch's author is known by, as tokens.
+
+    The login, the display name the signature convention carries, and any name
+    the caller supplies. Compared as tokens rather than as whole strings,
+    because "aasememam7800 (independent reviewer B)" and "Aasem Emam" are the
+    author too - the first is the login with a role appended, the second is the
+    name every signature line in this repository carries.
+    """
+    names = [ctx.get("author") or "", ctx.get("author_name") or ""]
+    names.extend(ctx.get("author_aliases") or [])
+    issuer = (record.get("issuer") or "").strip()
+    names.extend(ISSUER_NAMES.get(issuer, []) if issuer else [])
+    tokens = set()
+    for name in names:
+        tokens |= _words(name)
+    return tokens
+
+
 def independence_problem(record, ctx):
     """Why this record's independent review does not cover this head, or None.
 
     Independence is judged by what the record declares, not by the GitHub
     account that posted it: every record here is posted from one shared
     account by his choice, so an issuer comparison would refuse every merge for
-    a reason that is a decision rather than a defect. The declaration has to do
-    the work instead, and it has to be bound the same way the verdict is - to
-    one exact head - so a review cannot outlive the head it read.
+    a reason that is a decision rather than a defect.
 
-    Three questions, and each has its own named answer:
-      1. does the record say what independent review it rests on?
+    What this can do is catch accidents and mislabelled records. It cannot
+    prove independence: every record is posted under one account, so a
+    declaration is still a claim. Proving it needs records posted under a
+    separate key, which is the GitHub App row.
+
+    Four questions, each with its own named answer:
+      1. does the record say what review it rests on, citing a comment that
+         exists on this pull request?
       2. does that review name this head, exactly?
-      3. is the reviewer someone other than the author of this branch?
+      3. is the reviewer someone other than the author, by any of the names the
+         author is known by - not only by exact equality?
+      4. does it name the author's own agent, if it names an agent at all?
     """
     dual = record.get("dual_coverage") or {}
     rests = (dual.get("rests_on") or "").strip()
     reviewer = (dual.get("reviewer") or "").strip()
+    agent = (dual.get("agent") or "").strip()
     named = (dual.get("head_sha") or "").strip()
     head = (ctx.get("head_sha") or "").strip()
     if not rests or not reviewer:
@@ -562,6 +605,13 @@ def independence_problem(record, ctx):
                 "independent review - dual_coverage has to cite it in rests_on "
                 "and name who gave it in reviewer, and this one says %r and %r"
                 % (rests, reviewer))
+    known = ctx.get("comment_ids")
+    if known is not None:
+        cited = set(int(digits) for digits in re.findall(r"\d+", rests))
+        if not (cited & set(known)):
+            return ("the independent review cites no comment on this pull request: "
+                    "dual_coverage.rests_on says %r, and a declaration that names "
+                    "nothing checkable is not evidence of a review" % rests)
     if not named:
         return ("the independent review is bound to no head: dual_coverage.head_sha "
                 "is missing, so it cannot be shown to be about %s" % head)
@@ -569,10 +619,15 @@ def independence_problem(record, ctx):
         return ("the independent review is bound to a different head: it names %s "
                 "and this pull request is on %s, so the review read a change that "
                 "is not the one being merged" % (named, head))
-    author = (ctx.get("author") or "").strip()
-    if author and reviewer.lower() == author.lower():
-        return ("the independent review is the author's own: it names %s, who wrote "
-                "this branch, so nothing independent covers this head" % reviewer)
+    author_tokens = _author_names(ctx, record)
+    if author_tokens and (_words(reviewer) & author_tokens):
+        return ("the independent review is the author's own: it names %r, and "
+                "every name this branch's author is known by is in that string. A "
+                "role beside the author's name is still the author." % reviewer)
+    author_agent = (ctx.get("author_agent") or "").strip()
+    if agent and author_agent and agent.lower() == author_agent.lower():
+        return ("the independent review names the author's own agent: %r wrote "
+                "this branch, so its review of it is not independent" % agent)
     return None
 
 

@@ -50,7 +50,7 @@ def record(layer, comment_id):
         # A record rests on an independent review by declaring it, because every
         # record is posted from one shared account by his choice.
         "dual_coverage": {"same_person": False,
-                          "rests_on": "independent review comment 7874499946",
+                          "rests_on": "independent review comment %d" % comment_id,
                           "reviewer": "reviewer-a", "head_sha": HEAD},
     }
     if layer == "readiness":
