@@ -646,7 +646,10 @@ class ProgressRefreshTest(WorkspaceFixture, unittest.TestCase):
                         "the badge did not get narrower, so this test proves nothing")
 
         self.assertNotEqual(wide_name, row.name.drawn_text(),
-                            "the name kept the elision it had for the wider badge")
+                            "the name kept the elision it had for the wider badge: "
+                            "label %d px, text %d chars, row %d px, badge %d -> %d px"
+                            % (row.name.width(), len(row.name.text()), row.width(),
+                               wide_chip, row.chip.sizeHint().width()))
         self.assertGreater(len(row.name.drawn_text()), len(wide_name),
                            "a narrower badge did not give the name more room: %r then %r"
                            % (wide_name, row.name.drawn_text()))
@@ -958,7 +961,10 @@ class ProgressRefreshTest(WorkspaceFixture, unittest.TestCase):
 
         after = row.name.drawn_text()
         self.assertNotEqual(before, after,
-                            "the elision did not change with the font, so nothing was recomputed")
+                            "the elision did not change with the font, so nothing was "
+                            "recomputed: label %d px, text %d chars, row %d px, font %s"
+                            % (row.name.width(), len(row.name.text()), row.width(),
+                               row.name.font().family()))
         self.assertLess(len(after), len(before),
                         "a bigger font kept the same number of characters, so the room "
                         "was not measured again: %r then %r" % (before, after))
