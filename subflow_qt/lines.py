@@ -175,8 +175,11 @@ class LineDelegate(QtWidgets.QStyledItemDelegate):
         painter.setRenderHint(QtGui.QPainter.Antialiasing)
 
         if selected:
-            painter.setBrush(QtGui.QColor("#131c26"))
-            painter.setPen(QtGui.QPen(QtGui.QColor("#2f6fed"), 1))
+            # اللون من اللوحة، مش مكتوب هنا: الصف المختار في الثيم الفاتح
+            # كان بياخد خلفية غامقة ثابتة والنص بتاعه بيتبع الثيم، فالنتيجة
+            # نص غامق على خلفية غامقة. القيم الغامقة في اللوحة هي القديمة.
+            painter.setBrush(QtGui.QColor(colors["line_selected_bg"]))
+            painter.setPen(QtGui.QPen(QtGui.QColor(colors["line_selected_border"]), 1))
             painter.drawRoundedRect(QtCore.QRectF(rect), 9, 9)
         elif option.state & QtWidgets.QStyle.State_MouseOver:
             painter.setBrush(QtGui.QColor("#161b20"))
