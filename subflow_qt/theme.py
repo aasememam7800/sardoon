@@ -62,9 +62,9 @@ ROLE_SCALE = {
     "body":       (14, 400, 15, 500),
     "button":     (14, 600, 15, 600),
     "file_name":  (13, 600, 14, 600),
-    "meta":       (13, 400, 14, 400),
+    "meta":       (13, 400, 14, 500),
     "caption":    (13, 400, 13, 400),
-    "mono":       (13, 400, 14, 400),
+    "mono":       (13, 400, 14, 500),
 }
 ARABIC = "ar"
 
@@ -554,39 +554,11 @@ def arabic_step(text):
     if i18n.language() != ARABIC:
         return text
 
-    def bump_block(match):
-        """الوزن بيتغيّر جوّه القاعدة، وبمقاسها.
+    # الوزن كمان بقى من الجدول في bind_role_sizes: الدور بيقول
+    # وزنه العربي، ومفيش خريطة بالمقاس بتخترع وزن لحد. الحارس
+    # القديم كان بيدي meta و mono وزن الجسم (500) وهما بيقولوا 400.
+    return text
 
-        الوزن العربي مش «400 تبقى 500 في كل حاجة»: الجدول بيقول إن **الجسم**
-        هو اللي بياخد 500، والـmeta والـcaption بيفضلوا 400. فلو الستايل
-        كتب الوزن على كل عنصر في القاعدة العامة، الأدوار اللي المفروض ما
-        تتغيّرش بتتغيّر - وده اللي كبّر «0 lines · 0 low confidence» لـ160
-        بكسل في 148 (test_layout_fit). الوزن هنا بيتحسب من (مقاس القاعدة،
-        وزنها) زي ما الجدول بيقول بالظبط.
-        """
-        head, body = match.group(1), match.group(2)
-        size_in_body = re.search(r"font-size:\s*(\d+)px", body)
-        latin_size = int(size_in_body.group(1)) if size_in_body else None
-
-        def bump_weight(weight_match):
-            weight = int(weight_match.group(1))
-            if latin_size is None:
-                return weight_match.group(0)
-            target = _ARABIC_WEIGHT.get((latin_size, weight))
-            return "font-weight: %d" % target if target else weight_match.group(0)
-
-        # المقاس جه من الجدول في bind_role_sizes؛ مش بنلمسه هنا تاني
-        body = re.sub(r"font-weight:\s*(\d+)", bump_weight, body)
-        # قاعدة ما كتبتش وزن خالص: وزنها الافتراضي 400، ولو المقاس ده في
-        # الجدول بياخد وزن تاني بالعربي (الجسم 14 -> 500) بنكتبه هنا، وإلا
-        # الخطوة مالهاش حاجة تكتبها والوزن العربي يفضل مش موجود.
-        if latin_size is not None and not re.search(r"font-weight", body):
-            default_weight = _ARABIC_WEIGHT.get((latin_size, 400))
-            if default_weight:
-                body = body.rstrip() + " font-weight: %d;" % default_weight
-        return head + "{" + body + "}"
-
-    return re.sub(r"([^{}]+)\{([^{}]*)\}", bump_block, text)
 
 
 def bind_role_sizes(text):
@@ -609,7 +581,10 @@ def bind_role_sizes(text):
         if "font-weight" in body:
             body = re.sub(r"font-weight:\s*\d+", "font-weight: %d" % weight, body)
         elif weight != 400:
-            body = body.rstrip() + " font-weight: %d; " % weight
+            # نفس المسافة اللي القاعدة كانت بتخلص بيها، عشان الشيت يطلع
+            # مطابق حرفيًا للي كان قبل التغيير.
+            gap = " " if body != body.rstrip() else ""
+            body = body.rstrip() + " font-weight: %d;" % weight + gap
         return head + "{" + body + "}"
 
     return re.sub(r"([^{}]+)\{([^{}]*)\}", fix, text)
