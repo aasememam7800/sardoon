@@ -370,6 +370,15 @@ jobs:
           import json
           with open("verdict-decision.json", encoding="utf-8") as handle:
               decision = json.load(handle)
+          checks = decision.get("checks") or {}
+          print("checks the decision saw: %d check run(s) on the head, "
+                "%d required, %d pending, %d failed"
+                % (checks.get("seen", 0), checks.get("required", 0),
+                   len(checks.get("pending") or []), len(checks.get("failed") or [])))
+          if checks.get("pending"):
+              print("  pending: %s" % ", ".join(checks["pending"]))
+          if checks.get("failed"):
+              print("  failed: %s" % ", ".join(checks["failed"]))
           print("evaluated: PR #%s head %s base %s -> %s"
                 % (decision.get("pull_request", "(none)"),
                    decision.get("head_sha", "(none)"),
