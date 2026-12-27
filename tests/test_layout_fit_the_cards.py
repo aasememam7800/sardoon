@@ -430,7 +430,18 @@ class LayoutFitTest(LayoutFitBase, unittest.TestCase):
                 found = [complaint for complaint in
                          (squeezed(widget) for widget in walk(window.workspace))
                          if complaint]
-                self.assertEqual(found, [], "%s: %s" % (lang, "; ".join(found)))
+                # القياس اللي بيتطبع مع الفشل: عرض البانل، اللي هو طالبه، وعرض
+                # الزرار وحدّه الأدنى من Qt. من غير التلاتة دول أي إصلاح تخمين.
+                panel = window.workspace.queue
+                button = panel.collapse_btn
+                self.assertEqual(found, [],
+                                 "%s: %s | window %d px, queue %d px, open_need %d, "
+                                 "button %d px, button minimum %d, button sizeHint %d, "
+                                 "queue collapsed %s"
+                                 % (lang, "; ".join(found), window.width(), panel.width(),
+                                    panel.open_need(), button.width(),
+                                    button.minimumSizeHint().width(),
+                                    button.sizeHint().width(), panel.collapsed()))
 
 
 if __name__ == "__main__":

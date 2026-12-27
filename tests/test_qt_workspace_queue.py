@@ -965,6 +965,7 @@ class ProgressRefreshTest(WorkspaceFixture, unittest.TestCase):
         window.add_paths(paths)
         self.app.processEvents()
         row = window.workspace.queue.rows[0]
+        self._row_wide_enough_to_elide(window, row)
         before = row.name.drawn_text()
         self.assertNotEqual(long_name, before,
                             "the label was not elided, so this test proves nothing")
