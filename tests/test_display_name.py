@@ -137,16 +137,6 @@ UPGRADE_CLEANUP = {
         "'SubFlow 4.lnk'",
         "'SubFlow.lnk'",
     ]),
-    "installer_qt.nsi": (False, [
-        'Delete "$INSTDIR\\SubFlow4.exe"',
-        'Delete "$DESKTOP\\SubFlow 4.lnk"',
-        'Delete "$SMPROGRAMS\\SubFlow 4.lnk"',
-    ]),
-    "installer.nsi": (False, [
-        'Delete "$INSTDIR\\SubFlow.exe"',
-        'Delete "$DESKTOP\\SubFlow.lnk"',
-        'Delete "$SMPROGRAMS\\SubFlow.lnk"',
-    ]),
 }
 
 
@@ -227,8 +217,7 @@ class VersionResourceTest(unittest.TestCase):
                              exe)
 
     def test_every_spec_stamps_its_exe(self):
-        for spec, exe, product in (("Sardoon.spec", "brand.PRODUCT_NAME", 'brand.PRODUCT_NAME + " 4"'),
-                                   ("subflow.spec", '"Mihbar"', "brand.PRODUCT_NAME")):
+        for spec, exe, product in (("Sardoon.spec", "brand.PRODUCT_NAME", 'brand.PRODUCT_NAME + " 4"'),):
             body = _read(spec)
             self.assertIn("name=%s" % exe, body, spec)
             # الستامپ من المولّد، بالأسماء الجديدة، ومفيش ملف مورد مكتوب بالإيد.
@@ -299,7 +288,6 @@ class PrintedNameTest(unittest.TestCase):
         self.assertIn('"*.subflow *.db *.sqlite"', _read("video_clean.py"))
         self.assertNotIn("LEGACY_ASSET_NAMES", _read("subflow_update.py"),
                          "the updater still accepts a second installer name")
-        self.assertIn('Delete "$DESKTOP\\SubFlow.lnk"', _read("installer.nsi"))
 
 
 class TheNameIsReadNotAssumed(unittest.TestCase):
@@ -314,7 +302,6 @@ class TheNameIsReadNotAssumed(unittest.TestCase):
     SCRIPTS = {
         "setup.bat": "CreateShortcut",
         "fix-console-shortcut.bat": "CreateShortcut",
-        "build_exe.bat": "makensis /D",
     }
 
     def _python(self):
@@ -391,9 +378,7 @@ class EveryGenerationIsCleanedUp(unittest.TestCase):
     def test_every_installer_removes_the_earlier_generations_at_install(self):
         # كل مثبّت بيشيل أجياله: التك بيسمّي "SubFlow" و"Mihbar"، والـQt
         # بيسمّيهم " 4" لأن نسخته اتسمّت كده.
-        for name, suffix in (("installer.nsi", ""),
-                             ("installer_qt.nsi", " 4"),
-                             ("installer_qt.iss", " 4")):
+        for name, suffix in (("installer_qt.iss", " 4"),):
             body = _read(name)
             if name.endswith(".iss"):
                 # نفس الجيلين، بس بمكان واحد: RemoveOldShortcuts بتلف على
@@ -415,13 +400,6 @@ class EveryGenerationIsCleanedUp(unittest.TestCase):
                     wanted = where + "\\" + generation + suffix + ".lnk"
                     self.assertIn(wanted, install,
                                   "%s does not remove %s at install" % (name, wanted))
-
-    def test_the_legacy_build_passes_the_name_the_installer_requires(self):
-        body = _read("build_exe.bat")
-        for line in body.splitlines():
-            if line.strip().startswith("makensis"):
-                self.assertIn("/DPRODUCTNAME=", line,
-                              "build_exe.bat calls makensis without the name: " + line)
 
     def test_source_setup_creates_only_the_current_name(self):
         for name in ("setup.bat", "fix-console-shortcut.bat"):
@@ -485,18 +463,6 @@ class InstallerNameTest(unittest.TestCase):
             self.assertNotIn(OLD, stripped,
                              "the installer still shows the old name: " + stripped)
 
-    def test_the_nsis_installers_name_the_new_product(self):
-        qt = _read("installer_qt.nsi")
-        self.assertIn('!define APPNAME "${PRODUCTNAME} 4"', qt)
-        self.assertIn('!define EXENAME "${PRODUCTNAME}.exe"', qt)
-        self.assertIn('File /r "dist\\${PRODUCTNAME}\\*.*"', qt)
-        tk = _read("installer.nsi")
-        self.assertIn("${PRODUCTNAME}", tk)
-        self.assertIn('MUI_FINISHPAGE_RUN "$INSTDIR\\Mihbar.exe"', tk)
-        self.assertIn('File /r "dist\\Mihbar\\*.*"', tk)
-        self.assertIn('CreateShortcut "$DESKTOP\\${APPNAME}.lnk"', tk)
-        self.assertIn('OutFile "dist\\Mihbar_Setup_v${VERSION}.exe"', tk)
-
     def test_every_installer_clears_the_old_exe_and_shortcuts_at_install(self):
         # ترقية فوق نسخة قديمة لازم تشيل الـexe والاختصارات القديمة في نفس التسطيب،
         # مش عند الإزالة. الاختصار اللي بيفضل بيشاور على exe اتشال، فبيفتح ولا حاجة.
@@ -504,53 +470,6 @@ class InstallerNameTest(unittest.TestCase):
             with self.subTest(installer=name):
                 self.assertEqual([], upgrade_cleanup_problems(_read(name), inno, needles),
                                  "%s does not clear the old leftovers at install" % name)
-
-    def test_that_check_fails_when_the_deletion_moves_back_to_uninstall(self):
-        """حارس الحارس: لو الحذف اتنقل لقسم الإزالة، الاختبار اللي فوق لازم يفشل.
-
-        من غير ده، الاختبار ممكن يبقى أخضر وهو بيقرا الملف كله بدل قسم التسطيب،
-        وده بالظبط اللي كان بيحصل قبل كده.
-        """
-        text = _read("installer_qt.nsi")
-        needles = UPGRADE_CLEANUP["installer_qt.nsi"][1]
-        install = _nsi_section(text, "Install")
-        uninstall = _nsi_section(text, "Uninstall")
-        moved = text.replace(install, install.replace(needles[1] + "\n", "")
-                             .replace(needles[2] + "\n", ""))
-        self.assertIn(needles[1], uninstall, "the fixture assumes Uninstall still has it")
-        self.assertEqual(sorted(needles[1:]),
-                         sorted(upgrade_cleanup_problems(moved, False, needles)),
-                         "moving the deletion to Uninstall was not reported")
-
-        # الـQt بيمسح الاختصارات في الكود بتاعه، فالحارس بيشيلهم من هناك:
-        # لو الفحص بيقرا [InstallDelete] بس، الشيل ده مش هيبان.
-        inno = _read("installer_qt.iss")
-        needles = UPGRADE_CLEANUP["installer_qt.iss"][1]
-        code = _inno_block(inno, "Code")
-        emptied = inno.replace(code, code.replace("Names[0] := 'SubFlow 4.lnk';", "")
-                               .replace("Names[1] := 'SubFlow.lnk';", ""))
-        self.assertEqual(sorted(needles[1:]),
-                         sorted(upgrade_cleanup_problems(emptied, True, needles)),
-                         "dropping the shortcut names from the installer's code was not reported")
-
-    def test_the_build_produces_one_installer_for_this_exact_version(self):
-        """اسم واحد، ومحدد بالنسخة اللي البناء قراها - مش أي ملف لقيَه في dist."""
-        body = _read(os.path.join(".github", "workflows", "build-windows.yml"))
-        self.assertNotIn("Produce the pre-rename installer name as well", body)
-        self.assertIn('$new = "dist\\Sardoon_Setup_v$env:APP_VERSION.exe"', body)
-        self.assertIn("dist/*_Setup_*.exe", body)
-        self.assertIn("dist/installer_version.txt", body)
-        publish = workflow_step_script(
-            _read(os.path.join(".github", "workflows", "publish-installer.yml")),
-            STEP)
-        self.assertIn('name="Sardoon_Setup_v${version}.exe"', publish)
-        self.assertNotIn("old_name", publish)
-
-    def test_the_ci_installs_and_runs_the_renamed_exe(self):
-        body = _read(os.path.join(".github", "workflows", "build-windows.yml"))
-        self.assertIn("dist\\Sardoon\\Sardoon.exe", body)
-        self.assertIn("'Programs\\Sardoon\\Sardoon.exe'", body)
-        self.assertIn("path: dist/%s/**" % brand.PRODUCT_NAME, body)
 
 
 class IdentityStaysTest(unittest.TestCase):

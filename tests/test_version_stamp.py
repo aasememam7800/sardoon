@@ -115,20 +115,19 @@ class TheSingleSource(unittest.TestCase):
 
 
 class TheSpecs(unittest.TestCase):
-    def test_both_specs_stamp_the_exe(self):
-        for name in ("Sardoon.spec", "subflow.spec"):
+    def test_the_spec_stamps_the_exe(self):
+        for name in ("Sardoon.spec",):
             text = _read(name)
             self.assertEqual(version_stamp.spec_problems(text, name), [], name)
             self.assertIn(version_stamp.STAMP_CALL, text, name)
 
     def test_no_spec_hardcodes_a_version(self):
         # رقم مكتوب بالإيد في الـspec بيتفرّق عن التاج من غير ما حد ياخد باله
-        for name in ("Sardoon.spec", "subflow.spec"):
+        for name in ("Sardoon.spec",):
             self.assertIsNone(version_stamp.LITERAL_VERSION.search(_read(name)), name)
 
-    def test_each_spec_stamps_its_own_exe(self):
+    def test_the_spec_stamps_its_own_exe(self):
         self.assertIn("exe_name=brand.PRODUCT_NAME", _read("Sardoon.spec"))
-        self.assertIn('exe_name="Mihbar"', _read("subflow.spec"))
 
     def test_a_spec_without_the_stamp_is_refused(self):
         problems = version_stamp.spec_problems('EXE(pyz, a.scripts, name="SubFlow")\n',

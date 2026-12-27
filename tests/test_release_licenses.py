@@ -33,8 +33,7 @@ class LicenseGateTests(unittest.TestCase):
 
     def test_a_drifted_workflow_hash_fails_the_gate(self):
         with tempfile.TemporaryDirectory() as tmp:
-            for rel in ("ffmpeg.json", "THIRD_PARTY_LICENSES.md", "subflow.spec",
-                        "Sardoon.spec", "build_exe.bat",
+            for rel in ("ffmpeg.json", "THIRD_PARTY_LICENSES.md", "Sardoon.spec",
                         os.path.join("licenses", "README.md"),
                         os.path.join("licenses", "GPL-3.0.txt"),
                         os.path.join("licenses", "LGPL-3.0.txt"),
@@ -58,8 +57,7 @@ class LicenseGateTests(unittest.TestCase):
 
     def test_missing_license_text_fails(self):
         with tempfile.TemporaryDirectory() as tmp:
-            for rel in ("ffmpeg.json", "THIRD_PARTY_LICENSES.md", "subflow.spec",
-                        "Sardoon.spec", "build_exe.bat",
+            for rel in ("ffmpeg.json", "THIRD_PARTY_LICENSES.md", "Sardoon.spec",
                         os.path.join(".github", "workflows", "build-windows.yml"),
                         os.path.join("licenses", "README.md"),
                         os.path.join("licenses", "LGPL-3.0.txt"),
