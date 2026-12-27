@@ -85,10 +85,6 @@ def review_comment(comment_id=99):
             # من حساب تاني: تعليق من صاحب الفرع مش مراجعة مستقلة، حتى لو جواه
             # ريكورد. ده اللي بيفرّق بين «اسم ظاهر» و«مراجعة موجودة».
             "user": {"login": "subflow-review-bot"},
-            # Published before the record that cites it, and before the code
-            # record for the head: precedence is the publication time now, so a
-            # review comment sharing the code record's second would win the
-            # tie on its id and the code layer would have no record left.
             "created_at": "2026-12-26T16:30:00Z",
             "html_url": "https://github.com/aasememam7800/sardoon/pull/582#c%d"
                         % comment_id}

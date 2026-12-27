@@ -585,11 +585,11 @@ def _note_uncounted(entry, layer, refused, chosen, ctx):
 def reviewer_signature(body):
     """The reviewer's signature in this comment's prose, or why there is not one.
 
-    A reviewer signs with a role - `role: independent-reviewer-B, agent: ...` or
-    `under the role name independent reviewer B` - and says an assistant wrote
-    the record. The owner's name alone is not a reviewer's signature: that is
-    the change's own account of itself, and it is what a self-certified record
-    carries.
+    A reviewer signs in the structured form - `role: independent-reviewer-B,
+    agent: agent-...` - and says an assistant wrote the record. Prose that
+    describes a role, and the owner's name alone, are not signatures: the
+    change's own records carry both, so accepting them would let the author's
+    own account of itself pass as an independent review.
 
     The signature is looked for in the whole prose rather than on the last line,
     because a genuine record closes with its verdict block and its signature
@@ -621,11 +621,15 @@ def reviewer_signature(body):
         lowered = line.lower()
         if SIGNATURE_PHRASE not in lowered:
             continue
-        if re.search(r"role:\s*\S", lowered) or "under the role name" in lowered:
+        # The structured form only: a role and an agent, both named. Prose that
+        # describes a role is not a signature - the author's own records say
+        # "written by his assistant" too, so anything looser cannot tell the
+        # two hands apart.
+        if re.search(r"role:\s*\S", lowered) and re.search(r"agent:\s*\S", lowered):
             return None
-    return ("carries no reviewer signature: a review signs with a role - role: ... "
-            "agent: ..., or under the role name ... - and says an assistant wrote "
-            "it, and the owner's name alone is not a reviewer's signature")
+    return ("carries no reviewer signature: a review signs with role: ... and "
+            "agent: ..., and says an assistant wrote it. Prose that describes a "
+            "role is not a signature, and the owner's name alone is not one")
 
 
 def citation_problem(body, head):
