@@ -149,7 +149,7 @@ at all fails.
 | `ui-control:from_box` | gap | - | gap: no control in the built shell is named as carrying it; left open, not claimed |
 | `ui-control:go_burn_btn` | reached | subflow_qt/workspace.py:mode_chip | tests/test_parity_controls.py::test_go_burn_btn_is_wired |
 | `ui-control:go_translate_btn` | reached | subflow_qt/workspace.py:mode_chip | tests/test_parity_controls.py::test_go_translate_btn_is_wired |
-| `ui-control:header_btn` | reached | subflow_qt/cuepreview_panel.py:header_btn | tests/test_layout_fit.py::test_the_preview_header_row_follows_the_language_direction |
+| `ui-control:header_btn` | reached | subflow_qt/cuepreview_panel.py:header_btn | tests/test_layout_fit_the_cards.py::test_the_preview_header_row_follows_the_language_direction |
 | `ui-control:keep_edited_box` | gap | - | gap: no control in the built shell is named as carrying it; left open, not claimed |
 | `ui-control:l_box` | reached | subflow_qt/preflight.py:dst | tests/test_parity_controls.py::test_l_box_is_wired |
 | `ui-control:open_btn` | gap | - | gap: no control in the built shell is named as carrying it; left open, not claimed |
