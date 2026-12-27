@@ -85,7 +85,7 @@ def review_comment(comment_id=99):
             # من حساب تاني: تعليق من صاحب الفرع مش مراجعة مستقلة، حتى لو جواه
             # ريكورد. ده اللي بيفرّق بين «اسم ظاهر» و«مراجعة موجودة».
             "user": {"login": "subflow-review-bot"},
-            "created_at": "2026-12-26T16:30:00Z",
+            "created_at": "2026-12-26T16:41:00Z",
             "html_url": "https://github.com/aasememam7800/sardoon/pull/582#c%d"
                         % comment_id}
 

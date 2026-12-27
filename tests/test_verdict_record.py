@@ -856,3 +856,32 @@ class TheOrderBetweenTheLayersIsThePublishingOrder(unittest.TestCase):
         no_time = {"record": {"_issued": NOW}, "comment_id": 5, "comment_at": None}
         has_time = {"record": {"_issued": NOW}, "comment_id": 6, "comment_at": NOW}
         self.assertLess(vr._moment(no_time), vr._moment(has_time))
+
+
+class TwoRecordsInTheSamePublicationSecond(unittest.TestCase):
+    """The tie policy: an ambiguous state has no verdict.
+
+    Two records on one head that share a publication second and disagree are
+    refused with a reason naming them - picking one by id would be picking
+    arbitrarily. When they agree they are one answer, and the id only breaks
+    the tie.
+    """
+
+    def test_a_disagreeing_tie_is_refused_and_names_both(self):
+        result = vr.evaluate(
+            [candidate(record(), 1, when=NOW),
+             candidate(record(verdict="reject"), 2, when=NOW)],
+            ctx(comment_at=NOW))
+        layer = result["layers"]["code"]
+        self.assertFalse(layer["passed"])
+        self.assertIn("share a publication second and disagree", layer["reason"])
+        self.assertIn("1", layer["reason"])
+        self.assertIn("2", layer["reason"])
+
+    def test_an_agreeing_tie_passes(self):
+        result = vr.evaluate(
+            [candidate(record(), 1, when=NOW),
+             candidate(record(), 2, when=NOW)],
+            ctx(comment_at=NOW))
+        self.assertTrue(result["layers"]["code"]["passed"],
+                        result["layers"]["code"].get("reason"))

@@ -554,12 +554,25 @@ def _note_uncounted(entry, layer, refused, chosen, ctx):
         # is named as a noun: "an approval", not "a approve".
         named = {"approve": "an approval", "reject": "a rejection"}[
             newest["verdict"]]
-        if chosen is not None and _moment(chosen) > _moment(newest):
+        same_second = (chosen is not None
+                       and newest.get("comment_at")
+                       and chosen.get("comment_at") == newest.get("comment_at"))
+        if chosen is not None and (_moment(chosen) > _moment(newest)
+                                   or (same_second
+                                       and chosen["record"]["verdict"]
+                                       == newest["verdict"])):
             # A readable record issued after this refusal supersedes it. The
             # refusal is still named, because it was written and not counted.
-            notes.append("%s naming this head could not be counted (%s) and "
-                         "a later readable record supersedes it"
-                         % (named, why))
+            if _moment(chosen) > _moment(newest):
+                notes.append("%s naming this head could not be counted (%s) and "
+                             "a later readable record supersedes it"
+                             % (named, why))
+            else:
+                # Same publication second, same verdict: one answer, written
+                # twice. The id only broke the tie.
+                notes.append("%s naming this head could not be counted (%s) and "
+                             "a readable record published in the same second "
+                             "says the same thing" % (named, why))
         elif newest["verdict"] == "approve":
             entry["passed"] = False
             entry.setdefault("refused_by", "uncounted_approve")
@@ -786,6 +799,29 @@ def evaluate(candidates, ctx):
         # الترتيب في مكان واحد: `_moment` تحت. النسخة المكرّرة هنا كانت
         # بتخلي تغيير واحدة يسيب التانية بتقول حاجة تانية.
         valid.sort(key=_moment)
+        tied_ids = set()
+        if valid:
+            newest_at = valid[-1].get("comment_at")
+            tied = [cand for cand in valid if cand.get("comment_at") == newest_at]
+            if len(tied) > 1:
+                if len({cand["record"]["verdict"] for cand in tied}) > 1:
+                    result["layers"][layer] = {
+                        "passed": False,
+                        "reason": ("two records on this head share a publication "
+                                   "second and disagree: comments %s. An "
+                                   "ambiguous state has no verdict, and picking "
+                                   "one by id would be picking arbitrarily."
+                                   % ", ".join(str(cand.get("comment_id"))
+                                               for cand in tied)),
+                        "chosen": None,
+                        "refused": refused,
+                    }
+                    _note_uncounted(result["layers"][layer], layer, refused,
+                                    None, ctx)
+                    continue
+                # They agree, so either answers: the id is a tie-break among
+                # records that already say the same thing, and nothing else.
+                tied_ids = {cand.get("comment_id") for cand in tied}
         if not valid:
             result["layers"][layer] = {
                 "passed": False,
@@ -809,6 +845,7 @@ def evaluate(candidates, ctx):
                       if record["verdict"] == "approve" else
                       ("reject from %s at %s" % (record["issuer"],
                                                  record["issued_at"])),
+            "tied_ids": sorted(tied_ids),
             "chosen": {
                 "comment_id": chosen.get("comment_id"),
                 "url": chosen.get("url"),
@@ -861,6 +898,10 @@ def evaluate(candidates, ctx):
                 cited = cand
                 break
         binding = (code.get("chosen") or {}).get("comment_id")
+        # Two code records that share a publication second and agree are one
+        # answer: readiness citing either of them rests on the verdict that
+        # decides this head, and the id only broke the tie.
+        also_binding = (code.get("tied_ids") or set())
         if not code["passed"]:
             readiness["passed"] = False
             readiness["refused_by"] = "no_code_verdict"
@@ -886,7 +927,7 @@ def evaluate(candidates, ctx):
                 "the readiness record rests on code comment %s, which is not on "
                 "this pull request: a readiness verdict has to name a code "
                 "record that exists" % rests, readiness)
-        elif binding != rests:
+        elif binding != rests and rests not in also_binding:
             readiness["passed"] = False
             readiness["refused_by"] = "code_record_not_the_one_that_binds"
             readiness["reason"] = _with_uncounted(
