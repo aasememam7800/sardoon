@@ -4151,6 +4151,11 @@ class App:
                                    font=("Segoe UI", 9), anchor="e", justify="right",
                                    wraplength=720)
         self.pack_state.pack(side="right", padx=(0, 8))
+        # اللي بينزل ومين بيحدد شروطه، جنب الزرار زي النافذة التانية.
+        self.pack_terms = tk.Label(outer, text=t("The pack installs demucs (MIT) and PyTorch (BSD-3-Clause) from PyPI, and downloads Meta's htdemucs model weights from Meta's server. The weights' terms are Meta's to set; we cannot grant them on Meta's behalf."),
+                                   bg="#ffffff", fg="#585254", font=("Segoe UI", 9),
+                                   anchor="e", justify="right", wraplength=720)
+        self.pack_terms.pack(fill="x", pady=(2, 0))
         i18n.on_language_change(self.refresh_music_pack)
         self.refresh_music_pack()
 
