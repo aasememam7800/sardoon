@@ -1295,9 +1295,11 @@ def export_rows(srt, rows):
     """
     blocked, why = _document_blocked(srt, rows)
     if why:
-        _vc.log("Export: the blocked set could not be applied - %s; the file is exported as it is"
-                % why)
-        return [list(row) for row in rows], []
+        raise RuntimeError(
+            "The record beside this subtitle file exists and does not describe it (%s), so "
+            "which lines are blocked is unknown. The export would carry the source text of a "
+            "line the translation rejected. Repair the line, or delete the record beside the "
+            "file, then export again." % why)
     if not blocked:
         return [list(row) for row in rows], []
     if len(blocked) >= len(rows):
@@ -1355,9 +1357,11 @@ def burn_source(srt):
         return str(srt), "", ""
     blocked, why = _document_blocked(srt, rows)
     if why:
-        _vc.log("Burn: the blocked set could not be applied - %s; the file is burned as it is"
-                % why)
-        return str(srt), "", why
+        raise RuntimeError(
+            "The record beside this subtitle file exists and does not describe it (%s), so "
+            "which lines are blocked is unknown. Burning it would put the source text of a "
+            "line the translation rejected in the video. Repair the line, or delete the "
+            "record beside the file, then burn again." % why)
     if not blocked:
         return str(srt), "", ""
     if len(blocked) >= len(rows):

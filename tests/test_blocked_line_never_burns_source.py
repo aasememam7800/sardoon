@@ -304,12 +304,9 @@ class TheBlockTravelsInTheTranslationDocument(BlockedLineBase):
         rows[self.blocked(target)[0]][2] = "سطر المستخدم بعد الترجمة"
         engine._subtitles.write_srt(target, rows)
         self.lines[:] = []
-        source, temp, reason = engine.burn_source(target)
-        self.assertEqual(source, target, "a stale record was used to blank lines")
-        self.assertEqual(temp, "")
-        self.assertIn("does not describe this file", reason)
-        self.assertTrue([line for line in self.lines if "blocked set could not be applied" in line],
-                        "the run record did not say the blocked set was not applied: %r" % (self.lines,))
+        with self.assertRaises(RuntimeError) as caught:
+            engine.burn_source(target)
+        self.assertIn("does not describe", str(caught.exception))
 
     def test_editing_a_row_that_is_not_blocked_keeps_the_record_usable(self):
         """السطر اللي اتغيّر مش محجوب: الترجمة اتغيّرت، حكم الحجب لسه بيوصف الملف."""
@@ -328,21 +325,18 @@ class TheBlockTravelsInTheTranslationDocument(BlockedLineBase):
         rows = engine._subtitles.read_subs(target)
         engine._subtitles.write_srt(target, rows[:-1])
         self.lines[:] = []
-        source, temp, reason = engine.burn_source(target)
-        self.assertEqual(source, target, "a partial record was used to blank lines")
-        self.assertEqual(temp, "")
-        self.assertIn("different number of lines", reason)
+        with self.assertRaises(RuntimeError) as caught:
+            engine.burn_source(target)
+        self.assertIn("different number of lines", str(caught.exception))
 
-    def test_a_malformed_record_burns_as_it_is_and_says_so(self):
+    def test_a_malformed_record_refuses_instead_of_burning_the_source(self):
         target, _count, _blocked = self.translate()
         with open(editor_document.sidecar_path(target), "w", encoding="utf-8") as handle:
             handle.write("{not json")
         self.lines[:] = []
-        source, temp, reason = engine.burn_source(target)
-        self.assertEqual(source, target)
-        self.assertEqual(temp, "")
-        self.assertIn("unreadable", reason)
-        self.assertTrue([line for line in self.lines if "blocked set could not be applied" in line])
+        with self.assertRaises(RuntimeError) as caught:
+            engine.burn_source(target)
+        self.assertIn("unreadable", str(caught.exception))
 
     def test_a_file_with_no_record_burns_as_it_is_and_says_nothing(self):
         target, _count, _blocked = self.translate()
