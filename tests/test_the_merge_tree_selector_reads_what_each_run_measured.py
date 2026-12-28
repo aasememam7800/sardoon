@@ -118,8 +118,12 @@ class TheSelectorReadsWhatEachRunMeasured(unittest.TestCase):
         self.git("checkout", "-q", "-b", "landing", self.base)
         self.merge = self.merge_head()
         # tools/ مطلوبة عشان merge_tree_gate.py، ومش جزء من الشجرة المدموجة
-        # اللي البوّابة بتقارنها: البوّابة بتقرا HEAD من المستودع.
-        os.symlink(os.path.join(HERE, "tools"), os.path.join(self.repo, "tools"))
+        # اللي البوّابة بتقارنها: البوّابة بتقرا HEAD من المستودع. بننسخ مش
+        # بنعمل symlink: على ويندوز الإنشاء محتاج صلاحية، والفحص ما ينفعش
+        # يفشل عشان كده بدل ما يفشل عشان اللي بيفحصه.
+        os.makedirs(os.path.join(self.repo, "tools"))
+        shutil.copyfile(os.path.join(HERE, "tools", "merge_tree_gate.py"),
+                        os.path.join(self.repo, "tools", "merge_tree_gate.py"))
         self.tree = self.git("rev-parse", "HEAD^{tree}").strip()
         with open(os.path.join(self.repo, "ci-identity-merge-tree.json"), "w",
                   encoding="utf-8") as handle:
@@ -326,9 +330,9 @@ class TheSelectorReadsWhatEachRunMeasured(unittest.TestCase):
             % real)
         with open(os.path.join(shim_dir, "merge_tree_gate.py"), "w", encoding="utf-8") as handle:
             handle.write(shim)
-        # الـcheckout بيحل tools من الشجرة، فبنبدّل الرابط بمجلد فيه الشيم
-        os.unlink(os.path.join(self.repo, "tools"))
-        os.symlink(shim_dir, os.path.join(self.repo, "tools"))
+        # الـcheckout بيحل tools من الشجرة، فبنبدّل الملف نفسه بالشيم
+        shutil.copyfile(os.path.join(shim_dir, "merge_tree_gate.py"),
+                        os.path.join(self.repo, "tools", "merge_tree_gate.py"))
         result = self.run_step()
         output = result.stdout + result.stderr
         self.assertNotEqual(0, result.returncode, "an old tool was accepted: %s" % output[-600:])
