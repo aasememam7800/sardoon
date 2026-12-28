@@ -5,6 +5,18 @@ import sys
 import traceback
 
 
+def create_window(engine_module, settings, notice):
+    """بتبني النافذة بالطريقة اللي البرنامج بيستخدمها، وبتوصّل الرسالة.
+
+    النافذة بتتبني هنا بدل ما تتكتب في `main` عشان الحالة تقدر تمشي نفس
+    الطريق: نقل مجلد، وبعده نافذة، وبعدها الرسالة. الحالتين اللي كانوا
+    بيعدّوا قبل كده كانوا بيحقنوا الرسالة بعد البناء وبيتأكدوا إن نداء حصل -
+    يعني القيمة اللي بتوصل للشخص ما كانتش متجرّبة.
+    """
+    from subflow_qt.window import MainWindow
+    return MainWindow(engine_module, settings, notice=notice)
+
+
 def main():
     import multiprocessing
     multiprocessing.freeze_support()
@@ -107,7 +119,7 @@ def main():
         except OSError:
             engine.log_exception("Could not create installer safety mutex")
             updates_enabled = False
-    window = MainWindow(engine, settings, notice=data_notice)
+    window = create_window(engine, settings, data_notice)
     window.apply_direction()
     window.show()
     # الرسالة بعد ما النافذة تظهر: صندوق قبل كده بيطلع فوق شاشة فاضية.
