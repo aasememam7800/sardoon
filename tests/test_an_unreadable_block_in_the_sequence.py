@@ -4,8 +4,8 @@
 The cases that existed covered an unreadable block with nothing around it, and
 they asserted what the refusal said. The question a merge actually asks is what
 happens to a head that carries a readable approval and an unreadable block at
-the same time - before the approval, after it, and with prose where the JSON
-should be.
+the same time - before the approval, after it in time, and with prose where the
+JSON should be.
 
 The rule these cases pin is the outcome, not the wording: a block the parser
 cannot read never helps the layer it names, wherever it sits in the sequence,
@@ -97,6 +97,25 @@ def approve_comment(comment_id=2, at="2026-12-19T21:05:00Z"):
     return comment(body, comment_id, at)
 
 
+def readiness_comment(code_comment_id, comment_id=4,
+                      at="2026-12-19T21:07:00Z"):
+    """A readiness record that rests on the approval, so the only thing that
+    can make readiness fail is the code layer it rests on.
+
+    Without this the readiness layer would fail for having no record at all,
+    and a case that passes that way says nothing about the ordering.
+    """
+    rec = {
+        "schema": "subflow.verdict/v1", "pr": 173, "layer": "readiness",
+        "verdict": "approve", "issuer": AUTHOR,
+        "issued_at": "2026-12-19T21:09:30Z", "head_sha": HEAD,
+        "base_sha": BASE, "scope": "the checks", "evidence": ["18/18 checks"],
+        "not_tested": [], "code_comment_id": code_comment_id,
+    }
+    body = signed("<!-- subflow-verdict v1\n%s\n-->" % json.dumps(rec))
+    return comment(body, comment_id, at)
+
+
 NEVER_CLOSES = '<!-- subflow-verdict v1\n{"layer": "code", "pr": 173'
 PROSE_IN_A_CLOSED_BLOCK = ("<!-- subflow-verdict v1\n\nMy verdict on this head "
                            "is approve, and here is why.\n\n-->")
@@ -113,33 +132,38 @@ class AnUnreadableBlockInTheSequence(unittest.TestCase):
     def test_before_the_approvals_the_code_layer_has_no_verdict(self):
         """A readable approval later in the thread does not undo it.
 
-        This is the shape the first case was missing: the block arrives first,
-        the approval arrives after it, and the layer still refuses. If a later
+        The block is published at 21:00 and the approval at 21:05, so the block
+        is genuinely earlier and the approval genuinely later. If a later
         approval could clear an unreadable block, a head could be merged by
         posting again until the parser gave up on something.
         """
         result = decide([comment(NEVER_CLOSES, 1, "2026-12-19T21:00:00Z"),
-                         approve_comment(2, "2026-12-19T21:05:00Z")])
-        code = result["layers"]["code"]
-        self.assertFalse(code["passed"])
-        self.assertEqual("unreadable_record", code.get("refused_by"))
-
-    def test_after_the_approvals_the_approval_is_not_counted(self):
-        """The same pair the other way round, and readiness is read here too.
-
-        The readiness layer has no record of its own in this thread, so its
-        refusal must be the missing verdict and not the unreadable block: the
-        block names the code layer, and a block charged to the wrong layer is
-        how #536 happened.
-        """
-        result = decide([approve_comment(2, "2026-12-19T21:05:00Z"),
-                         comment(NEVER_CLOSES, 1, "2026-12-19T21:00:00Z")])
+                         approve_comment(2, "2026-12-19T21:05:00Z"),
+                         readiness_comment(2)])
         code = result["layers"]["code"]
         self.assertFalse(code["passed"])
         self.assertEqual("unreadable_record", code.get("refused_by"))
         readiness = result["layers"]["readiness"]
         self.assertFalse(readiness["passed"])
-        self.assertIsNone(readiness.get("refused_by"))
+        self.assertEqual("no_code_verdict", readiness.get("refused_by"))
+
+    def test_after_the_approvals_the_approval_is_not_counted(self):
+        """The block published after the approval it outranks.
+
+        The approval is at 21:05 and the block at 21:08, so the block is later
+        in time and not merely later in the list. Readiness has its own record
+        resting on that approval, and it must refuse because the code verdict
+        it rests on does not exist - not because there is no readiness record.
+        """
+        result = decide([approve_comment(2, "2026-12-19T21:05:00Z"),
+                         comment(NEVER_CLOSES, 1, "2026-12-19T21:08:00Z"),
+                         readiness_comment(2)])
+        code = result["layers"]["code"]
+        self.assertFalse(code["passed"])
+        self.assertEqual("unreadable_record", code.get("refused_by"))
+        readiness = result["layers"]["readiness"]
+        self.assertFalse(readiness["passed"])
+        self.assertEqual("no_code_verdict", readiness.get("refused_by"))
 
     def test_prose_inside_a_closed_block_is_not_counted(self):
         """A block that closes but carries prose instead of JSON.
