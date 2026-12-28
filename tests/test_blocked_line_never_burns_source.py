@@ -328,6 +328,17 @@ class ABlockedLineNeverReachesTheBurn(BlockedLineBase):
                          "the queue line falls back to the done label for a "
                          "stopped file")
 
+    def test_the_chip_does_not_say_waiting_for_a_file_that_stopped(self):
+        """المكان التالت: شيب الملف بياخد تسميته من PHASE_KEYS، والافتراضي «مستني».
+
+        «مستني» على ملف وقف بيقول للشخص إن الشغل لسه ما اتعملش - أوسخ من «تم».
+        """
+        from subflow_qt import state as state_module
+        self.assertEqual("state_record_unapplied",
+                         state_module.PHASE_KEYS.get(filestate.RECORD_UNAPPLIED),
+                         "the file chip falls back to the waiting label for a "
+                         "stopped file")
+
     def test_the_older_path_where_the_burn_did_run_still_ends_done(self):
         """الملف اللي اتحرق وفيه سطور فاضية خلص فعلاً: ما يبقاش «وقف»."""
         target, _count, _blocked = self.translate()

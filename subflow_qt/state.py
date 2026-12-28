@@ -786,6 +786,10 @@ PHASE_KEYS = {
     "done_without_extras": "state_without_extras",
     "failed": "state_failed",
     "done": "state_done",
+    # من غير السطر ده، `state_key` بيقع على الخريطة التانية، والحالة الجديدة
+    # مش فيها - فالشيب كان بيقول «مستني» على ملف وقف خلاص. «مستني» أسوأ من
+    # «تم»: بيقول للشخص إن الشغل لسه ما اتعملش.
+    "record_unapplied": "state_record_unapplied",
     "delivery_failed": "state_delivery_failed",
     "delivery_unverified": "state_delivery_unverified",
 }
