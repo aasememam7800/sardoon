@@ -517,7 +517,13 @@ decide. This document records the state of the platform, not the decision:
   interface or by a tag, shows up as a failure instead of as a gap.
   The declaration rules themselves are unchanged and still tested: a
   declaration that cites nothing, that names another head, or that names the
-  author of the branch is refused with its reason.
+  author of the branch is refused with its reason. **The citation is checked in
+  turn, not one step deep:** a record that cites a review is refused when the
+  cited comment's own declaration cites nothing that exists - the review has to
+  be either a standalone review that declares none of its own, or a link that
+  resolves all the way down. Measured on the real comments of #672, where a
+  record citing "review comment PENDING" was counted by a check that asked only
+  whether the link existed.
 
 - A `dual_coverage` block with `same_person: true` must cite the extra review it
   rests on (`rests_on`), and is still never counted as two.
