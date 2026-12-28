@@ -176,6 +176,7 @@
     "tests/test_the_report_survives_a_resume.py",
     "tests/test_the_required_list_matches_the_workflows.py",
     "tests/test_the_review_bot_is_an_allowed_issuer.py",
+    "tests/test_the_run_names_its_failures.py",
     "tests/test_the_selected_line_is_readable.py",
     "tests/test_the_selected_row_is_visible.py",
     "tests/test_the_setup_report_uses_the_feature_search.py",
