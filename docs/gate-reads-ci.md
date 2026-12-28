@@ -84,14 +84,20 @@ because that is the composition the merge will produce. The decision records
 that base (`base_sha` in the decision artifact) along with the head, and that
 recorded pair is what the decision is about.
 
-Every merge moves the tip. So a check run after the merge - an audit, a
-re-read, a report - must compare against the base the decision recorded, never
-against whatever `main` is at the moment somebody asks. A base that moved after
-the decision is not a retroactive failure of the merge the decision permitted;
-reading it as one would report every valid merge as invalid an hour later, and
-would make the record of a merge depend on what happened after it.
+Every merge moves the tip. So anything that re-reads an old decision - an
+audit, a report, a later question about what a merge was judged on - has to
+compare against the base the decision recorded, never against whatever `main`
+is at the moment somebody asks. A base that moved after the decision is not a
+retroactive failure of the merge the decision permitted; reading it as one
+would report every valid merge as invalid an hour later, and would make the
+record of a merge depend on what happened after it.
 
-`verdict_gate.decision_still_stands(decision, current_tip)` is that reading: it
-answers "was the merge that landed the one this decision was about", says which
-base the decision recorded, and says that a later move does not invalidate it.
-A decision that records no base proves nothing and is refused.
+**What exists today is the function, not the audit.**
+`verdict_gate.decision_still_stands(decision, current_tip)` is the reading an
+audit would make: it answers "was the merge that landed the one this decision
+was about", names the base the decision recorded, and says a later move does
+not invalidate it. Nothing calls it yet - it is not a check that runs on any
+merge, and no report is produced from it. It is in the tree so the rule is
+written as code a caller can use, and so the first caller does not have to
+invent the rule again. Until a caller exists, the honest sentence is "the
+decision records the base it evaluated", not "a post-merge check confirms it".
