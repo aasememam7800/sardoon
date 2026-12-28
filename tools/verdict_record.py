@@ -507,6 +507,33 @@ def _moment(item):
             record.get("_issued") or floor)
 
 
+def timing_signal(declared, published, merged_at):
+    """A record whose two times straddle the merge, named with both of them.
+
+    `issued_at` is what the record says about itself; the publication time is
+    what the server says. Both directions were measured on real records on #673:
+    one says it was issued at 01:33:15Z and reached us at 01:33:20Z while the
+    merge happened at 01:33:19Z, and another was published at 01:23:28Z with
+    01:23:40Z written inside it. Neither time is evidence of order on its own, so when they
+    disagree about which side of the merge they fall on, a person is told both
+    numbers and the merge - it is not turned into an automatic reopen.
+    """
+    if not (declared and published and merged_at):
+        return None
+    before = lambda moment: moment < merged_at
+    if before(declared) == before(published):
+        return None
+    return ("declared time %s and publication time %s fall on opposite sides of "
+            "the merge at %s: the record says it was written %s the merge and it "
+            "reached us %s it, so neither time can be read as the order on its "
+            "own - read both before trusting this record"
+            % (declared.strftime("%Y-%m-%dT%H:%M:%SZ"),
+               published.strftime("%Y-%m-%dT%H:%M:%SZ"),
+               merged_at.strftime("%Y-%m-%dT%H:%M:%SZ"),
+               "before" if before(declared) else "after",
+               "before" if before(published) else "after"))
+
+
 def _with_uncounted(text, entry):
     """A reason that keeps the records the layer could not use."""
     notes = entry.get("uncounted")
@@ -935,14 +962,24 @@ def evaluate(candidates, ctx):
         record = chosen["record"]
         chosen_issued[layer] = record["_issued"]
         chosen_at[layer] = chosen.get("comment_at") or _floor()
+        # كل ريكورد بيتسجل بالوقتين: اللي بيقوله عن نفسه واللي السيرفر بيقوله.
+        signal = timing_signal(record["_issued"], chosen.get("comment_at"),
+                               ctx.get("merged_at"))
+        if signal:
+            result.setdefault("timing_signals", []).append(
+                "comment %s: %s" % (chosen.get("comment_id"), signal))
         result["layers"][layer] = {
             "passed": record["verdict"] == "approve",
-            "reason": ("%s verdict from %s at %s"
+            "reason": ("%s verdict from %s, declared at %s, published at %s"
                        % (record["verdict"], record["issuer"],
-                          record["issued_at"]))
+                          record["issued_at"],
+                          (chosen.get("comment_at").strftime("%Y-%m-%dT%H:%M:%SZ")
+                           if chosen.get("comment_at") else "an unknown time")))
                       if record["verdict"] == "approve" else
-                      ("reject from %s at %s" % (record["issuer"],
-                                                 record["issued_at"])),
+                      ("reject from %s, declared at %s, published at %s"
+                       % (record["issuer"], record["issued_at"],
+                          (chosen.get("comment_at").strftime("%Y-%m-%dT%H:%M:%SZ")
+                           if chosen.get("comment_at") else "an unknown time"))),
             "tied_ids": sorted(tied_ids),
             "chosen": {
                 "comment_id": chosen.get("comment_id"),

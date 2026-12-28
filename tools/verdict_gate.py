@@ -633,10 +633,17 @@ def collect(api, number, head_sha, issuers, comments=None, lands=None,
               "author": (comment.get("user") or {}).get("login", "")})
             for comment in comments if comment.get("id")),
         "comment_at": aware(pull.get("created_at")),
+        # وقت الدمج، لو الـPR مدموج: عشان ريكورد بيقول إنه اتكتب قبل الدمج
+        # ووصل بعده (أو العكس) يتقال بالاسم، بالوقتين والدمج، في إشارة ليها مفتاحها.
+        "merged_at": aware(pull.get("merged_at")),
         "issuers": issuers,
         "unreadable": unreadable,
     }
     result = vr.evaluate(candidates, ctx)
+    # إشارات الوقت مش رفض، ومش بلوك مش مقروء: ليها مفتاحها وعنوانها في القرار،
+    # وبتروح لشخص كتحذير باسمها. خلطها في `problems` كان بيخلي `unreadable`
+    # تعني حاجتين - بلوك ما اتقراش، وريكورد وقتي شكله سليم.
+    result.setdefault("timing_signals", [])
     # الحكم بيتقرر على فحوص الـhead نفسها، مش على الريكورد بس: الريكورد بيقول
     # «مين قال» و«على أنهي head»، والفحوص بتقول «الـhead ده عدّى ولا لسه».
     pending, failed, seen = head_checks(api, head_sha)
@@ -966,6 +973,8 @@ def write_decision(path, number, head_sha, result):
         # only inside the reason of a layer that had already failed, which is
         # exactly the case where nobody needs to be told.
         "unreadable": list(result.get("problems") or []),
+        # إشارات الوقت: مفتاح وعنوان خاصين، لأنها مش "مش مقروء" ومش رفض.
+        "timing_signals": list(result.get("timing_signals") or []),
         # اللي القرار شافه على الـhead. من غير السطور دي القرار بيقول «عدّى»
         # وما يقولش على أنهي مجموعة فحوص، واللي بيقرا بعدين ما يقدرش يعرف
         # إن كان فيه شارد لسه شغال وقتها.
@@ -1049,6 +1058,8 @@ def main(argv=None):
                                        entry["reason"]))
         for problem in result.get("problems") or []:
             print("  unreadable verdict block, not counted: %s" % problem)
+        for signal in result.get("timing_signals") or []:
+            print("  timing signal, for a person: %s" % signal)
         print("  %s" % independence_line(result))
         if args.decision:
             write_decision(args.decision, number, head_sha, result)
