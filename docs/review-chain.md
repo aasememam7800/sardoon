@@ -434,6 +434,21 @@ It also sets `strict_required_status_checks_policy: true`, so a branch has to be
 up to date with `main`, and `required_approving_review_count: 0`, so the platform
 asks for no approving review.
 
+A required context has to be a name a job really reports. The shard contexts are
+written as `tests (shard 1 of 4)` because that is what the workflow's matrix
+publishes; the template in the workflow is `tests (shard ${{ matrix.shard }} of
+4)`, and a required context that is still that template names a check nobody
+produces. On the head for #673 the required contexts came back as the template,
+so no shard job existed under the required name, no shard ran, and the head could
+be read as having its tests green with nothing run. `tools/verdict_gate.py`
+refuses a required set containing `${{`, `tools/ruleset_guard.py` refuses a live
+ruleset that requires one, and a test reads the shard job out of
+`build-windows.yml` and asserts the names it expands to are exactly the ones
+`.github/ruleset-baseline.json` requires - the copy the gate itself reads. The
+list in this document is the same list, and a test compares the two and fails
+when they drift: a documented list that is right while the baseline is wrong, or
+the other way round, is worse than one list.
+
 Two consequences, and they are not the same consequence:
 
 - **The green tick is enforced.** The platform refuses a merge with a red
