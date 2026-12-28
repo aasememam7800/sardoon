@@ -2324,10 +2324,16 @@ class MainWindow(QtWidgets.QMainWindow):
         if not notice:
             return False
         self.startup_notice = None
-        old, new, reason = notice
-        QtWidgets.QMessageBox.warning(
-            self, brand.PRODUCT_NAME,
-            tr("data_folder_not_moved") % (old, new, reason))
+        old, new, reason, left = notice
+        if not old:
+            text = tr("data_folder_unknown") % (reason,)
+        elif reason:
+            text = tr("data_folder_not_moved") % (old, new, reason)
+            if left:
+                text += "\n\n" + tr("data_folder_left_behind") % (", ".join(left), new)
+        else:
+            text = tr("data_folder_moved_one") % (new, ", ".join(left))
+        QtWidgets.QMessageBox.warning(self, brand.PRODUCT_NAME, text)
         return True
 
     def wait_for_thread(self, timeout_ms=8000):
