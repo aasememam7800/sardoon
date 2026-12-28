@@ -56,16 +56,24 @@ jobs:
           set -euo pipefail
           case "$GITHUB_EVENT_NAME" in
             issue_comment)
-              ref="$(gh api "repos/$GITHUB_REPOSITORY/pulls/${{ github.event.issue.number }}" --jq .base.ref)"
+              pair="$(gh api "repos/$GITHUB_REPOSITORY/pulls/${{ github.event.issue.number }}" --jq '"\(.base.ref) \(.head.sha)"')"
+              ref="${pair%% *}"
+              head="${pair##* }"
               ;;
             merge_group)
               ref="$(jq -r .merge_group.base_ref "$GITHUB_EVENT_PATH" | sed 's|^refs/heads/||')"
+              head="$(jq -r .merge_group.head_sha "$GITHUB_EVENT_PATH")"
               ;;
             workflow_dispatch)
               ref="$(jq -r .repository.default_branch "$GITHUB_EVENT_PATH")"
+              wanted="${{ github.event.inputs.pr }}"
+              if [ -n "$wanted" ] && [ "$wanted" != "null" ]; then
+                head="$(gh api "repos/$GITHUB_REPOSITORY/pulls/$wanted" --jq .head.sha 2>/dev/null || true)"
+              fi
               ;;
             *)
               ref="$(jq -r .pull_request.base.ref "$GITHUB_EVENT_PATH")"
+              head="$(jq -r '.pull_request.head.sha // empty' "$GITHUB_EVENT_PATH")"
               ;;
           esac
           if [ -z "$ref" ] || [ "$ref" = "null" ]; then
@@ -77,6 +85,13 @@ jobs:
           # sha that predates the last fix judges with the old rules.
           echo "resolved base ref $ref for $GITHUB_EVENT_NAME"
           echo "ref=$ref" >> "$GITHUB_OUTPUT"
+          # الهيد لازم يتكتب هنا، وإلا خطوة الانتظار بتلاقيه فاضي وتخرج
+          # في تلات ثواني بـ"no head was resolved".
+          if [ -n "${head:-}" ] && [ "${head:-}" != "null" ]; then
+            echo "head=$head" >> "$GITHUB_OUTPUT"
+          else
+            echo "::warning::no head was resolved for $GITHUB_EVENT_NAME, so nothing can be waited on"
+          fi
 
       - name: Check out the gate from that commit
         uses: actions/checkout@v4
@@ -92,7 +107,7 @@ jobs:
             docs/review-chain.md
           sparse-checkout-cone-mode: false
 
-      # صف 123: الـreadiness كانت بتقرر قبل ما مجموعة فحوص الرأس تخلص، فتفشل على
+      # الـreadiness كانت بتقرر قبل ما مجموعة فحوص الرأس تخلص، فتفشل على
       # سياق لسه ما اشتغلش (على #676: "Timings table matches the run" مش موجود
       # لأنه كان لسه مستني الشاردات). البوابة بتستنى دلوقتي لحد ما مفيش فحص شغال.
       #

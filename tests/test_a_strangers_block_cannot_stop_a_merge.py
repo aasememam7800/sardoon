@@ -60,7 +60,7 @@ class AStrangersBlockCannotStopAMergeTest(unittest.TestCase):
                       "the ignored block was dropped instead of named in the log")
 
     def test_a_block_that_names_no_author_at_all_is_treated_as_ours(self):
-        """Row 117: an unknown identity is not a friendly one.
+        """An unknown identity is not a friendly one.
 
         The reviewer inverted this half of the rule on the merged head and every
         case in this file stayed green, because every other case passes an
