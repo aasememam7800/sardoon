@@ -289,6 +289,17 @@ def _uncounted_note(comment, error):
     return "comment %s: %s" % (comment.get("id"), error)
 
 
+# ملفات بتتكتب لكل فرع وبتتحرك مع كل دمج: سطر `_unmeasured` واحد في
+# test_timings.json كان بيدفع دورة ريكورد كاملة على كل دمج، والملف نفسه بيانات
+# مولّدة بيتحقق منها فحص الـtimings بعد الدمج. الاستثناء ده بيشتغل بس لما
+# التقاطع كله يكون من الملفات دي - أي ملف تاني اتحرك بيرجّع الرفض زي ما هو.
+# كل عضو هنا لازم يكون فيه فحص بعد الدمج بيقراه فعلًا. test_removals.json
+# اتشال: مفيش حاجة بتقراه بعد الدمج - هو قايمة استثناءات لحارس الجرد - فإعفاؤه
+# كان بيسمح لمدخل إزالة (الملف اللي بيقرر إذا كان تست يجوز يختفي) يعدّي جوه
+# رسالة بتقول إن فحص بيتحقق منه، والفحص ده مش بيبص له أصلًا.
+BOOKKEEPING = ("tools/test_timings.json",)
+
+
 class FilesThatMoved(object):
     """Are the files that moved between the record's base and the tip disjoint?
 
@@ -326,18 +337,30 @@ class FilesThatMoved(object):
         if self._files is not None:
             return self._files
         found = set()
+        self._items = {}
         page = 1
         while True:
             batch = self.api.get("/repos/%s/pulls/%d/files?per_page=100&page=%d"
                                  % (self.api.repo, self.number, page))
             if not batch:
                 break
-            found.update(item.get("filename") or "" for item in batch)
+            for item in batch:
+                name = item.get("filename") or ""
+                if name:
+                    found.add(name)
+                    self._items[name] = item
             if len(batch) < 100:
                 break
             page += 1
         self._files = {name for name in found if name}
         return self._files
+
+    def _mode(self, path, tip):
+        """The git mode of one path at a commit: 120000 is a symlink."""
+        code, out, _err = self._git("ls-tree", tip, "--", path)
+        if code != 0 or not (out or "").strip():
+            return ""
+        return out.strip().split()[0]
 
     def __call__(self, record_base, base_tip):
         key = (record_base, base_tip)
@@ -378,9 +401,32 @@ class FilesThatMoved(object):
                            "read (%s)" % (record_base[:7], base_tip[:7], last))
         moved = {line.strip() for line in (out or "").splitlines() if line.strip()}
         overlap = sorted(moved & mine)
-        if overlap:
+        bookkeeping = [path for path in overlap if path in BOOKKEEPING]
+        real = [path for path in overlap if path not in BOOKKEEPING]
+        # الإعفاء لملف عادي بس، وملف جاي من إعادة تسمية مش إعفاء: الـAPI
+        # بيقول اسم الوجهة بس، فملف كود اتعمل له rename على مسار bookkeeping
+        # كان هيبان كأنه المسار ده لوحده.
+        for path in list(bookkeeping):
+            item = (getattr(self, "_items", {}) or {}).get(path) or {}
+            if (item.get("status") == "renamed" or item.get("previous_filename")):
+                return False, ("%s is in the overlap as the destination of a rename "
+                               "from %s, so it is not the bookkeeping file the rule "
+                               "knows" % (path, item.get("previous_filename") or "another path"))
+            mode = self._mode(path, base_tip)
+            if mode not in ("100644", "100755"):
+                return False, ("%s is in the overlap and is not a regular file in the "
+                               "tree (mode %s), so the bookkeeping exception does not "
+                               "cover it" % (path, mode or "unknown"))
+        if real:
             return False, ("the files that moved include %s, which this pull "
-                           "request also changes" % ", ".join(overlap[:5]))
+                           "request also changes" % ", ".join(real[:5]))
+        if bookkeeping:
+            return True, ("%d file(s) moved between %s and %s, none of them among "
+                          "this pull request's %d; the overlap was %s, a bookkeeping "
+                          "file that the post-merge timings check validates, and it "
+                          "was stepped over on purpose"
+                          % (len(moved), record_base[:7], base_tip[:7], len(mine),
+                             ", ".join(bookkeeping)))
         return True, ("%d file(s) moved between %s and %s, none of them among "
                       "this pull request's %d" % (len(moved), record_base[:7],
                                                   base_tip[:7], len(mine)))
