@@ -532,6 +532,14 @@ decide. This document records the state of the platform, not the decision:
   resolves all the way down. Measured on the real comments of #672, where a
   record citing "review comment PENDING" was counted by a check that asked only
   whether the link existed.
+- **A record may be the review itself.** Aasem's rule, 28 December: an
+  approving record on this exact full head, signed in the reviewer's form and
+  citing nothing because it *is* the review, is accepted without a citation -
+  demanding a second comment for it adds paper, not evidence. Measured on
+  `03d89989`, where the reviewer's own record was refused `no_independent_record`
+  while being the review. The record still has to name the head it decides, and
+  a reviewer who is not the author: the same record signed by the author is
+  refused, and a review of another head is not a review of this one.
 
 - A `dual_coverage` block with `same_person: true` must cite the extra review it
   rests on (`rests_on`), and is still never counted as two.

@@ -428,6 +428,40 @@ class IndependenceTests(unittest.TestCase):
                             % vr.json.dumps(record(dual_coverage=None))}}))
         self.assertTrue(result["passed"], result["layers"]["code"].get("reason"))
 
+    def review_record(self, signature=None, head=HEAD, layer="code"):
+        """A record that IS the review: no citation, the reviewer's signature."""
+        payload = record(layer=layer, dual_coverage=None)
+        payload["head_sha"] = head
+        body = ("<!-- subflow-verdict v1\n%s\n-->\n\nThe review.\n\n%s"
+                % (vr.json.dumps(payload), signature or
+                   u"\u2014 role: independent-reviewer-B, agent: agent-01REVIEW, "
+                   u"written by his assistant"))
+        return {"comment_id": 4242, "author": "aasememam7800", "body": body,
+                "record": payload}
+
+    def context_for(self, body, author="aasememam7800", head=HEAD):
+        return {"head_sha": head, "author": author,
+                "comment_ids": {4242}, "comment_id": 4242,
+                "comments_by_id": {4242: {"body": body, "author": "aasememam7800"}}}
+
+    def test_a_record_that_is_itself_the_review_is_accepted_without_a_citation(self):
+        """Measured on 28 December: the reviewer's own record on #673 was refused
+        while being the review, which forced a second comment for no evidence."""
+        item = self.review_record()
+        self.assertIsNone(
+            vr.independence_problem(item["record"], self.context_for(item["body"])),
+            "a record that is the review itself was refused for citing nothing")
+
+    def test_the_same_record_signed_by_the_author_is_refused(self):
+        item = self.review_record(signature=u"\u2014 Aasem Emam, written by his assistant")
+        problem = vr.independence_problem(item["record"], self.context_for(item["body"]))
+        self.assertIsNotNone(problem, "a record signed by the owner passed as the review")
+
+    def test_a_record_that_is_a_review_of_another_head_is_refused(self):
+        item = self.review_record(head=OTHER)
+        problem = vr.independence_problem(item["record"], self.context_for(item["body"]))
+        self.assertIsNotNone(problem, "a review of another head passed as the review of this one")
+
     def test_the_release_check_still_refuses_a_record_with_no_independent_review(self):
         problem = vr.independence_problem(record(dual_coverage=None), ctx())
         self.assertIsNotNone(problem, "the release check accepted a record with no review")

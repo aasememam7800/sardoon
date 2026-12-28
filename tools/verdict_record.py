@@ -778,10 +778,21 @@ def independence_problem(record, ctx):
     named = (dual.get("head_sha") or "").strip()
     head = (ctx.get("head_sha") or "").strip()
     if not rests or not reviewer:
+        # The record may be the review itself. The independent reviewer posts a
+        # code record on the head, signed in the structured form, and it cites
+        # nothing because it is the review - demanding a second comment for that
+        # adds paper, not evidence. Measured on 28 December: record 8135834467
+        # on #673 was refused "no_independent_record" while being the review.
+        own = ((ctx.get("comments_by_id") or {}).get(int(ctx.get("comment_id") or 0))
+               or {})
+        body = own.get("body") or ""
+        if body and citation_problem(body, head) is None:
+            return None
         return ("no independent record on this head: the record declares no "
                 "independent review - dual_coverage has to cite it in rests_on "
-                "and name who gave it in reviewer, and this one says %r and %r"
-                % (rests, reviewer))
+                "and name who gave it in reviewer, or the record has to be the "
+                "review itself, signed in the reviewer's form on this head, and "
+                "this one says %r and %r" % (rests, reviewer))
     known = ctx.get("comment_ids")
     if known is not None:
         cited = set(int(digits) for digits in re.findall(r"\d+", rests))
