@@ -179,13 +179,14 @@ class TheSelectorReadsWhatEachRunMeasured(unittest.TestCase):
                   encoding="utf-8") as handle:
             json.dump({"commit": self.merge, "tree": self.tree,
                        "parents": [self.base, self.head]}, handle)
-        self.fixtures = os.path.join(self.root, "fixtures")
-        os.makedirs(self.fixtures)
+        self.bin = os.path.join(self.root, "bin")
+        os.makedirs(self.bin)
+        # المدخلات جنب الأمر المزيّف في نفس المجلد: لو الـenv ما وصلش ليه
+        # لأي سبب، gh.py بيلاقيها جنبه بدل ما يقول «مفيش شهادة للـrun ده».
+        self.fixtures = self.bin
         with open(os.path.join(self.fixtures, "pulls.json"), "w", encoding="utf-8") as handle:
             json.dump([{"number": 708, "state": "closed", "merged_at": "2026-12-28T14:40:02Z",
                         "head": {"sha": self.head}}], handle)
-        self.bin = os.path.join(self.root, "bin")
-        os.makedirs(self.bin)
         write_fake_gh(self.bin)
         self.script = os.path.join(self.root, "step.sh")
         with open(self.script, "w", encoding="utf-8") as handle:
