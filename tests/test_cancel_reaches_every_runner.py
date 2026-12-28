@@ -12,6 +12,7 @@
 والاختبار بيمنعه يرجع.
 """
 import ast
+import io
 import os
 import sys
 import threading
@@ -21,6 +22,7 @@ import unittest
 os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
 HERE = os.path.dirname(os.path.abspath(__file__))
 ROOT = os.path.dirname(HERE)
+MAIN = os.path.join(ROOT, "subflow_qt_main.py")
 sys.path.insert(0, ROOT)
 sys.path.insert(0, os.path.join(ROOT, "tools"))
 sys.path.insert(0, HERE)
@@ -147,26 +149,107 @@ class EveryRunnerIsCancelled(unittest.TestCase):
 
 class TheClaimComesBeforeAnyWork(unittest.TestCase):
     def test_the_session_is_claimed_before_the_window_is_built(self):
-        tree = _main_module_tree()
-        claim = _line_of_first_call(tree, "claim_session")
-        window = _line_of_first_call(tree, "MainWindow")
-        update = _line_of_first_call(tree, "UpdateNotice")
+        # الترتيب من جسم `main` نفسه: أرقام السطور بتتغيّر لما دالة مساعدة
+        # تتنقل، والنتيجة كانت بتقول إن النافذة بتتبني في سطر تعريفها.
+        body = _main_body(io.open(MAIN, encoding="utf-8").read())
+        claim = _index_of_call(body, "claim_session")
+        window = _index_of_call(body, "create_window", "MainWindow")
+        update = _index_of_call(body, "UpdateNotice")
         self.assertIsNotNone(claim, "subflow_qt_main.py no longer claims the session")
         self.assertIsNotNone(window, "subflow_qt_main.py no longer builds MainWindow")
         self.assertLess(claim, window,
-                        "the window is built at line %d, before the session is claimed at %d: "
-                        "a second copy could start a download" % (window, claim))
+                        "the window is built before the session is claimed: a second "
+                        "copy could start a download")
         if update is not None:
             self.assertLess(claim, update,
                             "the updater is attached before the session is claimed")
 
     def test_the_losing_copy_returns_before_it_builds_anything(self):
-        source = open(os.path.join(ROOT, "subflow_qt_main.py"), encoding="utf-8").read()
-        block = source.split("if not engine.claim_session():", 1)
-        self.assertEqual(2, len(block), "the claim no longer gates anything")
-        guard = block[1].split("\n    window = MainWindow", 1)[0]
-        self.assertIn("return 0", guard,
-                      "the copy that lost the session does not return before building the window")
+        """النسخة اللي ما خدتش الجلسة بترجع قبل ما تبني نافذة.
+
+        الحالة القديمة كانت بتقسّم النص عند `window = MainWindow` - وده مش
+        موجود بعد ما النافذة بقت بتتبني في `create_window` - فكانت بتقرا باقي
+        الملف وتلاقي `return` ملهاش علاقة، وتعدّي حتى لو النسخة الخسرانة بتبني
+        نافذة الأول. القارئ هنا بيشتغل على العقدة نفسها: جسم الـ`if` اللي
+        جواه النداء، وبيتقفل عند آخره.
+        """
+        body = _main_body(io.open(MAIN, encoding="utf-8").read())
+        self.assertEqual([], losing_copy_problems(body))
+
+    def test_the_losing_copy_reader_refuses_a_body_that_builds_a_window(self):
+        """نفس القارئ على جسم غلط: بيقوله، فالرفض متشاهد مش مُدّعى."""
+        problems = losing_copy_problems(_main_body(BUILDS_A_WINDOW_WHEN_LOSING))
+        self.assertTrue(problems,
+                        "the reader accepted a losing copy that builds a window "
+                        "before it returns, so it proves nothing about the real one")
+
+
+BUILDS_A_WINDOW_WHEN_LOSING = """
+def main():
+    if not engine.claim_session():
+        window = build(engine, {}, None)
+        return 0
+    window = create_window(engine, {}, None)
+    return 0
+"""
+
+
+def _index_of_call(body, *names):
+    """أول بيان في جسم `main` بينده واحد من الأسماء دي، أو None."""
+    import ast
+    for index, statement in enumerate(body):
+        for node in ast.walk(statement):
+            if isinstance(node, ast.Call):
+                called = (node.func.attr if isinstance(node.func, ast.Attribute)
+                          else getattr(node.func, "id", ""))
+                if called in names:
+                    return index
+    return None
+
+
+def _main_body(source):
+    import ast
+    tree = ast.parse(source)
+    for node in tree.body:
+        if isinstance(node, ast.FunctionDef) and node.name == "main":
+            return node.body
+    raise AssertionError("no main() in the source given")
+
+
+# الأشياء اللي النسخة الخسرانة بتعملها فعلًا. القايمة دي مش أسماء نوافذ: أي
+# نداء تاني جوه الفرع - بما فيهم نافذة بتتبني عن طريق مساعد بأي اسم - بيترفض.
+LOSING_COPY_MAY = ("claim_session", "log", "raise_other_window",
+                   "open_in_running_copy", "say", "tr", "warning", "information",
+                   "setWindowIcon", "close", "len", "join", "format")
+
+
+def losing_copy_problems(body):
+    """مشاكل فرع «ما خدتش الجلسة» في جسم `main`، أو [] لما الفرع بيرجع فاضي."""
+    import ast
+    for statement in body:
+        if not isinstance(statement, ast.If):
+            continue
+        test = ast.dump(statement.test)
+        if "claim_session" not in test:
+            continue
+        strangers = []
+        for node in ast.walk(statement):
+            if not isinstance(node, ast.Call):
+                continue
+            called = (node.func.attr if isinstance(node.func, ast.Attribute)
+                      else getattr(node.func, "id", ""))
+            if called and called not in LOSING_COPY_MAY:
+                strangers.append(called)
+        if strangers:
+            return ["the copy that lost the session calls %s, which is not something "
+                    "that copy does; a window built through any helper name lands "
+                    "here" % ", ".join(sorted(set(strangers)))]
+        returns = [node for node in statement.body if isinstance(node, ast.Return)]
+        if not returns:
+            return ["the copy that lost the session does not return before the rest of "
+                    "main() runs"]
+        return []
+    return ["main() no longer asks claim_session, so nothing gates the losing copy"]
 
 
 if __name__ == "__main__":
