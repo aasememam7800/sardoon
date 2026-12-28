@@ -61,6 +61,12 @@ import verdict_record as vr  # noqa: E402
 API = (os.environ.get("GITHUB_API_URL") or "https://api.github.com").rstrip("/")
 CHECK_NAMES = {"code": "verdict/code", "readiness": "verdict/readiness"}
 
+# الطبقتين لسه في المخطط: ريكورد بيعلن `layer: readiness` لسه ريكورد سليم،
+# بيتقرا وبيتساب. اللي اتشال هو إن البوابة تطلبه أو تحكم بيه أو تنشر له صف.
+# لو اتشال من LAYERS، كل ريكورد readiness قديم على head مفتوح كان هيبقى بلوك
+# مش مقروء - يعني أحمر جديد على رأس مش بتاعنا، وده مش تنظيف.
+PUBLISHED_LAYERS = ("code",)
+
 # الفحص اللي بيقرا الريكوردات هو نفسه verdict/code وverdict/readiness، والحكم
 # بيتحسب جوّه الجوب اللي اسمه verdict gate (hands the two layers over) - وفحص
 # الجوب ده على الـhead لسه شغال وهو بيقرر. انتظار أي واحد منهم معناه انتظار
@@ -241,7 +247,7 @@ def layers_in_block(text):
     The argument is a single block's own text, never a whole comment: the
     answer has to come from the block that failed. A block that names one layer
     fails that layer. A block that names both - a field saying code and a
-    sentence inside the same block about the readiness record - fails both,
+    sentence inside the same block about a second layer - fails both,
     because the block is unreadable and nothing inside it can be trusted to say
     which layer it was for. An empty list means it names none, which fails both
     for the same reason. Unreadable is not "no verdict".
@@ -700,7 +706,7 @@ def collect(api, number, head_sha, issuers, comments=None, lands=None,
     # بتقرا مفتاح مش موجود فبتكتب صفر دايمًا - والقرار يقول «شفت ٠ تشغيل» وهو
     # شايف واحد وعشرين. الرقم بيتحسب هنا من اللي اتقرا، مش من اللي بيدخل التست.
     result["checks_seen"] = len(seen)
-    readiness = result["layers"].get("readiness") or {}
+    code = result["layers"].get("code") or {}
     if required is not None:
         # A seam for the cases: the required set comes from the ruleset copy in
         # the tree, and a test cannot write that copy without becoming the
@@ -717,9 +723,9 @@ def collect(api, number, head_sha, issuers, comments=None, lands=None,
     }
     unexpanded = unexpanded_contexts(expected)
     if unexpanded:
-        readiness["passed"] = False
-        readiness["reason"] = (
-            "readiness cannot pass when a required context is a workflow "
+        code["passed"] = False
+        code["reason"] = (
+            "the code verdict cannot pass when a required context is a workflow "
             "template that never expanded: %s. A context whose name is still "
             "${{ ... }} is a check nobody reports - the matrix produces "
             "names like \"tests (shard 1 of 4)\", so the required name "
@@ -727,14 +733,14 @@ def collect(api, number, head_sha, issuers, comments=None, lands=None,
             "green with no test run at all."
             % ", ".join(unexpanded))
         result["passed"] = False
-    elif readiness.get("passed") and expected is None:
-        readiness["passed"] = False
-        readiness["reason"] = ("readiness cannot pass when the required set "
+    elif code.get("passed") and expected is None:
+        code["passed"] = False
+        code["reason"] = ("the code verdict cannot pass when the required set "
                                "cannot be read: .github/ruleset-baseline.json "
                                "was not readable, so nothing can be said about "
                                "what this head was supposed to carry")
         result["passed"] = False
-    elif readiness.get("passed"):
+    elif code.get("passed"):
         # «مفيش فحص فاشل» مش نفس «الفحوص عدّت»: head من غير أي تشغيل، أو بتشغيل
         # واحد مش من المطلوب، كان بيعدّي الفحص ده بالصدفة.
         missing = [name for name in expected if name not in seen]
@@ -746,16 +752,16 @@ def collect(api, number, head_sha, issuers, comments=None, lands=None,
                          and (seen[name] or {}).get("status") == "completed"
                          and (seen[name] or {}).get("conclusion") not in ("success", "neutral"))
         if not_run:
-            readiness["passed"] = False
-            readiness["reason"] = (
-                "readiness cannot pass when a required check did not run: %s. "
+            code["passed"] = False
+            code["reason"] = (
+                "the code verdict cannot pass when a required check did not run: %s. "
                 "A skipped or cancelled check is present on the head and is not "
                 "a pass." % ", ".join("%s concluded %s" % pair for pair in not_run))
             result["passed"] = False
         elif missing:
-            readiness["passed"] = False
-            readiness["reason"] = (
-                "readiness cannot pass when the required set is not on the "
+            code["passed"] = False
+            code["reason"] = (
+                "the code verdict cannot pass when the required set is not on the "
                 "head: %d of the %d required checks did not run here - %s. "
                 "This head carried %d check run(s). The set is "
                 ".github/ruleset-baseline.json, last updated %s; "
@@ -764,7 +770,7 @@ def collect(api, number, head_sha, issuers, comments=None, lands=None,
                 % (len(missing), len(expected), ", ".join(missing), len(seen),
                    set_stamp or "at an unknown time"))
             result["passed"] = False
-    if readiness.get("passed") and (pending or failed):
+    if code.get("passed") and (pending or failed):
         why = []
         if pending:
             why.append("%d check(s) on this head have not concluded yet: %s"
@@ -772,8 +778,8 @@ def collect(api, number, head_sha, issuers, comments=None, lands=None,
         if failed:
             why.append("%d check(s) on this head concluded with a failure: %s"
                        % (len(failed), ", ".join(failed)))
-        readiness["passed"] = False
-        readiness["reason"] = ("readiness cannot pass on an unfinished or "
+        code["passed"] = False
+        code["reason"] = ("the code verdict cannot pass on an unfinished or "
                                "failing set of checks - " + "; ".join(why))
         result["passed"] = False
     result["problems"] = problems
@@ -1063,7 +1069,7 @@ def write_decision(path, number, head_sha, result):
         },
         "layers": {},
     }
-    for layer in vr.LAYERS:
+    for layer in PUBLISHED_LAYERS:
         entry = result["layers"][layer]
         decision["layers"][layer] = {
             "check": CHECK_NAMES[layer],
@@ -1128,7 +1134,7 @@ def main(argv=None):
         result = collect(api, number, head_sha, issuers)
         print("PR #%s head %s -> %s" % (number, head_sha,
                                         "PASS" if result["passed"] else "BLOCKED"))
-        for layer in vr.LAYERS:
+        for layer in PUBLISHED_LAYERS:
             entry = result["layers"][layer]
             print("  %-18s %-8s %s" % (CHECK_NAMES[layer],
                                        "pass" if entry["passed"] else "fail",
@@ -1143,8 +1149,8 @@ def main(argv=None):
         if args.dry_run:
             print(summary_markdown(result, "code"))
         else:
-            print("  decision only: the workflow reports it as the job checks "
-                  "%s and %s" % (CHECK_NAMES["code"], CHECK_NAMES["readiness"]))
+            print("  decision only: the workflow reports it as the job check "
+                  "%s" % CHECK_NAMES["code"])
     # Exit 0 either way: the check runs carry the decision, and a blocked pull
     # request is a red check, not a crashed workflow. A crash here would leave
     # a required check missing, which is a different and worse failure.
