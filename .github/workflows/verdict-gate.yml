@@ -106,7 +106,7 @@ jobs:
     # بيقول اللي الجوب بيعمله: بيسلّم الطبقتين، ومش بيدّعي إنه حكم.
     name: verdict gate (hands the two layers over)
     runs-on: ubuntu-latest
-    timeout-minutes: 10
+    timeout-minutes: 25
     outputs:
       code: ${{ steps.decide.outputs.code }}
       readiness: ${{ steps.decide.outputs.readiness }}
@@ -237,6 +237,44 @@ jobs:
         run: |
           set -euo pipefail
           echo "this merge of pull request #${{ steps.base.outputs.pr }} carries the verdicts of head ${{ steps.base.outputs.head }}; the two required contexts check that head's evidence themselves, and a merge without a passing verdict fails there" >> "$GITHUB_STEP_SUMMARY"
+
+      # صف 123: الـreadiness كانت بتقرر قبل ما مجموعة فحوص الرأس تخلص. على #676
+      # خلصت 02:16:44 بـ«Timings table matches the run مش موجود» — مش لأنه ناقص،
+      # لأنه لسه ما اشتغلش (بيستنى الشاردات الأربعة). وTimings خلص أخضر 02:23:35
+      # ومحدش أعاد القرار، فكان لازم إعادة يدوية على كل هيد.
+      #
+      # الحل هنا: البوابة بتستنى لحد ما كل فحص على الرأس يخلص (أو المهلة تخلص)،
+      # وبعدين تقرر. الانتظار محدود ومكتوب، واللي بتستناه بيتطبع بالاسم.
+      - name: Wait for the head's checks to stop forming
+        id: settle
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          set -euo pipefail
+          head="${{ steps.base.outputs.head }}"
+          if [ -z "$head" ]; then
+            echo "::warning::no head was resolved, so there is nothing to wait for"
+            exit 0
+          fi
+          deadline=$(( $(date +%s) + 1200 ))
+          while :; do
+            json="$(gh api "repos/$GITHUB_REPOSITORY/commits/$head/check-runs?per_page=100" 2>/dev/null || echo '')"
+            if [ -z "$json" ]; then
+              echo "::warning::the checks on $head could not be read, so this run decides on what it has rather than waiting blind"
+              exit 0
+            fi
+            pending="$(printf '%s' "$json" | jq -r '[.check_runs[] | select(.status != "completed") | .name] | join(", ")')"
+            if [ -z "$pending" ]; then
+              echo "settled: every check on $head has concluded"
+              exit 0
+            fi
+            if [ "$(date +%s)" -ge "$deadline" ]; then
+              echo "::warning::still forming after 20 minutes, deciding on what has concluded: $pending"
+              exit 0
+            fi
+            echo "waiting for: $pending"
+            sleep 30
+          done
 
       - name: Decide the two verdicts
         if: steps.base.outputs.skip != 'true' && github.event_name != 'push'
