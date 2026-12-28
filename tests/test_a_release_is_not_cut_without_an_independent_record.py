@@ -271,6 +271,55 @@ class TheAuditCatchesAReleaseMadeAroundTheWorkflow(unittest.TestCase):
         self.assertNotIn("v4.0.0", problems[0])
 
 
+class TheAuditKnowsWhatItCouldNotCheck(unittest.TestCase):
+    """A green audit that lists a release as unchecked must say so in the same line."""
+
+    PRE = {"tag": "v4.0.0", "sha": SHA, "published_at": "2026-12-18T21:05:13Z"}
+    POST = {"tag": "v4.1.0", "sha": OTHER, "published_at": "2026-12-28T09:00:00Z"}
+
+    def evidence(self, comments, pulls=1):
+        return lambda sha: {"comments": comments, "author": "author-a", "pulls": pulls}
+
+    def test_a_release_after_the_cutoff_with_no_record_fails(self):
+        result = ri.partition([self.POST], self.evidence([]))
+        self.assertEqual(1, len(result.problems))
+        self.assertIn("v4.1.0", result.problems[0])
+        self.assertEqual([], result.pre_record)
+
+    def test_a_release_before_the_cutoff_is_listed_by_tag_sha_and_date(self):
+        result = ri.partition([self.PRE], self.evidence([]))
+        self.assertEqual([], result.problems, "a release older than the requirement failed")
+        self.assertEqual(1, len(result.pre_record))
+        item = result.pre_record[0]
+        self.assertEqual("v4.0.0", item["tag"])
+        self.assertEqual(SHA, item["sha"])
+        self.assertEqual("2026-12-18T21:05:13Z", item["published_at"])
+
+    def test_the_success_line_carries_both_counts(self):
+        line = ri.summary(2, ri.Audit([], [dict(self.PRE)]))
+        self.assertIn("1 published release(s) checked", line)
+        self.assertIn("1 listed as pre-record and not checked", line)
+
+    def test_a_release_whose_date_cannot_be_read_is_checked_not_excused(self):
+        result = ri.partition([{"tag": "v4.2.0", "sha": SHA, "published_at": ""}],
+                              self.evidence([]))
+        self.assertEqual(1, len(result.problems), "an unreadable date excused the release")
+        self.assertEqual([], result.pre_record)
+
+    def test_a_commit_with_no_pull_request_is_named_as_that(self):
+        result = ri.partition([self.POST], self.evidence([], pulls=0))
+        self.assertEqual(1, len(result.problems))
+        self.assertIn("not carried by any pull request", result.problems[0])
+        self.assertNotIn("no verdict record at all", result.problems[0])
+
+    def test_the_cutoff_is_defended_next_to_the_number(self):
+        with io.open(os.path.join(ROOT, "tools", "release_independence.py"),
+                     encoding="utf-8") as handle:
+            source = handle.read()
+        self.assertIn("RECORD_REQUIRED_FROM", source)
+        self.assertIn("d2ecd47", source, "the cutoff does not say what establishes it")
+
+
 class TheRuleIsTheGateSRule(unittest.TestCase):
     """A second copy of a rule is a second rule, and the weaker one wins."""
 
