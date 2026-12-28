@@ -115,7 +115,7 @@ jobs:
               # المقارنة بين المرشحين بتحتاج مكان تتحفظ فيه الشجرة اللي
               # اتوافق عليها، والـrun اللي هيتاخد منه الكائن المتحكم على شكله.
               CHOSEN=""
-              AGREED=""
+              SUMMARIES=()
               IDS=""
               LANDED="$(git rev-parse HEAD)"
               LANDING_BASE="$(git rev-parse HEAD^1)"
@@ -200,20 +200,18 @@ jobs:
                               break
                             fi
                             # المفتاح اللي بيتقارن بيه، من الكائن اللي الأداة قرأته وحكمت على شكله.
-                            seen="$(printf '%s' "$summary" | jq -c '{tree: .tree, parents: .parents}')"
-                            if [ -z "$AGREED" ]; then
-                              AGREED="$seen"
-                              CHOSEN="$candidate"
-                              IDENTITY_VALUES="$summary"
-                            elif [ "$seen" != "$AGREED" ]; then
-                              REFUSAL="the successful pull_request runs on head $PR_HEAD measured different things ($IDS): $AGREED against $candidate: $seen - refusing to pick one"
-                              break
-                            fi
+                            if [ -z "$CHOSEN" ]; then CHOSEN="$candidate"; fi
+                            SUMMARIES+=("$summary")
                           done
-                          if [ -z "$REFUSAL" ] && [ -n "$CHOSEN" ]; then
-                            RUN_ID="$CHOSEN"
-                            echo "$CANDIDATES successful pull_request run(s) measured head $PR_HEAD ($IDS), and every one of them measured the same tree and parents ($AGREED): using run $RUN_ID"
-                          fi
+                            if [ -z "$REFUSAL" ] && [ "${#SUMMARIES[@]}" -gt 0 ]; then
+                              if chosen="$(python3 tools/merge_tree_gate.py --choose-identity "${SUMMARIES[@]}" 2>&1)"; then
+                                IDENTITY_VALUES="$chosen"
+                                RUN_ID="$CHOSEN"
+                                echo "${#SUMMARIES[@]} successful pull_request run(s) measured head $PR_HEAD ($IDS); every one of them measured the same tree and parents: using run $RUN_ID"
+                              else
+                                REFUSAL="$chosen (candidates: $IDS)"
+                              fi
+                            fi
                         fi
                     fi
                   fi

@@ -212,6 +212,29 @@ def read_identity_values(values):
     return records
 
 
+def choose_measured_identity(records):
+    """(السجل المختار، سبب الرفض): اتفاق على الشجرة والأبوين بترتيبهم.
+
+    الاختيار هنا دالة بحتة: بتاخد اللي كل run قاسه وبترجّع قرار. الشجرة
+    والأبوين هما اللي بيقولوا إيه اللي اتقاس؛ الكوميت مش داخل، لأنه بيتغيّر
+    لما الـmerge ref يتبنى تاني من غير ما يتغيّر المقاس.
+    """
+    if not records:
+        return None, "no candidate identities were read"
+    key = lambda record: (record["tree"], tuple(record["parents"]))
+    first = records[0]
+    for record in records[1:]:
+        if key(record) != key(first):
+            return None, ("the runs measured different things: %s against %s"
+                          % (measurement_text(first), measurement_text(record)))
+    return first, ""
+
+
+def measurement_text(record):
+    """الشجرة والأبوين كنص واحد، للرسائل وللمقارنة."""
+    return "%s %s" % (record["tree"], ",".join(record["parents"]))
+
+
 def identity_base(record):
     """القاعدة اللي الشهادة اتولدت عليها: أول أب للكوميت اللي اتفحص."""
     parents = record.get("parents") or []
@@ -764,6 +787,10 @@ def main(argv=None):
                         help="the ci-identity JSON written by the PR's own run: the "
                              "tree the checks actually ran on. Pass every candidate; "
                              "two records that disagree are a conflict, not a choice")
+    parser.add_argument("--choose-identity", nargs="+", default=[],
+                        help="the canonical JSON of every candidate identity: "
+                             "prints the one they agree on, or exits non-zero "
+                             "naming what differs")
     parser.add_argument("--identity-tree", default="",
                         help="print the tree a run's ci-identity file records, or "
                              "exit non-zero naming the file and the reason")
@@ -775,6 +802,23 @@ def main(argv=None):
                         help="prove the gate fails on a tree that is not the merge")
     args = parser.parse_args(argv)
 
+    if args.choose_identity:
+        import json as _json
+        records = []
+        for value in args.choose_identity:
+            try:
+                record = _json.loads(value)
+            except Exception as error:
+                raise SystemExit("a candidate identity is not JSON: %s" % error)
+            problem = identity_shape(record)
+            if problem:
+                raise SystemExit("a candidate identity %s" % problem)
+            records.append(record)
+        chosen, reason = choose_measured_identity(records)
+        if reason:
+            raise SystemExit(reason)
+        print(_json.dumps(chosen, sort_keys=True, separators=(",", ":")))
+        return 0
     if args.identity_tree:
         print(identity_tree(args.identity_tree))
         return 0
