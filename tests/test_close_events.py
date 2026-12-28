@@ -31,6 +31,11 @@ def records(folder):
     return found
 
 
+# سقف جدولة، مش سقف سلوك: القيمة من عيّنة صغيرة، والصف في ORDER.md بيقول
+# إنها تتظبط من توزيع مقاس على ويندوز.
+SLOWEST_WAIT_MS = 2000
+
+
 class CloseLogTests(unittest.TestCase):
     def setUp(self):
         self.root = tempfile.mkdtemp()
@@ -77,7 +82,16 @@ class CloseLogTests(unittest.TestCase):
         self.assertFalse(worker["clock_backwards"], "this clock did not move backwards")
         self.assertGreaterEqual(worker["since_answer_ms"], 0,
                                 "since_answer_ms counts from the same answer as ms_since_answer")
-        self.assertLessEqual(worker["since_answer_ms"], 250 + 50)
+        # السقف ده حقيقة عن الجهاز، مش عن البرنامج. الاستنى نفسه محكوم فوق
+        # بـwaited_ms == 250 وبالفرق بين الوقتين، فالعامل اللي رجع فورًا
+        # بيتكشف هناك. اللي هنا بيمسك حالة واحدة: إن الاستنى حصل في ثواني
+        # مش في أجزاء من الثانية. الرقم واسع عن قصد:
+        # - على لينكس (15 تشغيل): الفرق 250 في كل مرة.
+        # - على runner ويندوز محمّل: 315 مرة واحدة (#686 shard 4، 07:54:08Z).
+        # التوزيع على ويندوز ما اتقاسش لسه، فالرقم ده مؤقت ومكتوب في ORDER.md
+        # إنه يتظبط من توزيع مقاس، مش من رقم مختار.
+        self.assertLessEqual(worker["since_answer_ms"], SLOWEST_WAIT_MS,
+                             "the wait happened in this run, not in seconds of it")
         state = lines[4]["data"]
         self.assertEqual(sorted(state), ["exit_code", "ms_since_answer"])
         self.assertEqual(state["exit_code"], 3)
