@@ -778,10 +778,21 @@ def independence_problem(record, ctx):
     named = (dual.get("head_sha") or "").strip()
     head = (ctx.get("head_sha") or "").strip()
     if not rests or not reviewer:
+        # The record may be the review itself. The independent reviewer posts a
+        # code record on the head, signed in the structured form, and it cites
+        # nothing because it is the review - demanding a second comment for that
+        # adds paper, not evidence. Measured on 28 December: record 8135834467
+        # on #673 was refused "no_independent_record" while being the review.
+        own = ((ctx.get("comments_by_id") or {}).get(int(ctx.get("comment_id") or 0))
+               or {})
+        body = own.get("body") or ""
+        if body and citation_problem(body, head) is None:
+            return None
         return ("no independent record on this head: the record declares no "
                 "independent review - dual_coverage has to cite it in rests_on "
-                "and name who gave it in reviewer, and this one says %r and %r"
-                % (rests, reviewer))
+                "and name who gave it in reviewer, or the record has to be the "
+                "review itself, signed in the reviewer's form on this head, and "
+                "this one says %r and %r" % (rests, reviewer))
     known = ctx.get("comment_ids")
     if known is not None:
         cited = set(int(digits) for digits in re.findall(r"\d+", rests))
@@ -819,6 +830,29 @@ def independence_problem(record, ctx):
         return ("the independent review is the author's own: it names %r, and "
                 "every name this branch's author is known by is in that string. A "
                 "role beside the author's name is still the author." % reviewer)
+    # The citation is checked in turn, not one step deep: a review that itself
+    # rests on a review has to hold up too, or the chain ends at a placeholder
+    # that names nothing. Measured on the real comments of #672, where a record
+    # citing a review whose own declaration says "review comment PENDING" was
+    # counted - the link existed and what it pointed at did not.
+    depth = int(ctx.get("_depth") or 0)
+    if depth < 2 and known is not None and by_id is not None:
+        for number in sorted(cited):
+            entry = by_id.get(int(number)) or {}
+            try:
+                inner = parse_body(entry.get("body") or "")
+            except VerdictError:
+                inner = []
+            for raw in inner:
+                dual = raw.get("dual_coverage") or {}
+                if not (str(dual.get("rests_on") or "").strip()
+                        or str(dual.get("reviewer") or "").strip()):
+                    continue          # a standalone review: the chain ends here
+                deeper = independence_problem(
+                    raw, dict(ctx, _depth=depth + 1, comment_id=int(number)))
+                if deeper:
+                    return ("the review it cites (comment %s) does not stand on its "
+                            "own: %s" % (number, deeper))
     return None
 
 

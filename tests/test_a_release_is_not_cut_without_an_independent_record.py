@@ -22,7 +22,9 @@ Three things are held here, and each one is the answer to "how do you know":
     into disagreeing about what counts.
 """
 import io
+import json
 import os
+import re
 import sys
 import unittest
 
@@ -129,16 +131,20 @@ class TheReleaseRefusesWithoutAnIndependentRecord(unittest.TestCase):
     def test_the_author_comes_from_the_pull_request(self):
         """The rule turns on the author, so the author has to reach it.
 
-        Moved here from the merge gate with the rule: if the release check ever
-        passes an empty author again, this case passes the record it must
-        refuse - which is how the line was empty for a night.
+        Asked of the rule itself, on a record whose cited review is a real
+        standalone review: then the only reason left to refuse it is the author,
+        which is what this case measures.
         """
         found = ri.records([declaring(21, "independent review comment 9",
                                       reviewer="aasememam7800 (independent reviewer B)"),
                             review(9)])
-        ok, message = ri.verdict(found, SHA, AUTHOR)
-        self.assertFalse(ok, "a record naming the pull request's own author with a role "
-                             "beside the login passed: the author never reached the rule")
+        context = ri._context(found, SHA, AUTHOR)
+        context["comment_id"] = 21
+        problem = ri.vr.independence_problem(found[0]["record"], context)
+        self.assertIsNotNone(problem, "a record naming the pull request's own author with a "
+                                      "role beside the login passed: the author never "
+                                      "reached the rule")
+        self.assertIn("the author's own", problem)
 
     def test_the_comment_set_comes_from_the_pull_request(self):
         """A citation has to name a comment this pull request actually carries."""
@@ -155,6 +161,90 @@ class TheReleaseRefusesWithoutAnIndependentRecord(unittest.TestCase):
         self.assertIn(SHA, message)
         self.assertIn("18", message)
         self.assertIn("reviewer-a", message)
+
+
+class TheWholeSetIsJudgedAndNotOneRecordAtATime(unittest.TestCase):
+    """Row 118, measured on the real comments of the head #672 merged.
+
+    The group path accepted a record that cites a review on the same head while
+    the cited comment's own declaration cites "review comment PENDING" - a link
+    to nothing. One step of verification asked whether the link exists and never
+    whether what it points at holds up. The real comments are in
+    `tests/fixtures/pr672-comments.json`, ids and bodies as the API returned
+    them.
+    """
+
+    def real(self):
+        with io.open(os.path.join(ROOT, "tests", "fixtures", "pr672-comments.json"),
+                     encoding="utf-8") as handle:
+            return json.load(handle)
+
+    def test_the_real_set_is_refused_and_the_chain_is_named(self):
+        comments = self.real()
+        head = "037ae6f0d3df5fa253c5123dbd138730012e2558"
+        ok, message = ri.verdict(ri.records(comments), head, AUTHOR)
+        self.assertFalse(ok, "the real set passed although its review cites a placeholder: %s" % message)
+        self.assertIn(head, message)
+        self.assertIn("does not stand on its own", message)
+        self.assertIn("review comment PENDING", message)
+
+    def test_the_same_record_alone_is_refused_for_its_own_reason(self):
+        """Alone, its citation is not in the set at all - a different named reason."""
+        comments = [c for c in self.real() if c["id"] == 8135063089]
+        head = "037ae6f0d3df5fa253c5123dbd138730012e2558"
+        ok, message = ri.verdict(ri.records(comments), head, AUTHOR)
+        self.assertFalse(ok)
+        self.assertIn("cites no comment on this pull request", message)
+
+
+class TheGateChecksTheChainToo(unittest.TestCase):
+    """One rule, asked in both places: the merge gate and the release path.
+
+    Main's decision on #674: the gate verifies the citation in turn, with the
+    same check the release path uses - no second copy. The reference case is
+    record `8135063089`, which rests on a review whose own declaration says
+    "review comment PENDING": the link exists and what it points at does not.
+    """
+
+    def real(self):
+        with io.open(os.path.join(ROOT, "tests", "fixtures", "pr672-comments.json"),
+                     encoding="utf-8") as handle:
+            return json.load(handle)
+
+    def gate_context(self, comments, record_id):
+        return {"head_sha": "037ae6f0d3df5fa253c5123dbd138730012e2558",
+                "comment_ids": set(c["id"] for c in comments),
+                "comments_by_id": dict((c["id"], {"body": c["body"],
+                                                  "author": (c.get("user") or {}).get("login", "")})
+                                       for c in comments),
+                "comment_id": record_id,
+                "author": AUTHOR}
+
+    def test_the_gate_refuses_a_record_that_rests_on_a_placeholder(self):
+        comments = self.real()
+        target = [c for c in comments if c["id"] == 8135063089][0]
+        record = json.loads(re.search(r"<!-- subflow-verdict v1\n(.*?)\n-->",
+                                      target["body"], re.S).group(1))
+        problem = ri.vr.independence_problem(record, self.gate_context(comments, 8135063089))
+        self.assertIsNotNone(problem, "the gate accepted a record whose review cites a placeholder")
+        self.assertIn("does not stand on its own", problem)
+        self.assertIn("PENDING", problem)
+
+    def test_the_gate_accepts_a_record_that_rests_on_a_real_review(self):
+        """The same rule, the other way: a standalone review passes."""
+        comments = self.real()
+        context = self.gate_context(comments, 8135063089)
+        standalone = json.loads(re.search(r"<!-- subflow-verdict v1\n(.*?)\n-->",
+                                          comments[1]["body"], re.S).group(1))
+        standalone.pop("dual_coverage", None)
+        context["comments_by_id"][8135059379] = {
+            "body": "<!-- subflow-verdict v1\n%s\n-->\n\nThe review.\n\n%s"
+                    % (ri.json.dumps(standalone), SIGNATURE),
+            "author": "reviewer-a"}
+        record = json.loads(re.search(r"<!-- subflow-verdict v1\n(.*?)\n-->",
+                                      comments[2]["body"], re.S).group(1))
+        self.assertIsNone(ri.vr.independence_problem(record, context),
+                          "a record resting on a standalone review was refused")
 
 
 class TheAuditCatchesAReleaseMadeAroundTheWorkflow(unittest.TestCase):

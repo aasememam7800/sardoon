@@ -505,6 +505,12 @@ decide. This document records the state of the platform, not the decision:
   `dual_coverage.reviewer` names who gave it, and `dual_coverage.head_sha` names
   the head it read. The issuer is never used to make this pass: `same_person_dual`
   stays reported and is not what decides it.
+- **An open note from the independent reviewer blocks the merge.** Aasem's
+  rule, 28 December: a note the independent reviewer has opened is answered
+  before the pull request lands, and it is not turned into a row after the
+  merge - "we do not fix it and then come back and fix it again". If a note
+  opens after a merge, the first row in the queue is the fix for it, ahead of
+  every other defect.
 - **The independence requirement is on the merge and on the release.** Aasem's
   policy of 28 December, which replaces the 01:23 decision: **no merge on a head
   without a review record on that same full SHA**, and a head that moves drops
@@ -519,7 +525,21 @@ decide. This document records the state of the platform, not the decision:
   interface or by a tag, shows up as a failure instead of as a gap.
   The declaration rules themselves are unchanged and still tested: a
   declaration that cites nothing, that names another head, or that names the
-  author of the branch is refused with its reason.
+  author of the branch is refused with its reason. **The citation is checked in
+  turn, not one step deep:** a record that cites a review is refused when the
+  cited comment's own declaration cites nothing that exists - the review has to
+  be either a standalone review that declares none of its own, or a link that
+  resolves all the way down. Measured on the real comments of #672, where a
+  record citing "review comment PENDING" was counted by a check that asked only
+  whether the link existed.
+- **A record may be the review itself.** Aasem's rule, 28 December: an
+  approving record on this exact full head, signed in the reviewer's form and
+  citing nothing because it *is* the review, is accepted without a citation -
+  demanding a second comment for it adds paper, not evidence. Measured on
+  `03d89989`, where the reviewer's own record was refused `no_independent_record`
+  while being the review. The record still has to name the head it decides, and
+  a reviewer who is not the author: the same record signed by the author is
+  refused, and a review of another head is not a review of this one.
 
 - A `dual_coverage` block with `same_person: true` must cite the extra review it
   rests on (`rests_on`), and is still never counted as two.
