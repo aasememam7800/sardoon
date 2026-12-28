@@ -503,11 +503,21 @@ decide. This document records the state of the platform, not the decision:
   posting account cannot say whether a change was reviewed independently. The
   record says instead: `dual_coverage.rests_on` cites the review,
   `dual_coverage.reviewer` names who gave it, and `dual_coverage.head_sha` names
-  the head it read. The code layer is refused, with the reason named, when the
-  declaration is missing ("no independent record on this head"), when it is
-  bound to another head, or when it names the author of the branch under review.
-  The issuer is never used to make this pass: `same_person_dual` stays reported
-  and is not what decides it.
+  the head it read. The issuer is never used to make this pass: `same_person_dual`
+  stays reported and is not what decides it.
+- **The independence requirement is on publishing a release, not on merging.**
+  Aasem's decision of 01:23 on 28 December: an internal row lands on its
+  required checks being green plus **one record from whoever wrote the change**.
+  The two-comment shape, the `dual_coverage` citation and the reviewer wait are
+  not demanded between rows. What keeps the requirement is the release path:
+  `tools/release_independence.py` refuses to publish unless the exact full SHA
+  being published carries an approving record that declares an independent
+  review, and the same question is asked again of every published release by
+  the audit workflow - so a release made around the publish job, from the
+  interface or by a tag, shows up as a failure instead of as a gap.
+  The declaration rules themselves are unchanged and still tested: a
+  declaration that cites nothing, that names another head, or that names the
+  author of the branch is refused with its reason.
 
 - A `dual_coverage` block with `same_person: true` must cite the extra review it
   rests on (`rests_on`), and is still never counted as two.
