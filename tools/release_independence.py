@@ -1,10 +1,15 @@
 # -*- coding: utf-8 -*-
 """A release is not cut without an independent record on the SHA it is cut from.
 
-Main's decision of 01:23 on 28 December, and the shape he asked for: the
-condition is not a flag and not a list of files. It is asked at the moment it
-matters - when a release is published - about the exact full SHA being
-published, not the head before it and not a trial merge.
+Aasem's policy of 28 December, and the shape he asked for: the condition is not
+a flag and not a list of files. It is asked at the moment it matters - when a
+release is published - about the exact full SHA being published, not the head
+before it and not a trial merge.
+
+The decision of 01:23 on 28 December moved this requirement off the merge gate
+and onto this path. **That move was cancelled on 28 December**: the gate demands
+the record again, on the head being merged, and this path stays on top of it as
+a second check rather than as a replacement for it.
 
 Two ways in, because a check in one workflow can be walked around by publishing
 a release from the GitHub interface or by pushing a tag that never runs the
