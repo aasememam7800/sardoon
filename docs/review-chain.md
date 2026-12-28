@@ -488,6 +488,19 @@ for the digits as a prefix treats `runs/9990` as `runs/999` and hides a running
 shard. The question lives in `tools/gate_wait.py` and is answered on a real
 payload in the tests, not by searching the workflow's text for a word.
 
+**A rule in the gate carries its proof.** A test that exists is not evidence
+that the rule it names is guarded: on #669 the unnamed-author half shipped with
+ten green cases that never touched it, and the reviewer inverted the rule on the
+merged head with every test still green. `tools/rule_coverage.json` therefore
+carries one entry per rule - the file, the branch it decides, a marker that has
+to be present in that file, the change that removes the rule, and the test that
+has to redden when it is applied. `tools/rule_coverage.py --check` refuses a
+stale entry, a mutation that changes nothing, and a test path that names nothing;
+`--run` applies each mutation, runs that one test, and reports a rule whose test
+stayed green as not a rule. The `static` job runs both. A manual entry is allowed
+only with a written reason and a visible test. The runner has an entry of its own,
+so a change that stops it refusing is itself refused.
+
 A required context has to be a name a job really reports. The shard contexts are
 written as `tests (shard 1 of 4)` because that is what the workflow's matrix
 publishes; the template in the workflow is `tests (shard ${{ matrix.shard }} of
