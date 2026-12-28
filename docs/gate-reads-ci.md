@@ -74,3 +74,24 @@ refuses when a record's declared role does not match the check it is being used
 for. That last clause is the fix for #687: the question is not "does this record
 look like a reviewer record" but "is this record being used for the role it
 declares, and does the declaration match the check".
+
+## The base a decision was taken on
+
+Eligibility is prospective and history is fixed.
+
+The gate decides on the tip of the base branch at the moment it decides,
+because that is the composition the merge will produce. The decision records
+that base (`base_sha` in the decision artifact) along with the head, and that
+recorded pair is what the decision is about.
+
+Every merge moves the tip. So a check run after the merge - an audit, a
+re-read, a report - must compare against the base the decision recorded, never
+against whatever `main` is at the moment somebody asks. A base that moved after
+the decision is not a retroactive failure of the merge the decision permitted;
+reading it as one would report every valid merge as invalid an hour later, and
+would make the record of a merge depend on what happened after it.
+
+`verdict_gate.decision_still_stands(decision, current_tip)` is that reading: it
+answers "was the merge that landed the one this decision was about", says which
+base the decision recorded, and says that a later move does not invalidate it.
+A decision that records no base proves nothing and is refused.

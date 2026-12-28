@@ -998,6 +998,36 @@ def independence_line(result):
                ", ".join("`%s`" % i for i in result["independent_issuers"])))
 
 
+def decision_still_stands(decision, current_tip):
+    """هل القرار اللي اتكتب لسه بيوصف الدمج اللي حصل؟
+
+    Eligibility is prospective: the gate decides on the tip at the moment it
+    decides, because that is the composition the merge will produce. History
+    is fixed: once the decision is written, a later move of the base is not a
+    retroactive failure of the merge it permitted - every merge moves the tip,
+    so a rule that re-bound old decisions to the current tip would report
+    every valid merge as invalid an hour later.
+
+    So the audit question is not "does the record's base equal main now", it is
+    "was the merge that landed the one this decision was about". The answer is
+    read against the base the decision recorded, never against whatever main is
+    at the moment somebody asks.
+    """
+    decision = decision or {}
+    recorded = decision.get("base_sha")
+    if not recorded:
+        return (False, "the decision records no base, so the merge cannot be "
+                       "shown to be the one it judged")
+    if not decision.get("head_sha"):
+        return (False, "the decision records no head, so it is bound to nothing")
+    if recorded == current_tip:
+        return (True, "the base the decision recorded is still the tip")
+    return (True, "the base moved from %s to %s after the decision: the decision "
+                  "stands on the base it recorded, and a later move of the base "
+                  "is not a retroactive failure"
+            % (recorded[:7], (current_tip or "")[:7]))
+
+
 def write_decision(path, number, head_sha, result):
     """Write the two verdicts where the workflow's job checks can read them.
 

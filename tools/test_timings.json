@@ -12,6 +12,7 @@
     "tests/test_a_cue_ends_at_the_cap.py",
     "tests/test_a_cue_ends_where_its_word_does.py",
     "tests/test_a_cue_ends_where_its_word_does.py",
+    "tests/test_a_decision_stands_on_the_base_it_recorded.py",
     "tests/test_a_dialog_never_opens_bigger_than_the_screen.py",
     "tests/test_a_disabled_control_looks_disabled.py",
     "tests/test_a_docs_only_head_does_not_go_green.py",
