@@ -208,6 +208,27 @@ class TheDecisionWaitsForTheChecks(unittest.TestCase):
                         result["layers"]["code"].get("reason"))
 
 
+class TheDeviceCheckIsInTheRequiredSet(unittest.TestCase):
+    """فحص الجهاز الحقيقي بيوقف الدمج زي أي فحص مطلوب تاني.
+
+    القرار اللي بيمنع إن حد يعدّل ده من غير ما ياخد باله: الڤيتو بتاع الفحص
+    ده عايش في المجموعة المطلوبة، مش في طبقة تانية.
+    """
+
+    def test_a_device_check_that_did_not_run_refuses_the_code_layer(self):
+        required = [name for name in verdict_gate.required_contexts()[0]
+                    if name != "Qt tests on the real Windows display"]
+        # with_required=False: الحالة دي بتدّي المجموعة بنفسها. الافتراضي
+        # بيحلّ الفحوص الناقصة بفحوص خضرا، فكان هيضيف فحص الجهاز ويخلّي
+        # الحالة تعدّي وهي بتقيس العكس.
+        result = decide([check(name, "completed", "success") for name in required],
+                        with_required=False)
+        self.assertFalse(result["layers"]["code"]["passed"],
+                         "a head that never ran the Windows-display check passed")
+        self.assertIn("Qt tests on the real Windows display",
+                      result["layers"]["code"]["reason"])
+
+
 class TheDecisionAndTheRowAgree(unittest.TestCase):
     """الملف الداخلي والصف المنشور ما يقدروش يقولوا حاجتين."""
 

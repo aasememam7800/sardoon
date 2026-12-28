@@ -35,7 +35,6 @@ sys.path.insert(0, os.path.join(ROOT, "tests"))
 import editor_document  # noqa: E402
 import engine  # noqa: E402
 import filestate  # noqa: E402
-import subflow_qt.strings as subflow_qt_strings  # noqa: E402
 
 from test_qt import HAVE_QT  # noqa: E402
 
@@ -256,8 +255,14 @@ class ABlockedLineNeverReachesTheBurn(BlockedLineBase):
         self.assertTrue((out.get("errors") or []),
                         "the stop carries no reason: %r" % (out,))
 
-    def test_every_reason_the_record_can_be_unusable_for_stops_the_burn(self):
-        """الأربعة اللي بيرجّعهم _document_blocked، مش واحد بس."""
+    def test_the_reasons_the_record_can_be_unusable_for_stop_the_burn(self):
+        """اللي بيرجّعه `_document_blocked` فعلًا، مش أربعة بالاسم.
+
+        الحالة دي كانت اسمها «every reason» - وده كان بيدّعي رابع مش ممكن
+        يحصل: `blocked()` بيرجّع فهارس من سطور المستند نفسه، فمستند ما يقدرش
+        يسمّي سطر مش موجود. التلاتة اللي هنا هي اللي بتوصل، والاسم بقى يقول
+        كده بدل ما يوعد برابع.
+        """
         def unreadable(target):
             with open(engine._edoc.sidecar_path(target), "w",
                       encoding="utf-8") as handle:
