@@ -1,0 +1,33 @@
+# -*- mode: yaml ; coding: utf-8 -*-
+# تحقيق مؤقت: تشغيل ملف الاختبار الجديد على ويندوز قبل التجميد.
+# الفرع ده مؤقت، مفيش PR عليه، وبيمسح بعد ما يتسجل.
+name: selector windows probe
+
+on:
+  push:
+    branches: [ probe/selector-windows2 ]
+
+permissions:
+  contents: read
+
+jobs:
+  one-file:
+    name: the selector file on Windows
+    runs-on: windows-latest
+    timeout-minutes: 15
+    steps:
+      - name: Check out the branch
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - name: Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+
+      - name: Run the new file only
+        shell: pwsh
+        run: |
+          python -c "import sys; print(sys.version)"
+          python -m unittest tests.test_the_merge_tree_selector_reads_what_each_run_measured -v
