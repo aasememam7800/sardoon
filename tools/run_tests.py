@@ -393,13 +393,13 @@ def resolve_base(explicit=""):
         raise BaseUnavailable(
             "this checkout has no git commit (git rev-parse HEAD: %s)"
             % head.stderr.decode("utf-8", "replace").strip())
-    head_sha = head.stdout.decode("utf-8", "replace").strip()
+    head_sha = head.stdout.decode("utf-8", "surrogateescape").strip()
 
     def commit_of(rev):
         wanted = _git("rev-parse", "--verify", rev + "^{commit}")
         if wanted.returncode != 0:
             return None
-        found = wanted.stdout.decode("utf-8", "replace").strip()
+        found = wanted.stdout.decode("utf-8", "surrogateescape").strip()
         return found if found and found != head_sha else None
 
     if explicit:
@@ -422,7 +422,7 @@ def resolve_base(explicit=""):
             " and pass --base if the base is a different ref")
     fork = _git("merge-base", "HEAD", "origin/main")
     if fork.returncode == 0:
-        rev = fork.stdout.decode("utf-8", "replace").strip()
+        rev = fork.stdout.decode("utf-8", "surrogateescape").strip()
         if rev and rev != head_sha:
             return rev
     rev = commit_of("HEAD^")

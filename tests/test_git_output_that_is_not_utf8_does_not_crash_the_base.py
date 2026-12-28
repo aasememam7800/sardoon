@@ -88,3 +88,21 @@ def test_a_commit_lookup_with_a_stray_byte_is_not_a_crash():
                      (_is_commit, (0, BAD, b""))])
     value, refusal = _outcome(fake)
     assert value is not None or refusal, (value, refusal)
+
+
+def test_two_different_stray_bytes_do_not_decode_to_the_same_ref():
+    """الفكّ لازم يكون بلا خسارة: بايتين مختلفين ما يبقوش نفس النص.
+
+    `replace` بيحوّل كل بايت مش UTF-8 لنفس الحرف U+FFFD، فقيمتين مختلفتين
+    بيبقوا متساويين - وده اللي يخلي مقارنة زي `found != head_sha` تقول
+    «نفس الحاجة» عن حاجتين مختلفتين. `surrogateescape` بيرجّع البايت زي ما هو،
+    فقيمتين مختلفتين بيفضلوا مختلفين، والقيمة نفسها لو رجعت لـgit بترجع لنفس
+    البايتات.
+    """
+    first = b"\xff4f2c1a9\n"
+    second = b"\xfe4f2c1a9\n"
+    one = first.decode("utf-8", "surrogateescape").strip()
+    two = second.decode("utf-8", "surrogateescape").strip()
+    assert one != two, (one, two)
+    assert one.encode("utf-8", "surrogateescape") == first.strip()
+    assert two.encode("utf-8", "surrogateescape") == second.strip()
