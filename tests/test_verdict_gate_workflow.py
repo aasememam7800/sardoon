@@ -44,8 +44,104 @@ def concurrency_block(text):
     return text.split("\nconcurrency:", 1)[1].split("\njobs:", 1)[0]
 
 
+# `head=` في أول السطر، أو مكتوب في `GITHUB_OUTPUT` كـ`echo "head=..."`. و`suite_head=`
+# مش واحد منهم: `assertIn("head=")` كان بيعدّي عليه.
+WRITES_HEAD = re.compile(r'^\s*(?:echo\s+"?)?head=', re.MULTILINE)
+
+
+def base_step(text):
+    block = job_block(text, "verdict")
+    start = block.index("- name: Resolve the base ref this gate must run from")
+    rest = block[start:]
+    end = rest.find("- name:", 10)
+    return rest[:end if end != -1 else len(rest)]
+
+
+def base_branches(step):
+    """(اسم الفرع، جسمه) لكل فرع في الـcase بتاع خطوة الـbase.
+
+    الجسم بيتعزل لحد الفاصل بتاعه: `;;` لكل فرع، و`esac` للأخير. من غير العزل ده
+    الجزء المشترك بعد `esac` (وفيه `echo "head=$head"`) بيتحسب جزء من الفرع الأخير،
+    فأي فرع أخير بيسيب `head` بيبان كأنه كاتبه - والفرع الأخير هنا هو
+    `pull_request_target`، نفس المسار اللي ظهر فيه العيب الأصلي.
+    """
+    parts = re.split(r"\n\s{12}([a-z_]+|\*)\)\n", step)
+    branches = {}
+    for name, body in zip(parts[1::2], parts[2::2]):
+        cut = re.split(r"\n\s{10,14}(?:;;|esac)\b", body, maxsplit=1)[0]
+        branches[name] = cut
+    return branches
+
+
+class TheWaitsHeadIsResolvedWhereTheWaitRuns(unittest.TestCase):
+    """الصف اللي كشفه المراجع: الهيد كان بيتكتب في فرع push بس.
+
+    الخطوة اللي بتقرا الهيد بتتخطّى على push بنفس الشرط، فكل event تاني كان
+    بياخد قيمة فاضية: "no head was resolved" وخروج في تلات ثواني، والوثيقة
+    بتقول إن البوابة بتستنى. الشجرة اللي رجعت للـbase كانت تفضل خضرا، فالخرم ده
+    محتاج كيس بيمسك الفرع اللي بيسيب الهيد مش مكتوب.
+    """
+
+    def test_every_branch_that_reaches_the_wait_writes_a_head(self):
+        """الإعفاء لكل مسار، مش لكل فرع فيه تخطّي في أي مكان.
+
+        `issue_comment` و`check_suite` فيهم `skip=true` و`exit 0` جوه `if`، وبعدهم
+        بيكمّلوا ويوصلوا للانتظار. إعفاء الفرع كله لأنه فيه تخطّي كان بيسيب شيل
+        `head` من أكتر مسارين استخدامًا أخضر. الفرع بيتعفي بس لما جسمه كله يخرج
+        قبل آخر الخطوة - يعني آخر أمر فيه `exit 0`.
+        """
+        branches = base_branches(base_step(read()))
+        self.assertTrue(branches, "the base step's branches could not be read")
+        for name, body in branches.items():
+            statements = [line.strip() for line in body.splitlines()
+                          if line.strip() and line.strip() != ";;"]
+            ends_by_leaving = bool(statements) and statements[-1] == "exit 0"
+            # `assertIn("head=")` بيتقابل بـ`suite_head=`، فالحارس كان بيعدّي على
+            # فرع شيلت منه الـassignment اللي الانتظار بيقراه. السطر نفسه هو
+            # المطلوب: `head=` في أول السطر.
+            writes_head = WRITES_HEAD.search(body) is not None
+            if ends_by_leaving and not writes_head:
+                continue          # المسار كله تخطّي: الانتظار ما بيوصلهوش
+            self.assertTrue(writes_head,
+                            "branch %r can reach the wait without writing a head, "
+                            "so the wait resolves nothing and leaves in three "
+                            "seconds saying so" % name)
+
+    def test_a_branch_with_a_conditional_skip_still_has_to_write_a_head(self):
+        """الفرع اللي بيتخطّى شرطيًا وبيكمّل مش معفي."""
+        branches = base_branches(base_step(read()))
+        for name in ("issue_comment", "check_suite"):
+            body = branches.get(name)
+            self.assertIsNotNone(body, "branch %r is gone from the base step" % name)
+            self.assertIn("skip=true", body)
+            self.assertTrue(WRITES_HEAD.search(body),
+                            "branch %r can skip and then fall through to the wait "
+                            "without a head" % name)
+
+    def test_the_last_branch_is_measured_without_the_shared_part(self):
+        """الفرع الأخير (`*`) جسمه بيقف عند `esac`، مش عند نهاية الخطوة."""
+        branches = base_branches(base_step(read()))
+        last = branches.get("*")
+        self.assertIsNotNone(last, "the default branch is gone from the base step")
+        self.assertNotIn("GITHUB_OUTPUT", last,
+                         "the shared part after esac is counted as part of the last "
+                         "branch, so a last branch that writes no head looks like it "
+                         "does")
+        self.assertTrue(WRITES_HEAD.search(last))
+
+    def test_the_wait_reads_the_head_that_step_writes(self):
+        text = job_block(read(), "verdict")
+        start = text.index("- name: Wait for the head's checks to stop forming")
+        rest = text[start:]
+        end = rest.find("- name:", 10)
+        step = rest[:end if end != -1 else len(rest)]
+        self.assertIn("steps.base.outputs.head", step,
+                      "the wait reads a head from somewhere other than the step "
+                      "that resolves it")
+
+
 class TheReadinessWaitsForTheHeadToStopForming(unittest.TestCase):
-    """صف 123: الـreadiness كانت بتقرر على مجموعة لسه بتتكتب.
+    """الـreadiness كانت بتقرر على مجموعة لسه بتتكتب.
 
     على #676 خلصت 02:16:44 بـ«Timings table matches the run مش موجود» لأن
     Timings لسه ما اشتغلش، وTimings خلص أخضر 02:23:35 ومحدش أعاد القرار.
