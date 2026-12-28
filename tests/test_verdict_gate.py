@@ -648,12 +648,17 @@ class AnUnreadableBlockCannotWaiveTheFailClosedRule(unittest.TestCase):
                       + str(layer.get("uncounted") or ""),
                       "the ignored block was dropped instead of named")
 
-    def test_a_full_sha_in_the_text_is_read_as_the_head(self):
-        self.assert_a_block_about_another_head_decides_nothing(
+    def test_a_sha_outside_the_head_sha_key_is_not_read_as_the_head(self):
+        """Only the `head_sha` key binds a block to a head.
+
+        A bare sha, or a sentence about a head, says nothing the gate can bind:
+        the block is treated as ours and fails closed, which is the safe side.
+        """
+        self.assert_no_text_buys_a_pass(
             "\n# the head under review was %s" % self.OTHER)
 
-    def test_a_sentence_naming_another_head_decides_nothing(self):
-        self.assert_a_block_about_another_head_decides_nothing(
+    def test_a_sentence_about_another_head_does_not_bind_the_block(self):
+        self.assert_no_text_buys_a_pass(
             "\nthis block was written about head %s, not this one" % self.OTHER)
 
     def test_a_line_that_looks_like_a_head_field_decides_nothing(self):

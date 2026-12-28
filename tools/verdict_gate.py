@@ -253,24 +253,27 @@ def layers_in_block(text):
     return seen
 
 
-HEAD_IN_BLOCK = re.compile(r'\b[0-9a-f]{40}\b')
+# The head is read from the `head_sha` key, not from "any sha in the text".
+# A verdict block carries a `head_sha` and a `base_sha`, and reading any sha
+# made a real block look ambiguous: comment 8133030397 on #668 names
+# `b7085f22...` as its head and `405e5b06...` as its base, and a first-match
+# reader called that two heads while a key reader sees one.
+HEAD_SHA_JSON = re.compile(r'"head_sha"\s*:\s*"([0-9a-f]{40})"')
+HEAD_SHA_BARE = re.compile(r'\bhead_sha\s*:\s*([0-9a-f]{40})')
 
 
 def _head_in(text):
-    """The one head an unreadable block names, or "" when that is ambiguous.
+    """The one head an unreadable block declares, or "" when that is ambiguous.
 
-    A verdict is about one head, so the head is read out of the raw text even
-    when the rest of the block cannot be parsed: without it a stale block about
-    a head that no longer exists could hold a fresh one down.
-
-    Ambiguity fails closed. A block naming exactly one head names it; a block
-    naming none, or naming more than one, names none - and a block bound to no
-    head goes into the author check, where our own malformed record still fails
-    the layer. Taking the first sha in the text would let one of ours carry a
-    stale sha above the real one and be filed as "about another head", which is
-    how our own broken record would pass.
+    Read from the `head_sha` key only. `base_sha` and any sha that is not a
+    `head_sha` value are ignored - they say nothing about which head the block
+    is about. Two different `head_sha` values, or none at all, mean the block is
+    bound to no head, and a block bound to no head goes into the author check
+    where our own malformed record still fails the layer: ambiguity fails
+    closed.
     """
-    found = set(HEAD_IN_BLOCK.findall(text or ""))
+    text = text or ""
+    found = set(HEAD_SHA_JSON.findall(text)) | set(HEAD_SHA_BARE.findall(text))
     return found.pop() if len(found) == 1 else ""
 
 
