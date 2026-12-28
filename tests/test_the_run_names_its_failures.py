@@ -21,6 +21,68 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
 RUNNER = ROOT / "tools" / "run_tests.py"
+WORKFLOW = ROOT / ".github" / "workflows" / "windows-qt-tests.yml"
+
+
+def _steps(text):
+    """كل خطوة في الملف، من الـYAML نفسه مش من النص."""
+    import yaml
+    document = yaml.safe_load(text)
+    return [step for job in (document.get("jobs") or {}).values()
+            for step in (job.get("steps") or [])]
+
+
+def upload_step_problem(text):
+    """None لما خطوة الحفظ نفسها تحفظ ملفات الرحلة، وإلا السبب.
+
+    الشرط على العقدة بتاعة الخطوة: `uses` و`if` و`with` بتاعتها. البحث في نص
+    الملف بيقبل `if: always()` من أي خطوة تانية، وده اللي الحدّ اللي قال عليه
+    الراجع الخارجي.
+    """
+    try:
+        steps = _steps(text)
+    except Exception as error:
+        return "the workflow does not parse as YAML: %s" % error
+    uploads = [step for step in steps
+               if str(step.get("uses", "")).startswith("actions/upload-artifact")]
+    if not uploads:
+        return ("no step uploads an artifact, so a failed run's report and timings are "
+                "gone before anyone looks at them")
+    if len(uploads) > 1:
+        return ("%d steps upload an artifact, so the one that keeps the run's report "
+                "cannot be told from the others" % len(uploads))
+    step = uploads[0]
+    if str(step.get("if", "")).strip() != "always()":
+        return ("the upload step runs only when it does not need to: its own if is %r, "
+                "not 'always()'" % (step.get("if"),))
+    carried = str((step.get("with") or {}).get("path", ""))
+    for wanted in ("run-report.json", "run-timings.json"):
+        if wanted not in carried:
+            return ("the upload step's own path does not carry %s: %r"
+                    % (wanted, carried))
+    if str((step.get("with") or {}).get("if-no-files-found", "")) != "warn":
+        return ("the upload step fails or stays quiet when there is nothing to upload, "
+                "so a missing file reads as a missing step")
+    return None
+
+
+def run_step_problem(text):
+    """None لما الخطوة اللي بتشغّل الاختبارات تطلب التقرير والتوقيتات."""
+    try:
+        steps = _steps(text)
+    except Exception as error:
+        return "the workflow does not parse as YAML: %s" % error
+    runners = [step for step in steps
+               if "tools/run_tests.py" in str(step.get("run", ""))]
+    if not runners:
+        return "no step runs tools/run_tests.py, so nothing writes the files to keep"
+    for step in runners:
+        run = str(step.get("run", ""))
+        for flag in ("--report run-report.json", "--timings run-timings.json"):
+            if flag not in run:
+                return ("the step %r runs the tests without %s, so the upload step has "
+                        "nothing to keep from it" % (step.get("name"), flag))
+    return None
 
 BAD = '''import subprocess
 import sys
@@ -179,22 +241,85 @@ class TheRunNamesItsFailures(unittest.TestCase):
                       "printed: %r" % (problems[-900:],))
 
     def test_the_real_display_workflow_keeps_the_run_s_report(self):
-        """الوركفلو كان بيشغّل ومش بيحفظ: خمس وركفلو تانية بتحفظ."""
-        text = io.open(ROOT / ".github" / "workflows" / "windows-qt-tests.yml",
-                       encoding="utf-8").read()
-        self.assertIn("actions/upload-artifact", text,
-                      "the real-display workflow uploads nothing, so a failed run's "
-                      "report is gone before anyone looks at it")
-        self.assertIn("run-report.json", text,
-                      "the workflow uploads something, but not the report the runner "
-                      "writes: it does not pass --report either")
-        self.assertIn("if: always()", text,
-                      "the upload runs only on success, which is the run that does "
-                      "not need it")
-        self.assertIn("--report run-report.json", text,
-                      "the workflow never asks the runner for the report it uploads")
-        self.assertIn("--timings run-timings.json", text,
-                      "the workflow never asks the runner for the timings it uploads")
+        """الوركفلو كان بيشغّل ومش بيحفظ: خمس وركفلو تانية بتحفظ بتاعتها.
+
+        والفحص على خطوة الحفظ نفسها، مش على نص الملف: شرط `always()` على خطوة
+        تانية بيخلّي البحث النصي يعدّي وخطوة الحفظ تكون فقدت شرطها.
+        """
+        text = WORKFLOW.read_text(encoding="utf-8")
+        problem = upload_step_problem(text)
+        self.assertIsNone(problem, problem)
+        problem = run_step_problem(text)
+        self.assertIsNone(problem, problem)
+
+    def test_a_second_always_condition_cannot_stand_in_for_the_upload_step_s(self):
+        """حدّ الراجع الخارجي: المطابقة على النص بيقدر يوفّرها سطر تاني.
+
+        الشرط بيتشال من خطوة الحفظ ويتحط على خطوة تانية، والنص `if: always()`
+        يفضل موجود في الملف - والفحص القديم كان بيعدّي على الحالة دي بالظبط.
+        """
+        import yaml
+        document = yaml.safe_load(WORKFLOW.read_text(encoding="utf-8"))
+        steps = [step for job in document["jobs"].values()
+                 for step in (job.get("steps") or [])]
+        uploads = [step for step in steps
+                   if str(step.get("uses", "")).startswith("actions/upload-artifact")]
+        self.assertEqual(1, len(uploads), "the workflow no longer has exactly one upload step")
+        uploads[0].pop("if", None)
+        for step in steps:
+            if step is not uploads[0]:
+                step["if"] = "always()"
+                break
+        mutated = yaml.safe_dump(document, allow_unicode=True, sort_keys=False)
+        self.assertIn("if: always()", mutated,
+                      "the mutation left no always-condition in the file, so it proves nothing")
+        self.assertIn("actions/upload-artifact", mutated)
+        self.assertIsNotNone(
+            upload_step_problem(mutated),
+            "the upload step lost its own always-condition while another step carried one, "
+            "and the check still passed: a text match is what the reviewer warned about")
+
+    def test_a_report_path_named_elsewhere_cannot_stand_in_for_the_upload_step_s(self):
+        """نفس الحدّ على المسارات: `run-report.json` مكتوب في خطوة التشغيل كمان."""
+        import yaml
+        document = yaml.safe_load(WORKFLOW.read_text(encoding="utf-8"))
+        steps = [step for job in document["jobs"].values()
+                 for step in (job.get("steps") or [])]
+        uploads = [step for step in steps
+                   if str(step.get("uses", "")).startswith("actions/upload-artifact")]
+        uploads[0]["with"]["path"] = "run-timings.json\n"
+        mutated = yaml.safe_dump(document, allow_unicode=True, sort_keys=False)
+        self.assertIn("run-report.json", mutated,
+                      "the string is gone from the whole file, so the mutation does not "
+                      "show a match being satisfied from somewhere else")
+        self.assertIsNotNone(
+            upload_step_problem(mutated),
+            "the upload step stopped carrying the report while the run step still names "
+            "run-report.json, and the check still passed")
+
+    def test_the_run_step_asks_for_the_files_the_upload_step_keeps(self):
+        """الحفظ بلا كتابة: الخطوة اللي بتشغّل لازم تطلب الملفين اللي بتتحفظ."""
+        import yaml
+        document = yaml.safe_load(WORKFLOW.read_text(encoding="utf-8"))
+        steps = [step for job in document["jobs"].values()
+                 for step in (job.get("steps") or [])]
+        for step in steps:
+            run = str(step.get("run", ""))
+            if "tools/run_tests.py" in run:
+                step["run"] = run.replace("--report run-report.json ", "")
+        for step in steps:
+            # النص بيتحط في خطوة تانية كتعليق: البحث على نص الملف بيلاقيه،
+            # والخطوة اللي بتشغّل الاختبارات مش بتطلبه.
+            if "tools/run_tests.py" not in str(step.get("run", "")) and step.get("run"):
+                step["run"] = str(step["run"]) + "\n# --report run-report.json"
+                break
+        mutated = yaml.safe_dump(document, allow_unicode=True, sort_keys=False)
+        self.assertIn("--report run-report.json", mutated,
+                      "the flag is gone from the file, so the mutation proves nothing")
+        self.assertIsNotNone(
+            run_step_problem(mutated),
+            "the run step stopped asking for the report while the upload step still keeps "
+            "it, and the check still passed")
 
 
 if __name__ == "__main__":
