@@ -1,9 +1,13 @@
 # -*- coding: utf-8 -*-
 """A release is not cut without an independent record, and going around is caught.
 
-Main's decision of 01:23 on 28 December, in his shape: the condition is on
-publishing a release, on the exact full SHA being published - not a flag on a
-pull request and not a list of files that guesses what counts as a release.
+Aasem's policy of 28 December, in his shape: the condition is on publishing a
+release, on the exact full SHA being published - not a flag on a pull request
+and not a list of files that guesses what counts as a release.
+
+The decision of 01:23 that put this requirement here instead of on the merge gate
+was cancelled the same day: the gate asks it again, on the head being merged, and
+this check stays on top rather than instead.
 
 The rule is not written here a second time. The release check calls
 `verdict_record.independence_problem`, which is the function the merge gate used
