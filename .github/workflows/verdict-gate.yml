@@ -465,6 +465,22 @@ jobs:
           import os
           with open("verdict-decision.json", encoding="utf-8") as handle:
               decision = json.load(handle)
+          # إشارات الوقت بتحذير بعنوانها، مش كأنها بلوك مش مقروء.
+          timing = decision.get("timing_signals") or []
+          for signal in timing:
+              print("::warning title=Timing signal::%s"
+                    % signal.replace("\n", " "))
+          if timing:
+              with open(os.environ["GITHUB_STEP_SUMMARY"], "a",
+                        encoding="utf-8") as summary:
+                  summary.write("### A record's two times straddle the merge\n\n")
+                  summary.write("The declared time and the publication time of "
+                                "one counted record fall on opposite sides of the "
+                                "merge. The decision stands; this is for a person "
+                                "to read, not an automatic reopen:\n\n")
+                  for signal in timing:
+                      summary.write("- %s\n" % signal)
+                  summary.write("\n")
           notes = decision.get("unreadable") or []
           for note in notes:
               print("::warning::a verdict block on this pull request was not "
