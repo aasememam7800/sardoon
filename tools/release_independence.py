@@ -23,7 +23,22 @@ workflow:
 
 Both print a message that names the SHA and what is missing. "refused" alone
 sends the next person to guess.
+
+The audit knows what it cannot check. A release published before the record
+requirement existed could not have carried a record, so it is listed by tag,
+SHA and date on every run and does not fail the run - and the green line carries
+both counts, because "every release carries a record" over a list that includes
+one unchecked release is a false sentence. The cutoff is RECORD_REQUIRED_FROM,
+and the comment next to it says what establishes it.
+
+The audit also names a third thing as itself: a release cut from a commit that
+no pull request carries. `pull_evidence` reads the comments of the pull requests
+that contain the commit, so with no pull request there is no conversation to
+read and the audit would otherwise report a missing record that was never
+possible. Today that case fails, but it says which case it is.
 """
+import collections
+import datetime
 import json
 import os
 import subprocess
@@ -34,6 +49,17 @@ sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import verdict_record as vr  # noqa: E402
 
 RECORD_MARKER = "<!-- subflow-verdict v1"
+
+# أول لحظة كان ممكن فيها لإصدار إنه يحمل خطاب. الخطاب نفسه - الملف اللي بيكتبه
+# والبوابة اللي بتقراه - دخلوا الشجرة في d2ecd47 يوم 2026-12-19 الساعة 23:49
+# بتوقيت القاهرة (21:49Z). قبل اللحظة دي مفيش خطاب كان ممكن يتكتب أصلًا، فأي
+# إصدار اتنشر قبلها ما بيتحاسبش على خطاب ناقص - بيتسمّى في المخرجات كل مرة،
+# وما بيفشّلش. التاريخ ده مش مختار عشانه مريح: هو تاريخ الكوميت اللي جاب
+# الملف. الإصدار الوحيد المنشور، v4.0.0، اتنشر 2026-12-18 21:05Z، أي قبل
+# الملف بيوم وشوية - فبيتسمّى ومش بيتحاسب. وأي إصدار بعده بيتحاسب عادي.
+RECORD_REQUIRED_FROM = "2026-12-19T21:49:00Z"
+
+Audit = collections.namedtuple("Audit", "problems pre_record")
 
 
 def _blocks(body):
@@ -117,23 +143,82 @@ def verdict(found, sha, author=""):
                                                             "; ".join(problems)))
 
 
-def audit(releases, comments_for, author_for=None):
-    """Every published release that went out without an independent record.
+NO_PULL_REQUEST = ("release independence: the SHA %s is not carried by any pull request, "
+                   "so there is no conversation a record could have been posted to. That is a "
+                   "release cut from a commit nobody opened for review - not the same thing as "
+                   "a record that went missing, and it is named as what it is.")
 
-    `releases` is a list of {"tag": str, "sha": str}; `comments_for(sha)` returns
-    that commit's comments. The audit is deliberately the same question as the
-    publish check: if the two ever disagreed, the one that runs less often would
-    be the one that is wrong.
+
+def _instant(text):
+    """An ISO timestamp as an aware UTC datetime, or None when it cannot be read."""
+    raw = str(text or "").strip()
+    if not raw:
+        return None
+    if raw.endswith("Z"):
+        raw = raw[:-1] + "+00:00"
+    try:
+        moment = datetime.datetime.fromisoformat(raw)
+    except ValueError:
+        return None
+    if moment.tzinfo is None:
+        moment = moment.replace(tzinfo=datetime.timezone.utc)
+    return moment.astimezone(datetime.timezone.utc)
+
+
+def pre_record(release):
+    """True only when the release is provably older than the record requirement.
+
+    A release whose date cannot be read is checked, not excused: the audit may
+    not turn its own blindness into a pass.
+    """
+    published = _instant(release.get("published_at"))
+    cutoff = _instant(RECORD_REQUIRED_FROM)
+    return published is not None and cutoff is not None and published < cutoff
+
+
+def partition(releases, evidence_for, author_for=None):
+    """What fails, and what is older than the requirement.
+
+    `evidence_for(sha)` returns {"comments": [...], "author": str, "pulls": int}.
+    The audit is deliberately the same question as the publish check: if the two
+    ever disagreed, the one that runs less often would be the one that is wrong.
     """
     problems = []
+    listed = []
     for release in releases:
         sha = release.get("sha") or ""
         tag = release.get("tag") or ""
-        author = (author_for(sha) if author_for else "") or ""
-        ok, message = verdict(records(comments_for(sha)), sha, author)
+        if pre_record(release):
+            listed.append({"tag": tag, "sha": sha,
+                           "published_at": release.get("published_at") or ""})
+            continue
+        evidence = evidence_for(sha) or {}
+        author = (evidence.get("author") or (author_for(sha) if author_for else "") or "")
+        if evidence.get("pulls") == 0:
+            problems.append("release %s (%s): %s" % (tag, sha, NO_PULL_REQUEST % sha))
+            continue
+        ok, message = verdict(records(evidence.get("comments") or []), sha, author)
         if not ok:
             problems.append("release %s (%s): %s" % (tag, sha, message))
-    return problems
+    return Audit(problems, listed)
+
+
+def summary(total, result):
+    """The line a green run prints. It carries both counts on purpose.
+
+    A reader who sees "every release carries a record" while one release was
+    listed as unchecked has been told something false, so the checked count and
+    the not-checked count always travel together.
+    """
+    return ("release independence: %d published release(s) checked and carrying an independent "
+            "record; %d listed as pre-record and not checked."
+            % (total - len(result.pre_record), len(result.pre_record)))
+
+
+def audit(releases, comments_for, author_for=None):
+    """Every published release that went out without an independent record."""
+    return partition(releases, lambda sha: {"comments": comments_for(sha)},
+                     author_for).problems
 
 
 # --------------------------------------------------------------------- live
@@ -169,7 +254,7 @@ def pull_evidence(repo, sha):
         if not author:
             author = ((pull.get("user") or {}).get("login") or "")
         out.extend(_api("repos/%s/issues/%d/comments?per_page=100" % (repo, number)) or [])
-    return {"comments": out, "author": author}
+    return {"comments": out, "author": author, "pulls": len(pulls or [])}
 
 
 def published_releases(repo):
@@ -183,7 +268,8 @@ def published_releases(repo):
                 sha = (_api("repos/%s/commits/%s" % (repo, tag)) or {}).get("sha") or ""
             except SystemExit:
                 sha = ""
-        out.append({"tag": tag, "sha": sha or target})
+        out.append({"tag": tag, "sha": sha or target,
+                    "published_at": release.get("published_at") or ""})
     return out
 
 
@@ -206,14 +292,18 @@ def main(argv):
         print("release independence: no --repo given, so nothing could be checked.")
         return 2
     if do_audit:
-        problems = audit(published_releases(repo),
-                         lambda target: comments_on(repo, target),
-                         lambda target: pull_evidence(repo, target)["author"])
-        if problems:
-            for problem in problems:
+        releases = published_releases(repo)
+        result = partition(releases, lambda target: pull_evidence(repo, target))
+        for item in result.pre_record:
+            print("release independence: %s (%s) was published %s, before %s - listed as "
+                  "pre-record and not checked." % (item["tag"], item["sha"],
+                                                   item["published_at"] or "an unreadable time",
+                                                   RECORD_REQUIRED_FROM))
+        if result.problems:
+            for problem in result.problems:
                 print(problem)
             return 1
-        print("release independence: every published release carries an independent record.")
+        print(summary(len(releases), result))
         return 0
     if not sha:
         print("release independence: no --sha given, so nothing could be checked.")
