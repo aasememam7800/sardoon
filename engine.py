@@ -209,43 +209,59 @@ def legacy_data_dirs():
 def move_data_folder():
     """بينقل مجلد بيانات النسخة القديمة مرة واحدة قبل أي قراءة.
 
-    بيرجّع "" لما ما فيش حاجة تتقال: إما مافيش مجلد قديم، أو النقل تم. وبيرجّع
-    (المجلد القديم، المجلد الجديد، السبب) لما النقل ما قدرش يتم - والرسالة دي
-    بتوصل للواجهة، لأن البرنامج اللي بيفتح فاضي من غير كلمة هو نفس العيب اللي
-    الحالة دي بتصلحه.
+    بيرجّع "" لما ما فيش حاجة تتقال: إما مافيش مجلد قديم، أو النقل تم وما فيش
+    مجلد تاني فيه شغل. وغير كده بيرجّع (القديم، الجديد، السبب، المجلدات اللي
+    فضلت مكانها) - والرسالة دي بتوصل للواجهة، لأن البرنامج اللي بيفتح فاضي من
+    غير كلمة هو نفس العيب اللي الحالة دي بتصلحه.
 
     الترتيب مقصود: النداء قبل `load_settings`، عشان أول تشغيل بعد الترقية ما
     يكتبش افتراضات فوق إعدادات الشخص. ولو المجلد الجديد موجود وفاضي بيتشال،
     لأن `os.replace` ما بتستبدلش مجلد بمجلد.
+
+    وكل حاجة هنا ملفوفة، مش نداء واحد منها: مجلد بيختفي بين اللستة والوقت، أو
+    صلاحية بتترفض، أو خطأ مش متوقع - كلها بتنتهي برسالة، مش بعملية بتقع قبل ما
+    النافذة تظهر. البرنامج اللي بيفتح فاضي أهون من برنامج مش بيفتح خالص.
     """
     new = brand.data_dir()
+    old = ""
+    left = []
     try:
         if os.path.isdir(new) and os.listdir(new):
             return ""
-    except OSError:
-        return ""
-    candidates = []
-    for path in legacy_data_dirs():
-        try:
-            if os.listdir(path):
-                candidates.append(path)
-        except OSError:
-            continue
-    if not candidates:
-        return ""
-    # الأحدث تعديلًا هو اللي اشتغل عليه الشخص آخر مرة، والباقي بيفضل مكانه.
-    old = max(candidates, key=lambda path: os.path.getmtime(path))
-    try:
+        candidates = []
+        for path in legacy_data_dirs():
+            try:
+                if os.listdir(path):
+                    candidates.append(path)
+            except OSError:
+                continue
+        if not candidates:
+            return ""
+        # الأحدث تعديلًا هو اللي اشتغل عليه الشخص آخر مرة، والباقي بيفضل مكانه
+        # وبيتقال اسمه: مجلد تاني فيه شغل من غير كلمة معناه رسالة «ضاع مشروعي
+        # التاني» بعد أسبوع. ومجلد بيختفي بين اللستة والوقت بيتشال من الحساب.
+        timed = []
+        for path in candidates:
+            try:
+                timed.append((os.path.getmtime(path), path))
+            except OSError:
+                continue
+        if not timed:
+            return (candidates[0], new, "the old folder could not be read", [])
+        old = max(timed)[1]
+        left = [path for path in candidates if path != old]
         if os.path.isdir(new) and not os.listdir(new):
             os.rmdir(new)
         shutil.move(old, new)
-    except Exception as error:
-        log_exception("data folder: moving %s to %s failed" % (old, new))
-        return (old, new, str(error))
-    if os.path.isdir(new) and os.listdir(new):
+        if not (os.path.isdir(new) and os.listdir(new)):
+            return (old, new, "the move finished and the new folder is empty", left)
         log("data folder: moved %s to %s" % (old, new))
+        if left:
+            return (old, new, "", left)
         return ""
-    return (old, new, "the move finished and the new folder is empty")
+    except Exception as error:
+        log_exception("data folder: the move stopped before it finished")
+        return (old, new, str(error), left)
 
 
 def work_dir():

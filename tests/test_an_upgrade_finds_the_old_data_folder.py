@@ -84,6 +84,52 @@ class TheOldDataFolder(unittest.TestCase):
         self.assertTrue((old / "settings.json").is_file(),
                         "a failed move lost the settings it was trying to move")
 
+    def test_a_folder_that_vanishes_mid_move_does_not_kill_the_launch(self):
+        """مجلد بيختفي بين اللستة والوقت: البرنامج بيفتح، والباقي بيتنقل."""
+        old = self.old_folder("SubFlow")
+        gone = self.root / "SubFlow4"
+        (gone / "models").mkdir(parents=True)
+        real = os.path.getmtime
+
+        def flaky(path, _real=real):
+            if "SubFlow4" in str(path):
+                raise OSError(2, "No such file or directory", str(path))
+            return _real(path)
+
+        with patch("engine.os.path.getmtime", side_effect=flaky):
+            notice = self.engine.move_data_folder()
+        new = Path(self.brand.data_dir())
+        self.assertTrue((new / "settings.json").is_file(),
+                        "a folder that vanished took the launch down before the "
+                        "window existed, and the folder that was still there was "
+                        "not moved")
+        self.assertFalse(old.exists(), "the old folder was moved and left behind too")
+
+    def test_an_unexpected_error_does_not_kill_the_launch(self):
+        """أي استثناء غير متوقع في النقل: البرنامج بيفتح وبقول حصل إيه."""
+        old = self.old_folder()
+        with patch.object(self.engine, "legacy_data_dirs",
+                          side_effect=RuntimeError("boom")):
+            notice = self.engine.move_data_folder()
+        self.assertTrue(notice, "an unexpected error in the move said nothing")
+        self.assertTrue((old / "settings.json").is_file(),
+                        "nothing was moved and the settings were touched anyway")
+
+    def test_a_second_folder_with_work_is_named_not_left_silently(self):
+        """مجلدين فيهم شغل: واحد بيتنقل، والتاني بيتقال اسمه."""
+        first = self.old_folder("SubFlow")
+        second = self.old_folder("Mihbar4")
+        os.utime(str(second / "settings.json"), (4102444800, 4102444800))
+        notice = self.engine.move_data_folder()
+        new = Path(self.brand.data_dir())
+        self.assertTrue((new / "settings.json").is_file(), "nothing was moved")
+        self.assertTrue(notice, "a second folder was left behind and nobody was told")
+        text = " ".join(str(part) for part in notice)
+        left = first if second.exists() is False else second
+        self.assertIn(str(left), text,
+                      "the message does not name the folder that was not moved: %r"
+                      % (text,))
+
     def test_the_window_says_it_at_startup(self):
         """الرسالة بتوصل للواجهة، مش للسجل بس."""
         from PySide6 import QtWidgets
@@ -96,7 +142,7 @@ class TheOldDataFolder(unittest.TestCase):
         window = MainWindow(engine, engine.load_settings())
         self.addCleanup(window._request_quit)
         window.startup_notice = ("C:/old/SubFlow", "C:/new/Sardoon",
-                                 "the folder could not be created")
+                                 "the folder could not be created", [])
         shown = []
         with patch.object(QtWidgets.QMessageBox, "warning",
                           side_effect=lambda *args, **kwargs: shown.append(args)):
@@ -107,6 +153,28 @@ class TheOldDataFolder(unittest.TestCase):
         said = " ".join(str(part) for call in shown for part in call)
         self.assertIn("C:/old/SubFlow", said,
                       "the message the window shows does not name the old folder: %r"
+                      % (said,))
+
+    def test_the_window_says_which_folder_was_left_behind(self):
+        """مجلد تاني فيه شغل: النافذة بتسميه، مش السجل بس."""
+        from PySide6 import QtWidgets
+        import test_qt
+        from subflow_qt.window import MainWindow
+
+        app = QtWidgets.QApplication.instance() or QtWidgets.QApplication([])
+        self.assertIsNotNone(app)
+        engine = test_qt.FakeEngine({})
+        window = MainWindow(engine, engine.load_settings())
+        self.addCleanup(window._request_quit)
+        window.startup_notice = ("C:/old/SubFlow", "C:/new/Sardoon", "",
+                                 ["C:/old/Mihbar4"])
+        shown = []
+        with patch.object(QtWidgets.QMessageBox, "warning",
+                          side_effect=lambda *args, **kwargs: shown.append(args)):
+            window.announce_startup()
+        said = " ".join(str(part) for call in shown for part in call)
+        self.assertIn("Mihbar4", said,
+                      "the window never names the folder that was left behind: %r"
                       % (said,))
 
     def test_the_startup_reads_the_old_folder_before_it_reads_settings(self):
