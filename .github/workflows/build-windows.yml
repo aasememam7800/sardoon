@@ -74,6 +74,16 @@ jobs:
           BASE_SHA: ${{ github.event.pull_request.base.sha || github.event.merge_group.base_sha || '' }}
         run: python tools/ci_scope.py --base "$BASE_SHA" --github-output "$GITHUB_OUTPUT"
 
+      # لما القرار يكون docs_only، الخطوات التقيلة بتتخطى والوظيفة بتخلص بنجاح -
+      # يعني أربع شظايا بتبلّغ success وهي ما شغلتش حاجة. الخطوة دي بتسأل السؤال
+      # تاني قبل ما النجاح ده يتصدق، وبترفض لما أي ملف متغيّر يطلع كود.
+      - name: A documentation-only claim has to be true
+        if: steps.scope.outputs.docs_only == 'true'
+        shell: bash
+        env:
+          BASE_SHA: ${{ github.event.pull_request.base.sha || github.event.merge_group.base_sha || '' }}
+        run: python tools/ci_scope.py --base "$BASE_SHA" --guard
+
       - name: Static release checks
         if: steps.scope.outputs.docs_only != 'true'
         run: python check_release.py
