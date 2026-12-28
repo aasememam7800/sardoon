@@ -1153,6 +1153,15 @@ _TABLE = {
     "data_folder_not_moved": (
         "بياناتك القديمة في المجلد %s، وما قدرناش ننقلها لـ%s (%s). مفيش حاجة اتمسحت: افتح المجلد القديم وانقل ملفاته للمجلد الجديد.",
         "Your work from the previous version is in %s, and it could not be moved to %s (%s). Nothing was deleted: open the old folder and copy its files into the new one."),
+    "data_folder_unknown": (
+        "ما قدرناش نقرا مجلد البيانات القديم (%s). مفيش حاجة اتمسحت، والبرنامج فتح بالمجلدات اللي شايفها.",
+        "The old data folder could not be read (%s). Nothing was deleted, and the program opened with the folders it can see."),
+    "data_folder_left_behind": (
+        "وفي مجلد تاني فيه شغل ما اتنقلش: %s. البرنامج شغال على %s، فلو محتاج اللي فيه انقله بإيدك.",
+        "There is another folder with work in it that was not moved: %s. The program is working in %s, so copy what you need across by hand."),
+    "data_folder_moved_one": (
+        "نقلنا أحدث مجلد بيانات لـ%s، وفي مجلد تاني فيه شغل سيبنا مكانه: %s. انقله بإيدك لو محتاجه.",
+        "The most recently used data folder was moved to %s, and another folder with work was left where it was: %s. Copy it across by hand if you need it."),
 
 }
 
