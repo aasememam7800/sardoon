@@ -83,44 +83,6 @@ def _context(found, sha, author=""):
     }
 
 
-def _cited_ids(record):
-    dual = record.get("dual_coverage") or {}
-    return set(int(digits) for digits in re.findall(r"\d+", str(dual.get("rests_on") or "")))
-
-
-def _chain(found, item, sha, author, depth=0):
-    """The record's own declaration, and then the review it cites, in turn.
-
-    Row 118, measured on the real comments of the head #672 merged: the group
-    path accepted a record that cites a review on the same head, while the
-    cited comment's own declaration cites "review comment PENDING" - a link to
-    nothing. One step of verification checked that the link exists and never
-    that what it points at holds up.
-
-    Two shapes are allowed, and only two: the cited comment is a standalone
-    review that declares no review of its own (the chain ends there), or its
-    own citation resolves in turn. A placeholder is neither.
-    """
-    context = _context(found, sha, author)
-    context["comment_id"] = item["comment_id"]
-    problem = vr.independence_problem(item["record"], context)
-    if problem:
-        return problem
-    if depth >= 2:
-        return None
-    for cited in sorted(_cited_ids(item["record"])):
-        for other in found:
-            if other["comment_id"] != cited:
-                continue
-            if not (other["record"].get("dual_coverage") or {}):
-                continue          # a standalone review: the chain ends here
-            deeper = _chain(found, other, sha, author, depth + 1)
-            if deeper:
-                return ("the review it cites (comment %s) does not stand on its own: %s"
-                        % (cited, deeper))
-    return None
-
-
 def verdict(found, sha, author=""):
     """(ok, message). The message names the SHA and what is missing, always."""
     on_this_sha = [item for item in found if _names_the_sha(item["record"], sha)]
@@ -136,7 +98,9 @@ def verdict(found, sha, author=""):
                        % (sha, len(on_this_sha)))
     problems = []
     for item in approving:
-        problem = _chain(found, item, sha, author)
+        context = _context(found, sha, author)
+        context["comment_id"] = item["comment_id"]
+        problem = vr.independence_problem(item["record"], context)
         if not problem:
             review = item["record"].get("dual_coverage") or {}
             return True, ("release independence: the SHA %s carries an independent "

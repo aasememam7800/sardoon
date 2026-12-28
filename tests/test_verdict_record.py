@@ -425,10 +425,7 @@ class IndependenceTests(unittest.TestCase):
                     "body": "<!-- subflow-verdict v1\n%s\n-->\n\nThe independent "
                             "review.\n\n\u2014 role: independent-reviewer-B, agent: "
                             "agent-01REVIEW, written by his assistant"
-                            % vr.json.dumps(record(dual_coverage={
-                                "same_person": False,
-                                "rests_on": "independent review comment 7",
-                                "reviewer": "reviewer-a", "head_sha": HEAD}))}}))
+                            % vr.json.dumps(record(dual_coverage=None))}}))
         self.assertTrue(result["passed"], result["layers"]["code"].get("reason"))
 
     def test_the_release_check_still_refuses_a_record_with_no_independent_review(self):
@@ -554,10 +551,7 @@ class IndependenceTests(unittest.TestCase):
                     "body": "<!-- subflow-verdict v1\n%s\n-->\n\nThe independent "
                             "review.\n\n\u2014 role: independent-reviewer-B, agent: "
                             "agent-01REVIEW, written by his assistant"
-                            % vr.json.dumps(record(dual_coverage={
-                                "same_person": False,
-                                "rests_on": "independent review comment 7",
-                                "reviewer": "reviewer-a", "head_sha": HEAD}))}}))
+                            % vr.json.dumps(record(dual_coverage=None))}}))
         self.assertTrue(result["passed"], result["layers"]["code"].get("reason"))
 
 

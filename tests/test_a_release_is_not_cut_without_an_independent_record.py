@@ -24,6 +24,7 @@ Three things are held here, and each one is the answer to "how do you know":
 import io
 import json
 import os
+import re
 import sys
 import unittest
 
@@ -190,6 +191,56 @@ class TheWholeSetIsJudgedAndNotOneRecordAtATime(unittest.TestCase):
         ok, message = ri.verdict(ri.records(comments), head, AUTHOR)
         self.assertFalse(ok)
         self.assertIn("cites no comment on this pull request", message)
+
+
+class TheGateChecksTheChainToo(unittest.TestCase):
+    """One rule, asked in both places: the merge gate and the release path.
+
+    Main's decision on #674: the gate verifies the citation in turn, with the
+    same check the release path uses - no second copy. The reference case is
+    record `8135063089`, which rests on a review whose own declaration says
+    "review comment PENDING": the link exists and what it points at does not.
+    """
+
+    def real(self):
+        with io.open(os.path.join(ROOT, "tests", "fixtures", "pr672-comments.json"),
+                     encoding="utf-8") as handle:
+            return json.load(handle)
+
+    def gate_context(self, comments, record_id):
+        return {"head_sha": "037ae6f0d3df5fa253c5123dbd138730012e2558",
+                "comment_ids": set(c["id"] for c in comments),
+                "comments_by_id": dict((c["id"], {"body": c["body"],
+                                                  "author": (c.get("user") or {}).get("login", "")})
+                                       for c in comments),
+                "comment_id": record_id,
+                "author": AUTHOR}
+
+    def test_the_gate_refuses_a_record_that_rests_on_a_placeholder(self):
+        comments = self.real()
+        target = [c for c in comments if c["id"] == 8135063089][0]
+        record = json.loads(re.search(r"<!-- subflow-verdict v1\n(.*?)\n-->",
+                                      target["body"], re.S).group(1))
+        problem = ri.vr.independence_problem(record, self.gate_context(comments, 8135063089))
+        self.assertIsNotNone(problem, "the gate accepted a record whose review cites a placeholder")
+        self.assertIn("does not stand on its own", problem)
+        self.assertIn("PENDING", problem)
+
+    def test_the_gate_accepts_a_record_that_rests_on_a_real_review(self):
+        """The same rule, the other way: a standalone review passes."""
+        comments = self.real()
+        context = self.gate_context(comments, 8135063089)
+        standalone = json.loads(re.search(r"<!-- subflow-verdict v1\n(.*?)\n-->",
+                                          comments[1]["body"], re.S).group(1))
+        standalone.pop("dual_coverage", None)
+        context["comments_by_id"][8135059379] = {
+            "body": "<!-- subflow-verdict v1\n%s\n-->\n\nThe review.\n\n%s"
+                    % (ri.json.dumps(standalone), SIGNATURE),
+            "author": "reviewer-a"}
+        record = json.loads(re.search(r"<!-- subflow-verdict v1\n(.*?)\n-->",
+                                      comments[2]["body"], re.S).group(1))
+        self.assertIsNone(ri.vr.independence_problem(record, context),
+                          "a record resting on a standalone review was refused")
 
 
 class TheAuditCatchesAReleaseMadeAroundTheWorkflow(unittest.TestCase):
