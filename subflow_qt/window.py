@@ -1251,6 +1251,10 @@ class MainWindow(QtWidgets.QMainWindow):
         answer = QtWidgets.QMessageBox.question(self, UI_NAME, tr("queue_clear_confirm"))
         if answer != QtWidgets.QMessageBox.Yes:
             return False
+        # نفس الحارس اللي التبديل بيستخدمه، مش نسخة تانية منه: طابور بيتفضّى
+        # وتعديل لسه في المهلة كان بياخد معاه التعديل، والمحرر يفضل فاضي.
+        if not self.lineset.leave_current():
+            return False
         removed = self.batch.clear()
         self.lineset.clear()
         self.workspace.lines.status_message(tr("queue_cleared") % removed)
@@ -1267,10 +1271,16 @@ class MainWindow(QtWidgets.QMainWindow):
     def show_file(self, index):
         if not (0 <= index < len(self.batch.files)):
             return
+        previous = self.batch.index
         self.batch.index = int(index)
         entry = self.batch.files[index]
         self.workspace.queue.select(index)
-        self.workspace.load_file(entry)
+        if not self.workspace.load_file(entry):
+            # الملف ما اتفتحش: تعديل في الملف اللي قبله ما اتكتبش، فالطابور
+            # بيرجع لمكانه بدل ما يقول إن الملف التاني هو المفتوح.
+            self.batch.index = previous
+            self.workspace.queue.select(previous)
+            return
         # ملف لسه بيتفرّغ: سطوره الحيّة هي اللي بتتعرض، مش ملف فارغ
         live = getattr(entry, "live", None)
         if live and not entry.srt:
@@ -2849,7 +2859,11 @@ class MainWindow(QtWidgets.QMainWindow):
     def _synced(self, target, protected=()):
         if not target:
             return
-        self.lineset.load(target)
+        if self.lineset.load(target) is None:
+            # المحرر رفض التبديل لأن تعديل في الملف القديم ما اتكتبش. مسار
+            # الـentry ما بيتغيّرش هنا: الحرق بيقرا lineset.path والتصدير بيقرا
+            # entry.srt، ولو اختلفوا بيحرقوا حاجة وتصدّروا حاجة تانية.
+            return
         # الحرق والتصدير بياخدوا مسار الـ entry، فلازم يتحوّل هو كمان للملف
         # المتزامن، وإلا هما قعدوا على الملف القديم
         entry = self.batch.current()
