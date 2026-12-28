@@ -12,6 +12,7 @@
 import os
 import sys
 import unittest
+from unittest import mock
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 sys.path.insert(0, ROOT)
@@ -57,6 +58,23 @@ class OneThresholdEitherWay(unittest.TestCase):
                       "شكرًا جزيلًا لك يا صديقي العزيز على كل شيء")
         self.assertNotIn("too_short", found,
                          "a line that kept three quarters of its length was blocked: %r" % (found,))
+
+    def test_the_deletion_limit_is_the_constant_and_the_case_catches_it_moving_back(self):
+        """سطر في الفراغ: 0.457 من الطول، 0.46 من الكلمات.
+
+        الحد بيحجبه عند 0.50، وما بيحجبهوش عند 0.45 - وده الفرق اللي الحالة بتقيسه. من
+        غيرها، الثابت يرجع لـ 0.45 وما فيش حاجة تحمرّ.
+        """
+        source = "Thank you very much indeed my dear friend for everything you did today"
+        target = "شكرًا جزيلًا لك يا صديقي العزيزة"
+        self.assertEqual(0.50, qa.DELETION_CHAR_LIMIT,
+                         "the limit is not one number in both directions")
+        self.assertIn("too_short", codes(source, target),
+                      "a line keeping 0.457 of its length is not blocked at 0.50")
+        with mock.patch.object(qa, "DELETION_CHAR_LIMIT", 0.45):
+            self.assertNotIn("too_short", codes(source, target),
+                             "the line is blocked at 0.45 as well, so the case does not "
+                             "measure where the limit is")
 
     def test_the_message_names_which_rule_caught_the_line(self):
         """«سطر محتاج تصليح» لوحدها ما بتقولش إيه؛ العددين لازم يبانوا."""
