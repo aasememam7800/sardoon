@@ -159,7 +159,23 @@ class LineSet(QtCore.QObject):
         self._timer.timeout.connect(self.save)
 
     # ---------- تحميل ----------
+    def _leave_current(self):
+        """True لما الملف المفتوح مالوش تعديل ضايع، أو تعديله اتكتب دلوقتي.
+
+        التبديل بيستبدل السطور ويوقف مؤقّت الحفظ، فتعديل جوه المهلة (٧٠٠ مللي)
+        أو تعديل فشل حفظه كان بيختفي من غير رسالة. التبديل بيسأل هنا الأول:
+        اللي ما ينفعش يتكتب بيفضل قدام المستخدم، والرسالة هي اللي المحرر
+        بيعرف يعرضها أصلًا.
+        """
+        if not self.has_unsaved():
+            if self._timer.isActive():
+                self._timer.stop()
+            return True
+        return self.flush()
+
     def load(self, path):
+        if not self._leave_current():
+            return None
         self.live = False
         self.path = str(path or "")
         try:
@@ -187,7 +203,7 @@ class LineSet(QtCore.QObject):
         return self.lines
 
     def clear(self):
-        self.load("")
+        return self.load("")
 
     def show_live(self, cues):
         """سطور التفريغ الجاري: للعرض بس، مفيش مسار ومفيش حفظ تلقائي.
@@ -195,6 +211,8 @@ class LineSet(QtCore.QObject):
         التعديل والتراجع بيتقفلوا هنا: السطر لسه بيتولّد، والكتابة فيه هتتوه
         أول ما الملف الحقيقي يوصل. لما التفريغ يخلص، load(path) بياخد مكانها.
         """
+        if not self._leave_current():
+            return None
         self.path = ""
         self.live = True
         self.lines = [Line(start, end, text) for start, end, text in list(cues or [])]

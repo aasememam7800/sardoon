@@ -1251,6 +1251,10 @@ class MainWindow(QtWidgets.QMainWindow):
         answer = QtWidgets.QMessageBox.question(self, UI_NAME, tr("queue_clear_confirm"))
         if answer != QtWidgets.QMessageBox.Yes:
             return False
+        # نفس الحارس اللي التبديل بيستخدمه: طابور بيتفضّى وتعديل لسه في المهلة
+        # كان بياخد معاه التعديل، والمحرر يفضل فاضي.
+        if self.lineset.has_unsaved() and not self.lineset.flush():
+            return False
         removed = self.batch.clear()
         self.lineset.clear()
         self.workspace.lines.status_message(tr("queue_cleared") % removed)
@@ -1267,10 +1271,16 @@ class MainWindow(QtWidgets.QMainWindow):
     def show_file(self, index):
         if not (0 <= index < len(self.batch.files)):
             return
+        previous = self.batch.index
         self.batch.index = int(index)
         entry = self.batch.files[index]
         self.workspace.queue.select(index)
-        self.workspace.load_file(entry)
+        if not self.workspace.load_file(entry):
+            # الملف ما اتفتحش: تعديل في الملف اللي قبله ما اتكتبش، فالطابور
+            # بيرجع لمكانه بدل ما يقول إن الملف التاني هو المفتوح.
+            self.batch.index = previous
+            self.workspace.queue.select(previous)
+            return
         # ملف لسه بيتفرّغ: سطوره الحيّة هي اللي بتتعرض، مش ملف فارغ
         live = getattr(entry, "live", None)
         if live and not entry.srt:
