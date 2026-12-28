@@ -306,6 +306,7 @@ class TheGateCanReadWhatItOpens(unittest.TestCase):
         ".github/verdict-issuers.txt",
         "tools/verdict_gate.py",
         "tools/verdict_record.py",
+        "tools/test_timings.json",
         "docs/review-chain.md",
     )
     WORKFLOWS = ("verdict-gate.yml", "verdict-gate-rehearsal.yml")

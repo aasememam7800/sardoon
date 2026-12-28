@@ -177,14 +177,30 @@ def test_every_bookkeeping_member_is_read_by_a_check_after_the_merge():
     مش القايمة اللي بتقرر: `tools/check_timings.py` هو اللي بيتقري، فالعضو
     لازم يظهر جواه. عضو جديد من غير فحص بيرجع رفض هنا، مش بعد شهر.
     """
+    import ast as _ast
     import io as _io
-    checker = _io.open(os.path.join(HERE, "tools", "check_timings.py"),
-                       encoding="utf-8").read()
+    source = _io.open(os.path.join(HERE, "tools", "check_timings.py"),
+                      encoding="utf-8").read()
+    tree = _ast.parse(source)
+    # الملف بيتقرا لما يظهر كوسيط لنداء، أو كنص بيتفتح - مش لما اسمه ييجي في
+    # تعليق. الحالة القديمة كانت بتدور على الاسم في النص، فتعليق بيسمّي الملف
+    # كان بيعدّيها.
+    read = set()
+    for node in _ast.walk(tree):
+        if isinstance(node, _ast.Call):
+            for arg in list(node.args) + [kw.value for kw in node.keywords]:
+                if isinstance(arg, _ast.Constant) and isinstance(arg.value, str):
+                    read.add(arg.value)
+        if isinstance(node, _ast.Constant) and isinstance(node.value, str):
+            for member in verdict_gate.BOOKKEEPING:
+                if os.path.basename(member) in node.value:
+                    read.add(node.value)
     for member in verdict_gate.BOOKKEEPING:
-        assert os.path.basename(member) in checker, (
+        name = os.path.basename(member)
+        assert any(name in value for value in read), (
             "%s is exempted from the collision rule and tools/check_timings.py "
-            "never reads it, so the exception is covering a file nothing "
-            "validates after the merge" % member)
+            "never opens or parses it, so the exception is covering a file "
+            "nothing validates after the merge" % member)
 
 
 def test_a_bookkeeping_path_that_is_a_symlink_is_not_exempt():
