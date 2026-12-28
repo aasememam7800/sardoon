@@ -243,6 +243,7 @@ jobs:
             brand.py
             tools/verdict_record.py
             tools/verdict_gate.py
+            tools/test_timings.json
             tools/gate_wait.py
             .github/verdict-issuers.txt
             .github/ruleset-baseline.json
