@@ -11,6 +11,7 @@
 """
 import os
 
+import translation_qa
 from atomic_write import atomic_write
 
 # ويندوز: Notepad القديم بيقرا UTF-8 من غير BOM كأنه ANSI، فالعربي بيطلع رموز
@@ -40,12 +41,29 @@ def read_text(path):
     return raw.decode("utf-8", "replace")
 
 
-def output_path(source, dst, folder=None):
-    """مسار الناتج، ومستحيل يساوي مسار الأصل.
+def _taken(path, source):
+    """المسار مشغول: ملف موجود بالفعل، أو هو نفسه مسار الأصل."""
+    return os.path.exists(path) or os.path.abspath(path) == os.path.abspath(source)
 
-    لو الاسم اللي طلع هو نفس اسم الأصل (ترجمة لملف اسمه بالفعل باللغة دي)،
-    بنحط لاحقة واضحة بدل ما نكتب فوق الأصل.
+
+def _free_name(target, source):
+    """أول اسم فاضي جنب `target`: notes.ar.txt -> notes.ar.2.txt -> .3 ...
+
+    الترجمة التانية لنفس الملف ما بتكتبش فوق الأولى: الناتج السابق شغل
+    المستخدم، وكتابته فوقه من غير سؤال هي نفس العيب اللي في الأصل.
     """
+    if not _taken(target, source):
+        return target
+    stem, extension = os.path.splitext(target)
+    for number in range(2, 1000):
+        candidate = "%s.%d%s" % (stem, number, extension)
+        if not _taken(candidate, source):
+            return candidate
+    raise IOError("مفيش اسم فاضي للناتج جنب %s" % target)
+
+
+def output_path(source, dst, folder=None):
+    """مسار الناتج، ومستحيل يساوي مسار الأصل أو يكتب فوق ناتج موجود."""
     source = str(source or "")
     folder = folder or os.path.dirname(os.path.abspath(source))
     stem, extension = os.path.splitext(os.path.basename(source))
@@ -55,20 +73,35 @@ def output_path(source, dst, folder=None):
         # الاسم طالع باللغة مرتين (notes.ar.txt -> notes.ar.ar.txt) أو هو نفسه
         # مسار الأصل: لاحقة واضحة بدل اسم ملخبط أو كتابة فوق الأصل
         target = os.path.join(folder, "%s.translated.txt" % stem)
-    return target
+    return _free_name(target, source)
 
 
 def _lines_to_translate(lines):
     return [index for index, line in enumerate(lines) if line.strip()]
 
 
-def translate_lines(lines, dst, translate, progress=None, cancel=None, batch=BATCH):
-    """قلب العملية: بيترجم الأسطر اللي فيها كلام في نفس القايمة ويرجّع العدد.
+def check_lines(source_lines, translated_lines, src="", dst=""):
+    """بوابة النسخ على كل سطر: نفس فحص الترجمة العادية، على نص مش توقيتات.
+
+    من غيرها سطر رجع زي ما هو (أو رجع فاضي) كان بيتكتب في الناتج كأنه ترجمة،
+    والمستخدم ما يعرفش إن سطر معيّن ما اتترجمش. التقرير بيرجّع السطور
+    المتعلّمة، واللي بيتعلّم بيفضل بنصه الأصلي في الناتج - ما بنكتبش سطر فاضي
+    مكان كلام.
+    """
+    rows = [(None, None, text) for text in source_lines]
+    target_rows = [(None, None, text) for text in translated_lines]
+    return translation_qa.check_rows(rows, target_rows, src=src, dst=dst)
+
+
+def translate_lines(lines, dst, translate, progress=None, cancel=None, batch=BATCH,
+                    src=""):
+    """قلب العملية: بيترجم الأسطر اللي فيها كلام، ويرجّع (السطور، العدد، التقرير).
 
     مشترك بين الملف النصي والمستند، عشان القواعد (الأسطر الفاضية، الدفعات،
-    خطأ لو الرد أقصر) تبقى واحدة في المكانين.
+    خطأ لو الرد أقصر، وبوابة النسخ) تبقى واحدة في المكانين.
     """
     lines = list(lines)
+    source_lines = list(lines)
     wanted = _lines_to_translate(lines)
     if not wanted:
         raise ValueError("مفيش كلام يترجم")
@@ -86,7 +119,15 @@ def translate_lines(lines, dst, translate, progress=None, cancel=None, batch=BAT
         done += len(chunk)
         if progress is not None:
             progress(done, total)
-    return lines, total
+    report = check_lines(source_lines, lines, src=src, dst=dst)
+    for line in report.get("lines") or []:
+        if line.get("viewer_blocked"):
+            index = int(line.get("index", -1))
+            if 0 <= index < len(lines):
+                # السطر اللي البوابة مسكته بيفضل بنصه الأصلي: سطر فاضي مكان
+                # كلام أو نسخة من الأصل مكتوبة كأنها ترجمة أسوأ من علامة
+                lines[index] = source_lines[index]
+    return lines, total, report
 
 
 def write_lines(target, lines, trailing_newline=True):
@@ -107,10 +148,11 @@ def translate_document(path, src, dst, translate, progress=None, cancel=None,
     """
     import documents
     lines = documents.extract_text(path)
-    translated, count = translate_lines(lines, dst, translate,
-                                        progress=progress, cancel=cancel, batch=batch)
+    translated, count, report = translate_lines(lines, dst, translate,
+                                                progress=progress, cancel=cancel,
+                                                batch=batch, src=src)
     target = output_path(path, dst, folder)
-    return write_lines(target, translated), count
+    return write_lines(target, translated), count, report
 
 
 def translate_text_file(path, src, dst, translate, progress=None, cancel=None,
@@ -123,7 +165,9 @@ def translate_text_file(path, src, dst, translate, progress=None, cancel=None,
     if not path or not os.path.isfile(path):
         raise IOError("مفيش ملف نصي: %s" % path)
     text = read_text(path)
-    translated, count = translate_lines(text.splitlines(), dst, translate,
-                                        progress=progress, cancel=cancel, batch=batch)
+    translated, count, report = translate_lines(text.splitlines(), dst, translate,
+                                                progress=progress, cancel=cancel,
+                                                batch=batch, src=src)
     target = output_path(path, dst, folder)
-    return write_lines(target, translated, trailing_newline=text.endswith("\n")), count
+    return (write_lines(target, translated,
+                        trailing_newline=text.endswith("\n")), count, report)

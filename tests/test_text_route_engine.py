@@ -51,7 +51,7 @@ class TextRouteEngineTests(unittest.TestCase):
 
     def test_a_text_file_runs_on_the_chosen_engine(self):
         seen = self.patch_rows(lambda rows: [[r[0], r[1], "ترجمة " + r[2]] for r in rows])
-        target, count = engine.translate_text_file(self.text, "en", "ar", "hy-mt3",
+        target, count, _report = engine.translate_text_file(self.text, "en", "ar", "hy-mt3",
                                                    None, None)
         self.assertEqual(seen, ["hy-mt3"])
         self.assertEqual(count, 2)
@@ -60,7 +60,7 @@ class TextRouteEngineTests(unittest.TestCase):
 
     def test_a_document_runs_on_the_chosen_engine(self):
         seen = self.patch_rows(lambda rows: [[r[0], r[1], "ترجمة " + r[2]] for r in rows])
-        target, count = engine.translate_document(self.csv, "en", "ar", "deepl",
+        target, count, _report = engine.translate_document(self.csv, "en", "ar", "deepl",
                                                   None, None)
         self.assertEqual(seen, ["deepl"])
         self.assertGreaterEqual(count, 1)
