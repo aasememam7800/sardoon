@@ -434,6 +434,21 @@ It also sets `strict_required_status_checks_policy: true`, so a branch has to be
 up to date with `main`, and `required_approving_review_count: 0`, so the platform
 asks for no approving review.
 
+**The readiness layer waits for the head's checks to stop forming.** A required
+context that has not started yet is not a missing context, and deciding before it
+starts reads as a refusal on a head that is still being written. On #676 the
+readiness check concluded at 02:16:44 naming `Timings table matches the run`,
+which waits for the four shards and had not started; it went green at 02:23:35
+and nothing re-decided the pull request until someone re-ran the gate by hand.
+The gate now polls the head's check runs and decides only when none is still
+running, with a twenty-minute bound, naming what it waited for when the bound is
+reached. The gate's own contexts are excluded from that question: `verdict/code`,
+`verdict/readiness` and the handover job are written by the run that is asking,
+so counting them would keep the wait open for ever and leave the timeout as the
+only branch that ever runs. The question lives in `tools/gate_wait.py` and is
+answered on a real payload in the tests, not by searching the workflow's text for
+a word.
+
 A required context has to be a name a job really reports. The shard contexts are
 written as `tests (shard 1 of 4)` because that is what the workflow's matrix
 publishes; the template in the workflow is `tests (shard ${{ matrix.shard }} of

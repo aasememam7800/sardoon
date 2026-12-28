@@ -41,7 +41,7 @@ jobs:
   # it into the checks a required status check can read.
   verdict:
     runs-on: ubuntu-latest
-    timeout-minutes: 10
+    timeout-minutes: 25
     outputs:
       code: ${{ steps.decide.outputs.code }}
       readiness: ${{ steps.decide.outputs.readiness }}
@@ -85,11 +85,58 @@ jobs:
           sparse-checkout: |
             tools/verdict_record.py
             tools/verdict_gate.py
+            tools/gate_wait.py
             brand.py
             .github/verdict-issuers.txt
             .github/ruleset-baseline.json
             docs/review-chain.md
           sparse-checkout-cone-mode: false
+
+      # صف 123: الـreadiness كانت بتقرر قبل ما مجموعة فحوص الرأس تخلص، فتفشل على
+      # سياق لسه ما اشتغلش (على #676: "Timings table matches the run" مش موجود
+      # لأنه كان لسه مستني الشاردات). البوابة بتستنى دلوقتي لحد ما مفيش فحص شغال.
+      #
+      # الاستثناء اللي بيخلّي ده ممكن: فحوص البوابة نفسها (`verdict/code`،
+      # `verdict/readiness`، `verdict gate (hands the two layers over)`) بتتكتب من
+      # نفس الـrun، فلو اتحسبت في القايمة ما تفضاش أبدًا وفرع المهلة يبقى الفرع
+      # الوحيد. السؤال نفسه في tools/gate_wait.py، وبيتجاب على مدخل حقيقي في
+      # التستات - مش بالتدوير على نص هنا.
+      - name: Wait for the head's checks to stop forming
+        if: steps.base.outputs.skip != 'true' && github.event_name != 'push'
+        id: settle
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          set -euo pipefail
+          head="${{ steps.base.outputs.head }}"
+          if [ -z "$head" ]; then
+            echo "::warning::no head was resolved, so there is nothing to wait for"
+            exit 0
+          fi
+          deadline=$(( $(date +%s) + 1200 ))
+          while :; do
+            json="$(gh api "repos/$GITHUB_REPOSITORY/commits/$head/check-runs?per_page=100" 2>/dev/null || echo '')"
+            if [ -z "$json" ]; then
+              echo "::warning::the checks on $head could not be read, so this run decides on what it has rather than waiting blind"
+              exit 0
+            fi
+            set +e
+            printf '%s' "$json" | python3 tools/gate_wait.py
+            status=$?
+            set -e
+            if [ "$status" -eq 0 ]; then
+              exit 0
+            fi
+            if [ "$status" -eq 2 ]; then
+              echo "::warning::the check runs could not be read as JSON, so this run decides on what it has"
+              exit 0
+            fi
+            if [ "$(date +%s)" -ge "$deadline" ]; then
+              echo "::warning::still forming after 20 minutes, deciding on what has concluded"
+              exit 0
+            fi
+            sleep 30
+          done
 
       - name: Decide the two verdicts
         id: decide
