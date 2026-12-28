@@ -28,6 +28,7 @@ SPAWN_NAMES = {"Popen", "run", "call", "check_output", "check_call"}
 ALLOWED = {
     # المالك نفسه: المكان الوحيد اللي الطفل بيتولد فيه للتطبيق.
     ("childproc.py", "spawn"): (1, "the owner itself: the one place an app child is created"),
+    ("tools/release_independence.py", "_api"): (1, "a gh api read of the comments on a release's pull request, awaited with a 60s timeout; it never starts an app child"),
     # أوامر بتتنفذ وتستنى نتيجتها، ومفيش إلغاء بيمشي عليها وهي شغالة.
     ("bootstrap.py", "run"): (1, "the bootstrap's single command, awaited with its output captured"),
     ("check_release.py", "rule_selftest"): (1, "a release check running one script and waiting for its exit"),
