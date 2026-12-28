@@ -60,6 +60,10 @@ SPACELESS_LANGUAGES = {"ja", "zh", "ko", "th", "lo", "my", "km"}
 SPACELESS_CHAR_LIMIT = 0.20
 CATASTROPHIC_TARGET_LETTERS = 4
 VIEWER_BLOCKING_CODES = frozenset(("untranslated_copy", "too_short", "empty", "wrong_script"))
+# حد الحذف: أكتر من نصف السطر محذوف = محجوب، في كل الاتجاهات. ثابت باسمه
+# لأن الرقم نفسه هو القرار (DECISIONS.md البند 49)، والحالة تثبته بتغييره:
+# سطر في الفراغ 0.45-0.50 محجوب عند 0.50 وماشي عند 0.45.
+DELETION_CHAR_LIMIT = 0.50
 _SPACELESS_CHARS = re.compile(
     "[\u3040-\u30ff\u3400-\u4dbf\u4e00-\u9fff\uac00-\ud7af\u0e00-\u0eff]")
 
@@ -362,7 +366,7 @@ def check_line(source, target, src="", dst="", glossary=None,
         else:
             # نفس الرقم في الاتجاهين: أكتر من نصف السطر محذوف = محجوب. كان 0.45
             # لغير عربي→إنجليزي، فسطر فيه أقل من نصف النص كان بيعدّي.
-            char_limit = 0.50
+            char_limit = DELETION_CHAR_LIMIT
             if char_ratio < char_limit and word_ratio < 0.50:
                 if src_word_count > 30:
                     issues.append(_issue("deletion_review", "warning", detail))
