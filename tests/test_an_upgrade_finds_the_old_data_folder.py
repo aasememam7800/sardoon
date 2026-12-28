@@ -24,6 +24,52 @@ ROOT = Path(__file__).resolve().parent.parent
 MAIN = ROOT / "subflow_qt_main.py"
 
 
+INVERTED_MAIN = """
+def main():
+    settings = engine.load_settings()
+    window = create_window(engine, settings, None)
+    data_notice = engine.move_data_folder()
+    window.announce_startup()
+    return 0
+"""
+
+
+def _main_body(source):
+    """جسم `main` من نص، عشان نفس القارئ ياخد الجسم الحقيقي والجسم المقلوب."""
+    tree = ast.parse(source)
+    for node in tree.body:
+        if isinstance(node, ast.FunctionDef) and node.name == "main":
+            return node.body
+    raise AssertionError("no main() in the source given")
+
+
+def startup_order_problems(body):
+    """مشاكل ترتيب بدء التشغيل في جسم `main`، أو [] لما الترتيب صح."""
+    order = {}
+    for index, statement in enumerate(body):
+        for node in ast.walk(statement):
+            if isinstance(node, ast.Call) and isinstance(node.func, ast.Attribute):
+                order.setdefault(node.func.attr, index)
+            if (isinstance(node, ast.Call) and isinstance(node.func, ast.Name)
+                    and node.func.id == "create_window"):
+                order.setdefault("create_window", index)
+    problems = []
+    for name in ("move_data_folder", "load_settings", "create_window", "announce_startup"):
+        if name not in order:
+            problems.append("main() never calls %s, so the notice has no path to the "
+                            "person" % name)
+    if problems:
+        return problems
+    if order["move_data_folder"] > order["load_settings"]:
+        problems.append("the data folder is moved after settings are read, so the first "
+                        "launch after an upgrade writes defaults over the person's settings")
+    if order["move_data_folder"] > order["create_window"]:
+        problems.append("the window is built before the move, so it cannot carry the notice")
+    if order["create_window"] > order["announce_startup"]:
+        problems.append("the notice is announced before the window that shows it exists")
+    return problems
+
+
 class TheOldDataFolder(unittest.TestCase):
     def setUp(self):
         self._tmp = tempfile.TemporaryDirectory()
@@ -239,30 +285,19 @@ class TheOldDataFolder(unittest.TestCase):
                         "main() builds the window without the notice the move produced")
 
     def test_the_startup_reads_the_old_folder_before_it_reads_settings(self):
-        """النداء قبل قراءة الإعدادات، بترتيب التنفيذ مش بأرقام السطور."""
-        tree = ast.parse(io.open(MAIN, encoding="utf-8").read())
-        main = [node for node in tree.body
-                if isinstance(node, ast.FunctionDef) and node.name == "main"]
-        self.assertTrue(main, "subflow_qt_main.py has no main()")
-        order = {}
-        for index, statement in enumerate(main[0].body):
-            for node in ast.walk(statement):
-                if isinstance(node, ast.Call) and isinstance(node.func, ast.Attribute):
-                    order.setdefault(node.func.attr, index)
-                if (isinstance(node, ast.Call) and isinstance(node.func, ast.Name)
-                        and node.func.id == "create_window"):
-                    order.setdefault("create_window", index)
-        for name in ("move_data_folder", "load_settings", "create_window", "announce_startup"):
-            self.assertIn(name, order,
-                          "main() never calls %s, so the notice has no path to the "
-                          "person" % name)
-        self.assertLess(order["move_data_folder"], order["load_settings"],
-                        "the data folder is moved after settings are read, so the first "
-                        "launch after an upgrade writes defaults over the person's settings")
-        self.assertLess(order["move_data_folder"], order["create_window"],
-                        "the window is built before the move, so it cannot carry the notice")
-        self.assertLess(order["create_window"], order["announce_startup"],
-                        "the notice is announced before the window that shows it exists")
+        """ترتيب التنفيذ في `main`، وبيتقرا من الجسم نفسه مش من أرقام السطور."""
+        body = _main_body(io.open(MAIN, encoding="utf-8").read())
+        self.assertEqual([], startup_order_problems(body))
+
+    def test_the_ordering_check_refuses_a_body_that_inverts_it(self):
+        """نفس القارئ على جسم مقلوب: النداء بيرفض، فالرفض متشاهد مش مُدّعى."""
+        body = _main_body(INVERTED_MAIN)
+        problems = startup_order_problems(body)
+        self.assertTrue(problems,
+                        "the ordering check accepted a body that reads settings "
+                        "before it moves the data folder, so it proves nothing about "
+                        "the real one")
+        self.assertIn("settings", " ".join(problems))
 
 
 if __name__ == "__main__":
