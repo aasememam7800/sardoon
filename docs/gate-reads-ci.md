@@ -4,12 +4,24 @@ The readiness record is a second signature asserting that the checks on a head
 passed. The gate can read that fact itself, on the exact commit it is about to
 merge, so the assertion adds no evidence the gate does not have.
 
-**It is still required today.** The workflow still asks for `verdict/readiness`
-and the gate refuses a head without it, so a head carries three records, not two.
-Removing that layer is a change of its own, the workflow and the gate together,
-and it has not landed. This file states the rule; where the tree does not yet
-implement a sentence, the sentence says so, because the way this can silently go
-wrong is a stale green counted for a head that never ran it.
+**The requirement is gone as of the change that made this true.** The gate no
+longer asks for a `verdict/readiness` record, never selects one as the deciding
+record, and publishes one row. A record that declares the readiness layer stays a
+legal record and is ignored: removing the layer name from the schema would turn
+every existing readiness record into an unreadable block, which is a new red on
+heads the change does not touch.
+
+**The check name stays, as a mirror.** The live ruleset requires the
+`verdict/readiness` context, and a required context that stops existing does not
+remove a requirement - it makes it unsatisfiable, leaving every head red for a
+reason nobody can fix. So the row remains and mirrors the code verdict: green
+when the code verdict is green, red with the code reason when it is red, and with
+no opinion of its own. Renaming or removing it is a change to the required set,
+which is the product owner's decision and not a side effect of this one.
+
+This file states the rule; where the tree does not yet implement a sentence, the
+sentence says so, because the way this can silently go wrong is a stale green
+counted for a head that never ran it.
 
 ## What the gate reads
 
@@ -75,8 +87,8 @@ else.
 
 **That is the intended rule, and the gate does not enforce it yet.** What the
 gate does today: it requires a record that satisfies the independence requirement
-on the code layer, and it requires a readiness record. It does not require an
-author-side record, and it does not read a `role` field at all - the reader it
+on the code layer, and it no longer requires a readiness record. It does not
+require an author-side record, and it does not read a `role` field at all - the reader it
 runs from the base branch refuses a record carrying `role` as an unknown field.
 So on a head that carries this rule, the evaluation still answers "does this
 record look like a reviewer record", not "is this record being used for the role

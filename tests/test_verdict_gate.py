@@ -39,12 +39,19 @@ class DecisionFile(unittest.TestCase):
         with open(path, encoding="utf-8") as handle:
             return json.load(handle)
 
-    def test_each_layer_keeps_its_own_result(self):
-        """الطبقتين مختلفتين: الكود عدّى والجاهزية لأ — والملف لازم يقول كده."""
+    def test_only_the_code_layer_is_published(self):
+        """صف واحد بيتنشر. ريكورد readiness لسه سليم، بس مش بياخد صف.
+
+        قبل التغيير كان الملف بيقول نتيجة الطبقتين. بعد ما الـreadiness بقت
+        مرآة بتحكي حكم الكود، نشر صف ليها في الملف كان بيبقى رأي تاني على نفس
+        الحاجة - والملف ده هو اللي الـworkflow بيقرا منه.
+        """
         decision = self.write(True, False)
         self.assertTrue(decision["layers"]["code"]["passed"])
-        self.assertFalse(decision["layers"]["readiness"]["passed"])
-        self.assertFalse(decision["passed"])
+        self.assertNotIn("readiness", decision["layers"],
+                         "the decision file still publishes a readiness row")
+        self.assertFalse(decision["passed"],
+                         "the top line stopped carrying the blocked verdict")
 
     def test_the_decision_carries_the_checks_it_was_reached_on(self):
         """القرار بيقول على أنهي مجموعة فحوص اتقرر، مش «عدّى» وخلاص.
@@ -70,10 +77,15 @@ class DecisionFile(unittest.TestCase):
             "the decision file does not say which checks it was reached on")
 
     def test_the_check_names_are_the_ones_the_ruleset_requires(self):
-        """الاسم في الملف هو اللي بيتحط في الـruleset، فلازم يكون بالحرف."""
+        """الاسم في الملف هو اللي بيتحط في الـruleset، فلازم يكون بالحرف.
+
+        والاسمين لسه في الـruleset: verdict/readiness بقى مرآة، لكن سياق مطلوب
+        بيختفي بيقفل كل head - فالاسم بيفضل، والصف المنشور من البوابة واحد.
+        """
         decision = self.write(True, True)
         self.assertEqual(decision["layers"]["code"]["check"], "verdict/code")
-        self.assertEqual(decision["layers"]["readiness"]["check"], "verdict/readiness")
+        self.assertEqual({"code": "verdict/code", "readiness": "verdict/readiness"},
+                         verdict_gate.CHECK_NAMES)
 
     def test_the_head_is_carried_so_a_stale_decision_is_visible(self):
         decision = self.write(True, True)
@@ -96,7 +108,8 @@ class DecisionFile(unittest.TestCase):
     def test_the_reasons_survive_the_hand_off(self):
         decision = self.write(False, False)
         self.assertEqual(decision["layers"]["code"]["reason"], "code reason")
-        self.assertEqual(decision["layers"]["readiness"]["reason"], "readiness reason")
+        self.assertNotIn("readiness", decision["layers"],
+                         "a readiness reason was published with the decision")
 
     def test_an_unreadable_block_is_carried_even_when_both_layers_pass(self):
         """بلوك مااتقراش مش حكم، بس مش لا شيء: لازم يظهر في القرار اللي عدّى.
@@ -213,10 +226,14 @@ class FakeApi(object):
                 "user": {"login": "aasememam7800"},
                 "created_at": "2026-12-19T21:00:00Z"}
 
-    # الفحوص بتتقري من الـhead نفسه. الافتراضي هنا «مفيش فحوص» عشان كل تست
-    # في الملف ده بيسأل عن الريكورد مش عن الفحوص؛ اللي بيسأل عن الفحوص عنده
-    # FakeApi بتاعه في tests/test_a_verdict_waits_for_the_checks.py.
-    checks = ()
+    # الفحوص بتتقري من الـhead نفسه. من التغيير اللي شال طبقة الـreadiness،
+    # حكم الكود هو اللي بيحكم على الفحوص كمان - فحالة بتسأل عن الريكورد لازم
+    # تقف على أرضية فحوص خضرا، وإلا بترفض بسبب المجموعة الناقصة مش بسبب
+    # الريكورد اللي بتسأل عنه. الحالات اللي بتسأل عن الفحوص نفسها عنده
+    # FakeApi بتاعها في tests/test_a_verdict_waits_for_the_checks.py.
+    checks = tuple({"name": name, "status": "completed", "conclusion": "success",
+                    "id": index + 1}
+                   for index, name in enumerate(verdict_gate.required_contexts()[0]))
 
     def get(self, path):
         if path.endswith("/git/ref/heads/main"):
@@ -630,24 +647,22 @@ class AUnexpandedRequiredContext(unittest.TestCase):
             api, 173, HEAD, {"aasememam7800"},
             lands=lambda head, tip: (True, ""), required=required)
 
-    def test_a_required_context_that_is_still_a_template_fails_readiness(self):
+    def test_a_required_context_that_is_still_a_template_fails_the_code_verdict(self):
         result = self.decide(["build",
                               "tests (shard ${{ matrix.shard }} of 4)"])
-        self.assertTrue(result["layers"]["code"]["passed"],
-                        result["layers"]["code"].get("reason"))
-        self.assertFalse(result["layers"]["readiness"]["passed"],
+        self.assertFalse(result["layers"]["code"]["passed"],
                          "a required context that is still a matrix template "
                          "passed: no job can ever report it")
         self.assertIn("workflow template that never expanded",
-                      result["layers"]["readiness"]["reason"])
+                      result["layers"]["code"]["reason"])
         self.assertIn("tests (shard ${{ matrix.shard }} of 4)",
-                      result["layers"]["readiness"]["reason"])
+                      result["layers"]["code"]["reason"])
 
     def test_the_same_set_with_the_names_expanded_passes(self):
         result = self.decide(["build", "tests (shard 1 of 4)"],
                              run=("build", "tests (shard 1 of 4)"))
-        self.assertTrue(result["layers"]["readiness"]["passed"],
-                        result["layers"]["readiness"].get("reason"))
+        self.assertTrue(result["layers"]["code"]["passed"],
+                        result["layers"]["code"].get("reason"))
 
 
 class AnUnreadableBlockCannotWaiveTheFailClosedRule(unittest.TestCase):

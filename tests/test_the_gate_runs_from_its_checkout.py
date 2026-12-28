@@ -158,7 +158,9 @@ class TheGateRunsFromItsCheckout(unittest.TestCase):
                         "the gate ran but wrote no decision:\n%s" % output)
         with open(decision, encoding="utf-8") as handle:
             written = json.load(handle)
-        for layer in ("code", "readiness"):
+        # صف واحد بيتنشر. القرار في الملف لسه ممكن يشيل طبقة readiness،
+        # والبوابة مش بتنشرها - والحالة دي بتقيس اللي بيتكتب.
+        for layer in ("code",):
             entry = written["layers"][layer]
             self.assertIsInstance(entry["passed"], bool,
                                   "%s has no verdict" % layer)

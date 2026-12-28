@@ -185,7 +185,15 @@ class ACrashedGateBlocksTheMerge(unittest.TestCase):
                 done = run_script(script, standing="failure")
                 output = done.stdout + done.stderr
                 self.assertNotEqual(0, done.returncode, output)
-                self.assertIn("refusal already stands", output)
+                # كل صف ليه جملته: صف الكود بيقول إن رفض واقف على الـhead،
+                # والمرآة بتقول إن رفض صف الكود هو اللي واقف. كلمتين موجودين
+                # في المخرَج من أي مكان مش دليل - الحالة دي بتقيس الجملة
+                # بتاعة الصف اللي بتشتغل عليه، واحدة واحدة.
+                says = {"verdict-code": "A refusal already stands on this head",
+                        "verdict-readiness": "verdict/code already refused this head"}
+                self.assertIn(says[job], output,
+                              "the %s row no longer says a standing refusal is "
+                              "left in place" % job)
 
     def test_the_crash_row_stays_and_is_not_a_required_name(self):
         for path in WORKFLOWS:

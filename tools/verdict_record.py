@@ -56,6 +56,9 @@ SCHEMA = "subflow.verdict/v1"
 # code verdict answers "is this right", a readiness verdict answers "is this
 # ready to land", and one has been arriving without the other.
 LAYERS = ("code", "readiness")
+# الطبقات اللي الحكم بيتقرر عليها. الاتنين لسه مقروءين ولسه بيتنشروا، لكن
+# الـreadiness مرآة لحكم الكود: بتتنشر منه، وما بتحكمش.
+DECIDING_LAYERS = ("code",)
 
 VERDICTS = ("approve", "reject")
 
@@ -1131,5 +1134,11 @@ def evaluate(candidates, ctx):
     result["same_person_dual"] = declared_same or len(set(issuers)) < 2
     result["independent_reviewers"] = 0 if not issuers else (
         1 if result["same_person_dual"] else len(set(issuers)))
-    result["passed"] = all(result["layers"][layer]["passed"] for layer in LAYERS)
+    # الحكم الكلي بيوافق اللي شرط الدمج بيقراه. طبقة الـreadiness بقت مرآة
+    # بتتنشر من حكم الكود، فلو الحكم الكلي فضل بيوزنها، الملف الداخلي بيقول
+    # «محجوب» والصف اللي الدمج بيعمل عليه بيقول «عدّى» - قرار بيقول عكس نفسه.
+    # الحكم بيتقرر على الطبقة اللي بتحكم، مش على كل طبقة موجودة.
+    result["decided_by"] = list(DECIDING_LAYERS)
+    result["passed"] = all(result["layers"][layer]["passed"]
+                           for layer in DECIDING_LAYERS)
     return result

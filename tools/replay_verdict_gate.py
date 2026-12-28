@@ -55,7 +55,11 @@ def disagreements(decision, published):
     the head carries no run of that name at all.
     """
     found = []
-    for layer in vr.LAYERS:
+    # اللي بيتقارن هو اللي شرط الدمج بيعمل عليه. الطبقة التانية لسه بتتنشر
+    # كمرآة، واختلافها مش خلاف على القرار - والا الـreplay بيبلّغ عن فرق
+    # القرار نفسه مش شايفه.
+    deciding = tuple(getattr(vr, "DECIDING_LAYERS", vr.LAYERS))
+    for layer in deciding:
         name = PUBLISHED_NAMES[layer]
         want = expected(decision, layer)
         got = published.get(name)

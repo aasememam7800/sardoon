@@ -415,7 +415,10 @@ class TheCommentPath(unittest.TestCase):
                                      "line %d writes %r into the job outputs, which is not "
                                      "name=value" % (line, produced))
                 self.assertIn("code=fail", written)
-                self.assertIn("readiness=fail", written)
+                # صف واحد بيتنشر. القرار في الـfixture لسه شايل طبقة readiness،
+                # والخطوة بتتجاهلها - ده اللي الحالة دي بتقيسه.
+                self.assertNotIn("readiness=", written,
+                                 "the step still writes a readiness row")
             elif kind == "echo":
                 value = body.split(">>", 1)[0]
                 self.assertRegex(value.strip(), r"^(echo|printf)\b.*[A-Za-z_][A-Za-z0-9_]*=",
@@ -1095,7 +1098,7 @@ class HowTheStepReadsADecision(unittest.TestCase):
                 written = handle.read()
         return result, written
 
-    def test_a_complete_decision_writes_both_layers_and_one_readable_line(self):
+    def test_a_complete_decision_writes_one_layer_and_one_readable_line(self):
         head, base = "a" * 40, "b" * 40
         result, written = self.run_decide({
             "pull_request": 259, "head_sha": head, "base_sha": base,
@@ -1107,9 +1110,9 @@ class HowTheStepReadsADecision(unittest.TestCase):
         self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
         self.assertEqual(
             written,
-            "code=pass\ncode_reason=the code record is on the head\n"
-            "readiness=fail\nreadiness_reason=no readiness record for this head\n",
-            "the step wrote something other than the two layers and their reasons")
+            "code=pass\ncode_reason=the code record is on the head\n",
+            "the step wrote something other than the code row and its reason; "
+            "the readiness row in the decision is not the gate's to publish")
         self.assertIn("evaluated: PR #259 head %s base %s -> blocked" % (head, base),
                       result.stdout)
 
@@ -1127,8 +1130,7 @@ class HowTheStepReadsADecision(unittest.TestCase):
                       "the log line does not say which fields it could not read")
         self.assertEqual(
             written,
-            "code=fail\ncode_reason=no code record\n"
-            "readiness=fail\nreadiness_reason=no readiness record\n")
+            "code=fail\ncode_reason=no code record\n")
 
 
 if __name__ == "__main__":

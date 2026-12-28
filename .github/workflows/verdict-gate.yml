@@ -109,9 +109,7 @@ jobs:
     timeout-minutes: 25
     outputs:
       code: ${{ steps.decide.outputs.code }}
-      readiness: ${{ steps.decide.outputs.readiness }}
       code_reason: ${{ steps.decide.outputs.code_reason }}
-      readiness_reason: ${{ steps.decide.outputs.readiness_reason }}
       # على push: الـPR اللي ادمج والـhead بتاعه، عشان الطبقتين يقدروا يجيبوا
       # الدليل من الـhead بدل ما يدّعوا إن مفيش حاجة اتحكمت.
       pr: ${{ steps.base.outputs.pr }}
@@ -160,7 +158,7 @@ jobs:
                 echo "skip=true" >> "$GITHUB_OUTPUT"
                 exit 0
               fi
-              if [ -z "$(printf '%s' "$names" | tr '|' '\n' | grep -vE '^(verdict/code|verdict/readiness|verdict gate \(hands the two layers over\))$' || true)" ]; then
+              if [ -z "$(printf '%s' "$names" | tr '|' '\n' | grep -vE '^(verdict/code|verdict gate \(hands the two layers over\))$' || true)" ]; then
                 echo "::notice::this suite carries only the gate's own checks; re-deciding on them would be the gate answering itself"
                 echo "skip=true" >> "$GITHUB_OUTPUT"
                 exit 0
@@ -430,7 +428,7 @@ jobs:
           import json
           with open("verdict-decision.json", encoding="utf-8") as handle:
               decision = json.load(handle)
-          for layer in ("code", "readiness"):
+          for layer in ("code",):
               entry = decision["layers"][layer]
               print("%s=%s" % (layer, "pass" if entry["passed"] else "fail"))
               print("%s_reason=%s" % (layer, entry["reason"].replace("\n", " ")))
@@ -605,6 +603,13 @@ jobs:
           exit 1
 
   verdict-readiness:
+    # الصف ده مرآة، مش طبقة. البوابة ما بتطلبش ريكورد readiness خلاص، وما
+    # بتختاروش كريكورد بيحكم، وما بتنشرش له صف من عندها. الاسم لسه في
+    # الـruleset كفحص مطلوب، وسياق مطلوب مالوش وجود بيقفل كل head للأبد -
+    # فالصف بيفضل، وبيقول اللي الطبقة دي بتقوله: نفس حكم الكود.
+    #
+    # الاسم ده مش بيتغيّر من هنا. تغييره (أو شيله) تغيير في مجموعة الفحوص
+    # المطلوبة، وده قرار صاحب المنتج، مش أثر جانبي للتغيير ده.
     name: verdict/readiness
     needs: verdict
     if: always() && github.event_name != 'issue_comment'
@@ -613,31 +618,31 @@ jobs:
     steps:
       - name: verdict/readiness
         env:
-          RESULT: ${{ needs.verdict.outputs.readiness }}
+          RESULT: ${{ needs.verdict.outputs.code }}
           VERDICT_RESULT: ${{ needs.verdict.result }}
-          REASON: ${{ needs.verdict.outputs.readiness_reason }}
+          REASON: ${{ needs.verdict.outputs.code_reason }}
           EVENT: ${{ github.event_name }}
           HEAD: ${{ needs.verdict.outputs.head || github.event.pull_request.head.sha }}
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
           set -euo pipefail
-          # البوابة ما قررتش: الطبقة دي لازم تسد، مش تعدّي.
+          # البوابة ما قررتش: الصف ده لازم يسد، مش يعدّي.
           #
           # الشرط بقى `always()` لأن الجوب اللي شرطه false بيتسجل skipped،
           # وskipped بيعدّي الفحص المطلوب زي success بالظبط - فالصف اللي كان
           # المفروض يمنع الدمج بقى هو نفسه اللي بيفتحه.
           #
-          # ولو قرار حقيقي واقف على الـhead، الطبقة دي ما بتزحزحهوش: بتعمل
-          # زيه وتقول إنها عملت زيه.
+          # ولو حكم حقيقي واقف على الـhead، الصف ده ما بيزحزحهوش: بيعمل زيه
+          # ويقول إنه عمل زيه.
           if [ "${RESULT:-}" != "pass" ] && [ "${RESULT:-}" != "fail" ]; then
             standing="$(gh api "repos/$GITHUB_REPOSITORY/commits/${HEAD:-HEAD}/check-runs?per_page=100" \
-                        --jq '[.check_runs[] | select(.name == "verdict/readiness") | select(.conclusion == "success" or .conclusion == "failure")] | sort_by(.completed_at) | last | .conclusion // "none"' 2>/dev/null || echo none)"
+                        --jq '[.check_runs[] | select(.name == "verdict/code") | select(.conclusion == "success" or .conclusion == "failure")] | sort_by(.completed_at) | last | .conclusion // "none"' 2>/dev/null || echo none)"
             if [ "$standing" = "success" ]; then
-              echo "::notice title=verdict/readiness::the gate did not decide, but a real decision already stands on this head (success). This row mirrors it and replaces nothing."
+              echo "::notice title=verdict/readiness::the gate did not decide, but verdict/code already stands on this head (success). This row mirrors it and replaces nothing."
               exit 0
             fi
             if [ "$standing" = "failure" ]; then
-              echo "::error::verdict/readiness: the gate did not decide. A refusal already stands on this head and is not replaced by this row - read the earlier verdict/readiness row for its reason."
+              echo "::error::verdict/readiness: the gate did not decide. verdict/code already refused this head and that refusal stands - read the verdict/code row for its reason."
               exit 1
             fi
             echo "::error::verdict/readiness: the gate did not decide (the verdict job ended '${VERDICT_RESULT:-unknown}'). This is the gate being broken, not this pull request being refused: nothing was evaluated, so nothing was refused. Read the verdict job's log for the cause."
@@ -651,21 +656,22 @@ jobs:
               exit 1
             fi
             found="$(gh api "repos/$GITHUB_REPOSITORY/commits/$HEAD/check-runs?per_page=100" \
-                       --jq '[.check_runs[] | select(.name == "verdict/readiness") | .conclusion] | last // "none"')"
+                       --jq '[.check_runs[] | select(.name == "verdict/code") | .conclusion] | last // "none"')"
             if [ "$found" != "success" ]; then
               echo "::error::verdict/readiness: no evidence on main - the verdict on the merged head $HEAD is $found, not a pass; a merge without a passing verdict is a merge nobody's gate judged"
               exit 1
             fi
-            echo "verdict/readiness: pass, carried from the merged head $HEAD"
+            echo "verdict/readiness: pass, mirroring verdict/code on the merged head $HEAD"
             exit 0
           fi
           if [ "${RESULT:-}" = "pass" ]; then
-            echo "::notice title=verdict/readiness counted::verdict/readiness: pass - ${REASON:-the gate produced no decision}"
+            echo "::notice title=verdict/readiness counted::verdict/readiness: pass - mirroring verdict/code: ${REASON:-the gate produced no decision}"
             echo "verdict/readiness: pass"
             exit 0
           fi
-          echo "::error::verdict/readiness did not pass (${RESULT:-no decision from the gate}): ${REASON:-the gate produced no decision}"
+          echo "::error::verdict/readiness did not pass because verdict/code did not pass (${RESULT:-no decision from the gate}): ${REASON:-the gate produced no decision}"
           exit 1
+
 
   # الوقعة مش رفض، واللوحة كانت بتعرضهم بنفس الصف الأحمر.
   #
