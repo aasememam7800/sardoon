@@ -607,6 +607,9 @@ _TABLE = {
     "same_lang": ("اختار لغتين مختلفتين.", "Pick two different languages."),
     "need_model": ("نزّل الموديل الأول.", "Download the model first."),
     "translate_done": ("اتترجم %d سطر.", "%d lines translated."),
+    "export_blocked_blanked": (
+        "%d سطر محجوب اتكتب فاضي في الملف المصدّر، مش بنص المصدر.",
+        "%d blocked line(s) were written blank in the exported file, not in the source text."),
     "translate_blocked_cues": ("%d سطر فضل من غير ترجمة ومحتاج تصليح (متعلّم في المحرر).",
                                "%d line(s) stayed untranslated and need fixing (marked in the editor)."),
     "no_route": ("Argos مفيش طريق من %s لـ%s: اختار محرك تاني (Hy-MT3 لو متثبّت).",
