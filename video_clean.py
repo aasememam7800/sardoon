@@ -578,7 +578,7 @@ def load_settings():
     elif _lang.startswith("ar"):
         saved["ui_language"] = "ar"
     else:
-        saved["ui_language"] = "en"
+        saved["ui_language"] = i18n.DEFAULT_UI_LANGUAGE
     saved["position"] = i18n.migrate_label(saved.get("position"), "Bottom")
     saved["font_color"] = i18n.migrate_label(saved.get("font_color") or saved.get("font_color_label"), "White")
     if saved["font_color"] not in [label for label, _ in COLORS]:

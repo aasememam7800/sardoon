@@ -49,6 +49,12 @@ app = QtWidgets.QApplication.instance() or QtWidgets.QApplication([])
 import i18n
 from subflow_qt import theme
 i18n.load()
+# The card this scenario measures is an Arabic one, and the font the theme
+# picks depends on the language: choosing it after the theme is applied
+# measures the English font against an Arabic name, and the name then fits
+# where it should have been elided. The number belongs to the font, so the
+# language is chosen first.
+i18n.set_language("ar")
 theme.apply(app, True, 100)
 import test_qt
 from subflow_qt.window import MainWindow

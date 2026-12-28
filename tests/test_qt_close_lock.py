@@ -196,13 +196,19 @@ class CloseTest(unittest.TestCase):
     def test_the_language_this_suite_changes_is_put_back(self):
         """اللغة اللي الملف ده بيحطها بترجع زي ما كانت، مش تفضل ورا الجلسة."""
         before = self.i18n.language()
+        # The runner's own cleanups belong to this test and run after it; they
+        # restore whatever language was current when the runner called setUp.
+        # Judging them here would measure the harness, not the suite.
+        outer = list(self._cleanups)
         self.i18n.set_language("ar")
         try:
+            self._cleanups = []
             self.setUp()
             self.doCleanups()
             self.assertEqual(self.i18n.language(), "ar",
                              "the suite left its own language behind for the next file")
         finally:
+            self._cleanups = outer
             self.i18n.set_language(before)
 
     def test_a_close_mid_work_stops_the_worker_and_writes_the_session(self):
