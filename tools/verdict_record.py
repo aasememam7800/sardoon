@@ -924,15 +924,22 @@ def evaluate(candidates, ctx):
         }
         _note_uncounted(result["layers"][layer], layer, refused, chosen, ctx)
 
-    # Independence is not a condition on a merge. Main's decision of 01:23 on
-    # 28 December: an internal row lands on its required checks being green plus
-    # one record from whoever wrote the change. The independent record is a
-    # condition on publishing a release, and it is checked there - in
-    # `tools/release_independence.py`, against the exact SHA being published -
-    # rather than here, where the only thing that could stand in for "is this a
-    # release" is a flag someone can turn off or a list of files that guesses.
-    # `independence_problem` stays in this module because the release check uses
-    # the same rules; nothing in the merge path calls it any more.
+    # Independence is a condition on a merge, on the head being merged. Aasem's
+    # policy of 28 December, which replaces the 01:23 decision: no merge on a
+    # head without a review record on that same full SHA, and a head that moves
+    # drops the record and waits for a new one. The release path keeps its own
+    # check on top of this one (`tools/release_independence.py`), so a release
+    # is refused for the same reason twice over rather than once.
+    code_layer = result["layers"]["code"]
+    if code_layer["passed"] and code_layer["chosen"]:
+        problem = independence_problem(
+            code_layer["chosen"],
+            dict(ctx, comment_id=code_layer["chosen"].get("comment_id")))
+        if problem:
+            code_layer["passed"] = False
+            code_layer["refused_by"] = "no_independent_record"
+            code_layer["reason"] = _with_uncounted(problem, code_layer)
+            result["passed"] = False
 
     # The protocol says code first, then readiness: a readiness verdict answers
     # "is this ready to land", and nothing is ready before the change itself has
