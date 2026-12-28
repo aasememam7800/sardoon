@@ -187,7 +187,7 @@ class TheClaimComesBeforeAnyWork(unittest.TestCase):
 BUILDS_A_WINDOW_WHEN_LOSING = """
 def main():
     if not engine.claim_session():
-        window = create_window(engine, {}, None)
+        window = build(engine, {}, None)
         return 0
     window = create_window(engine, {}, None)
     return 0
@@ -216,6 +216,13 @@ def _main_body(source):
     raise AssertionError("no main() in the source given")
 
 
+# الأشياء اللي النسخة الخسرانة بتعملها فعلًا. القايمة دي مش أسماء نوافذ: أي
+# نداء تاني جوه الفرع - بما فيهم نافذة بتتبني عن طريق مساعد بأي اسم - بيترفض.
+LOSING_COPY_MAY = ("claim_session", "log", "raise_other_window",
+                   "open_in_running_copy", "say", "tr", "warning", "information",
+                   "setWindowIcon", "close", "len", "join", "format")
+
+
 def losing_copy_problems(body):
     """مشاكل فرع «ما خدتش الجلسة» في جسم `main`، أو [] لما الفرع بيرجع فاضي."""
     import ast
@@ -225,14 +232,18 @@ def losing_copy_problems(body):
         test = ast.dump(statement.test)
         if "claim_session" not in test:
             continue
-        built = [node for node in ast.walk(statement)
-                 if isinstance(node, ast.Call)
-                 and ((isinstance(node.func, ast.Attribute)
-                       and node.func.attr in ("create_window", "MainWindow"))
-                      or (isinstance(node.func, ast.Name)
-                          and node.func.id in ("create_window", "MainWindow")))]
-        if built:
-            return ["the copy that lost the session builds a window before it returns"]
+        strangers = []
+        for node in ast.walk(statement):
+            if not isinstance(node, ast.Call):
+                continue
+            called = (node.func.attr if isinstance(node.func, ast.Attribute)
+                      else getattr(node.func, "id", ""))
+            if called and called not in LOSING_COPY_MAY:
+                strangers.append(called)
+        if strangers:
+            return ["the copy that lost the session calls %s, which is not something "
+                    "that copy does; a window built through any helper name lands "
+                    "here" % ", ".join(sorted(set(strangers)))]
         returns = [node for node in statement.body if isinstance(node, ast.Return)]
         if not returns:
             return ["the copy that lost the session does not return before the rest of "
