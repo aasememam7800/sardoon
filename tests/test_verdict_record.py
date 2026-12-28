@@ -374,6 +374,131 @@ class BindingTests(unittest.TestCase):
         self.assertTrue(self.bind(rec)["ok"])
 
 
+def when(text):
+    return datetime.datetime.strptime(text, "%Y-%m-%dT%H:%M:%SZ").replace(
+        tzinfo=datetime.timezone.utc)
+
+
+class TheTwoTimesOfARecord(unittest.TestCase):
+    """Row 119: الوقت المُعلن ووقت النشر، والفرق بينهم في الاتجاهين.
+
+    The declared time is what the record says about itself and the publication
+    time is what the server says. On #673 one record says it was issued at
+    01:33:15Z and reached the pull request at 01:33:20Z while the merge happened
+    at 01:33:19Z; another was published at 01:23:28Z with 01:23:40Z inside it.
+    Neither time is evidence of order on its own.
+    """
+
+    def test_the_decision_names_both_times_not_only_the_declared_one(self):
+        rec = record()
+        comment = {"id": 11, "body": "x", "author": "aasememam7800",
+                   "comment_at": when("2026-12-19T21:21:40Z"), "url": "u"}
+        entry = {"record": vr.validate(dict(rec)), "comment_id": 11,
+                 "author": "aasememam7800", "comment_at": comment["comment_at"],
+                 "url": "u"}
+        # The review the record rests on has to exist on the pull request, or the
+        # gate refuses the record before it ever reaches the times.
+        # A review that stands on its own: a record on this head, signed in the
+        # reviewer's form, citing nothing because it is the review.
+        review_record = {"schema": "subflow.verdict/v1", "pr": 173,
+                         "layer": "code", "verdict": "approve",
+                         "issuer": "aasememam7800",
+                         "issued_at": "2026-12-19T21:00:00Z", "head_sha": HEAD,
+                         "base_sha": BASE, "tested_merge_sha": MERGE,
+                         "scope": "the review", "evidence": ["read it"],
+                         "not_tested": ["the windowed layer"]}
+        review = {"body": "<!-- subflow-verdict v1\n%s\n-->\n\nThe independent "
+                          "review of this head.\n\n\u2014 role: "
+                          "independent-reviewer-B, agent: agent-01REVIEW, "
+                          "written by his assistant" % vr.json.dumps(review_record),
+                  "author": "subflow-review-bot"}
+        ctx = {"pr": 173, "head_sha": HEAD, "base_tip": BASE,
+               "author": "aasememam7800",
+               "comment_ids": {11, 7874499946},
+               "comments_by_id": {11: {"body": "x", "author": "aasememam7800"},
+                                  7874499946: review},
+               "lands": lambda h, t: (True, ""),
+               "merge_parents": {MERGE: [BASE, HEAD]}, "merged_at": None,
+               "issuers": {"aasememam7800"}}
+        result = vr.evaluate([entry], ctx)
+        reason = result["layers"]["code"]["reason"]
+        self.assertIn("declared at", reason)
+        self.assertIn("published at", reason)
+
+    def decision(self, merged_at):
+        rec = record()
+        review_record = {"schema": "subflow.verdict/v1", "pr": 173,
+                         "layer": "code", "verdict": "approve",
+                         "issuer": "aasememam7800",
+                         "issued_at": "2026-12-19T21:00:00Z", "head_sha": HEAD,
+                         "base_sha": BASE, "tested_merge_sha": MERGE,
+                         "scope": "the review", "evidence": ["read it"],
+                         "not_tested": []}
+        review = {"body": "<!-- subflow-verdict v1\n%s\n-->\n\nThe review.\n\n"
+                          "\u2014 role: independent-reviewer-B, agent: "
+                          "agent-01REVIEW, written by his assistant"
+                          % vr.json.dumps(review_record),
+                  "author": "subflow-review-bot"}
+        entry = {"record": vr.validate(dict(rec)), "comment_id": 11,
+                 "author": "aasememam7800",
+                 "comment_at": when("2026-12-19T21:21:40Z"), "url": "u"}
+        ctx = {"pr": 173, "head_sha": HEAD, "base_tip": BASE,
+               "author": "aasememam7800", "comment_ids": {11, 7874499946},
+               "comments_by_id": {11: {"body": "x", "author": "aasememam7800"},
+                                  7874499946: review},
+               "lands": lambda h, t: (True, ""),
+               "merge_parents": {MERGE: [BASE, HEAD]}, "merged_at": merged_at,
+               "issuers": {"aasememam7800"}}
+        return vr.evaluate([entry], ctx)
+
+    def test_the_decision_carries_the_signal_when_the_times_straddle_the_merge(self):
+        """الريكورد اتدفع 21:21:40 ومكتوب جواه 21:21:36، والدمج بينهم."""
+        result = self.decision(when("2026-12-19T21:21:38Z"))
+        signals = result.get("signals") or []
+        self.assertTrue(signals, "a record whose declared and published times "
+                                 "straddle the merge raised nothing")
+        self.assertIn("2026-12-19T21:21:36Z", signals[0])
+        self.assertIn("2026-12-19T21:21:40Z", signals[0])
+        self.assertIn("2026-12-19T21:21:38Z", signals[0])
+
+    def test_no_signal_when_both_times_are_on_one_side_of_the_merge(self):
+        result = self.decision(when("2026-12-19T21:21:30Z"))
+        self.assertEqual([], result.get("signals") or [])
+
+    def test_a_record_issued_before_the_merge_and_published_after_it_signals(self):
+        """Record 8135643557 on #673: 01:33:15Z declared, 01:33:20Z published,
+        01:33:19Z merge."""
+        signal = vr.timing_signal(when("2026-12-28T01:33:15Z"),
+                                  when("2026-12-28T01:33:20Z"),
+                                  when("2026-12-28T01:33:19Z"))
+        self.assertIsNotNone(signal, "a record that straddles the merge passed "
+                                     "without naming both times")
+        self.assertIn("2026-12-28T01:33:15Z", signal)
+        self.assertIn("2026-12-28T01:33:20Z", signal)
+        self.assertIn("2026-12-28T01:33:19Z", signal)
+
+    def test_the_reverse_direction_signals_the_same_way(self):
+        """Record 8135445213: published 01:23:28Z with 01:23:40Z written inside
+        it, and a merge between them."""
+        signal = vr.timing_signal(when("2026-12-28T01:23:40Z"),
+                                  when("2026-12-28T01:23:28Z"),
+                                  when("2026-12-28T01:23:33Z"))
+        self.assertIsNotNone(signal)
+        self.assertIn("written after the merge", signal)
+
+    def test_two_times_on_the_same_side_are_not_a_signal(self):
+        self.assertIsNone(vr.timing_signal(when("2026-12-28T01:20:00Z"),
+                                           when("2026-12-28T01:21:00Z"),
+                                           when("2026-12-28T01:30:00Z")))
+        self.assertIsNone(vr.timing_signal(when("2026-12-28T01:40:00Z"),
+                                           when("2026-12-28T01:41:00Z"),
+                                           when("2026-12-28T01:30:00Z")))
+
+    def test_no_merge_time_means_no_signal(self):
+        self.assertIsNone(vr.timing_signal(when("2026-12-28T01:33:15Z"),
+                                           when("2026-12-28T01:33:20Z"), None))
+
+
 class IndependenceTests(unittest.TestCase):
     """The record's own declaration is what carries independence.
 

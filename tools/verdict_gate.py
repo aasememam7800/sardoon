@@ -633,10 +633,16 @@ def collect(api, number, head_sha, issuers, comments=None, lands=None,
               "author": (comment.get("user") or {}).get("login", "")})
             for comment in comments if comment.get("id")),
         "comment_at": aware(pull.get("created_at")),
+        # وقت الدمج، لو الـPR مدموج: عشان ريكورد بيقول إنه اتكتب قبل الدمج
+        # ووصل بعده (أو العكس) يتقال بالاسم، بالوقتين والدمج - صف 119.
+        "merged_at": aware(pull.get("merged_at")),
         "issuers": issuers,
         "unreadable": unreadable,
     }
     result = vr.evaluate(candidates, ctx)
+    # إشارات الوقت مش رفض: بتتقال لشخص، مش بتعيد فتح الدمج - صف 119.
+    for signal in result.get("signals") or []:
+        problems.append(signal)
     # الحكم بيتقرر على فحوص الـhead نفسها، مش على الريكورد بس: الريكورد بيقول
     # «مين قال» و«على أنهي head»، والفحوص بتقول «الـhead ده عدّى ولا لسه».
     pending, failed, seen = head_checks(api, head_sha)
