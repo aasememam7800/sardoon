@@ -148,30 +148,30 @@ def decide(checks, with_required=True):
 
 class TheDecisionWaitsForTheChecks(unittest.TestCase):
 
-    def test_a_running_shard_holds_the_readiness_layer(self):
+    def test_a_running_shard_holds_the_code_verdict(self):
         result = decide([
             check("tests (shard 1 of 4)", "in_progress"),
             check("static", "completed", "success"),
         ])
-        layer = result["layers"]["readiness"]
+        layer = result["layers"]["code"]
         self.assertFalse(layer["passed"],
-                         "readiness passed while a check was still running")
+                         "the code verdict passed while a check was still running")
         self.assertIn("tests (shard 1 of 4)", layer["reason"],
                       "the reason does not name the check it is waiting for")
 
     def test_a_queued_check_holds_it_too(self):
         result = decide([check("build", "queued")])
-        self.assertFalse(result["layers"]["readiness"]["passed"])
-        self.assertIn("build", result["layers"]["readiness"]["reason"])
+        self.assertFalse(result["layers"]["code"]["passed"])
+        self.assertIn("build", result["layers"]["code"]["reason"])
 
     def test_a_failed_check_holds_it_even_though_the_records_are_valid(self):
         result = decide([
             check("tests (shard 1 of 4)", "completed", "failure"),
             check("static", "completed", "success"),
         ])
-        layer = result["layers"]["readiness"]
+        layer = result["layers"]["code"]
         self.assertFalse(layer["passed"],
-                         "readiness passed on a head whose check had failed")
+                         "the code verdict passed on a head whose check had failed")
         self.assertIn("tests (shard 1 of 4)", layer["reason"])
 
     def test_every_check_concluded_and_green_lets_it_pass(self):
@@ -182,8 +182,8 @@ class TheDecisionWaitsForTheChecks(unittest.TestCase):
             # (شوف test_a_skipped_required_check_is_not_a_pass).
             check("docs references resolve", "completed", "success"),
         ])
-        self.assertTrue(result["layers"]["readiness"]["passed"],
-                        result["layers"]["readiness"].get("reason"))
+        self.assertTrue(result["layers"]["code"]["passed"],
+                        result["layers"]["code"].get("reason"))
 
     def test_the_job_that_decides_is_not_waited_for(self):
         # الحكم بيتحسب جوّه الجوب ده، وفحصه على الـhead لسه in_progress وهو
@@ -193,8 +193,8 @@ class TheDecisionWaitsForTheChecks(unittest.TestCase):
             check("verdict gate (hands the two layers over)", "in_progress"),
             check("static", "completed", "success"),
         ])
-        self.assertTrue(result["layers"]["readiness"]["passed"],
-                        result["layers"]["readiness"].get("reason"))
+        self.assertTrue(result["layers"]["code"]["passed"],
+                        result["layers"]["code"].get("reason"))
 
     def test_the_gates_own_contexts_are_not_waited_for(self):
         # verdict/code وverdict/readiness هما الفحص اللي بيقرا الريكوردات،
@@ -204,8 +204,8 @@ class TheDecisionWaitsForTheChecks(unittest.TestCase):
             check("verdict/readiness", "in_progress"),
             check("static", "completed", "success"),
         ])
-        self.assertTrue(result["layers"]["readiness"]["passed"],
-                        result["layers"]["readiness"].get("reason"))
+        self.assertTrue(result["layers"]["code"]["passed"],
+                        result["layers"]["code"].get("reason"))
 
 
 class TheRequiredSetHasToBeThere(unittest.TestCase):
@@ -219,9 +219,9 @@ class TheRequiredSetHasToBeThere(unittest.TestCase):
     def test_one_unrelated_green_check_is_not_a_required_set(self):
         result = decide([check("something unrelated", "completed", "success")],
                         with_required=False)
-        layer = result["layers"]["readiness"]
+        layer = result["layers"]["code"]
         self.assertFalse(layer["passed"],
-                         "readiness passed on one green check that nothing requires")
+                         "the code verdict passed on one green check that nothing requires")
         self.assertIn("build", layer["reason"],
                       "the refusal does not name a check it expected and did not find")
         self.assertIn("1 check run(s)", layer["reason"],
@@ -229,9 +229,9 @@ class TheRequiredSetHasToBeThere(unittest.TestCase):
 
     def test_a_head_with_no_checks_at_all_cannot_pass(self):
         result = decide([], with_required=False)
-        layer = result["layers"]["readiness"]
+        layer = result["layers"]["code"]
         self.assertFalse(layer["passed"],
-                         "readiness passed on a head nothing ran on")
+                         "the code verdict passed on a head nothing ran on")
         self.assertIn("required checks did not run here", layer["reason"])
 
     def test_the_required_set_is_read_from_the_base_commit(self):
@@ -260,23 +260,23 @@ class TheRequiredSetHasToBeThere(unittest.TestCase):
         بيسأل «فيه فشل؟» والـskipped مش فشل.
         """
         result = decide([check("build", "completed", "skipped")])
-        layer = result["layers"]["readiness"]
+        layer = result["layers"]["code"]
         self.assertFalse(layer["passed"],
-                         "readiness passed on a required check that was skipped")
+                         "the code verdict passed on a required check that was skipped")
         self.assertIn("build", layer["reason"])
         self.assertIn("skipped", layer["reason"])
 
     def test_a_cancelled_required_check_is_not_a_pass(self):
         result = decide([check("build", "completed", "cancelled")])
-        layer = result["layers"]["readiness"]
+        layer = result["layers"]["code"]
         self.assertFalse(layer["passed"],
-                         "readiness passed on a required check that was cancelled")
+                         "the code verdict passed on a required check that was cancelled")
         self.assertIn("build", layer["reason"])
 
     def test_the_full_required_set_green_still_passes(self):
         # الحارس ضد العيب التاني: قاعدة ترفض كل حاجة مش قاعدة.
         result = decide([])
-        layer = result["layers"]["readiness"]
+        layer = result["layers"]["code"]
         self.assertTrue(layer["passed"], layer.get("reason"))
         self.assertEqual(result["required_set"]["count"], 18,
                          "the gate did not say which set it used")
@@ -286,9 +286,9 @@ class TheRequiredSetHasToBeThere(unittest.TestCase):
         verdict_gate.required_contexts = lambda base_sha=None, root=None: (None, None)
         self.addCleanup(setattr, verdict_gate, "required_contexts", original)
         result = decide([], with_required=False)
-        layer = result["layers"]["readiness"]
+        layer = result["layers"]["code"]
         self.assertFalse(layer["passed"],
-                         "readiness passed when the required set could not be read")
+                         "the code verdict passed when the required set could not be read")
         self.assertIn("cannot be read", layer["reason"])
 
 
@@ -409,7 +409,10 @@ class ARecordFromTheFutureCannotOrderTheLayers(unittest.TestCase):
         # التعليق نفسه بيسبق الريكورد، زي ما بيحصل فعلًا.
         body["created_at"] = (just - datetime.timedelta(seconds=30)).strftime(
             "%Y-%m-%dT%H:%M:%SZ")
-        api = FakeApi([body, record("readiness", 2)], [])
+        # الفحوص المطلوبة خضرا: الموضوع هنا هو ترتيب الريكورد، مش الـCI. قبل
+        # التغيير كان السؤال على طبقة الـreadiness؛ النهارده الحكم على الكود،
+        # والفحوص لازم تكون خضرا عشان السؤال يفضل عن الساعة.
+        api = FakeApi([body, record("readiness", 2)], required_green())
         result = verdict_gate.collect(api, 582, HEAD, {"aasememam7800"},
                                       lands=lambda head, tip: (True, ""))
         self.assertTrue(result["layers"]["code"]["passed"],
