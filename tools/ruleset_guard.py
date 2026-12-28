@@ -221,7 +221,7 @@ def evaluate_ruleset(ruleset, expected=EXPECTED_CONTEXTS, require_bypass=True):
         if extra:
             problems.append("required contexts added without this list knowing: %s"
                             % ", ".join(extra))
-        # صف 116: السياق اللي اسمه لسه `${{ ... }}` هو اسم وظيفة قبل ما الـmatrix
+        # السياق اللي اسمه لسه `${{ ... }}` هو اسم وظيفة قبل ما الـmatrix
         # يتوسّع. الـruleset بيطلبه، والوظيفة بتتنشر باسم متوسّع، فمفيش حاجة
         # بالاسم ده أبدًا - والحماية بتقول «مطلوب» والواقع «محدش بينتجه».
         templated = [name for name in actual if name and "${{" in name]

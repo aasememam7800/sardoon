@@ -44,8 +44,55 @@ def concurrency_block(text):
     return text.split("\nconcurrency:", 1)[1].split("\njobs:", 1)[0]
 
 
+def base_step(text):
+    block = job_block(text, "verdict")
+    start = block.index("- name: Resolve the base ref this gate must run from")
+    rest = block[start:]
+    end = rest.find("- name:", 10)
+    return rest[:end if end != -1 else len(rest)]
+
+
+def base_branches(step):
+    """(اسم الفرع، نصه) لكل فرع في الـcase بتاع خطوة الـbase."""
+    parts = re.split(r"\n\s{12}([a-z_]+|\*)\)\n", step)
+    return dict(zip(parts[1::2], parts[2::2]))
+
+
+class TheWaitsHeadIsResolvedWhereTheWaitRuns(unittest.TestCase):
+    """الصف اللي كشفه المراجع: الهيد كان بيتكتب في فرع push بس.
+
+    الخطوة اللي بتقرا الهيد بتتخطّى على push بنفس الشرط، فكل event تاني كان
+    بياخد قيمة فاضية: "no head was resolved" وخروج في تلات ثواني، والوثيقة
+    بتقول إن البوابة بتستنى. الشجرة اللي رجعت للـbase كانت تفضل خضرا، فالخرم ده
+    محتاج كيس بيمسك الفرع اللي بيسيب الهيد مش مكتوب.
+    """
+
+    def test_every_branch_that_reaches_the_wait_writes_a_head(self):
+        branches = base_branches(base_step(read()))
+        self.assertTrue(branches, "the base step's branches could not be read")
+        for name, body in branches.items():
+            skipped = "skip=true" in body and "exit 0" in body
+            if skipped and "head=" not in body:
+                # فرع بيتخطّى: خطوة الانتظار ما بتوصلهوش أصلًا.
+                continue
+            self.assertIn("head=", body,
+                          "branch %r can reach the wait without writing a head, "
+                          "so the wait resolves nothing and leaves in three "
+                          "seconds saying so" % name)
+
+    def test_the_wait_reads_the_head_that_step_writes(self):
+        text = job_block(read(), "verdict")
+        start = text.index("- name: Wait for the head's checks to stop forming")
+        rest = text[start:]
+        end = rest.find("- name:", 10)
+        step = rest[:end if end != -1 else len(rest)]
+        self.assertIn("steps.base.outputs.head", step,
+                      "the wait reads a head from somewhere other than the step "
+                      "that resolves it")
+
+
 class TheReadinessWaitsForTheHeadToStopForming(unittest.TestCase):
-    """صف 123: الـreadiness كانت بتقرر على مجموعة لسه بتتكتب.
+    """الـreadiness كانت بتقرر على مجموعة لسه بتتكتب.
 
     على #676 خلصت 02:16:44 بـ«Timings table matches the run مش موجود» لأن
     Timings لسه ما اشتغلش، وTimings خلص أخضر 02:23:35 ومحدش أعاد القرار.
