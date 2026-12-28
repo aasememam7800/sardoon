@@ -171,49 +171,33 @@ def test_every_bookkeeping_member_has_a_case_of_its_own():
         "test_removals.json is exempted and nothing reads it after a merge")
 
 
-def read_strings(source):
-    """نصوص بتوصل لنداء بيفتح أو بيقرا، مش أي نص فيه الاسم."""
-    import ast as _ast
-    tree = _ast.parse(source)
-    readers = {"open", "Path", "read_text", "read_bytes", "load", "loads", "join"}
-    read = set()
+def test_the_bookkeeping_member_is_opened_when_the_check_runs():
+    """الحالة بتشغّل الفحص وبتشوف الملف اللي اتفتح، مش بتقرا مصدره.
 
-    def strings(node):
-        found = set()
-        for item in _ast.walk(node):
-            if isinstance(item, _ast.Constant) and isinstance(item.value, str):
-                found.add(item.value)
-        return found
+    أي نص في المصدر - تعليق، ثابت، أو join ميت - كان بيعدّي الحالة القديمة.
+    اللي بيعدّي هنا هو إن الفحص بيفتح الملف فعلًا لما بيشتغل.
+    """
+    import builtins
+    import check_timings
 
-    for node in _ast.walk(tree):
-        if not isinstance(node, _ast.Call):
-            continue
-        called = (node.func.attr if isinstance(node.func, _ast.Attribute)
-                  else getattr(node.func, "id", ""))
-        if called not in readers:
-            continue
-        for arg in list(node.args) + [kw.value for kw in node.keywords]:
-            read |= strings(arg)
-    return read
+    opened = []
+    real_open = builtins.open
 
+    def recorder(path, *args, **kwargs):
+        opened.append(str(path))
+        return real_open(path, *args, **kwargs)
 
-def test_every_bookkeeping_member_is_read_by_a_check_after_the_merge():
-    """العضو بيتستاهل الإعفاء لما الملف ده بيتقرا فعلًا، مش لما اسمه يتكتب."""
-    import io as _io
-    read = read_strings(_io.open(os.path.join(HERE, "tools", "check_timings.py"),
-                                 encoding="utf-8").read())
+    builtins.open = recorder
+    try:
+        self_code = check_timings.main(["--print-ceiling"])
+    finally:
+        builtins.open = real_open
+    assert self_code == 0, "the check did not run: exit %r" % (self_code,)
     for member in verdict_gate.BOOKKEEPING:
         name = os.path.basename(member)
-        assert any(name in value for value in read), (
-            "%s is exempted from the collision rule and nothing in "
-            "tools/check_timings.py opens, reads or parses it" % member)
-
-
-def test_a_constant_that_only_names_the_file_is_not_a_read():
-    """ثابت فيه الاسم مش قراية، والحالة لازم ترفضه."""
-    read = read_strings('NOTHING_READS_THIS = "tools/test_timings.json"\n')
-    assert not any("test_timings.json" in value for value in read), (
-        "a constant that merely names the file was counted as a read: %r" % (read,))
+        assert any(path.endswith(name) for path in opened), (
+            "%s is exempted from the collision rule and running the check never "
+            "opened it; what it opened was %r" % (member, opened))
 
 
 def test_a_bookkeeping_path_that_is_a_symlink_is_not_exempt():
