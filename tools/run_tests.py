@@ -395,13 +395,14 @@ def _sha_or_refuse(value, what):
 
     The value comes from a subprocess and goes on to be compared with another
     commit id and then passed to another subprocess. A value that is not forty
-    hexadecimal characters is not a commit id, and it refuses here rather than
-    reaching either.
+    or sixty-four hexadecimal characters is not a commit id, and it refuses
+    here rather than reaching either.
     """
     if not _SHA_SHAPE.match(value or ""):
         raise BaseUnavailable(
-            "the %s is not a forty-character hexadecimal commit id (%r), so "
-            "there is no base to compare against" % (what, (value or "")[:80]))
+            "the %s is not a forty or sixty-four character hexadecimal commit "
+            "id (%r), so there is no base to compare against"
+            % (what, (value or "")[:80]))
     return value
 
 
@@ -427,6 +428,12 @@ def resolve_base(explicit=""):
     A base that is this checkout is refused rather than used: a tree compared
     with itself can only match, and a check that cannot fail is worse than none.
     """
+    if "\x00" in (explicit or ""):
+        # قيمة فيها NUL مش revision: git ما يقبلهاش، وsubprocess بيرمي ValueError
+        # على الوسيط نفسه. الدالة دي بتوعد بنوع رفض واحد، فبترفض هي قبل أي نداء.
+        raise BaseUnavailable(
+            "--base %r has a NUL byte, which no revision can contain; it is "
+            "refused here rather than reaching git" % (explicit or "")[:80])
     head = _git("rev-parse", "--verify", "HEAD")
     if head.returncode != 0:
         raise BaseUnavailable(

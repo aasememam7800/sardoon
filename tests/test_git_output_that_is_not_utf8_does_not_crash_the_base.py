@@ -135,7 +135,7 @@ def test_a_commit_id_that_is_not_forty_hex_refuses_before_comparison():
         try:
             run_tests.resolve_base("")
         except run_tests.BaseUnavailable as refused:
-            assert "forty-character hexadecimal" in str(refused), str(refused)
+            assert "forty or sixty-four character hexadecimal" in str(refused), str(refused)
         else:
             raise AssertionError("a seven-character value was accepted as a commit id")
 
@@ -246,3 +246,20 @@ def test_a_real_ref_beginning_with_a_dash_resolves_end_to_end():
         shutil.rmtree(folder, ignore_errors=True)
 
     assert resolved == first, (resolved, first)
+
+def test_an_internal_call_with_a_nul_is_refused_not_raised():
+    """قيمة فيها NUL من نداء داخلي: رفض من نفس النوع، مش ValueError من subprocess.
+
+    المسار ده مش argv - الـargv بيرفض الشكل قبل كده - لكن الدالة بتوعد بنوع
+    رفض واحد، وsubprocess بيرمي ValueError على أي وسيط فيه NUL. الحالة دي
+    بتتصل بالدالة نفسها، وبنتأكد إن مفيش نداء git حصل أصلًا.
+    """
+    fake = _FakeGit([(_is_head, (0, GOOD, b""))])
+    with fake:
+        try:
+            run_tests.resolve_base("refs/heads/broken\x00name")
+        except run_tests.BaseUnavailable as refused:
+            assert "NUL" in str(refused), str(refused)
+        else:
+            raise AssertionError("a value with a NUL byte reached git")
+    assert fake.calls == [], fake.calls
