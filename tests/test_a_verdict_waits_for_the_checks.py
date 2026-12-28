@@ -74,9 +74,9 @@ def review_comment(comment_id=99):
         "base_sha": BASE, "tested_merge_sha": TRIAL,
         "scope": "the independent review this record rests on",
         "evidence": ["read the change"], "not_tested": ["Windows"],
-        "dual_coverage": {"same_person": False,
-                          "rests_on": "independent review comment 7",
-                          "reviewer": "reviewer-a", "head_sha": HEAD},
+        # The review itself declares no review of its own: a review that cites
+        # something is a link, not a standalone review, and the chain check
+        # follows it. This fixture is the standalone one.
     }
     return {"id": comment_id,
             "body": "<!-- subflow-verdict v1\n%s\n-->\n\nThe independent review of "
