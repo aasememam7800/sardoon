@@ -164,25 +164,66 @@ def unpacked_size(url, folder):
         return sum(item.file_size for item in archive.infolist())
 
 
+def _walk_bytes(root):
+    """(الملفات، المجلدات، st_size، المحجوز) لشجرة مفكوكة."""
+    files = dirs = logical = allocated = 0
+    for folder, names, filenames in os.walk(root):
+        dirs += 1
+        allocated += os.lstat(folder).st_blocks * 512
+        for name in filenames:
+            path = os.path.join(folder, name)
+            if os.path.islink(path) or not os.path.isfile(path):
+                continue
+            st = os.lstat(path)
+            files += 1
+            logical += st.st_size
+            allocated += st.st_blocks * 512
+    return files, dirs, logical, allocated
+
+
 def measure_unpacked(pin):
-    """يسجّل لكل ويل حجمه بعد فك الضغط، والمجموع، في الپين."""
+    """يسجّل لكل ويل حجمه بعد فك الضغط ومكانه على القرص، والمجموع، في الپين.
+
+    الرقم اللي المساحة بتتحسب بيه هو المحجوز (`st_blocks * 512`) مش مجموع
+    أطوال الملفات: نظام الملفات بيدي كل ملف بلوك كامل، وtorch وحده 475,876,287
+    بايت على آلاف الملفات - الفرق بين الرقمين مش هامش، هو مساحة مش موجودة في
+    الحساب المنطقي.
+    """
     folder = tempfile.mkdtemp(prefix="pack-unpacked-")
     try:
-        total = 0
+        files = dirs = logical = allocated = 0
         for entry in pin["wheels"]:
             url = wheel_url(entry)
             if not url:
                 raise SystemExit("no file on PyPI matches %s" % entry["filename"])
-            size = unpacked_size(url, folder)
-            entry["unpacked_bytes"] = size
-            total += size
+            path = os.path.join(folder, os.path.basename(url))
+            if not os.path.exists(path):
+                urllib.request.urlretrieve(url, path)
+            with zipfile.ZipFile(path) as archive:
+                entry["unpacked_bytes"] = sum(i.file_size for i in archive.infolist())
+                target = os.path.join(folder, entry["filename"] + ".d")
+                archive.extractall(target)
+            one_files, one_dirs, one_logical, one_allocated = _walk_bytes(target)
+            entry["allocated_bytes"] = one_allocated
+            files += one_files
+            dirs += one_dirs
+            logical += one_logical
+            allocated += one_allocated
     finally:
         shutil.rmtree(folder, ignore_errors=True)
     pin["unpacked"] = {
-        "wheels_bytes": total,
-        "note": ("Measured by tools/pack_resolution.py --measure-unpacked: the sum of "
-                 "every member's size in each wheel's own index, which is what pip "
-                 "writes to disk. The model is not expanded, so it is not counted "
+        "block_size": os.statvfs(tempfile.gettempdir()).f_frsize,
+        "files": files,
+        "dirs": dirs,
+        "logical_bytes": logical,
+        "allocated_bytes": allocated,
+        "rounding_bytes": allocated - logical,
+        "note": ("Measured by tools/pack_resolution.py --measure-unpacked: every wheel "
+                 "is extracted and walked, and the allocated total is the sum of "
+                 "st_blocks * 512 over files and directories on a filesystem whose "
+                 "block size is recorded here. The logical total is the same tree's "
+                 "st_size, and rounding_bytes is the difference - the space block "
+                 "rounding takes. The model is not expanded, so it is not counted "
                  "here; its bytes are already in the download total."),
     }
     return pin
@@ -252,9 +293,12 @@ def main(argv):
     if "--measure-unpacked" in argv:
         pin = measure_unpacked(load())
         write(pin)
-        print("wrote %s: the wheels unpack to %d bytes = %.2f MB"
-              % (PIN, pin["unpacked"]["wheels_bytes"],
-                 pin["unpacked"]["wheels_bytes"] / 1000000.0))
+        block = pin["unpacked"]
+        print("wrote %s: %d file(s) in %d dir(s) on %d-byte blocks take %d bytes "
+              "allocated = %.2f MB (%d logical, %d of rounding)"
+              % (PIN, block["files"], block["dirs"], block["block_size"],
+                 block["allocated_bytes"], block["allocated_bytes"] / 1000000.0,
+                 block["logical_bytes"], block["rounding_bytes"]))
         return 0
     pin = load()
     if "--total" in argv:
