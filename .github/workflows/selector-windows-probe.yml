@@ -5,7 +5,7 @@ name: selector windows probe
 
 on:
   push:
-    branches: [ probe/selector-windows2 ]
+    branches: [ probe/selector-windows3 ]
 
 permissions:
   contents: read
@@ -30,4 +30,5 @@ jobs:
         shell: pwsh
         run: |
           python -c "import sys; print(sys.version)"
+          bash -lc "command -v gh || true; gh --version || true; echo PATH=$PATH"
           python -m unittest tests.test_the_merge_tree_selector_reads_what_each_run_measured -v
