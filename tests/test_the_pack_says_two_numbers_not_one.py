@@ -73,6 +73,56 @@ class ThePackSaysTwoNumbersNotOne(unittest.TestCase):
             "it downloads, not a round number that reaches the one before it."
             % (musicpack.DOWNLOAD_MB, MEASURED_MB, MEASURED_BYTES))
 
+    def test_the_free_space_is_the_measured_footprint_plus_the_download(self):
+        """المطلوب = التنزيل + اللي اتفك + سماحية مكتوبة، مش رقم مستدير.
+
+        الذروة اللي التجهيز بيوصلها هي التنزيل بيتحفظ على القرص وهو بيتفك،
+        فالرقم لازم يغطي الاتنين. اللي اتفك مقيس من محتوى الويلات نفسها، ومحفوظ
+        في الپين لكل ويل، فلو الحل اتغيّر الرقم بيتحرك معاه.
+        """
+        self.assertIn("unpacked", RESOLUTION,
+                      "the pin carries no unpacked measurement, so the free-space "
+                      "number has nothing behind it")
+        unpacked = RESOLUTION["unpacked"]["wheels_bytes"]
+        self.assertGreater(unpacked, 0, "the unpacked measurement is empty")
+        measured = getattr(musicpack, "UNPACKED_MB", None)
+        self.assertIsNotNone(
+            measured,
+            "the pack's free-space number (%d MB) is not built from the measurement: "
+            "the wheels unpack to %d bytes (%.2f MB) and nothing in the module says so"
+            % (musicpack.NEED_FREE_MB, unpacked, unpacked / 1000000.0))
+        self.assertEqual(
+            measured, int(math.ceil(unpacked / 1000000.0)),
+            "the pack says %d MB unpacked, and the pinned measurement is %d bytes "
+            "(%.2f MB)" % (measured, unpacked, unpacked / 1000000.0))
+        margin = getattr(musicpack, "HEADROOM_MB", None)
+        self.assertIsNotNone(
+            margin,
+            "the requirement has no stated margin, so the difference between the "
+            "measurement and the number is unexplained")
+        self.assertEqual(
+            musicpack.NEED_FREE_MB,
+            musicpack.DOWNLOAD_MB + measured + margin,
+            "the free space on screen is %d MB, and the measurement plus the "
+            "download plus the margin is %d MB - one of them was typed"
+            % (musicpack.NEED_FREE_MB, musicpack.DOWNLOAD_MB + measured + margin))
+        self.assertGreaterEqual(
+            musicpack.NEED_FREE_MB, musicpack.DOWNLOAD_MB + measured,
+            "the requirement is below the peak the install reaches: the downloads "
+            "sit on disk while they are unpacked")
+
+    def test_every_wheel_carries_what_it_weighs_on_disk(self):
+        """القياس لكل ويل، مش مجموع في مكان واحد - عشان الپين يفضل هو الدليل."""
+        missing = [entry["filename"] for entry in RESOLUTION["wheels"]
+                   if not (entry.get("unpacked_bytes") or 0)]
+        self.assertEqual(missing, [],
+                         "these wheels carry no unpacked size, so the total cannot be "
+                         "re-derived from the pin: %s" % (missing,))
+        self.assertEqual(
+            RESOLUTION["unpacked"]["wheels_bytes"],
+            sum(entry["unpacked_bytes"] for entry in RESOLUTION["wheels"]),
+            "the pin's unpacked total is not the sum of its own wheels")
+
     def test_the_interface_names_both_numbers_from_the_constants(self):
         from strings import _TABLE
         text = _TABLE["music_missing"][1] % (musicpack.DOWNLOAD_MB, musicpack.NEED_FREE_MB)

@@ -19,13 +19,19 @@ Usage:
     python3 tools/pack_resolution.py --refresh   # rewrite the pin (network)
     python3 tools/pack_resolution.py --check     # compare pin with live (network)
     python3 tools/pack_resolution.py --total     # sum the pin (offline)
+    python3 tools/pack_resolution.py --measure-unpacked   # what the wheels weigh on
+                                                          # disk (network: it downloads
+                                                          # every wheel and reads its index)
 """
 import io
 import json
 import os
 import re
+import shutil
 import sys
+import tempfile
 import urllib.request
+import zipfile
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 PIN = os.path.join(ROOT, "tools", "pack_resolution.json")
@@ -137,6 +143,67 @@ def total_bytes(pin):
     return sum(entry["bytes"] for entry in pin["wheels"]) + pin["model"]["bytes"]
 
 
+def wheel_url(entry):
+    """The file pip would take for this wheel, as PyPI publishes it."""
+    for found in _meta(entry["name"], entry["version"])["urls"]:
+        if found["filename"] == entry["filename"]:
+            return found["url"]
+    return None
+
+
+def unpacked_size(url, folder):
+    """البايتات اللي الويل بيكتبها على القرص: مجموع مقاسات الفهرس اللي جواه.
+
+    ده الرقم اللي بيحدد المساحة المطلوبة، ومش ممكن يتقري من PyPI: الميتاداتا
+    بتقول حجم الملف المضغوط بس. عشان كده القياس بينزّل الويل ويفتح الفهرس.
+    """
+    path = os.path.join(folder, os.path.basename(url))
+    if not os.path.exists(path):
+        urllib.request.urlretrieve(url, path)
+    with zipfile.ZipFile(path) as archive:
+        return sum(item.file_size for item in archive.infolist())
+
+
+def measure_unpacked(pin):
+    """يسجّل لكل ويل حجمه بعد فك الضغط، والمجموع، في الپين."""
+    folder = tempfile.mkdtemp(prefix="pack-unpacked-")
+    try:
+        total = 0
+        for entry in pin["wheels"]:
+            url = wheel_url(entry)
+            if not url:
+                raise SystemExit("no file on PyPI matches %s" % entry["filename"])
+            size = unpacked_size(url, folder)
+            entry["unpacked_bytes"] = size
+            total += size
+    finally:
+        shutil.rmtree(folder, ignore_errors=True)
+    pin["unpacked"] = {
+        "wheels_bytes": total,
+        "note": ("Measured by tools/pack_resolution.py --measure-unpacked: the sum of "
+                 "every member's size in each wheel's own index, which is what pip "
+                 "writes to disk. The model is not expanded, so it is not counted "
+                 "here; its bytes are already in the download total."),
+    }
+    return pin
+
+
+def carried_unpacked(pin, live):
+    """`--refresh` بيسيب قياس فك الضغط لو الملف نفسه ما اتغيّرش.
+
+    القياس بيتطلب تنزيل كل ويل، فمش بيتعمل مع كل refresh؛ الويل الجديد بيوصل
+    من غير `unpacked_bytes`، والتست بيفشل عليه بدل ما الرقم يبقى قديم في صمت.
+    """
+    known = dict((entry["filename"], entry.get("unpacked_bytes"))
+                 for entry in pin.get("wheels") or [])
+    for entry in live["wheels"]:
+        if known.get(entry["filename"]):
+            entry["unpacked_bytes"] = known[entry["filename"]]
+    if pin.get("unpacked"):
+        live["unpacked"] = pin["unpacked"]
+    return live
+
+
 def load():
     with io.open(PIN, encoding="utf-8") as handle:
         return json.load(handle)
@@ -159,10 +226,15 @@ def compare(pin, live):
     for filename in sorted(set(mine) - set(theirs)):
         problems.append("the pin lists %s, which the tree no longer resolves to"
                         % filename)
+    # اللي `--refresh` بيجيبه من PyPI بس: الاسم والنسخة والحجم والهاش. القياس
+    # اللي بيتاخد من الملف نفسه (`unpacked_bytes`) مش في الرد اللايف، فمقارنته
+    # كانت هتقول إن كل ويل اتغيّر بعد كل refresh.
+    fields = ("name", "version", "filename", "bytes", "sha256")
     for filename in sorted(set(mine) & set(theirs)):
-        if mine[filename] != theirs[filename]:
-            problems.append("%s: pinned %s, live %s"
-                            % (filename, mine[filename], theirs[filename]))
+        pinned = dict((key, mine[filename].get(key)) for key in fields)
+        live_one = dict((key, theirs[filename].get(key)) for key in fields)
+        if pinned != live_one:
+            problems.append("%s: pinned %s, live %s" % (filename, pinned, live_one))
     if total_bytes(live) != total_bytes(pin):
         problems.append("the pin sums to %d bytes and the live resolution to %d"
                         % (total_bytes(pin), total_bytes(live)))
@@ -171,11 +243,18 @@ def compare(pin, live):
 
 def main(argv):
     if "--refresh" in argv:
-        pin = resolve()
+        pin = carried_unpacked(load(), resolve())
         write(pin)
         print("wrote %s: %d wheels + the model, %d bytes = %.2f MB"
               % (PIN, len(pin["wheels"]), total_bytes(pin),
                  total_bytes(pin) / 1000000.0))
+        return 0
+    if "--measure-unpacked" in argv:
+        pin = measure_unpacked(load())
+        write(pin)
+        print("wrote %s: the wheels unpack to %d bytes = %.2f MB"
+              % (PIN, pin["unpacked"]["wheels_bytes"],
+                 pin["unpacked"]["wheels_bytes"] / 1000000.0))
         return 0
     pin = load()
     if "--total" in argv:

@@ -16,203 +16,232 @@
       "version": "4.16.0",
       "filename": "anyio-4.16.0-py3-none-any.whl",
       "bytes": 134521,
-      "sha256": "c66ae634e0b8228396b801741beb3294326d4b6102f7bba4041c0dfb58c29026"
+      "sha256": "c66ae634e0b8228396b801741beb3294326d4b6102f7bba4041c0dfb58c29026",
+      "unpacked_bytes": 553035
     },
     {
       "name": "click",
       "version": "8.5.1",
       "filename": "click-8.5.1-py3-none-any.whl",
       "bytes": 126163,
-      "sha256": "8bb5376d2006950386f8c6427613334a2acadc5f559cb80e638d00b4df957e37"
+      "sha256": "8bb5376d2006950386f8c6427613334a2acadc5f559cb80e638d00b4df957e37",
+      "unpacked_bytes": 449840
     },
     {
       "name": "colorama",
       "version": "0.4.6",
       "filename": "colorama-0.4.6-py2.py3-none-any.whl",
       "bytes": 25335,
-      "sha256": "4f1d9991f5acc0ca119f9d443620b77f9d6b33703e51011c16baf57afb285fc6"
+      "sha256": "4f1d9991f5acc0ca119f9d443620b77f9d6b33703e51011c16baf57afb285fc6",
+      "unpacked_bytes": 77669
     },
     {
       "name": "demucs",
       "version": "4.1.0",
       "filename": "demucs-4.1.0-py3-none-any.whl",
       "bytes": 100567,
-      "sha256": "4916a804702033ce934a6cdfa7e38dde03f7a7a6e85f41d0120eefe9e2966758"
+      "sha256": "4916a804702033ce934a6cdfa7e38dde03f7a7a6e85f41d0120eefe9e2966758",
+      "unpacked_bytes": 297658
     },
     {
       "name": "einops",
       "version": "0.8.2",
       "filename": "einops-0.8.2-py3-none-any.whl",
       "bytes": 65638,
-      "sha256": "54058201ac7087911181bfec4af6091bb59380360f069276601256a76af08193"
+      "sha256": "54058201ac7087911181bfec4af6091bb59380360f069276601256a76af08193",
+      "unpacked_bytes": 232570
     },
     {
       "name": "filelock",
       "version": "4.7.0",
       "filename": "filelock-4.7.0-py3-none-any.whl",
       "bytes": 250968,
-      "sha256": "4683ff145006a0a568ae9ebcacedab5b7c36974ff1852beb8d24eb543b68769b"
+      "sha256": "4683ff145006a0a568ae9ebcacedab5b7c36974ff1852beb8d24eb543b68769b",
+      "unpacked_bytes": 1153701
     },
     {
       "name": "fsspec",
       "version": "2026.9.0",
       "filename": "fsspec-2026.9.0-py3-none-any.whl",
       "bytes": 221738,
-      "sha256": "8dd6e646e99ea382bd85f97a45e6b526a442d79423a7dc673f1e2756d05fcb5f"
+      "sha256": "8dd6e646e99ea382bd85f97a45e6b526a442d79423a7dc673f1e2756d05fcb5f",
+      "unpacked_bytes": 810582
     },
     {
       "name": "h11",
       "version": "0.16.0",
       "filename": "h11-0.16.0-py3-none-any.whl",
       "bytes": 37515,
-      "sha256": "63cf8bbe7522de3bf65932fda1d9c2772064ffb3dae62d55932da54b31cb6c86"
+      "sha256": "63cf8bbe7522de3bf65932fda1d9c2772064ffb3dae62d55932da54b31cb6c86",
+      "unpacked_bytes": 103935
     },
     {
       "name": "hf-xet",
       "version": "1.8.2",
       "filename": "hf_xet-1.8.2-cp38-abi3-win_amd64.whl",
       "bytes": 4147924,
-      "sha256": "314b8ad7f03acfa754cbe42f4e3776da9b5f5e53ee833a5de529ed098cceaaa2"
+      "sha256": "314b8ad7f03acfa754cbe42f4e3776da9b5f5e53ee833a5de529ed098cceaaa2",
+      "unpacked_bytes": 10516183
     },
     {
       "name": "httpcore2",
       "version": "2.18.2",
       "filename": "httpcore2-2.18.2-py3-none-any.whl",
       "bytes": 87423,
-      "sha256": "cd1679a427a9ae15145b8c5489d38f1a2e3eaf800c6172ad5047c4eb0fececf9"
+      "sha256": "cd1679a427a9ae15145b8c5489d38f1a2e3eaf800c6172ad5047c4eb0fececf9",
+      "unpacked_bytes": 315512
     },
     {
       "name": "httpx2",
       "version": "2.18.2",
       "filename": "httpx2-2.18.2-py3-none-any.whl",
       "bytes": 100319,
-      "sha256": "fd5a5442460e9ee9ca8c20cb8a804353a6405b53ede0deb63eecc530e357acc9"
+      "sha256": "fd5a5442460e9ee9ca8c20cb8a804353a6405b53ede0deb63eecc530e357acc9",
+      "unpacked_bytes": 420270
     },
     {
       "name": "huggingface-hub",
       "version": "2.8.0",
       "filename": "huggingface_hub-2.8.0-py3-none-any.whl",
       "bytes": 874943,
-      "sha256": "e70940e7dda7b2c49d5bfe521d380501322ba9b96c33745318ffd902793c5ad6"
+      "sha256": "e70940e7dda7b2c49d5bfe521d380501322ba9b96c33745318ffd902793c5ad6",
+      "unpacked_bytes": 3399053
     },
     {
       "name": "idna",
       "version": "3.22",
       "filename": "idna-3.22-py3-none-any.whl",
       "bytes": 70668,
-      "sha256": "31a31af1332d71003834bba75d6ace36b5c68932a27e803d745d3fb0e78988e4"
+      "sha256": "31a31af1332d71003834bba75d6ace36b5c68932a27e803d745d3fb0e78988e4",
+      "unpacked_bytes": 346196
     },
     {
       "name": "jinja2",
       "version": "3.1.6",
       "filename": "jinja2-3.1.6-py3-none-any.whl",
       "bytes": 134899,
-      "sha256": "85ece4451f492d0c13c5dd7c13a64681a86afae63a5f347908daf103ce6d2f67"
+      "sha256": "85ece4451f492d0c13c5dd7c13a64681a86afae63a5f347908daf103ce6d2f67",
+      "unpacked_bytes": 496892
     },
     {
       "name": "julius",
       "version": "0.2.8",
       "filename": "julius-0.2.8-py3-none-any.whl",
       "bytes": 21819,
-      "sha256": "6891235cbc355e629d839f87489bff8ca46e57a0e7cc35abb909c7a2aa538c25"
+      "sha256": "6891235cbc355e629d839f87489bff8ca46e57a0e7cc35abb909c7a2aa538c25",
+      "unpacked_bytes": 55225
     },
     {
       "name": "lameenc",
       "version": "1.9.0",
       "filename": "lameenc-1.9.0-cp312-cp312-win_amd64.whl",
       "bytes": 119551,
-      "sha256": "9250049277c59656be8f632a1eb636c8806769fbf4a902d510f1228ca1e550f4"
+      "sha256": "9250049277c59656be8f632a1eb636c8806769fbf4a902d510f1228ca1e550f4",
+      "unpacked_bytes": 233122
     },
     {
       "name": "MarkupSafe",
       "version": "3.0.4",
       "filename": "markupsafe-3.0.4-cp312-cp312-win_amd64.whl",
       "bytes": 14303,
-      "sha256": "11935df9bf455ed0c04eb87bcd720f02b1fe5e02128a9430f23aed6f93336fc7"
+      "sha256": "11935df9bf455ed0c04eb87bcd720f02b1fe5e02128a9430f23aed6f93336fc7",
+      "unpacked_bytes": 35603
     },
     {
       "name": "mpmath",
       "version": "1.4.1",
       "filename": "mpmath-1.4.1-py3-none-any.whl",
       "bytes": 567787,
-      "sha256": "dc4f0ea2304480d4a9a48a94c1020571558ade522b44a6912efac63a586e140f"
+      "sha256": "dc4f0ea2304480d4a9a48a94c1020571558ade522b44a6912efac63a586e140f",
+      "unpacked_bytes": 2084947
     },
     {
       "name": "networkx",
       "version": "3.7",
       "filename": "networkx-3.7-py3-none-any.whl",
       "bytes": 2142205,
-      "sha256": "e3fd2c13a7814cee3746340d8d7f8598a67f16a58bf47fb7f8793fab6efca1b0"
+      "sha256": "e3fd2c13a7814cee3746340d8d7f8598a67f16a58bf47fb7f8793fab6efca1b0",
+      "unpacked_bytes": 7298220
     },
     {
       "name": "packaging",
       "version": "26.4",
       "filename": "packaging-26.4-py3-none-any.whl",
       "bytes": 140049,
-      "sha256": "81383611a09c1bc0b08b76e0fd5829d7c6824c65b27a6aee339da133f4233ea2"
+      "sha256": "81383611a09c1bc0b08b76e0fd5829d7c6824c65b27a6aee339da133f4233ea2",
+      "unpacked_bytes": 533676
     },
     {
       "name": "pyyaml",
       "version": "6.0.5",
       "filename": "pyyaml-6.0.5-cp312-cp312-win_amd64.whl",
       "bytes": 154977,
-      "sha256": "f570b8a68c24563f835c398a63114daabc93edac6d96500018bf944ebe6b3e17"
+      "sha256": "f570b8a68c24563f835c398a63114daabc93edac6d96500018bf944ebe6b3e17",
+      "unpacked_bytes": 478085
     },
     {
       "name": "safetensors",
       "version": "0.8.0",
       "filename": "safetensors-0.8.0-cp310-abi3-win_amd64.whl",
       "bytes": 355540,
-      "sha256": "096ec1a98435df7beb08853bb5aa9081a84f23d0adc67ed1a0a10550f608373f"
+      "sha256": "096ec1a98435df7beb08853bb5aa9081a84f23d0adc67ed1a0a10550f608373f",
+      "unpacked_bytes": 848323
     },
     {
       "name": "setuptools",
       "version": "84.2.1",
       "filename": "setuptools-84.2.1-py3-none-any.whl",
       "bytes": 876263,
-      "sha256": "ca140b45d5325a9478f880e351484f62fef15f336462e449ca0c03c873d589c2"
+      "sha256": "ca140b45d5325a9478f880e351484f62fef15f336462e449ca0c03c873d589c2",
+      "unpacked_bytes": 3002768
     },
     {
       "name": "sphn",
       "version": "0.2.2",
       "filename": "sphn-0.2.2-cp312-cp312-win_amd64.whl",
       "bytes": 1613763,
-      "sha256": "ac71fc6e82540f955f478b488d526f67fd2bba18dbb677d4522de4fc3afc5716"
+      "sha256": "ac71fc6e82540f955f478b488d526f67fd2bba18dbb677d4522de4fc3afc5716",
+      "unpacked_bytes": 4377670
     },
     {
       "name": "sympy",
       "version": "1.14.0",
       "filename": "sympy-1.14.0-py3-none-any.whl",
       "bytes": 6299353,
-      "sha256": "e091cc3e99d2141a0ba2847328f5479b05d94a6635cb96148ccb3f34671bd8f5"
+      "sha256": "e091cc3e99d2141a0ba2847328f5479b05d94a6635cb96148ccb3f34671bd8f5",
+      "unpacked_bytes": 26841861
     },
     {
       "name": "torch",
       "version": "2.14.1",
       "filename": "torch-2.14.1-cp312-cp312-win_amd64.whl",
       "bytes": 124113906,
-      "sha256": "38bee9f2a2ccfc6898172a5075e4ba52522fbe143eeb099674fc67ab390e858d"
+      "sha256": "38bee9f2a2ccfc6898172a5075e4ba52522fbe143eeb099674fc67ab390e858d",
+      "unpacked_bytes": 475876287
     },
     {
       "name": "tqdm",
       "version": "4.70.2",
       "filename": "tqdm-4.70.2-py3-none-any.whl",
       "bytes": 80326,
-      "sha256": "5420da0446299e28e4ffacbf567e78f76c304202c830ce2d8333284137ec592e"
+      "sha256": "5420da0446299e28e4ffacbf567e78f76c304202c830ce2d8333284137ec592e",
+      "unpacked_bytes": 233672
     },
     {
       "name": "truststore",
       "version": "0.10.5",
       "filename": "truststore-0.10.5-py3-none-any.whl",
       "bytes": 19017,
-      "sha256": "9aaaedaefaf06d8b206278cf8b5012bc897f485a874503501e12d776df78951c"
+      "sha256": "9aaaedaefaf06d8b206278cf8b5012bc897f485a874503501e12d776df78951c",
+      "unpacked_bytes": 63033
     },
     {
       "name": "typing-extensions",
       "version": "4.16.0",
       "filename": "typing_extensions-4.16.0-py3-none-any.whl",
       "bytes": 45571,
-      "sha256": "481caa481374e813c1b176ada14e97f1f67a4539ce9cfeb3f350d78d6370c2e8"
+      "sha256": "481caa481374e813c1b176ada14e97f1f67a4539ce9cfeb3f350d78d6370c2e8",
+      "unpacked_bytes": 182767
     }
   ],
   "model": {
@@ -220,5 +249,9 @@
     "filename": "955717e8-8726e21a.th",
     "bytes": 84141911,
     "url": "https://dl.fbaipublicfiles.com/demucs/hybrid_transformer/955717e8-8726e21a.th"
+  },
+  "unpacked": {
+    "wheels_bytes": 541318355,
+    "note": "Measured by tools/pack_resolution.py --measure-unpacked: the sum of every member's size in each wheel's own index, which is what pip writes to disk. The model is not expanded, so it is not counted here; its bytes are already in the download total."
   }
 }
