@@ -758,7 +758,8 @@ def independence_problem(record, ctx):
     What this can do is catch accidents and mislabelled records. It cannot
     prove independence: every record is posted under one account, so a
     declaration is still a claim. Proving it needs records posted under a
-    separate key, which is the GitHub App row.
+    separate identity, which is the carrier's recorded option in QUEUE.md item
+    19: recorded on 26 December and not adopted, because there is one account.
 
     Four questions, each with its own named answer:
       1. does the record say what review it rests on, citing a comment that
@@ -770,7 +771,10 @@ def independence_problem(record, ctx):
     What it cannot check is who actually posted the cited comment, or which
     agent wrote this branch: the gate has no source for either, and a clause
     fed an empty value from the gate is a clause that cannot fire. That half
-    waits for records posted under a separate key, which is row 52.
+    waits for records posted under a separate identity, and the place that says
+    so is QUEUE.md item 19, which records the option and records that it was not
+    adopted. Until that identity exists the rule cannot be enforced, and this
+    function declares rather than enforces it.
     """
     dual = record.get("dual_coverage") or {}
     rests = (dual.get("rests_on") or "").strip()
