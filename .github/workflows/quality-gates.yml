@@ -166,9 +166,11 @@ jobs:
                           for candidate in $(printf '%s' "$RUNS_JSON" \
                                | jq -r "$ELIGIBLE | sort_by(.created_at) | .[].id"); do
                             IDS="${IDS:+$IDS }$candidate"
-                            if ! "$GH" run download "$candidate" --repo "$GITHUB_REPOSITORY" \
-                                 -n ci-identity-merge-tree -D "pr-identity-$candidate" >/dev/null 2>&1; then
-                              REFUSAL="run $candidate could not be downloaded (candidates: $IDS), so the runs on this head cannot be shown to have measured the same tree: a failed fetch is not agreement"
+                            # سبب فشل التنزيل بيتقال: رفض من غير سبب مش تشخيص.
+                            if ! download_output="$("$GH" run download "$candidate" \
+                                 --repo "$GITHUB_REPOSITORY" \
+                                 -n ci-identity-merge-tree -D "pr-identity-$candidate" 2>&1)"; then
+                              REFUSAL="run $candidate could not be downloaded (candidates: $IDS): ${download_output:-the command printed nothing}. A failed fetch is not agreement, so the runs on this head cannot be shown to have measured the same tree"
                               break
                             fi
                             file=""
