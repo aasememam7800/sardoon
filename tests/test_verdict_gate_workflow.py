@@ -23,6 +23,8 @@ from unittest import mock
 
 HERE = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 WORKFLOW = os.path.join(HERE, ".github", "workflows", "verdict-gate.yml")
+# مسار التعليق بقى في ملفه: الملف اللي فيه الصفوف ما بقاش بيشتغل على تعليق.
+COMMENT_WORKFLOW = os.path.join(HERE, ".github", "workflows", "verdict-gate-comment.yml")
 REHEARSAL = os.path.join(HERE, ".github", "workflows",
                          "verdict-gate-rehearsal.yml")
 
@@ -355,10 +357,9 @@ class TheCommentPath(unittest.TestCase):
     """مسار التعليق: بيوقف بتحذير في حالات مسمّاة، وبيفشل بصوت عالي في حالة واحدة."""
 
     def comment_block(self):
-        text = read()
-        start = text.index('if [ "$GITHUB_EVENT_NAME" = "issue_comment" ]; then')
-        end = text.index("python3 tools/verdict_gate.py", start)
-        return text[start:end]
+        text = read(COMMENT_WORKFLOW)
+        start = text.index("run: |")
+        return text[start:]
 
     def warnings(self, block):
         return [l for l in block.splitlines() if "::warning::" in l]
