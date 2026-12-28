@@ -230,6 +230,27 @@ def choose_measured_identity(records):
     return first, ""
 
 
+def run_list_problem(response):
+    """سبب رفض قايمة runs ناقصة، أو "" لو اللي رجع هو اللي الرد أعلن عنه.
+
+    الرد بيقول total_count وبيبعت صفحة. لو الصفحة أقصر من الرقم المعلن،
+    فاللي في الإيد مش كل المرشحين: الاختيار من قايمة ناقصة مش اختيار.
+    """
+    if not isinstance(response, dict):
+        return "the run list is not an object with a declared total"
+    declared = response.get("total_count")
+    runs = response.get("workflow_runs")
+    if isinstance(declared, bool) or not isinstance(declared, int) or declared < 0:
+        return ("the run list declares no total, so a short page cannot be told "
+                "from the whole list")
+    if not isinstance(runs, list):
+        return "the run list carries no list of runs"
+    if declared != len(runs):
+        return ("the response declared %d run(s) and returned %d: an incomplete "
+                "list is not a candidate set" % (declared, len(runs)))
+    return ""
+
+
 def measurement_text(record):
     """الشجرة والأبوين كنص واحد، للرسائل وللمقارنة."""
     return "%s %s" % (record["tree"], ",".join(record["parents"]))
@@ -791,6 +812,13 @@ def main(argv=None):
                         help="the canonical JSON of every candidate identity: "
                              "prints the one they agree on, or exits non-zero "
                              "naming what differs")
+    parser.add_argument("--run-list-check", default="",
+                        help="the JSON of a runs response: exits non-zero when the "
+                             "list it returned is shorter than the total it declared, "
+                             "and prints how many runs the page carried")
+    parser.add_argument("--run-list-head", default="",
+                        help="the head the run list was asked about, so a refusal "
+                             "names it")
     parser.add_argument("--identity-tree", default="",
                         help="print the tree a run's ci-identity file records, or "
                              "exit non-zero naming the file and the reason")
@@ -802,6 +830,18 @@ def main(argv=None):
                         help="prove the gate fails on a tree that is not the merge")
     args = parser.parse_args(argv)
 
+    if args.run_list_check:
+        import json as _json
+        try:
+            response = _json.loads(args.run_list_check)
+        except Exception as error:
+            raise SystemExit("the run list is not JSON: %s" % error)
+        problem = run_list_problem(response)
+        if problem:
+            head = (" for head %s" % args.run_list_head) if args.run_list_head else ""
+            raise SystemExit("the run list%s is not a candidate set: %s" % (head, problem))
+        print(len(response["workflow_runs"]))
+        return 0
     if args.choose_identity:
         import json as _json
         records = []

@@ -123,7 +123,7 @@ jobs:
               # أو rebase مالوش عنوان دمج، والـPR بيكون مقفول وقت اللفة دي،
               # فقائمة pull_requests جوه runs API بتبقى فاضية. commits/{sha}/pulls
               # بيرجّع الـPR المقفول عادي، فالسلسلة بتفضل كاملة بعد الإغلاق.
-              PULLS_JSON="$("$GH" api "repos/$GITHUB_REPOSITORY/commits/$LANDED/pulls" 2>/dev/null || true)"
+              PULLS_JSON="$("$GH" api "repos/$GITHUB_REPOSITORY/commits/$LANDED/pulls?per_page=100" 2>/dev/null || true)"
               if [ -z "$PULLS_JSON" ]; then
                 REFUSAL="the lookup of the pull request for landing $LANDED failed: a fetch that did not happen is not an absent pull request"
               else
@@ -149,6 +149,12 @@ jobs:
                     if [ -z "$RUNS_JSON" ]; then
                       REFUSAL="the run list could not be read for PR #$PR head $PR_HEAD: a fetch that did not happen is not a missing run"
                     else
+                      # القايمة اللي رجعت هي القايمة: لو الرد أعلن رقم أكبر من اللي وصل،
+                      # فاللي في الإيد مش كل المرشحين، والاختيار من قايمة ناقصة مش اختيار.
+                      if ! run_list_note="$(python3 tools/merge_tree_gate.py --run-list-check "$RUNS_JSON" --run-list-head "$PR_HEAD" 2>&1)"; then
+                        REFUSAL="$run_list_note"
+                      fi
+                      if [ -z "$REFUSAL" ]; then
                       # الاختيار على الرأس والحدث والوركفلو والاكتمال والنجاح، من
                       # نفس الرد. شرط pull_requests اللي كان هنا بيرجّع صفر دايمًا
                       # بعد ما الـPR يتقفل، فالاختيار كان بيفشل على كل هبوط حقيقي.
@@ -215,6 +221,7 @@ jobs:
                         fi
                     fi
                   fi
+                      fi
                 fi
               fi
               if [ -n "$REFUSAL" ]; then
