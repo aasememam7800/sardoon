@@ -505,11 +505,13 @@ decide. This document records the state of the platform, not the decision:
   `dual_coverage.reviewer` names who gave it, and `dual_coverage.head_sha` names
   the head it read. The issuer is never used to make this pass: `same_person_dual`
   stays reported and is not what decides it.
-- **The independence requirement is on publishing a release, not on merging.**
-  Aasem's decision of 01:23 on 28 December: an internal row lands on its
-  required checks being green plus **one record from whoever wrote the change**.
-  The two-comment shape, the `dual_coverage` citation and the reviewer wait are
-  not demanded between rows. What keeps the requirement is the release path:
+- **The independence requirement is on the merge and on the release.** Aasem's
+  policy of 28 December, which replaces the 01:23 decision: **no merge on a head
+  without a review record on that same full SHA**, and a head that moves drops
+  the record and waits for a new one. The cost is named and accepted - the queue
+  moves at the reviewer's speed, so heads are not batched, and a head is not
+  moved after its record without a reason. The release path keeps its own check
+  on top:
   `tools/release_independence.py` refuses to publish unless the exact full SHA
   being published carries an approving record that declares an independent
   review, and the same question is asked again of every published release by
