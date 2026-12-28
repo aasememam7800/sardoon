@@ -612,6 +612,9 @@ _TABLE = {
         "%d blocked line(s) were written blank in the exported file, not in the source text."),
     "translate_blocked_cues": ("%d سطر فضل من غير ترجمة ومحتاج تصليح (متعلّم في المحرر).",
                                "%d line(s) stayed untranslated and need fixing (marked in the editor)."),
+    "text_translate_blocked": (
+        "%d سطر رجع زي ما هو أو فاضي، فاتكتب بنصه الأصلي في الناتج.",
+        "%d line(s) came back as the source or empty, so they were written in their original text."),
     "translate_blocked_reasons": (
         "%d منها منسوخ من المصدر، و%d محذوف أكتر من نصفه.",
         "%d copied from the source, %d with more than half deleted."),

@@ -31,7 +31,7 @@ class TextTranslateTests(unittest.TestCase):
             calls.append(list(texts))
             return ["ترجمة " + text for text in texts]
 
-        target, count = text_translate.translate_text_file(source, "en", "ar", translate)
+        target, count, _report = text_translate.translate_text_file(source, "en", "ar", translate)
         self.assertEqual(count, 2)
         self.assertEqual(calls, [["one", "two"]])
         with open(target, encoding="utf-8-sig") as handle:
@@ -60,7 +60,7 @@ class TextTranslateTests(unittest.TestCase):
         def progress(done, total):
             seen.append((done, total))
 
-        target, count = text_translate.translate_text_file(
+        target, count, _report = text_translate.translate_text_file(
             source, "en", "ar", translate, progress=progress)
         self.assertEqual(count, 120)
         self.assertEqual(sizes, [50, 50, 20])

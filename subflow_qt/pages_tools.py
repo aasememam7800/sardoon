@@ -43,6 +43,19 @@ ENGINE_NOTES = {"online_off": "online_engine_off",
                 "online": "online_note"}
 
 
+def text_result_message(target, count, report=None):
+    """رسالة نتيجة ترجمة النص: العدد والملف، وسطر لكام سطر رجع زي الأصل.
+
+    الدالة هنا عشان الرسالة اللي المستخدم بيقراها تبقى قابلة للاختبار من غير
+    نافذة: الناتج نفسه مش كفاية، لأن ملف فيه سطور منسوخة بيبان مترجم كله.
+    """
+    summary = (report or {}).get("summary") or {}
+    blocked = int(summary.get("viewer_blocked") or 0)
+    text = tr("text_translate_done") % (count, os.path.basename(str(target)))
+    if blocked:
+        text += "\n" + tr("text_translate_blocked") % blocked
+    return text
+
 class _ToolPage(QtWidgets.QWidget):
     """أساس مشترك: حالة الانشغال والقفل العام (شغل واحد في المرة) وبطاقة التشغيل الثابتة."""
 
@@ -706,8 +719,9 @@ class TranslatePage(_ToolPage):
             return
         if self._mode == "text":
             target, count = value[0], value[1]
+            report = value[2] if len(value) > 2 else None
             self.last_output = target
-            self._show_result(tr("text_translate_done") % (count, os.path.basename(target)), ok=True)
+            self._show_result(text_result_message(target, count, report), ok=True)
             # مفيش توقيتات، فمفيش حرق: زرار الحرق مش بيظهر في وضع النص
             self.go_burn_btn.hide()
             self.open_btn.show()
