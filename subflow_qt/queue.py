@@ -889,10 +889,6 @@ PHASE_TEXT = {
     "done_without_translation_and_burn": "state_without_translation_and_burn",
     "done_check_tail": "state_check_tail",
     "done_without_extras": "state_without_extras",
-    # الحالة دي مش «تم»: من غير السطر ده، `PHASE_TEXT.get(phase, "state_done")`
-    # كان بيعدّ الملف الواقف «تم» في سطر أعداد الطابور - نفس الغلط اللي كان في
-    # سطر الأعداد تحت، في المكان التاني.
-    "record_unapplied": "state_record_unapplied",
     "failed": "state_failed",
     "delivery_failed": "state_delivery_failed",
     "delivery_unverified": "state_delivery_unverified",

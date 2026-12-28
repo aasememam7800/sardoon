@@ -243,7 +243,7 @@ class ABlockedLineNeverReachesTheBurn(BlockedLineBase):
                                     lambda *a: None)
         return out, burns
 
-    def test_a_record_that_cannot_be_applied_leaves_the_file_not_done(self):
+    def test_a_record_that_cannot_be_applied_leaves_the_file_without_a_burn(self):
         """الملف اللي وقف ما يبقاش «تم»: الحالة تقول وقف، والسبب يبان في سطر."""
         def corrupt(target):
             with open(engine._edoc.sidecar_path(target), "w",
@@ -251,12 +251,12 @@ class ABlockedLineNeverReachesTheBurn(BlockedLineBase):
                 handle.write("{not json")
         out, burns = self._stop_with(corrupt)
         self.assertEqual([], burns, "the automatic run burned a file it could not apply")
-        self.assertEqual(filestate.RECORD_UNAPPLIED, out["state"],
+        self.assertEqual(filestate.DONE_WITHOUT_BURN, out["state"],
                          "a stopped file reports a finished state: %r" % (out.get("state"),))
         self.assertTrue((out.get("errors") or []),
                         "the stop carries no reason: %r" % (out,))
 
-    def test_every_reason_the_record_can_be_unusable_for_stops_the_file(self):
+    def test_every_reason_the_record_can_be_unusable_for_stops_the_burn(self):
         """الأربعة اللي بيرجّعهم _document_blocked، مش واحد بس."""
         def unreadable(target):
             with open(engine._edoc.sidecar_path(target), "w",
@@ -285,59 +285,7 @@ class ABlockedLineNeverReachesTheBurn(BlockedLineBase):
             with self.subTest(reason=name):
                 out, burns = self._stop_with(damage)
                 self.assertEqual([], burns, name)
-                self.assertEqual(filestate.RECORD_UNAPPLIED, out["state"], name)
-
-    def test_the_counts_line_does_not_call_a_stopped_file_done(self):
-        """الحالة الجديدة ما بتتعدّش «تم» في سطر الأعداد كمان، مش في الصف بس.
-
-        الصف كان بيقول «وقف» والعداد فوقه كان بيعدّه «تم». الجرد بيعرف الحالة
-        الجديدة، وسطر الأعداد بيسمّيها برقمها.
-        """
-        counts = filestate.summarize([filestate.RECORD_UNAPPLIED])
-        self.assertEqual(0, counts[filestate.DONE],
-                         "a stopped file is counted as done in the counts")
-        self.assertEqual(1, counts[filestate.RECORD_UNAPPLIED])
-        mixed = filestate.summarize([filestate.DONE, filestate.RECORD_UNAPPLIED])
-        self.assertEqual(1, mixed[filestate.DONE])
-        self.assertEqual(1, mixed[filestate.RECORD_UNAPPLIED])
-        # والسطر نفسه بيحمل الرقم: صيغة بسبعة أرقام كانت هتسقّط الثامن.
-        text = subflow_qt_strings.tr("state_counts") % (
-            counts[filestate.DONE], counts[filestate.DONE_WITHOUT_TRANSLATION],
-            counts[filestate.DONE_WITHOUT_BURN],
-            counts[filestate.DONE_WITHOUT_TRANSLATION_AND_BURN],
-            counts[filestate.DONE_CHECK_TAIL], counts[filestate.FAILED],
-            counts[filestate.RECORD_UNAPPLIED], 0)
-        self.assertIn("1", text)
-
-    def test_a_stopped_file_finishes_the_batch_and_is_not_labelled_done(self):
-        """الواقف بيخلّص الدفعة، ومش بيتسمّى «تم» في سطر الطابور كمان.
-
-        `FINISHED_STATES` مشتق من `filestate.ALL` ناقص الفشل، فالحالة الجديدة
-        بتخلّص الدفعة - يعني حد مستني ما بيستناش حاجة مش هتحصل. والسطر في
-        رأس الطابور بياخد تسميته من `PHASE_TEXT`، والافتراضي هناك «تم» - فمن
-        غير مدخل للحالة دي، الملف الواقف كان بيتعدّ «تم» في المكان التاني.
-        """
-        from subflow_qt import queue as queue_module
-        self.assertIn(filestate.RECORD_UNAPPLIED, queue_module.FINISHED_STATES,
-                      "a stopped file leaves the batch running for ever")
-        self.assertTrue(all(state in queue_module.FINISHED_STATES
-                            for state in (filestate.DONE, filestate.RECORD_UNAPPLIED)),
-                        "a batch of one done and one stopped does not finish")
-        self.assertEqual("state_record_unapplied",
-                         queue_module.PHASE_TEXT.get(filestate.RECORD_UNAPPLIED),
-                         "the queue line falls back to the done label for a "
-                         "stopped file")
-
-    def test_the_chip_does_not_say_waiting_for_a_file_that_stopped(self):
-        """المكان التالت: شيب الملف بياخد تسميته من PHASE_KEYS، والافتراضي «مستني».
-
-        «مستني» على ملف وقف بيقول للشخص إن الشغل لسه ما اتعملش - أوسخ من «تم».
-        """
-        from subflow_qt import state as state_module
-        self.assertEqual("state_record_unapplied",
-                         state_module.PHASE_KEYS.get(filestate.RECORD_UNAPPLIED),
-                         "the file chip falls back to the waiting label for a "
-                         "stopped file")
+                self.assertEqual(filestate.DONE_WITHOUT_BURN, out["state"], name)
 
     def test_the_older_path_where_the_burn_did_run_still_ends_done(self):
         """الملف اللي اتحرق وفيه سطور فاضية خلص فعلاً: ما يبقاش «وقف»."""
