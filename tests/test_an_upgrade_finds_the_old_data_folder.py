@@ -124,11 +124,13 @@ class TheOldDataFolder(unittest.TestCase):
         new = Path(self.brand.data_dir())
         self.assertTrue((new / "settings.json").is_file(), "nothing was moved")
         self.assertTrue(notice, "a second folder was left behind and nobody was told")
-        text = " ".join(str(part) for part in notice)
+        # القايمة بتتقارن كمسارات، مش كنص: مسار ويندوز فيه `\` هو مسار، مش
+        # escape، والتست اللي بيقرا جملة مركّبة بيتكسر على الجهاز اللي البرنامج
+        # بيشتغل عليه فعلًا.
         left = first if second.exists() is False else second
-        self.assertIn(str(left), text,
-                      "the message does not name the folder that was not moved: %r"
-                      % (text,))
+        self.assertEqual([str(left)], [str(path) for path in notice[3]],
+                         "the folder left behind is not named in the notice's own "
+                         "list: %r" % (notice,))
 
     def test_a_destination_that_already_holds_data_is_left_alone(self):
         """مجلد جديد فيه شغل: مفيش حاجة بتتنقل، واللي فيه بيفضل زي ما هو."""
