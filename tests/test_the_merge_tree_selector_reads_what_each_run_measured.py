@@ -105,15 +105,19 @@ def write_fake_gh(directory):
     script = os.path.join(directory, "gh.py")
     with open(script, "w", encoding="utf-8") as handle:
         handle.write(FAKE_GH)
-    if os.name == "nt":
-        launcher = os.path.join(directory, "gh.cmd")
-        with open(launcher, "w", encoding="utf-8") as handle:
-            handle.write('@python "%~dp0gh.py" %*\n')
-        return launcher
+    # على الاتنين: `gh` سكربت sh (Git Bash بينفّذه على ويندوز كمان)،
+    # و`gh.cmd` للي بيدوّر بـPATHEXT. الأسماء الاتنين بيتكتبوا عشان اللي
+    # بيدوّر على gh ما يلاقيش الـgh.exe بتاع الـrunner بدلهم.
     launcher = os.path.join(directory, "gh")
     with open(launcher, "w", encoding="utf-8") as handle:
-        handle.write('#!/bin/sh\nexec python3 "$(dirname "$0")/gh.py" "$@"\n')
+        handle.write('#!/bin/sh\n'
+                     'PY=python3\n'
+                     'command -v python3 >/dev/null 2>&1 || PY=python\n'
+                     'exec "$PY" "$(dirname "$0")/gh.py" "$@"\n')
     os.chmod(launcher, 0o755)
+    cmd = os.path.join(directory, "gh.cmd")
+    with open(cmd, "w", encoding="utf-8") as handle:
+        handle.write('@python "%~dp0gh.py" %*\n')
     return launcher
 
 
