@@ -22,6 +22,7 @@ Three things are held here, and each one is the answer to "how do you know":
     into disagreeing about what counts.
 """
 import io
+import json
 import os
 import sys
 import unittest
@@ -155,6 +156,40 @@ class TheReleaseRefusesWithoutAnIndependentRecord(unittest.TestCase):
         self.assertIn(SHA, message)
         self.assertIn("18", message)
         self.assertIn("reviewer-a", message)
+
+
+class TheWholeSetIsJudgedAndNotOneRecordAtATime(unittest.TestCase):
+    """Row 118, measured on the real comments of the head #672 merged.
+
+    The group path accepted a record that cites a review on the same head while
+    the cited comment's own declaration cites "review comment PENDING" - a link
+    to nothing. One step of verification asked whether the link exists and never
+    whether what it points at holds up. The real comments are in
+    `tests/fixtures/pr672-comments.json`, ids and bodies as the API returned
+    them.
+    """
+
+    def real(self):
+        with io.open(os.path.join(ROOT, "tests", "fixtures", "pr672-comments.json"),
+                     encoding="utf-8") as handle:
+            return json.load(handle)
+
+    def test_the_real_set_is_refused_and_the_chain_is_named(self):
+        comments = self.real()
+        head = "037ae6f0d3df5fa253c5123dbd138730012e2558"
+        ok, message = ri.verdict(ri.records(comments), head, AUTHOR)
+        self.assertFalse(ok, "the real set passed although its review cites a placeholder: %s" % message)
+        self.assertIn(head, message)
+        self.assertIn("does not stand on its own", message)
+        self.assertIn("review comment PENDING", message)
+
+    def test_the_same_record_alone_is_refused_for_its_own_reason(self):
+        """Alone, its citation is not in the set at all - a different named reason."""
+        comments = [c for c in self.real() if c["id"] == 8135063089]
+        head = "037ae6f0d3df5fa253c5123dbd138730012e2558"
+        ok, message = ri.verdict(ri.records(comments), head, AUTHOR)
+        self.assertFalse(ok)
+        self.assertIn("cites no comment on this pull request", message)
 
 
 class TheAuditCatchesAReleaseMadeAroundTheWorkflow(unittest.TestCase):
