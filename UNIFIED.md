@@ -171,7 +171,8 @@ status line is the engine's own Arabic wording rather than a copy.
 Verified: 7 page tests (missing/ready/model-missing, install, cancel, start failure, the toggle
 being saved and cleared when the pack disappears) and a real-engine test that the state is
 answerable and the phase text comes back translated. The install itself was NOT run here: it
-downloads about 900 MB of torch and demucs, which is not something to do in this box. What that
+downloads about 227 MB of torch and demucs and needs about 828 MB free to unpack them, which is
+not something to do in this box. What that
 means: the page, the state machine and the switch are tested; the download/install path and the
 real separation are the engine's existing code, unexercised on this machine.
 
