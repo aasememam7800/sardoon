@@ -168,7 +168,7 @@ class TheReleaseRefusesWithoutAnIndependentRecord(unittest.TestCase):
 
 
 class TheWholeSetIsJudgedAndNotOneRecordAtATime(unittest.TestCase):
-    """Row 118, measured on the real comments of the head #672 merged.
+    """Measured on the real comments of the head #672 merged.
 
     The group path accepted a record that cites a review on the same head while
     the cited comment's own declaration cites "review comment PENDING" - a link
