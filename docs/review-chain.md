@@ -193,6 +193,17 @@ The readiness-versus-code order is a different rule and worth saying so: it
 compares `issued_at` only, because a readiness record names the code record it
 rests on by id rather than by time.
 
+**A record has two times, and both are recorded.** `issued_at` is what the
+record says about itself; the comment's publication time is what the server
+says. Ordering already used the publication time, never the declared one, but
+the decision's reason named only the declared time - so a reader could not see
+the gap. The reason names both now. And when the two fall on opposite sides of
+the merge, the decision carries a signal naming the declared time, the
+publication time and the merge: on #673 one record said it was issued at
+01:33:15Z and reached the pull request at 01:33:20Z while the merge happened at
+01:33:19Z, and another was published at 01:23:28Z with 01:23:40Z written inside
+it. The signal goes to a person; it does not reopen the merge by itself.
+
 **`issued_at` is supplied by the issuer and is not independently verified.**
 The five-minute rule above bounds a timestamp that is *later* than the comment
 carrying it; it puts no bound at all on an earlier one, because a comment's
