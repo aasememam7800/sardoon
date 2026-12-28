@@ -863,15 +863,43 @@ class EvaluateTests(unittest.TestCase):
                       "the readiness reject stopped being reported")
         self.assertEqual(["code"], result["decided_by"])
 
-    def test_a_later_approval_supersedes_an_earlier_reject(self):
+    def test_a_later_approval_does_not_clear_an_earlier_reject(self):
+        """السكوت مش سحب: موافقة أحدث ما بتلغيش رفض قبلها وهي ما سمّتهوش.
+
+        الحالة دي كانت بتقول العكس. القرار اللي بيحكم: الرفض المفتوح بيقف لحد
+        ما حد يسحبه بالاسم، مش لحد ما حد يوافق من بعده.
+        """
         later = NOW + datetime.timedelta(minutes=10)
         result = vr.evaluate(
             [candidate(record(verdict="reject"), 1),
-             candidate(record(verdict="approve"), 2, when=later),
-             candidate(record(layer="readiness", code_comment_id=2), 3,
-                       when=later)], ctx())
-        self.assertTrue(result["layers"]["code"]["passed"])
+             candidate(record(verdict="approve"), 2, when=later)], ctx())
+        self.assertFalse(result["layers"]["code"]["passed"],
+                         "a later approval cleared a rejection it never named")
+        self.assertIn("comment 1", result["layers"]["code"]["reason"])
+        self.assertIn("not withdrawn", result["layers"]["code"]["reason"])
+
+    def test_an_approval_that_withdraws_the_reject_clears_it(self):
+        later = NOW + datetime.timedelta(minutes=10)
+        result = vr.evaluate(
+            [candidate(record(verdict="reject"), 1),
+             candidate(record(verdict="approve", withdraws=1), 2, when=later)],
+            ctx())
+        self.assertTrue(result["layers"]["code"]["passed"],
+                        result["layers"]["code"].get("reason"))
         self.assertEqual(2, result["layers"]["code"]["chosen"]["comment_id"])
+
+    def test_a_withdrawal_naming_another_head_clears_nothing_here(self):
+        later = NOW + datetime.timedelta(minutes=10)
+        elsewhere = candidate(record(verdict="reject"), 1)
+        elsewhere["head_sha"] = "0" * 40
+        result = vr.evaluate(
+            [candidate(record(verdict="reject"), 2),
+             candidate(record(verdict="approve", withdraws=1), 3, when=later),
+             elsewhere], ctx())
+        self.assertFalse(result["layers"]["code"]["passed"],
+                         "a withdrawal naming a rejection on another head "
+                         "cleared the rejection on this one")
+        self.assertIn("comment 2", result["layers"]["code"]["reason"])
 
     def test_a_later_reject_withdraws_an_earlier_approval(self):
         later = NOW + datetime.timedelta(minutes=10)
