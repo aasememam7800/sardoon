@@ -5,6 +5,7 @@ import os
 from PySide6 import QtCore, QtWidgets
 
 import subtitles
+import translation_qa
 from subtitles import DEFAULT_OUTLINE, SUBTITLE_FORMATS
 
 import documents
@@ -720,6 +721,10 @@ class TranslatePage(_ToolPage):
         if self._blocked_cues:
             # سطر محتاج تصليح، مش ملف فشل: العدد والخطوة اللي بعدها
             lines.append(tr("translate_blocked_cues") % self._blocked_cues)
+            # أي قاعدة مسكت السطر: منسوخ يتصلح بترجمة، ومحذوف بكتابة الباقي.
+            copied, deleted = translation_qa.blocked_reason_counts(report)
+            if copied or deleted:
+                lines.append(tr("translate_blocked_reasons") % (copied, deleted))
         lines.extend(self._merge_lines(report))
         self._show_result("\n".join(lines), ok=True)
         self.go_burn_btn.show()

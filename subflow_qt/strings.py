@@ -609,6 +609,9 @@ _TABLE = {
     "translate_done": ("اتترجم %d سطر.", "%d lines translated."),
     "translate_blocked_cues": ("%d سطر فضل من غير ترجمة ومحتاج تصليح (متعلّم في المحرر).",
                                "%d line(s) stayed untranslated and need fixing (marked in the editor)."),
+    "translate_blocked_reasons": (
+        "%d منها منسوخ من المصدر، و%d محذوف أكتر من نصفه.",
+        "%d copied from the source, %d with more than half deleted."),
     "no_route": ("Argos مفيش طريق من %s لـ%s: اختار محرك تاني (Hy-MT3 لو متثبّت).",
                  "Argos has no route from %s to %s: choose another engine (Hy-MT3 if installed)."),
     "no_route_run": ("مفيش موديل يتنزّل للزوج ده.", "there is no model to download for this pair."),

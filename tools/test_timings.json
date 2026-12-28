@@ -93,6 +93,7 @@
     "tests/test_one_build_path_and_one_installer.py",
     "tests/test_one_file_one_state.py",
     "tests/test_one_file_one_state.py",
+    "tests/test_one_threshold_half_either_way.py",
     "tests/test_outline_has_one_answer.py",
     "tests/test_per_cue_translation.py",
     "tests/test_per_window_language.py",
