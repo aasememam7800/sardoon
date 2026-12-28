@@ -9,6 +9,7 @@ import childproc
 import gc
 import os
 import re
+import shutil
 import subprocess as _subprocess
 import tempfile
 import threading
@@ -186,6 +187,65 @@ def data_dir():
 
 def output_dir():
     return _vc.OUT_DIR
+
+
+def legacy_data_dirs():
+    """مجلدات البيانات القديمة اللي موجودة فعلًا على الجهاز.
+
+    المسار بيتحسب وقت النداء من `brand.data_dir()` مش من `APP_DATA`:
+    التاني اتحسب وقت الاستيراد، والنقل بيحصل بعده - فلو المتغير اللي
+    بيحدد الجذر اتغير، النقل كان هيروح لمكان تاني خالص.
+    """
+    new = brand.data_dir()
+    root = os.path.dirname(new)
+    found = []
+    for name in brand.LEGACY_DATA_NAMES:
+        path = os.path.join(root, name)
+        if path != new and os.path.isdir(path):
+            found.append(path)
+    return found
+
+
+def move_data_folder():
+    """بينقل مجلد بيانات النسخة القديمة مرة واحدة قبل أي قراءة.
+
+    بيرجّع "" لما ما فيش حاجة تتقال: إما مافيش مجلد قديم، أو النقل تم. وبيرجّع
+    (المجلد القديم، المجلد الجديد، السبب) لما النقل ما قدرش يتم - والرسالة دي
+    بتوصل للواجهة، لأن البرنامج اللي بيفتح فاضي من غير كلمة هو نفس العيب اللي
+    الحالة دي بتصلحه.
+
+    الترتيب مقصود: النداء قبل `load_settings`، عشان أول تشغيل بعد الترقية ما
+    يكتبش افتراضات فوق إعدادات الشخص. ولو المجلد الجديد موجود وفاضي بيتشال،
+    لأن `os.replace` ما بتستبدلش مجلد بمجلد.
+    """
+    new = brand.data_dir()
+    try:
+        if os.path.isdir(new) and os.listdir(new):
+            return ""
+    except OSError:
+        return ""
+    candidates = []
+    for path in legacy_data_dirs():
+        try:
+            if os.listdir(path):
+                candidates.append(path)
+        except OSError:
+            continue
+    if not candidates:
+        return ""
+    # الأحدث تعديلًا هو اللي اشتغل عليه الشخص آخر مرة، والباقي بيفضل مكانه.
+    old = max(candidates, key=lambda path: os.path.getmtime(path))
+    try:
+        if os.path.isdir(new) and not os.listdir(new):
+            os.rmdir(new)
+        shutil.move(old, new)
+    except Exception as error:
+        log_exception("data folder: moving %s to %s failed" % (old, new))
+        return (old, new, str(error))
+    if os.path.isdir(new) and os.listdir(new):
+        log("data folder: moved %s to %s" % (old, new))
+        return ""
+    return (old, new, "the move finished and the new folder is empty")
 
 
 def work_dir():
