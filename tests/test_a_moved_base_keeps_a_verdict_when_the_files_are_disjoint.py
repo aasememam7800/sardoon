@@ -171,6 +171,22 @@ def test_every_bookkeeping_member_has_a_case_of_its_own():
         "test_removals.json is exempted and nothing reads it after a merge")
 
 
+def test_every_bookkeeping_member_is_read_by_a_check_after_the_merge():
+    """العضو بيتستاهل الإعفاء لما فيه فحص بعد الدمج بيقرا الملف ده فعلًا.
+
+    مش القايمة اللي بتقرر: `tools/check_timings.py` هو اللي بيتقري، فالعضو
+    لازم يظهر جواه. عضو جديد من غير فحص بيرجع رفض هنا، مش بعد شهر.
+    """
+    import io as _io
+    checker = _io.open(os.path.join(HERE, "tools", "check_timings.py"),
+                       encoding="utf-8").read()
+    for member in verdict_gate.BOOKKEEPING:
+        assert os.path.basename(member) in checker, (
+            "%s is exempted from the collision rule and tools/check_timings.py "
+            "never reads it, so the exception is covering a file nothing "
+            "validates after the merge" % member)
+
+
 def test_a_bookkeeping_path_that_is_a_symlink_is_not_exempt():
     mover = _mover([{"filename": "tools/test_timings.json"}],
                    "tools/test_timings.json\n")
