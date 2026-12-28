@@ -30,6 +30,11 @@ def bash_that_works():
     مكانتش بتقول حاجة عن الـrunner اللي بيشغّلهم. الحلّال موجود في
     tests/test_display_name.py، وبيتستورد مش بيتنسخ.
     """
+    here = os.path.dirname(os.path.abspath(__file__))
+    if here not in sys.path:
+        # الملف بيتحمّل كـtests.<name> على الـrunner، فمجلد tests مش على
+        # الـpath، والاستيراد بيفشل هناك وبيشتغل على الجهاز اللي بيضيفه.
+        sys.path.insert(0, here)
     from test_display_name import publish_shell
     found = publish_shell()
     if not found:
