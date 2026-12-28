@@ -122,28 +122,42 @@ class AnAmbiguousBlockFailsClosedTest(unittest.TestCase):
 
 
 class TheHeadIsReadFromTheTextTest(unittest.TestCase):
-    """`_head_in` on its own: one head, two heads, none.
+    """`_head_in` reads the `head_sha` key, not "any sha in the text".
 
-    The cases above set `head_sha` by hand, so they test the classification and
-    not the reader. If `_head_in` went back to taking the first match, they
-    would all stay green - a guard removed by hand is not a guard. These three
-    are on the reader itself.
+    The real sample is comment 8133030397 on #668: a verdict block naming
+    `b7085f22...` as its head and `405e5b06...` as its base. A reader that took
+    any sha, or the first one, called that ambiguous or read the base as the
+    head; a reader that looks at the key sees one head. These cases use that
+    block's own text.
     """
-    OTHER = "b7085f2294569b03143719997424c230f8d88dc1"
+    REAL_HEAD = "b7085f2294569b03143719997424c230f8d88dc1"
+    REAL_BASE = "405e5b06b46550b62af1e408592f0ae7acbc550d"
 
     def head_in(self, text):
         sys.path.insert(0, os.path.join(ROOT, "tools"))
         import verdict_gate
         return verdict_gate._head_in(text)
 
-    def test_one_head_is_returned(self):
-        self.assertEqual(HEAD, self.head_in("about head %s" % HEAD))
+    def real_block(self):
+        return ('{\n  "schema": "subflow.verdict/v1",\n'
+                '  "head_sha": "%s",\n  "base_sha": "%s"\n}'
+                % (self.REAL_HEAD, self.REAL_BASE))
 
-    def test_two_different_heads_is_ambiguous(self):
-        self.assertEqual("", self.head_in("%s and %s" % (HEAD, self.OTHER)))
+    def test_a_head_and_a_base_read_as_one_head(self):
+        """The case that held #668: two shas, one head_sha."""
+        self.assertEqual(self.REAL_HEAD, self.head_in(self.real_block()))
 
-    def test_no_head_is_empty(self):
-        self.assertEqual("", self.head_in("no sha in this text at all"))
+    def test_the_bare_form_is_read_too(self):
+        self.assertEqual(self.REAL_HEAD,
+                         self.head_in("head_sha: %s\nbase_sha: %s"
+                                      % (self.REAL_HEAD, self.REAL_BASE)))
+
+    def test_two_different_head_sha_values_are_ambiguous(self):
+        self.assertEqual("", self.head_in('"head_sha": "%s", "head_sha": "%s"'
+                                          % (self.REAL_HEAD, self.REAL_BASE)))
+
+    def test_no_head_sha_at_all_is_empty(self):
+        self.assertEqual("", self.head_in('"base_sha": "%s"' % self.REAL_BASE))
 
 
 if __name__ == "__main__":
