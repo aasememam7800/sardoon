@@ -309,6 +309,25 @@ class ABlockedLineNeverReachesTheBurn(BlockedLineBase):
             counts[filestate.RECORD_UNAPPLIED], 0)
         self.assertIn("1", text)
 
+    def test_a_stopped_file_finishes_the_batch_and_is_not_labelled_done(self):
+        """الواقف بيخلّص الدفعة، ومش بيتسمّى «تم» في سطر الطابور كمان.
+
+        `FINISHED_STATES` مشتق من `filestate.ALL` ناقص الفشل، فالحالة الجديدة
+        بتخلّص الدفعة - يعني حد مستني ما بيستناش حاجة مش هتحصل. والسطر في
+        رأس الطابور بياخد تسميته من `PHASE_TEXT`، والافتراضي هناك «تم» - فمن
+        غير مدخل للحالة دي، الملف الواقف كان بيتعدّ «تم» في المكان التاني.
+        """
+        from subflow_qt import queue as queue_module
+        self.assertIn(filestate.RECORD_UNAPPLIED, queue_module.FINISHED_STATES,
+                      "a stopped file leaves the batch running for ever")
+        self.assertTrue(all(state in queue_module.FINISHED_STATES
+                            for state in (filestate.DONE, filestate.RECORD_UNAPPLIED)),
+                        "a batch of one done and one stopped does not finish")
+        self.assertEqual("state_record_unapplied",
+                         queue_module.PHASE_TEXT.get(filestate.RECORD_UNAPPLIED),
+                         "the queue line falls back to the done label for a "
+                         "stopped file")
+
     def test_the_older_path_where_the_burn_did_run_still_ends_done(self):
         """الملف اللي اتحرق وفيه سطور فاضية خلص فعلاً: ما يبقاش «وقف»."""
         target, _count, _blocked = self.translate()
