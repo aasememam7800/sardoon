@@ -224,6 +224,36 @@ class ABlockedLineNeverReachesTheBurn(BlockedLineBase):
             self.assertTrue(1 <= number <= len(rows),
                             "the run record names a line the file does not have: %r" % (number,))
 
+    def test_a_record_that_cannot_be_applied_stops_the_automatic_run(self):
+        """المسار التلقائي ما يقررش على مستند ما قدرش يطبّقه وما يقولش.
+
+        الحراق بيرفض بعد كده على أي حال، لكن ده شخص تاني في لحظة تانية. المسار
+        التلقائي هو اللي محدش بيبص عليه: لو المستند اللي جنب الملف موجود ومش
+        قابل للتطبيق، هو ما يعرفش أنهي سطور محجوبة - فما يحرقش، ويقول السبب.
+        """
+        target, _count, _blocked = self.translate()
+        record = engine._edoc.sidecar_path(target)
+        with io.open(record, "w", encoding="utf-8") as handle:
+            handle.write("{not json")
+        burns = []
+
+        def fake_burn(*args, **kwargs):
+            burns.append(args)
+            return "out.mp4"
+
+        with patch.object(engine, "translate_file", return_value=(target, 0, 1)), \
+             patch.object(engine, "has_video_stream", return_value=True), \
+             patch.object(engine, "detected_language", return_value=SRC), \
+             patch.object(engine, "burn", side_effect=fake_burn):
+            out = engine.auto_after("video.mp4", self.srt,
+                                    {"auto_flow": True, "auto_translate_to": DST,
+                                     "language": SRC, "auto_burn": True},
+                                    lambda *a: None)
+        self.assertEqual([], burns,
+                         "the automatic run burned a file whose record it could not apply")
+        self.assertTrue((out.get("blocked_reason") or "").strip(),
+                        "the automatic run did not say why it stopped: %r" % (out,))
+
     def _all_blocked_file(self):
         """ملف كله محجوب: بيتكتب مباشرة، لأن المحرك بيرفض ترجمة كلها فاضية."""
         target = os.path.join(engine._vc.OUT_DIR, "all_blocked.srt")

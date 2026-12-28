@@ -1719,7 +1719,15 @@ def auto_after(video, srt, settings, on_status, job=None, progress=None,
         _rows = _subtitles.read_subs(srt)
     except Exception:
         _rows = []
-    blocked, _why = _document_blocked(srt, _rows)
+    blocked, why = _document_blocked(srt, _rows)
+    if why:
+        # الحجب موجود ومش قابل للتطبيق: المستند اللي جنب الملف بيقول إن فيه
+        # سطور محجوبة، وما ينفعش نعرف أنهي سطور. الحراق بيرفض بعد كده، لكن
+        # المسار التلقائي ده هو اللي بيقرر لوحده ومحدش بيبص عليه - فما يقررش
+        # على مستند ما قدرش يطبّقه وما يقولش. بيقف ويقول السبب.
+        note(AUTO_NOTE_BLOCKED, step=AUTO_NOTE_TRANSLATE, error=why)
+        out["blocked_reason"] = why
+        return finish()
     if blocked:
         out["blocked_cues"] = [place + 1 for place in blocked]
         if len(blocked) >= len(_rows):
