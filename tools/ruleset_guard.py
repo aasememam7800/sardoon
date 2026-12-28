@@ -221,6 +221,15 @@ def evaluate_ruleset(ruleset, expected=EXPECTED_CONTEXTS, require_bypass=True):
         if extra:
             problems.append("required contexts added without this list knowing: %s"
                             % ", ".join(extra))
+        # صف 116: السياق اللي اسمه لسه `${{ ... }}` هو اسم وظيفة قبل ما الـmatrix
+        # يتوسّع. الـruleset بيطلبه، والوظيفة بتتنشر باسم متوسّع، فمفيش حاجة
+        # بالاسم ده أبدًا - والحماية بتقول «مطلوب» والواقع «محدش بينتجه».
+        templated = [name for name in actual if name and "${{" in name]
+        if templated:
+            problems.append("a required context is a workflow template that never "
+                            "expanded (%s): the matrix publishes the expanded "
+                            "name, so no job ever reports this one"
+                            % ", ".join(templated))
         if not required.get("parameters",
                             {}).get("strict_required_status_checks_policy", False):
             problems.append("branches are no longer required to be up to date: "

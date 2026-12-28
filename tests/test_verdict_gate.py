@@ -594,6 +594,62 @@ class OneCommentTwoBlocks(unittest.TestCase):
         self.assertIn("never closes", result["layers"]["code"]["reason"])
 
 
+class AUnexpandedRequiredContext(unittest.TestCase):
+    """Row 116: سياق مطلوب اسمه لسه قالب matrix ما اتوسّعش.
+
+    On head #673 the required contexts came back literally as
+    `tests (shard ${{ matrix.shard }} of 4)`: no shard job existed under that
+    name, no shard ran, and the head could still be read as having its tests
+    green. A required name that is still a template is a check nobody reports.
+    """
+
+    def records(self):
+        code = {
+            "schema": "subflow.verdict/v1", "pr": 173, "layer": "code",
+            "verdict": "approve", "issuer": "aasememam7800",
+            "issued_at": "2026-12-19T21:09:00Z", "head_sha": HEAD,
+            "base_sha": BASE, "scope": "engine.py", "evidence": ["7/7 checks"],
+            "not_tested": [],
+            "dual_coverage": {"same_person": False,
+                              "rests_on": "independent review comment 99",
+                              "reviewer": "reviewer-a", "head_sha": HEAD},
+        }
+        ready = dict(code)
+        ready.update({"layer": "readiness", "code_comment_id": 1,
+                      "issued_at": "2026-12-19T21:11:00Z"})
+        return (signed("<!-- subflow-verdict v1\n%s\n-->" % json.dumps(code)),
+                signed("<!-- subflow-verdict v1\n%s\n-->" % json.dumps(ready)))
+
+    def decide(self, required, run=("build",)):
+        code, ready = self.records()
+        api = FakeApi([comment(code, 1), comment(ready, 2)])
+        api.checks = tuple({"name": name, "status": "completed",
+                            "conclusion": "success", "id": index}
+                           for index, name in enumerate(run, 1))
+        return verdict_gate.collect(
+            api, 173, HEAD, {"aasememam7800"},
+            lands=lambda head, tip: (True, ""), required=required)
+
+    def test_a_required_context_that_is_still_a_template_fails_readiness(self):
+        result = self.decide(["build",
+                              "tests (shard ${{ matrix.shard }} of 4)"])
+        self.assertTrue(result["layers"]["code"]["passed"],
+                        result["layers"]["code"].get("reason"))
+        self.assertFalse(result["layers"]["readiness"]["passed"],
+                         "a required context that is still a matrix template "
+                         "passed: no job can ever report it")
+        self.assertIn("workflow template that never expanded",
+                      result["layers"]["readiness"]["reason"])
+        self.assertIn("tests (shard ${{ matrix.shard }} of 4)",
+                      result["layers"]["readiness"]["reason"])
+
+    def test_the_same_set_with_the_names_expanded_passes(self):
+        result = self.decide(["build", "tests (shard 1 of 4)"],
+                             run=("build", "tests (shard 1 of 4)"))
+        self.assertTrue(result["layers"]["readiness"]["passed"],
+                        result["layers"]["readiness"].get("reason"))
+
+
 class AnUnreadableBlockCannotWaiveTheFailClosedRule(unittest.TestCase):
     """#536: مفيش نص جوه بلوك مكسور بيعدّيه.
 
