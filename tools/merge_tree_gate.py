@@ -251,6 +251,34 @@ def run_list_problem(response):
     return ""
 
 
+def page_problem(raw):
+    """سبب رفض رد بيتكلم عن صفحة تالية، أو "" لو الرد هو القايمة كلها.
+
+    gh api --include بيحط الهيدرات قبل جسم الرد. الهيدر الوحيد اللي بيهم هنا
+    هو Link: لو فيه rel="next" يبقى اللي في الإيد أول صفحة، مش القايمة.
+    """
+    if not isinstance(raw, str) or not raw.strip():
+        return "the response is empty, so it cannot be told from a first page"
+    head, sep, _body = raw.partition("\n\n")
+    if not sep:
+        return ("the response carries no header block, so a next page cannot be "
+                "ruled out")
+    for line in head.splitlines():
+        name, _, value = line.partition(":")
+        if name.strip().lower() != "link":
+            continue
+        if 'rel="next"' in value or "rel=next" in value:
+            return ("the list continues on a next page (%s): an incomplete list "
+                    "is not a candidate set" % value.strip()[:120])
+    return ""
+
+
+def page_body(raw):
+    """جسم الرد من غير الهيدرات، أو النص كله لو مفيش هيدرات."""
+    head, sep, body = raw.partition("\n\n")
+    return body if sep else raw
+
+
 def measurement_text(record):
     """الشجرة والأبوين كنص واحد، للرسائل وللمقارنة."""
     return "%s %s" % (record["tree"], ",".join(record["parents"]))
@@ -812,6 +840,12 @@ def main(argv=None):
                         help="the canonical JSON of every candidate identity: "
                              "prints the one they agree on, or exits non-zero "
                              "naming what differs")
+    parser.add_argument("--page-check", default=None,
+                        help="the raw output of gh api --include: exits non-zero "
+                             "when its Link header names a next page, and prints "
+                             "the body otherwise")
+    parser.add_argument("--page-head", default="",
+                        help="what the list was asked about, so a refusal names it")
     parser.add_argument("--run-list-check", default="",
                         help="the JSON of a runs response: exits non-zero when the "
                              "list it returned is shorter than the total it declared, "
@@ -829,6 +863,14 @@ def main(argv=None):
     parser.add_argument("--self-test", action="store_true",
                         help="prove the gate fails on a tree that is not the merge")
     args = parser.parse_args(argv)
+
+    if args.page_check is not None:
+        problem = page_problem(args.page_check)
+        if problem:
+            what = (" for %s" % args.page_head) if args.page_head else ""
+            raise SystemExit("the list%s is not a candidate set: %s" % (what, problem))
+        print(page_body(args.page_check))
+        return 0
 
     if args.run_list_check:
         import json as _json

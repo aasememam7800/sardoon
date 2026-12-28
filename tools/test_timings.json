@@ -176,6 +176,7 @@
     "tests/test_the_probes_notice_a_removed_handler.py",
     "tests/test_the_product_name_is_one_constant.py",
     "tests/test_the_product_name_is_one_constant.py",
+    "tests/test_the_pulls_list_is_the_whole_list.py",
     "tests/test_the_queue_can_collapse.py",
     "tests/test_the_queue_state_is_read_from_github.py",
     "tests/test_the_queue_survives_a_kill.py",

@@ -123,9 +123,13 @@ jobs:
               # أو rebase مالوش عنوان دمج، والـPR بيكون مقفول وقت اللفة دي،
               # فقائمة pull_requests جوه runs API بتبقى فاضية. commits/{sha}/pulls
               # بيرجّع الـPR المقفول عادي، فالسلسلة بتفضل كاملة بعد الإغلاق.
-              PULLS_JSON="$("$GH" api "repos/$GITHUB_REPOSITORY/commits/$LANDED/pulls?per_page=100" 2>/dev/null || true)"
-              if [ -z "$PULLS_JSON" ]; then
+              # الهيدرات بتتقرا مع الجسم: Link اللي فيه rel="next" معناه إن
+              # اللي في الإيد أول صفحة، وأول صفحة مش القايمة.
+              PULLS_RAW="$("$GH" api --include "repos/$GITHUB_REPOSITORY/commits/$LANDED/pulls?per_page=100" 2>/dev/null || true)"
+              if [ -z "$PULLS_RAW" ]; then
                 REFUSAL="the lookup of the pull request for landing $LANDED failed: a fetch that did not happen is not an absent pull request"
+              elif ! PULLS_JSON="$(python3 tools/merge_tree_gate.py --page-check "$PULLS_RAW" --page-head "$LANDED" 2>&1)"; then
+                REFUSAL="$PULLS_JSON"
               else
                 MERGED_PRS="$(printf '%s' "$PULLS_JSON" | jq '[.[] | select(.state == "closed" and .merged_at != null)]')"
                 PRS="$(printf '%s' "$MERGED_PRS" | jq 'length')"
