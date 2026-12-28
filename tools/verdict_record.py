@@ -77,7 +77,7 @@ REQUIRED = ("schema", "pr", "layer", "verdict", "issuer", "issued_at",
             "head_sha", "base_sha", "scope", "evidence", "not_tested")
 
 OPTIONAL = ("tested_merge_sha", "dual_coverage", "attestation", "notes",
-            "code_comment_id", "role")
+            "code_comment_id", "role", "withdraws")
 
 # Who wrote the record, in the record's own words. A record is used for one
 # role and only that role: an author-side record is the change's own account of
@@ -334,6 +334,14 @@ def validate(record):
     # nothing in the chain ever read a decision. The reference is required
     # from a readiness record now, and the gate fails readiness when the code
     # record it names is absent, is for another head, or is a reject.
+    # سحب الرفض فعل معلن، مش جملة: حقل بيسمّي تعليق. اللي بيسمّي حاجة مش
+    # تعليق على الـhead ده ما بيسحبش حاجة، والقيمة نفسها لازم تكون رقم تعليق.
+    withdraws = record.get("withdraws")
+    if withdraws is not None:
+        if (not isinstance(withdraws, int) or isinstance(withdraws, bool)
+                or withdraws <= 0):
+            raise VerdictError("withdraws must be the comment id it withdraws, "
+                               "a positive integer, not %r" % (withdraws,))
     code_comment_id = record.get("code_comment_id")
     if record["layer"] == "readiness":
         if code_comment_id is None:
@@ -597,6 +605,34 @@ def _by_issuer(items, chosen):
         else:
             strangers.append(item)
     return ours, strangers
+
+
+def _standing_reject(valid, chosen):
+    """الرفض اللي ما اتسحبش، أو None لو مفيش.
+
+    الرفض بيقف على الـhead لحد ما ريكورد يجي بعده ويقول `withdraws: <id>`.
+    الموافقة اللي ما بتسمّيش الرفض ما بتسحبوش: السكوت مش سحب.
+    """
+    for candidate in valid:
+        if candidate is chosen:
+            continue
+        record = candidate.get("record") or {}
+        if record.get("verdict") != "reject":
+            continue
+        if _moment(candidate) > _moment(chosen):
+            continue
+        cleared = False
+        for later in valid:
+            if later is candidate:
+                continue
+            if _moment(later) <= _moment(candidate):
+                continue
+            if (later.get("record") or {}).get("withdraws") == candidate.get("comment_id"):
+                cleared = True
+                break
+        if not cleared:
+            return candidate
+    return None
 
 
 def _note_uncounted(entry, layer, refused, chosen, ctx):
@@ -1003,6 +1039,28 @@ def evaluate(candidates, ctx):
             continue
         chosen = valid[-1]
         record = chosen["record"]
+        # الرفض اللي لسه واقف: ريكورد مقروء بيقول reject على نفس الـhead، وما
+        # جهش بعده ريكورد بيسحبه بالاسم. الأحدث بيفوز على الأقدم، لكن الرفض
+        # ما بيتلغيش بالسكوت - لازم حد يقول إنه اتسحب.
+        standing = _standing_reject(valid, chosen)
+        if standing is not None:
+            result["layers"][layer] = {
+                "passed": False,
+                "reason": ("a rejection on this head is not withdrawn: comment %s "
+                           "%s, declared at %s, published at %s. A later approval "
+                           "that does not name it does not clear it - a withdrawal "
+                           "is a record carrying `withdraws: %s` on this head"
+                           % (standing.get("comment_id"),
+                              standing["record"]["issuer"],
+                              standing["record"]["issued_at"],
+                              (standing.get("comment_at").strftime("%Y-%m-%dT%H:%M:%SZ")
+                               if standing.get("comment_at") else "an unknown time"),
+                              standing.get("comment_id"))),
+                "chosen": None,
+                "refused": refused,
+                "standing_reject": standing.get("comment_id"),
+            }
+            continue
         chosen_issued[layer] = record["_issued"]
         chosen_at[layer] = chosen.get("comment_at") or _floor()
         # كل ريكورد بيتسجل بالوقتين: اللي بيقوله عن نفسه واللي السيرفر بيقوله.
