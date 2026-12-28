@@ -442,7 +442,12 @@ which waits for the four shards and had not started; it went green at 02:23:35
 and nothing re-decided the pull request until someone re-ran the gate by hand.
 The gate now polls the head's check runs and decides only when none is still
 running, with a twenty-minute bound, naming what it waited for when the bound is
-reached. The gate's own rows are excluded from that question, and the exclusion is
+reached. The head it polls is the one the decision acts on, resolved in the step
+that resolves the base for every event the gate answers: the first version read a
+value the base step wrote on the push branch only, while the wait itself was
+skipped on push, so it resolved nothing and left in three seconds. That is
+recorded as row 127, and the sentence here was true of the intent and not of the
+code until the head was resolved on every branch. The gate's own rows are excluded from that question, and the exclusion is
 built on the row rather than on a name: anything that points at the run that is
 asking, in `details_url` or `external_id`, is the gate answering itself and does
 not hold the wait open. A name list was not enough - the rehearsal workflow

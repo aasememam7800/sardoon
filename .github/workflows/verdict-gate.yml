@@ -140,10 +140,13 @@ jobs:
               # Unreadable is not the same answer as "not a pull request": it
               # falls through to the read below, which fails loudly, because a
               # broken action must not look like a quiet no-op.
-              ref="$(gh api "repos/$GITHUB_REPOSITORY/pulls/$number" --jq .base.ref)"
+              pair="$(gh api "repos/$GITHUB_REPOSITORY/pulls/$number" --jq '"\(.base.ref) \(.head.sha)"')"
+              ref="${pair%% *}"
+              head="${pair##* }"
               ;;
             merge_group)
               ref="$(jq -r .merge_group.base_ref "$GITHUB_EVENT_PATH" | sed 's|^refs/heads/||')"
+              head="$(jq -r .merge_group.head_sha "$GITHUB_EVENT_PATH")"
               ;;
             check_suite)
               # الحكم نفسه بيكتب verdict/code وverdict/readiness، وخلاصهم بيفتح
@@ -172,9 +175,15 @@ jobs:
               fi
               echo "pr=$number" >> "$GITHUB_OUTPUT"
               ref="$(gh api "repos/$GITHUB_REPOSITORY/pulls/$number" --jq .base.ref)"
+              head="$suite_head"
               ;;
             workflow_dispatch)
               ref="$(jq -r .repository.default_branch "$GITHUB_EVENT_PATH")"
+              # الـinput هو رقم الـPR، والهيد بيتقرا منه دلوقتي زي أي مسار تاني.
+              wanted="${{ github.event.inputs.pr }}"
+              if [ -n "$wanted" ] && [ "$wanted" != "null" ]; then
+                head="$(gh api "repos/$GITHUB_REPOSITORY/pulls/$wanted" --jq .head.sha 2>/dev/null || true)"
+              fi
               ;;
             push)
               # الدمج خلّى الـPR مقفول، والـcontexts المطلوبة مالهاش وجود على
@@ -193,6 +202,7 @@ jobs:
               ;;
             *)
               ref="$(jq -r .pull_request.base.ref "$GITHUB_EVENT_PATH")"
+              head="$(jq -r '.pull_request.head.sha // empty' "$GITHUB_EVENT_PATH")"
               ;;
           esac
           if [ -z "$ref" ] || [ "$ref" = "null" ]; then
@@ -204,6 +214,15 @@ jobs:
           # sha that predates the last fix judges with the old rules.
           echo "resolved base ref $ref for $GITHUB_EVENT_NAME"
           echo "ref=$ref" >> "$GITHUB_OUTPUT"
+          # صف 127: الهيد كان بيتكتب في فرع push بس، وخطوة الانتظار بتقراه وبتتخطّى
+          # على push - يعني كانت بتلاقيه فاضي وتخرج في تلات ثواني بـ"no head was
+          # resolved"، والوثيقة بتقول إنها بتستنى. الهيد بيتكتب دلوقتي في كل فرع
+          # مش متخطّى، من نفس المكان اللي القرار بيقرا منه.
+          if [ -n "${head:-}" ] && [ "${head:-}" != "null" ]; then
+            echo "head=$head" >> "$GITHUB_OUTPUT"
+          else
+            echo "::warning::no head was resolved for $GITHUB_EVENT_NAME, so nothing can be waited on"
+          fi
 
       - name: Check out the gate from that commit
         if: steps.base.outputs.skip != 'true'
