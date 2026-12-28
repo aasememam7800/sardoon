@@ -1082,6 +1082,9 @@ def write_decision(path, number, head_sha, result):
             "check": CHECK_NAMES[layer],
             "passed": bool(entry["passed"]),
             "reason": entry["reason"],
+            # الريكورد اللي اتحكم بيه، بالـid: القرار بيقول «مين قال» من غير
+            # ما حد يستنتج الاختيار من ترتيب `issued_at` في كومنتات الـPR.
+            "selected": entry.get("selected"),
         }
     with open(path, "w", encoding="utf-8") as handle:
         json.dump(decision, handle, indent=1, ensure_ascii=False)

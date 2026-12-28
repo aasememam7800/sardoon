@@ -1069,18 +1069,31 @@ def evaluate(candidates, ctx):
         if signal:
             result.setdefault("timing_signals", []).append(
                 "comment %s: %s" % (chosen.get("comment_id"), signal))
+        # الريكورد اللي اتحكم بيه بيتقال بالـid بتاعه، مش بالوقت بس: على #717
+        # كان على الـhead ريكوردين من الكاتب، واحد اتجاوِز وواحد حاكم، والفرق
+        # بينهم ما كانش مقروء من مخرَج الـgate - كان لازم يترتّب `issued_at`
+        # ويُستنتج. سطر بالـid بيخلّي الاختيار مقروء من المخرَج نفسه.
+        published_at = (chosen.get("comment_at").strftime("%Y-%m-%dT%H:%M:%SZ")
+                        if chosen.get("comment_at") else "an unknown time")
         result["layers"][layer] = {
             "passed": record["verdict"] == "approve",
-            "reason": ("%s verdict from %s, declared at %s, published at %s"
+            "reason": ("%s verdict from %s, declared at %s, published at %s, comment %s"
                        % (record["verdict"], record["issuer"],
-                          record["issued_at"],
-                          (chosen.get("comment_at").strftime("%Y-%m-%dT%H:%M:%SZ")
-                           if chosen.get("comment_at") else "an unknown time")))
+                          record["issued_at"], published_at,
+                          chosen.get("comment_id")))
                       if record["verdict"] == "approve" else
-                      ("reject from %s, declared at %s, published at %s"
-                       % (record["issuer"], record["issued_at"],
-                          (chosen.get("comment_at").strftime("%Y-%m-%dT%H:%M:%SZ")
-                           if chosen.get("comment_at") else "an unknown time"))),
+                      ("reject from %s, declared at %s, published at %s, comment %s"
+                       % (record["issuer"], record["issued_at"], published_at,
+                          chosen.get("comment_id"))),
+            # الشكل المهيكل لنفس الحقيقة: اللي بيقرا الملف بعدين ما يفكّش سطر
+            # نص لكي يعرف أنهي كومنت اتحكم بيه، ولا يدوّر على الدور.
+            "selected": {
+                "comment_id": chosen.get("comment_id"),
+                "role": record.get("role") or "author",
+                "issuer": record["issuer"],
+                "declared_at": record["issued_at"],
+                "published_at": published_at,
+            },
             "tied_ids": sorted(tied_ids),
             "chosen": {
                 "comment_id": chosen.get("comment_id"),
