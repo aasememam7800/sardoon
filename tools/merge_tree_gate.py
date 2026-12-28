@@ -132,6 +132,37 @@ def reconstruct(root, left, right):
     return None, [], error
 
 
+def _is_sha(value):
+    """معرّف git كامل: 40 حرف hex. النوع جزء من الشكل، مش تفصيلة."""
+    if not isinstance(value, str) or len(value) != 40:
+        return False
+    return all(character in "0123456789abcdef" for character in value.lower())
+
+
+def identity_shape(record):
+    """السبب إن السجل ده مش هوية run، أو None لو هو واحدة.
+
+    هوية الدمج بتقول حاجتين: الشجرة اللي اتقاست، والأبوين بترتيبهم - اتنين
+    بالظبط. الفحص على الحقيقة مش على الوجود: سلسلة نصية غير فاضية "موجودة"،
+    وأب واحد "فيه حاجة"، والاتنين مش هوية. الشكل ده حكم واحد بيتنادى من
+    مكانين: قراءة البوّابة واختيار الـworkflow بين الـruns.
+    """
+    if not isinstance(record, dict):
+        return "is not one record"
+    if not _is_sha(record.get("commit")):
+        return "carries a commit that is not a forty-character id"
+    if not _is_sha(record.get("tree")):
+        return "carries a tree that is not a forty-character id"
+    parents = record.get("parents")
+    if not isinstance(parents, list):
+        return "carries parents that are not a list of two"
+    if len(parents) != 2:
+        return "carries %d parent(s), and a merge identity has exactly two" % len(parents)
+    if not all(_is_sha(parent) for parent in parents):
+        return "carries a parent that is not a forty-character id"
+    return None
+
+
 def read_tested_identity(paths):
     """شهادات من run تاني (الـPR): الـcommit والشجرة اللي اشتغل عليهم فعلًا.
 
@@ -153,10 +184,104 @@ def read_tested_identity(paths):
         else:
             records.append(loaded)
     for record in records:
-        for key in ("commit", "tree"):
-            if not record.get(key):
-                raise SystemExit("the tested identity %s has no %s" % (paths, key))
+        problem = identity_shape(record)
+        if problem:
+            raise SystemExit("the tested identity %s %s" % (paths, problem))
     return records
+
+
+def read_identity_values(values):
+    """سجلات الشهادة اللي الـworkflow قراها وحكم على شكلها، كقيم مش كملفات.
+
+    الفصل اللي بيمنع الانحراف: مكان واحد بيقرا الملف ويحكم على شكله
+    (identity_summary)، والباقي بياخد القيم اللي اتحكم عليها. الشكل هنا هو
+    نفسه اللي identity_summary بيطبعه: {"commit", "tree", "parents"}، والأبوين
+    لستة من اتنين بترتيبهم.
+    """
+    import json as _json
+    records = []
+    for value in values:
+        try:
+            record = _json.loads(value)
+        except Exception as error:
+            raise SystemExit("the tested identity values are not JSON: %s" % error)
+        problem = identity_shape(record)
+        if problem:
+            raise SystemExit("the tested identity values %s" % problem)
+        records.append(record)
+    return records
+
+
+def choose_measured_identity(records):
+    """(السجل المختار، سبب الرفض): اتفاق على الشجرة والأبوين بترتيبهم.
+
+    الاختيار هنا دالة بحتة: بتاخد اللي كل run قاسه وبترجّع قرار. الشجرة
+    والأبوين هما اللي بيقولوا إيه اللي اتقاس؛ الكوميت مش داخل، لأنه بيتغيّر
+    لما الـmerge ref يتبنى تاني من غير ما يتغيّر المقاس.
+    """
+    if not records:
+        return None, "no candidate identities were read"
+    key = lambda record: (record["tree"], tuple(record["parents"]))
+    first = records[0]
+    for record in records[1:]:
+        if key(record) != key(first):
+            return None, ("the runs measured different things: %s against %s"
+                          % (measurement_text(first), measurement_text(record)))
+    return first, ""
+
+
+def run_list_problem(response):
+    """سبب رفض قايمة runs ناقصة، أو "" لو اللي رجع هو اللي الرد أعلن عنه.
+
+    الرد بيقول total_count وبيبعت صفحة. لو الصفحة أقصر من الرقم المعلن،
+    فاللي في الإيد مش كل المرشحين: الاختيار من قايمة ناقصة مش اختيار.
+    """
+    if not isinstance(response, dict):
+        return "the run list is not an object with a declared total"
+    declared = response.get("total_count")
+    runs = response.get("workflow_runs")
+    if isinstance(declared, bool) or not isinstance(declared, int) or declared < 0:
+        return ("the run list declares no total, so a short page cannot be told "
+                "from the whole list")
+    if not isinstance(runs, list):
+        return "the run list carries no list of runs"
+    if declared != len(runs):
+        return ("the response declared %d run(s) and returned %d: an incomplete "
+                "list is not a candidate set" % (declared, len(runs)))
+    return ""
+
+
+def page_problem(raw):
+    """سبب رفض رد بيتكلم عن صفحة تالية، أو "" لو الرد هو القايمة كلها.
+
+    gh api --include بيحط الهيدرات قبل جسم الرد. الهيدر الوحيد اللي بيهم هنا
+    هو Link: لو فيه rel="next" يبقى اللي في الإيد أول صفحة، مش القايمة.
+    """
+    if not isinstance(raw, str) or not raw.strip():
+        return "the response is empty, so it cannot be told from a first page"
+    head, sep, _body = raw.partition("\n\n")
+    if not sep:
+        return ("the response carries no header block, so a next page cannot be "
+                "ruled out")
+    for line in head.splitlines():
+        name, _, value = line.partition(":")
+        if name.strip().lower() != "link":
+            continue
+        if 'rel="next"' in value or "rel=next" in value:
+            return ("the list continues on a next page (%s): an incomplete list "
+                    "is not a candidate set" % value.strip()[:120])
+    return ""
+
+
+def page_body(raw):
+    """جسم الرد من غير الهيدرات، أو النص كله لو مفيش هيدرات."""
+    head, sep, body = raw.partition("\n\n")
+    return body if sep else raw
+
+
+def measurement_text(record):
+    """الشجرة والأبوين كنص واحد، للرسائل وللمقارنة."""
+    return "%s %s" % (record["tree"], ",".join(record["parents"]))
 
 
 def identity_base(record):
@@ -639,6 +764,46 @@ def self_test():
     return 1 if failures else 0
 
 
+def identity_tree(path):
+    """الشجرة اللي شهادة run بتقولها، أو SystemExit بيسمّي الملف والسبب.
+
+    دي شهادة الـrun نفسه، مش شهادة مرشح: كوميت واحد مش دمج ليه أب واحد،
+    فقاعدة الأبوين الاتنين مش بتنطبق هنا. اللي بينطبق إن فيه شجرة، وإن أي
+    فشل بيسمّي الملف وسببه بدل ما يطلع KeyError من غير عنوان.
+    """
+    import json as _json
+    try:
+        with open(path, encoding="utf-8") as handle:
+            record = _json.load(handle)
+    except Exception as error:
+        raise SystemExit("the identity %s cannot be read as JSON: %s" % (path, error))
+    if not isinstance(record, dict) or not record.get("tree"):
+        raise SystemExit("the identity %s carries no tree" % (path,))
+    return record["tree"]
+
+
+def identity_summary(path):
+    """(الشجرة، الأبوين بترتيبهم) من شهادة run، أو SystemExit بيقول السبب.
+
+    الاختيار بين runين أخضر بيعتمد على اللي كل واحد فيهم قاسه، والقياس ده
+    في الشهادة. شهادة ناقصة أو مش مقروءة مش قياس: اللي مش معروف ما بيتحسبش
+    اتفاق، والـworkflow بيسأل هنا بدل ما يقرا JSON بسطر shell.
+    """
+    import json as _json
+    try:
+        with open(path, encoding="utf-8") as handle:
+            record = _json.load(handle)
+    except Exception as error:
+        raise SystemExit("the identity %s cannot be read as JSON: %s" % (path, error))
+    problem = identity_shape(record)
+    if problem:
+        raise SystemExit("the identity %s %s" % (path, problem))
+    # الشكل اللي بيطلع من هنا هو اللي الـworkflow بيمرّره للبوّابة: الكائن
+    # كامل، بقيم اتحكم على شكلها مرة واحدة.
+    return {"commit": record["commit"], "tree": record["tree"],
+            "parents": list(record["parents"])}
+
+
 def main(argv=None):
     parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     parser.add_argument("--root", default=".", help="the checkout to read")
@@ -661,14 +826,89 @@ def main(argv=None):
                         help="accept a merge landing on determinism alone when no "
                              "tested identity is available, and say so out loud. "
                              "Without this flag a landing with no identity fails")
+    parser.add_argument("--tested-identity-values", nargs="+", default=[],
+                        help="the tested identity as canonical JSON values the "
+                             "workflow already read and validated with "
+                             "--identity-summary: the tool does not read the file "
+                             "again, so the validation and the refusal stay in one "
+                             "place")
     parser.add_argument("--tested-identity", nargs="+", default=[],
                         help="the ci-identity JSON written by the PR's own run: the "
                              "tree the checks actually ran on. Pass every candidate; "
                              "two records that disagree are a conflict, not a choice")
+    parser.add_argument("--choose-identity", nargs="+", default=[],
+                        help="the canonical JSON of every candidate identity: "
+                             "prints the one they agree on, or exits non-zero "
+                             "naming what differs")
+    parser.add_argument("--page-check", default=None,
+                        help="the raw output of gh api --include: exits non-zero "
+                             "when its Link header names a next page, and prints "
+                             "the body otherwise")
+    parser.add_argument("--page-head", default="",
+                        help="what the list was asked about, so a refusal names it")
+    parser.add_argument("--run-list-check", default="",
+                        help="the JSON of a runs response: exits non-zero when the "
+                             "list it returned is shorter than the total it declared, "
+                             "and prints how many runs the page carried")
+    parser.add_argument("--run-list-head", default="",
+                        help="the head the run list was asked about, so a refusal "
+                             "names it")
+    parser.add_argument("--identity-tree", default="",
+                        help="print the tree a run's ci-identity file records, or "
+                             "exit non-zero naming the file and the reason")
+    parser.add_argument("--identity-summary", default="",
+                        help="print the tree and the ordered parents a run's "
+                             "ci-identity file records, or exit non-zero with the "
+                             "reason it is not an identity")
     parser.add_argument("--self-test", action="store_true",
                         help="prove the gate fails on a tree that is not the merge")
     args = parser.parse_args(argv)
 
+    if args.page_check is not None:
+        problem = page_problem(args.page_check)
+        if problem:
+            what = (" for %s" % args.page_head) if args.page_head else ""
+            raise SystemExit("the list%s is not a candidate set: %s" % (what, problem))
+        print(page_body(args.page_check))
+        return 0
+
+    if args.run_list_check:
+        import json as _json
+        try:
+            response = _json.loads(args.run_list_check)
+        except Exception as error:
+            raise SystemExit("the run list is not JSON: %s" % error)
+        problem = run_list_problem(response)
+        if problem:
+            head = (" for head %s" % args.run_list_head) if args.run_list_head else ""
+            raise SystemExit("the run list%s is not a candidate set: %s" % (head, problem))
+        print(len(response["workflow_runs"]))
+        return 0
+    if args.choose_identity:
+        import json as _json
+        records = []
+        for value in args.choose_identity:
+            try:
+                record = _json.loads(value)
+            except Exception as error:
+                raise SystemExit("a candidate identity is not JSON: %s" % error)
+            problem = identity_shape(record)
+            if problem:
+                raise SystemExit("a candidate identity %s" % problem)
+            records.append(record)
+        chosen, reason = choose_measured_identity(records)
+        if reason:
+            raise SystemExit(reason)
+        print(_json.dumps(chosen, sort_keys=True, separators=(",", ":")))
+        return 0
+    if args.identity_tree:
+        print(identity_tree(args.identity_tree))
+        return 0
+    if args.identity_summary:
+        import json as _json
+        record = identity_summary(args.identity_summary)
+        print(_json.dumps(record, sort_keys=True, separators=(",", ":")))
+        return 0
     if args.self_test:
         return self_test()
     if args.base or args.head or args.expect_tree:
@@ -684,8 +924,11 @@ def main(argv=None):
                      "with itself proves nothing. Pass --base and --head from the "
                      "event instead, or drop it and let the gate say what it can "
                      "and cannot claim")
-    identity = (read_tested_identity(args.tested_identity)
-                if args.tested_identity else None)
+    identity = None
+    if args.tested_identity_values:
+        identity = read_identity_values(args.tested_identity_values)
+    elif args.tested_identity:
+        identity = read_tested_identity(args.tested_identity)
     code = check_commit(args.root, args.commit or "HEAD",
                         allow_single_parent=args.allow_single_parent,
                         tested_identity=identity,

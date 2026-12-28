@@ -79,7 +79,14 @@ jobs:
           # بيتفحص. والطرفين بيتقالوا من الحدث: لو البوّابة خدت الأبوين من
           # الكوميت، كانت بتثبت إن الدمج حتمي وخلاص — مش إن الشجرة دي هي اللي
           # اشتغلت عليها الفحوص.
-          MEASURED="$(python3 -c "import json; print(json.load(open('ci-identity-${GITHUB_JOB}.json'))['tree'])")"
+          # قراءة شهادة الـrun نفسه بالأداة: قراءة JSON بسطر python كانت بتوقع
+          # بـKeyError من غير ما تقول أي ملف ولا أي سبب.
+          # الأمر اللي بيتكلّم مع الـAPI: `gh` افتراضيًا، والتحقيق بيحدّده
+          # بمطلق مسار عشان ما يعتمدش على إزاي الاسم بيتحل في الـPATH.
+          GH="${SUBFLOW_GH:-gh}"
+          echo "gh executable: $GH"
+          MEASURED="$(python3 tools/merge_tree_gate.py \
+            --identity-tree "ci-identity-${GITHUB_JOB}.json")"
           echo "tree this run measured: $MEASURED"
           case "$GITHUB_EVENT_NAME" in
             pull_request)
@@ -102,18 +109,27 @@ jobs:
               # اللي فحصت الـPR نفسه، ونقارن الشجرة اللي اشتغل عليها بالشجرة
               # اللي هبطت. من غير الشهادة دي مفيش مقارنة، والبوّابة بترفض
               # تعدّي كوميت واحد من غير مقارنة.
-              IDENTITY=""
+              IDENTITY_VALUES=""
               REFUSAL=""
               RUN_ID=""
+              # المقارنة بين المرشحين بتحتاج مكان تتحفظ فيه الشجرة اللي
+              # اتوافق عليها، والـrun اللي هيتاخد منه الكائن المتحكم على شكله.
+              CHOSEN=""
+              SUMMARIES=()
+              IDS=""
               LANDED="$(git rev-parse HEAD)"
               LANDING_BASE="$(git rev-parse HEAD^1)"
               # الـPR بيتحل من كوميت الهبوط نفسه، مش من عنوان الدمج: دمج squash
               # أو rebase مالوش عنوان دمج، والـPR بيكون مقفول وقت اللفة دي،
               # فقائمة pull_requests جوه runs API بتبقى فاضية. commits/{sha}/pulls
               # بيرجّع الـPR المقفول عادي، فالسلسلة بتفضل كاملة بعد الإغلاق.
-              PULLS_JSON="$(gh api "repos/$GITHUB_REPOSITORY/commits/$LANDED/pulls" 2>/dev/null || true)"
-              if [ -z "$PULLS_JSON" ]; then
+              # الهيدرات بتتقرا مع الجسم: Link اللي فيه rel="next" معناه إن
+              # اللي في الإيد أول صفحة، وأول صفحة مش القايمة.
+              PULLS_RAW="$("$GH" api --include "repos/$GITHUB_REPOSITORY/commits/$LANDED/pulls?per_page=100" 2>/dev/null || true)"
+              if [ -z "$PULLS_RAW" ]; then
                 REFUSAL="the lookup of the pull request for landing $LANDED failed: a fetch that did not happen is not an absent pull request"
+              elif ! PULLS_JSON="$(python3 tools/merge_tree_gate.py --page-check "$PULLS_RAW" --page-head "$LANDED" 2>&1)"; then
+                REFUSAL="$PULLS_JSON"
               else
                 MERGED_PRS="$(printf '%s' "$PULLS_JSON" | jq '[.[] | select(.state == "closed" and .merged_at != null)]')"
                 PRS="$(printf '%s' "$MERGED_PRS" | jq 'length')"
@@ -122,21 +138,27 @@ jobs:
                 elif [ "$PRS" -eq 0 ]; then
                   REFUSAL="landing $LANDED is not associated with any merged pull request, so there is no run to take a tested tree from"
                 elif [ "$PRS" -gt 1 ]; then
-                  REFUSAL="$PRS merged pull requests claim landing $LANDED: refusing to pick one"
+                  REFUSAL="$PRS merged pull requests claim landing $LANDED ($(printf '%s' "$MERGED_PRS" | jq -r '[.[] | "#\(.number)"] | join(", ")')): refusing to pick one"
                 else
-                  PR="$(printf '%s' "$MERGED_PRS" | jq -r '.[0].number')"
-                  PR_HEAD="$(printf '%s' "$MERGED_PRS" | jq -r '.[0].head.sha')"
+                  PR="$(printf '%s' "$MERGED_PRS" | jq -r '.[0].number' | tr -d '\r')"
+                  PR_HEAD="$(printf '%s' "$MERGED_PRS" | jq -r '.[0].head.sha' | tr -d '\r')"
                   if [ -z "$PR_HEAD" ] || [ "$PR_HEAD" = "null" ]; then
                     REFUSAL="PR #$PR is associated with landing $LANDED but carries no head sha, so there is no head to find a run for"
                   else
                     # قراءة واحدة، والاختيار والعدّ منها هي: قراءتين لقايمة بتتغيّر
                     # هما نفس سباق المرجع المتحرك اللي ضيّع ست نتايج قبل كده.
-                    RUNS_JSON="$(gh api \
+                    RUNS_JSON="$("$GH" api \
                       "repos/$GITHUB_REPOSITORY/actions/runs?head_sha=$PR_HEAD&event=pull_request&per_page=100" \
                       2>/dev/null || true)"
                     if [ -z "$RUNS_JSON" ]; then
                       REFUSAL="the run list could not be read for PR #$PR head $PR_HEAD: a fetch that did not happen is not a missing run"
                     else
+                      # القايمة اللي رجعت هي القايمة: لو الرد أعلن رقم أكبر من اللي وصل،
+                      # فاللي في الإيد مش كل المرشحين، والاختيار من قايمة ناقصة مش اختيار.
+                      if ! run_list_note="$(python3 tools/merge_tree_gate.py --run-list-check "$RUNS_JSON" --run-list-head "$PR_HEAD" 2>&1)"; then
+                        REFUSAL="$run_list_note"
+                      fi
+                      if [ -z "$REFUSAL" ]; then
                       # الاختيار على الرأس والحدث والوركفلو والاكتمال والنجاح، من
                       # نفس الرد. شرط pull_requests اللي كان هنا بيرجّع صفر دايمًا
                       # بعد ما الـPR يتقفل، فالاختيار كان بيفشل على كل هبوط حقيقي.
@@ -146,35 +168,74 @@ jobs:
                         REFUSAL="the run list could not be read for PR #$PR head $PR_HEAD: a fetch that did not happen is not a missing run"
                       elif [ "$CANDIDATES" -eq 0 ]; then
                         REFUSAL="no successful pull_request run of this workflow exists for PR #$PR on head $PR_HEAD, so there is no tested tree to compare against"
-                      elif [ "$CANDIDATES" -gt 1 ]; then
-                        REFUSAL="$CANDIDATES successful pull_request runs match PR #$PR on head $PR_HEAD: refusing to pick one"
-                      else
-                        RUN_ID="$(printf '%s' "$RUNS_JSON" | jq -r "$ELIGIBLE | .[0].id")"
-                      fi
+                        # كل المرشحين بيمشوا من نفس الطريق، وواحد منهم مش حالة خاصة: تنزيل الشهادة،
+                        # قراءتها بالأداة اللي بتحكم على شكلها، ومقارنة اللي اتقاس. المقارنة على
+                        # الشجرة والأبوين بترتيبهم، لأن الكوميت بيتغيّر لما الـmerge ref يتبنى تاني
+                        # (d9987c9e: 60149e3b وc91368e0، شجرة واحدة، وهي اللي نزلت).
+                        else
+                          # المعرّف بيتقشّر من الـCR هنا، مش عند اللي بيستخدمه:
+                          # على runner بيطلع CRLF، والاسم اللي فيه CR مش هوية
+                          # موجودة، والفشل كان بيبان كأن الشهادة غايبة.
+                          for candidate in $(printf '%s' "$RUNS_JSON" \
+                               | jq -r "$ELIGIBLE | sort_by(.created_at) | .[].id" \
+                               | tr -d '\r'); do
+                            IDS="${IDS:+$IDS }$candidate"
+                            # سبب فشل التنزيل بيتقال: رفض من غير سبب مش تشخيص.
+                            if ! download_output="$("$GH" run download "$candidate" \
+                                 --repo "$GITHUB_REPOSITORY" \
+                                 -n ci-identity-merge-tree -D "pr-identity-$candidate" 2>&1)"; then
+                              REFUSAL="run $candidate could not be downloaded (candidates: $IDS): ${download_output:-the command printed nothing}. A failed fetch is not agreement, so the runs on this head cannot be shown to have measured the same tree"
+                              break
+                            fi
+                            file=""
+                            for candidate_file in "pr-identity-$candidate"/ci-identity-*.json; do
+                              if [ -f "$candidate_file" ]; then file="$candidate_file"; break; fi
+                            done
+                            if [ -z "$file" ]; then
+                              REFUSAL="run $candidate carried no ci-identity-*.json (candidates: $IDS), so the runs on this head cannot be shown to have measured the same tree: a missing artifact is not agreement"
+                              break
+                            fi
+                            # السبب من الأداة نفسها بيتقال في الرفض: الرفض اللي مالوش سبب مش تشخيص.
+                            # وأداة قديمة مش شهادة بايظة - الرسالة بتقول اللي حصل فعلًا.
+                            if ! summary="$(python3 tools/merge_tree_gate.py \
+                                 --identity-summary "$file" 2>&1)"; then
+                              case "$summary" in
+                                *"unrecognized arguments"*|*"no such option"*|*"invalid choice"*)
+                                  REFUSAL="run $candidate could not be read because tools/merge_tree_gate.py in this checkout predates --identity-summary ($summary). The identity is not implicated: the checkout is older than this workflow, and refusing is better than guessing what the artifact says"
+                                  ;;
+                                *)
+                                  REFUSAL="run $candidate carried an identity that is not one: $summary (candidates: $IDS), so the runs on this head cannot be shown to have measured the same tree: a malformed identity is not agreement"
+                                  ;;
+                              esac
+                              break
+                            fi
+                            # المفتاح اللي بيتقارن بيه، من الكائن اللي الأداة قرأته وحكمت على شكله.
+                            if [ -z "$CHOSEN" ]; then CHOSEN="$candidate"; fi
+                            SUMMARIES+=("$summary")
+                          done
+                            if [ -z "$REFUSAL" ] && [ "${#SUMMARIES[@]}" -gt 0 ]; then
+                              if chosen="$(python3 tools/merge_tree_gate.py --choose-identity "${SUMMARIES[@]}" 2>&1)"; then
+                                IDENTITY_VALUES="$chosen"
+                                RUN_ID="$CHOSEN"
+                                echo "${#SUMMARIES[@]} successful pull_request run(s) measured head $PR_HEAD ($IDS); every one of them measured the same tree and parents: using run $RUN_ID"
+                              else
+                                REFUSAL="$chosen (candidates: $IDS)"
+                              fi
+                            fi
+                        fi
                     fi
                   fi
-                fi
-              fi
-              echo "landing $LANDED on base $LANDING_BASE, PR ${PR:-none} head ${PR_HEAD:-none}"
-              if [ -z "$REFUSAL" ] && [ -n "$RUN_ID" ]; then
-                if gh run download "$RUN_ID" --repo "$GITHUB_REPOSITORY" \
-                     -n ci-identity-merge-tree -D pr-identity; then
-                  IDENTITY="$(ls pr-identity/ci-identity-*.json 2>/dev/null || true)"
-                  if [ -n "$IDENTITY" ]; then
-                    echo "tested identity retrieved from run $RUN_ID: $(echo $IDENTITY | tr '\n' ' ')"
-                  else
-                    REFUSAL="run $RUN_ID downloaded but carried no ci-identity-*.json: no evidence arrived"
-                  fi
-                else
-                  REFUSAL="the download of run $RUN_ID failed: this is a failed fetch, not an absent run"
+                      fi
                 fi
               fi
               if [ -n "$REFUSAL" ]; then
+                # رفض بعد مرشح اتقرا: قيمته ما تروحش للبوّابة كأنها المتجرّبة.
+                IDENTITY_VALUES=""
                 echo "::error::${REFUSAL}. This is a refusal, not a transient failure: with no tested identity there is nothing to compare the landed tree against, so this gate does not pass."
               fi
-              if [ -n "$IDENTITY" ]; then
+              if [ -z "$REFUSAL" ] && [ -n "$IDENTITY_VALUES" ]; then
                 python3 tools/merge_tree_gate.py --commit HEAD \
-                  --tested-identity $IDENTITY | tee merge-tree.log
+                  --tested-identity-values "$IDENTITY_VALUES" | tee merge-tree.log
               else
                 python3 tools/merge_tree_gate.py --commit HEAD | tee merge-tree.log
               fi

@@ -85,6 +85,53 @@ It fails, and says which conflict it found, when:
 - the base is right and the tree is not — it prints both trees and the paths that
   differ.
 
+### What the workflow hands the gate: values, not a path
+
+The candidate's `ci-identity-merge-tree` artifact is read **once**, by
+`tools/merge_tree_gate.py --identity-summary`, which prints the validated record as
+canonical JSON: `{"commit": <40 hex>, "parents": [<40 hex>, <40 hex>], "tree": <40
+hex>}`. The workflow compares candidates on `{tree, parents}` - not the commit,
+which is what changes when the merge ref is rebuilt - and hands the chosen record
+to the gate as `--tested-identity-values`, so the gate never reads the file again.
+Validation and refusal therefore live in one place: `identity_shape()`, which is
+also what `read_tested_identity` uses when a path is passed directly.
+
+The shape rule is strict on purpose. A merge identity is a commit, a tree, and
+exactly two ordered parents, all forty-character ids. Anything else is refused by
+name: not JSON, no tree, a tree that is not an id (`12345`, `true`), no parents
+field, one parent, parents as a string. A malformed record is never agreement.
+
+The run's own identity is read with `--identity-tree`, which needs a tree and
+nothing else - a single-parent landing has one parent, so the two-parent rule does
+not apply to it - and names the file and the reason when it fails, instead of a
+bare traceback.
+
+### More than one green run on the same head
+
+A head can carry two successful `Quality gates` runs. A branch that leaves a head
+and comes back to it gets a second run set, and GitHub rebuilds the pull
+request's merge ref, so the two runs' identity certificates name **different
+merge commits**. On 28 December the landing `d9987c9e` sat on head `34936e7b`
+with runs `52310945673` (merge commit `60149e3b`) and `52311071468` (merge commit
+`c91368e0`): two commits, one tree, `45311e35`, and that tree is the one that
+landed.
+
+The workflow used to count those runs and refuse when it found two. That refusal
+is what turned a sound landing red, and it was refusing on a count rather than on
+anything about the trees. It now downloads every candidate's
+`ci-identity-merge-tree` artifact and compares what each run measured: the tree
+and the parents. If they all agree it uses the earliest run and prints every id it
+merged over; if any differs it refuses, names the runs, and prints the values that
+disagree. The commit is deliberately not part of the comparison, because the
+commit is exactly what changes when the merge ref is rebuilt and the measured
+content does not. The refusal still exists, but for its real reason: a landing is
+never compared against an unknown tree.
+
+`tests/test_the_merge_tree_selector_reads_what_each_run_measured.py` runs the
+workflow's own selection step against a real repository with a stubbed `gh`: two
+runs that measured one tree proceed and name both ids, two that measured
+different trees are refused by name, and a single run keeps working.
+
 A landing with no tested identity fails whatever its shape, including a merge
 commit that could be rebuilt from its two parents: determinism is not a
 tested-tree comparison, and a merge landing does not get to pass on it. The
