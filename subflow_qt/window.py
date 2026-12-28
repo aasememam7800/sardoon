@@ -290,8 +290,11 @@ class MainWindow(QtWidgets.QMainWindow):
 
     """الشاشة الواحدة. مفيش ويزارد ومفيش تاب لكل خطوة."""
 
-    def __init__(self, engine, settings):
+    def __init__(self, engine, settings, notice=None):
         super().__init__()
+        # نتيجة نقل مجلد البيانات القديم: مسارين وسبب، أو None. الرسالة نفسها بتتبنى وقت العرض
+        # عشان تبقى باللغة اللي الواجهة شغالة بيها.
+        self.startup_notice = notice
         self._download_bytes = None
         self._drop_frame = None
         self._engine_stopped = False
@@ -2310,6 +2313,28 @@ class MainWindow(QtWidgets.QMainWindow):
             self.worker = None
             self.thread = None
         self._maybe_finish_pending_close()
+
+    def announce_startup(self):
+        """بتقول للمستخدم فين شغله لو نقل مجلد البيانات ما قدرش يتم.
+
+        البرنامج اللي بيفتح فاضي من غير كلمة هو العيب نفسه: البيانات موجودة في
+        المجلد القديم، والرسالة بتسميه وبتقول إن مفيش حاجة اتمسحت.
+        """
+        notice = self.startup_notice
+        if not notice:
+            return False
+        self.startup_notice = None
+        old, new, reason, left = notice
+        if not old:
+            text = tr("data_folder_unknown") % (reason,)
+        elif reason:
+            text = tr("data_folder_not_moved") % (old, new, reason)
+            if left:
+                text += "\n\n" + tr("data_folder_left_behind") % (", ".join(left), new)
+        else:
+            text = tr("data_folder_moved_one") % (new, ", ".join(left))
+        QtWidgets.QMessageBox.warning(self, brand.PRODUCT_NAME, text)
+        return True
 
     def wait_for_thread(self, timeout_ms=8000):
         thread = self.thread
