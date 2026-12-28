@@ -48,38 +48,119 @@ class TheReadinessWaitsForTheHeadToStopForming(unittest.TestCase):
     """صف 123: الـreadiness كانت بتقرر على مجموعة لسه بتتكتب.
 
     على #676 خلصت 02:16:44 بـ«Timings table matches the run مش موجود» لأن
-    Timings لسه ما اشتغلش، وTimings خلص أخضر 02:23:35 ومحدش أعاد القرار. البوابة
-    بتستنى دلوقتي لحد ما كل فحص على الرأس يخلص، بمهلة مكتوبة، وبتقول بتستنى إيه.
+    Timings لسه ما اشتغلش، وTimings خلص أخضر 02:23:35 ومحدش أعاد القرار.
+
+    والقاعدة اللي الحالة الأولى كسرتها: تست بيقرا نص الخطوة ويتأكد إن فيه كلمة
+    مش بيختبر سلوك. النسخة اللي كانت هنا كانت بتدور على "sleep" و"settled" في
+    النص، وكانت هتفضل خضرا على خطوة ما بتفضاش أبدًا - لأن فحوص البوابة نفسها
+    كانت في القايمة. الحالات دي بتغذّي مدخل حقيقي وتشوف المخرج.
     """
 
-    def step(self):
+    def wait(self, runs, run_id=None):
+        sys.path.insert(0, os.path.join(HERE, "tools"))
+        import gate_wait
+        return gate_wait.pending_names({"check_runs": runs}, run_id=run_id)
+
+    def test_the_gates_own_running_checks_do_not_hold_the_wait_open(self):
+        """السطر اللي البوابة نفسها بتكتبه وهو شغال مش بيخلّي القايمة ممتلئة."""
+        pending = self.wait([
+            {"name": "verdict/code", "status": "in_progress"},
+            {"name": "verdict/readiness", "status": "in_progress"},
+            {"name": "verdict gate (hands the two layers over)", "status": "in_progress"},
+            {"name": "build", "status": "completed", "conclusion": "success"},
+        ])
+        self.assertEqual([], pending,
+                         "the gate's own running checks keep the wait open for "
+                         "ever, so only the timeout branch ever runs")
+
+    def test_a_running_test_check_holds_the_wait_and_is_named(self):
+        pending = self.wait([
+            {"name": "verdict/code", "status": "in_progress"},
+            {"name": "tests (shard 2 of 4)", "status": "in_progress"},
+            {"name": "Timings table matches the run", "status": "queued"},
+            {"name": "static", "status": "completed", "conclusion": "success"},
+        ])
+        self.assertEqual(["tests (shard 2 of 4)", "Timings table matches the run"],
+                         pending)
+
+    def test_a_head_with_nothing_running_is_settled(self):
+        self.assertEqual([], self.wait([
+            {"name": "verdict/code", "status": "completed", "conclusion": "success"},
+            {"name": "Timings table matches the run", "status": "completed",
+             "conclusion": "success"},
+        ]))
+
+    def test_the_rehearsals_own_rows_do_not_hold_its_wait_open(self):
+        """الـrehearsal بيكتب أسماء تانية، فكان بيوصل للمهلة كل مرة.
+
+        `rehearsal/verdict/code` و`rehearsal/verdict/readiness` و`verdict` باسم
+        الـjob id مش في GATE_CONTEXTS. الاستثناء بقى على الصف اللي جه من نفس
+        الـrun اللي بيسأل، فأي نسخة من البوابة بتشتغل من غير ما حد يسجّل أسماءها.
+        """
+        runs = [
+            {"name": "rehearsal/verdict/code", "status": "in_progress",
+             "details_url": "https://github.com/o/r/actions/runs/999/job/1"},
+            {"name": "rehearsal/verdict/readiness", "status": "in_progress",
+             "details_url": "https://github.com/o/r/actions/runs/999/job/2"},
+            {"name": "verdict", "status": "in_progress",
+             "details_url": "https://github.com/o/r/actions/runs/999/job/3"},
+            {"name": "static", "status": "completed", "conclusion": "success",
+             "details_url": "https://github.com/o/r/actions/runs/555/job/4"},
+        ]
+        self.assertEqual([], self.wait(runs, run_id="999"),
+                         "the rehearsal's own rows keep its wait open, so the one "
+                         "place the wait can be tried always hits the timeout")
+
+    def test_a_run_whose_number_starts_with_the_asking_runs_number_is_another_run(self):
+        """`runs/9990` مش `runs/999`: البحث بالبادئة على رقم بيخفي شارد شغال.
+
+        الـrun id نص، و`"/actions/runs/999" in ".../runs/9990/job/1"` بيبقى True،
+        فالصف بيتستثنى والانتظار يقول settled والفحص لسه بيتشكل. الجزء اللي بعد
+        `runs/` هو الرقم نفسه، مش بدايته.
+        """
+        runs = [{"name": "tests (shard 1 of 4)", "status": "in_progress",
+                 "details_url": "https://github.com/o/r/actions/runs/9990/job/4"}]
+        self.assertEqual(["tests (shard 1 of 4)"], self.wait(runs, run_id="999"),
+                         "a check from run 9990 was treated as the asking run's own")
+
+    def test_an_external_id_that_merely_contains_the_run_id_is_not_this_run(self):
+        runs = [{"name": "tests (shard 2 of 4)", "status": "in_progress",
+                 "external_id": "9990"}]
+        self.assertEqual(["tests (shard 2 of 4)"], self.wait(runs, run_id="999"))
+
+    def test_an_external_id_that_is_the_run_id_is_this_run(self):
+        runs = [{"name": "verdict/code", "status": "in_progress",
+                 "external_id": "999"}]
+        self.assertEqual([], self.wait(runs, run_id="999"))
+
+    def test_another_runs_check_with_a_similar_name_still_holds_the_wait(self):
+        runs = [{"name": "tests (shard 1 of 4)", "status": "in_progress",
+                 "details_url": "https://github.com/o/r/actions/runs/555/job/4"}]
+        self.assertEqual(["tests (shard 1 of 4)"], self.wait(runs, run_id="999"))
+
+    def test_the_step_runs_the_question_through_that_module(self):
+        """الخطوة بتسأل الموديول، ومش بتعيد كتابة السؤال كـgrep في bash."""
         text = job_block(read(), "verdict")
         start = text.index("- name: Wait for the head's checks to stop forming")
         rest = text[start:]
         end = rest.find("- name:", 10)
-        return rest[:end if end != -1 else len(rest)]
-
-    def test_the_gate_waits_for_the_heads_checks_before_it_decides(self):
-        text = job_block(read(), "verdict")
-        settle = text.index("- name: Wait for the head's checks to stop forming")
-        decide = text.index("- name: Decide the two verdicts")
-        self.assertLess(settle, decide,
-                        "the gate decides before it waits for the head's checks")
-
-    def test_the_wait_polls_the_checks_and_stops_when_none_is_running(self):
-        step = self.step()
-        self.assertIn("check-runs", step)
-        self.assertIn('select(.status != "completed")', step)
-        self.assertIn("sleep", step, "the wait does not poll: it reads once")
-        self.assertIn("settled", step)
-
-    def test_the_wait_is_bounded_and_says_what_it_is_waiting_for(self):
-        step = self.step()
+        step = rest[:end if end != -1 else len(rest)]
+        self.assertIn("tools/gate_wait.py", step)
+        self.assertIn("--run", step,
+                      "the step does not tell the module which run is asking, so "
+                      "a copy of the gate with other names is never excluded")
         self.assertIn("deadline", step, "the wait has no deadline")
-        self.assertIn("still forming after", step,
-                      "the wait does not say what it gave up on")
-        self.assertIn("waiting for:", step,
-                      "the wait does not name the checks it is waiting for")
+        self.assertIn("still forming after", step)
+
+    def test_the_wait_has_the_same_condition_as_the_decision(self):
+        text = job_block(read(), "verdict")
+        wait = text[text.index("- name: Wait for the head's checks to stop forming"):]
+        decide = text[text.index("- name: Decide the two verdicts"):]
+        def condition(block):
+            return re.search(r"^        if: (.+)$", block, re.MULTILINE).group(1).strip()
+        self.assertEqual(condition(decide), condition(wait),
+                         "the wait runs where the decision does not, so a push "
+                         "on main waits twenty minutes and decides nothing")
 
     def test_the_gate_job_has_room_for_the_wait(self):
         text = job_block(read(), "verdict")
