@@ -51,6 +51,7 @@ import inspect
 import io
 import json
 import os
+import re
 import signal
 import subprocess
 import sys
@@ -1123,6 +1124,32 @@ def exit_explanation(code, windows=None):
     return ""
 
 
+FAILURE_LINE = re.compile(r"^(?P<rel>\S+?)::(?P<test>\S+) "
+                           r"(?P<status>FAIL|ERROR|UNEXPECTED SUCCESS)\b")
+
+
+def failing_lines(rel, outcome, child_exit):
+    """سطر لكل تست مش ناجح: اسمه، ووقته، وكود خروج العملية اللي شغّلته.
+
+    التست نفسه مالوش كود خروج - اللي ليه كود خروج هو عملية الملف. فالسطر
+    بيقول الاتنين: التست اللي فشل، والكود اللي الملف مشي بيه، عشان اللي بيقرا
+    السجل يعرف يوصل من السطر لعملية بعينها بدل ما يدوّر في بلوك طويل.
+    """
+    lines = []
+    for problem in outcome.get("problems") or []:
+        head = str(problem).split("\n", 1)[0]
+        match = FAILURE_LINE.match(head)
+        if not match:
+            continue
+        seconds = (outcome.get("timings") or {}).get(match.group("test"))
+        spent = ("%.2fs" % seconds) if isinstance(seconds, (int, float)) \
+            else "an unmeasured time"
+        lines.append("%s %s::%s %s exit=%s"
+                     % (match.group("status"), rel, match.group("test"),
+                        spent, child_exit))
+    return lines
+
+
 def output_tail(text, max_lines=20, max_chars=2000):
     """آخر أسطر الطفل، عشان سبب الانهيار يفضل مع الخبر بدل ما يضيع.
 
@@ -1492,7 +1519,9 @@ def main(argv):
                 "%s: the per-file runner exited %s%s without writing a result, "
                 "so this file's tests are NOT accounted for; the run stops "
                 "here as it did when the loop ran in this process"
-                % (rel, child["exit"], exit_explanation(child["exit"])))
+                % (rel, child["exit"], exit_explanation(child["exit"]))
+                + ("\nlast output from the child:\n%s" % output_tail(child["stdout"])
+                   if output_tail(child["stdout"]) else ""))
             print("\n=== %d PROBLEM(S) ===" % len(problems))
             for problem in problems:
                 print("-", problem)
@@ -1526,6 +1555,11 @@ def main(argv):
             print("CHILD EXIT %s%s after writing a result for %s (not a pass)"
                   % (child["exit"], shape, rel), flush=True)
 
+        # سطر لكل تست مش ناجح باسمه ووقته وكود خروج الملف: البلوكات الطويلة
+        # تحت TOTAL ما بتقولش أي تست فشل ولا كم أخد، واللي بيقرا الشظية
+        # الحمراء بيدوّر على السطر ده الأول.
+        for line in failing_lines(rel, outcome, child["exit"]):
+            print(line, flush=True)
         problems.extend(outcome["problems"])
         if outcome["parse_failed"]:
             files_parse_failed += 1

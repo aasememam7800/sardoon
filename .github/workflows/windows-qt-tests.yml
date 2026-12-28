@@ -305,5 +305,21 @@ jobs:
           Write-Host ("running: " + ($files -join ' '))
           # tools/run_tests.py prints per-file discovered/executed and a TOTAL
           # line, which is the collected/executed/skipped record for this run.
-          python tools/run_tests.py @files
+          # التقرير والتوقيتات بيتكتبوا قبل ما الرحلة ترجع ١، فالملفين
+          # موجودين حتى في الرحلة الحمراء - وده اللي بيتحفظ تحت.
+          python tools/run_tests.py --report run-report.json --timings run-timings.json @files
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+
+      # ملفات الرحلة الفاشلة كانت بتضيع: خمس وركفلو تانية بتحفظ بتاعتها،
+      # وده ما كانش بيعمل. واللي بيضيع هو اللي بيقول أنهي ملف مات على
+      # ميزانيته وأنهي تستات اشتغلت - يعني بالظبط اللي بيدور عليه اللي
+      # بيراجع رحلة حمراء بعد ما الرَينَر يتمسح.
+      - name: Keep the run's report and timings
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: qt-real-display-report
+          path: |
+            run-report.json
+            run-timings.json
+          if-no-files-found: warn
