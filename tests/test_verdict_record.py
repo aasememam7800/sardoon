@@ -383,36 +383,51 @@ class IndependenceTests(unittest.TestCase):
     the change - and each of the three ways that can fail has its own reason.
     """
 
+    def refusal(self, candidates, context):
+        """The release check's question, asked the way the merge gate used to.
+
+        The rules did not change; the place that asks them did. `evaluate` is
+        the merge gate and no longer applies independence, so these cases call
+        `independence_problem` - the function the release check uses - through
+        the same shape they were written against.
+        """
+        chosen = candidates[0]
+        problem = vr.independence_problem(
+            chosen["record"], dict(context, comment_id=chosen.get("comment_id")))
+        return {"passed": problem is None,
+                "layers": {"code": {"reason": problem or ""}}}
+
     def code_and_readiness(self, dual):
         return [candidate(record(dual_coverage=dual), 1),
                 candidate(record(layer="readiness", dual_coverage=dual), 2)]
 
-    def test_a_record_that_declares_no_independent_review_is_refused(self):
-        result = vr.evaluate(self.code_and_readiness(None), ctx())
-        self.assertFalse(result["passed"])
-        self.assertEqual("no_independent_record",
-                         result["layers"]["code"]["refused_by"])
-        self.assertIn("no independent record on this head",
-                      result["layers"]["code"]["reason"])
+    def test_the_merge_gate_does_not_demand_an_independent_record(self):
+        """Main's decision of 01:23: an internal row lands on one record.
 
-    def test_a_review_bound_to_another_head_is_refused(self):
-        result = vr.evaluate(self.code_and_readiness(
-            {"same_person": False, "rests_on": "independent review comment 7874499946",
-             "reviewer": "reviewer-a", "head_sha": OTHER}), ctx())
-        self.assertFalse(result["passed"])
-        self.assertEqual("no_independent_record",
-                         result["layers"]["code"]["refused_by"])
-        self.assertIn("bound to a different head", result["layers"]["code"]["reason"])
+        The independence condition belongs to publishing a release, and it is
+        checked there against the exact SHA being published. A merge gate that
+        demands it turns every internal row into two records and a reviewer
+        wait, which is what the decision removed.
+        """
+        result = vr.evaluate(self.code_and_readiness(None), ctx())
+        self.assertTrue(result["passed"],
+                        "the merge gate refused a record for declaring no independent "
+                        "review: %r" % (result["layers"]["code"].get("reason"),))
+
+    def test_the_release_check_still_refuses_a_record_with_no_independent_review(self):
+        problem = vr.independence_problem(record(dual_coverage=None), ctx())
+        self.assertIsNotNone(problem, "the release check accepted a record with no review")
+        self.assertIn("no independent record on this head", problem)
 
     def test_a_review_by_the_author_is_refused(self):
-        result = vr.evaluate(self.code_and_readiness(
+        result = self.refusal(self.code_and_readiness(
             {"same_person": False, "rests_on": "independent review comment 7874499946",
              "reviewer": "AasemEmam7800", "head_sha": HEAD}), ctx())
         self.assertFalse(result["passed"])
         self.assertIn("the author's own", result["layers"]["code"]["reason"])
 
     def test_a_role_beside_the_author_login_is_still_the_author(self):
-        result = vr.evaluate(self.code_and_readiness(
+        result = self.refusal(self.code_and_readiness(
             {"same_person": False, "rests_on": "independent review comment 7874499946",
              "reviewer": "aasememam7800 (independent reviewer B)", "head_sha": HEAD}),
             ctx())
@@ -422,14 +437,14 @@ class IndependenceTests(unittest.TestCase):
     def test_the_authors_display_name_is_still_the_author(self):
         # "Aasem Emam" is the exact string every signature line in the repo
         # carries, so naming him that way used to pass as an independent review.
-        result = vr.evaluate(self.code_and_readiness(
+        result = self.refusal(self.code_and_readiness(
             {"same_person": False, "rests_on": "independent review comment 7874499946",
              "reviewer": "Aasem Emam", "head_sha": HEAD}), ctx())
         self.assertFalse(result["passed"])
         self.assertIn("the author's own", result["layers"]["code"]["reason"])
 
     def test_a_declaration_that_cites_no_comment_is_refused(self):
-        result = vr.evaluate(self.code_and_readiness(
+        result = self.refusal(self.code_and_readiness(
             {"same_person": False, "rests_on": "trust me",
              "reviewer": "reviewer-b", "head_sha": HEAD}),
             ctx(comment_ids={7874499946}))
@@ -438,7 +453,7 @@ class IndependenceTests(unittest.TestCase):
                       result["layers"]["code"]["reason"])
 
     def test_a_citation_pointing_at_itself_is_refused(self):
-        result = vr.evaluate(self.code_and_readiness(
+        result = self.refusal(self.code_and_readiness(
             {"same_person": False, "rests_on": "independent review comment 1",
              "reviewer": "reviewer-b", "head_sha": HEAD}),
             ctx(comment_ids={1}, comment_id=1,
@@ -448,7 +463,7 @@ class IndependenceTests(unittest.TestCase):
         self.assertIn("cites itself", result["layers"]["code"]["reason"])
 
     def test_a_citation_pointing_at_a_comment_that_is_not_a_review_is_refused(self):
-        result = vr.evaluate(self.code_and_readiness(
+        result = self.refusal(self.code_and_readiness(
             {"same_person": False, "rests_on": "independent review comment 5",
              "reviewer": "reviewer-b", "head_sha": HEAD}),
             ctx(comment_ids={5}, comment_id=2,
@@ -473,7 +488,7 @@ class IndependenceTests(unittest.TestCase):
             vr.json.dumps(block), signature)
 
     def declare(self, context):
-        return vr.evaluate(self.code_and_readiness(
+        return self.refusal(self.code_and_readiness(
             {"same_person": False, "rests_on": "independent review comment 77",
              "reviewer": "reviewer-b", "head_sha": HEAD}), context)
 
@@ -514,7 +529,7 @@ class IndependenceTests(unittest.TestCase):
         self.assertIn("assistant", result["layers"]["code"]["reason"])
 
     def test_a_declared_review_on_this_head_passes(self):
-        result = vr.evaluate(self.code_and_readiness(
+        result = self.refusal(self.code_and_readiness(
             {"same_person": False, "rests_on": "independent review comment 7874499946",
              "reviewer": "reviewer-a", "head_sha": HEAD}),
             ctx(comment_ids={7874499946}, comment_id=1,
