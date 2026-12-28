@@ -332,6 +332,7 @@ class FilesThatMoved(object):
         self._git = git or LandsAsRead(self._root)._run_git
         self._cache = {}
         self._files = None
+        self._items = {}
 
     def _pull_files(self):
         if self._files is not None:
@@ -407,7 +408,7 @@ class FilesThatMoved(object):
         # بيقول اسم الوجهة بس، فملف كود اتعمل له rename على مسار bookkeeping
         # كان هيبان كأنه المسار ده لوحده.
         for path in list(bookkeeping):
-            item = (getattr(self, "_items", {}) or {}).get(path) or {}
+            item = self._items.get(path) or {}
             if (item.get("status") == "renamed" or item.get("previous_filename")):
                 return False, ("%s is in the overlap as the destination of a rename "
                                "from %s, so it is not the bookkeeping file the rule "
