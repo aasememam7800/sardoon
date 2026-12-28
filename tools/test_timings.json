@@ -180,6 +180,7 @@
     "tests/test_the_selected_line_is_readable.py",
     "tests/test_the_selected_row_is_visible.py",
     "tests/test_the_setup_report_uses_the_feature_search.py",
+    "tests/test_the_shared_srt_does_not_carry_the_source.py",
     "tests/test_the_shipped_defaults_are_a_transcript.py",
     "tests/test_the_space_check_stays_off_the_ui_thread.py",
     "tests/test_the_span_check_catches_the_ordinary_overclaim.py",

@@ -2358,13 +2358,29 @@ class MainWindow(QtWidgets.QMainWindow):
                 self._say_export_refused(refused)
                 return
             os.makedirs(os.path.dirname(target) or ".", exist_ok=True)
+            # السطور اللي بتتشارك هي اللي بتتكتب: المحجوب فيها مسافة، مش نص المصدر.
+            # نفس القرار اللي الحرق بياخده، من نفس الدالة - وهي بترفض لو السجل ما بيوصفش الملف.
+            try:
+                rows, blocked = self.engine.export_rows(self.lineset.path, rows)
+            except RuntimeError as refused:
+                self._say_export_refused_text(str(refused))
+                return
             self.engine.save_subs(target, rows)
-            # التصدير ده هو اللي بيتحرق بعدين، فلازم ياخد الحجب معاه من
-            # مستند المحرر: من غير كده السطر المحجوب بيطلع للنار بنص المصدر.
+            # السجل بيتكتب على السطور اللي اتكتبت فعلًا: علاماته بتتحسب من النص، فسجل
+            # على النص قبل الحجب ما بيوصفش الملف الجديد، وكل حرق بعده كان هيرفضه.
             self.lineset.write_document(target, rows)
+            if blocked:
+                self.workspace.lines.status_message(
+                    tr("export_blocked_blanked") % len(blocked))
             entry.srt = target
         except Exception:
             self.engine.log_exception("exporting the srt failed")
+
+    def _say_export_refused_text(self, text):
+        """رفض من طبقة الحجب: الرسالة توصل زي رفض المسار، مش خطأ في اللوج.
+        """
+        self.workspace.lines.status_message(text)
+        QtWidgets.QMessageBox.information(self, brand.PRODUCT_NAME, text)
 
     def _say_export_refused(self, refused):
         """الرفض بيوصل للمستخدم: نافذة بتقوله الملف اللي اتحمي، وسطر في الشريط."""
