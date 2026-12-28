@@ -111,16 +111,74 @@ def decide(base, cwd=None):
     return False, "code change (%d file(s)): everything runs" % len(paths or [])
 
 
+# الحارس بيسأل السؤال تاني، بطريقة تانية، لما القرار يكون docs_only.
+# القرار بيتاخد بـregex على قايمة بيضاء، ولو الـregex فيه غلطة (أو `classify`
+# اتصرفت على قايمة فاضية أو متفلترة) النتيجة إن أربع شظايا بتقول success وهي
+# ما شغلتش حاجة - و success هي الكلمة اللي بتتصدق. الحارس هنا بيسأل سؤال مختلف:
+# كل ملف اتغيّر لازم يكون markdown، ومش في مجلد بيتقرا ككود. اختلاف الطريقة هو
+# الفايدة: سؤالين بنفس الكود سؤال واحد.
+CODE_SUFFIXES = (".py", ".yml", ".yaml", ".json", ".qss", ".iss", ".bat",
+                 ".ps1", ".sh", ".toml", ".cfg", ".ini", ".spec", ".js", ".ts")
+
+
+def docs_only_problems(paths, docs_only):
+    """قايمة مشاكل: ليه الادعاء إن التغيير توثيق مش صحيح.
+
+    بترجع [] لما الادعاء صح، أو لما مفيش ادعاء أصلًا.
+    """
+    if not docs_only:
+        return []
+    changed = [str(path).strip() for path in paths if str(path).strip()]
+    if not changed:
+        return ["docs_only was claimed for a change with no files in it: a diff "
+                "nobody could read is not documentation"]
+    problems = []
+    for path in changed:
+        value = path.lstrip("./")
+        if value.lower().endswith(CODE_SUFFIXES):
+            problems.append("%s is code, and the change was called documentation-only"
+                            % path)
+        elif not value.lower().endswith(".md"):
+            problems.append("%s is not markdown, and the change was called "
+                            "documentation-only" % path)
+        elif not is_documentation(path):
+            problems.append("%s is markdown outside the documentation whitelist, and "
+                            "the change was called documentation-only" % path)
+    return problems
+
+
 def main(argv=None):
     parser = argparse.ArgumentParser(prog="ci_scope.py")
     parser.add_argument("--base", default="", help="commit to diff against; empty means run everything")
     parser.add_argument("--github-output", default="",
                         help="write docs_only=... to this file (the CI step output file)")
     parser.add_argument("--cwd", default="", help="repository root (default: this directory's parent)")
+    parser.add_argument("--guard", action="store_true",
+                        help="fail loudly when docs_only is claimed for something that is "
+                             "not documentation; the shards would otherwise report success "
+                             "having run nothing")
     args = parser.parse_args(argv)
 
     root = args.cwd or os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
     docs_only, reason = decide(args.base, cwd=root)
+    if args.guard:
+        try:
+            paths = changed_paths(args.base, cwd=root) or []
+        except Exception as error:
+            print("docs-only guard: could not read the change (%s), so it cannot "
+                  "vouch for it" % error)
+            return 1
+        problems = docs_only_problems(paths, docs_only)
+        if problems:
+            for problem in problems:
+                print("DOCS-ONLY CLAIM IS FALSE: %s" % problem)
+            print("docs-only guard: %d of %d changed file(s) are not documentation, so "
+                  "the shards would have reported success with nothing run"
+                  % (len(problems), len(paths)))
+            return 1
+        print("docs-only guard: %d changed file(s), every one documentation"
+              % len(paths))
+        return 0
     value = "true" if docs_only else "false"
     print("docs_only=%s: %s" % (value, reason))
     if args.github_output:
