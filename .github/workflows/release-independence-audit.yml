@@ -1,0 +1,29 @@
+name: Release independence audit
+
+# A check in the publish workflow can be walked around: a release can be made
+# from the GitHub interface, or a tag can be pushed that never runs it. This
+# asks the same question of every published release, so going around the
+# workflow shows up as a failure instead of as a gap nobody looks at.
+#
+# It is deliberately the same code the publish job runs - if the two ever
+# disagreed, the one that runs less often would be the wrong one.
+
+on:
+  schedule:
+    - cron: "17 5 * * *"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  issues: read
+  pull-requests: read
+
+jobs:
+  audit:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Every published release carries an independent record on its own SHA
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: python3 tools/release_independence.py --repo "$GITHUB_REPOSITORY" --audit

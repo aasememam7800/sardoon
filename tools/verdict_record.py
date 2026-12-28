@@ -924,19 +924,15 @@ def evaluate(candidates, ctx):
         }
         _note_uncounted(result["layers"][layer], layer, refused, chosen, ctx)
 
-    # Independence is a property of the record, checked here rather than left to
-    # whoever reads the board: a layer signed by the change's own author is not a
-    # review, and a review of another head is not a review of this one.
-    code_layer = result["layers"]["code"]
-    if code_layer["passed"] and code_layer["chosen"]:
-        problem = independence_problem(
-            code_layer["chosen"],
-            dict(ctx, comment_id=code_layer["chosen"].get("comment_id")))
-        if problem:
-            code_layer["passed"] = False
-            code_layer["refused_by"] = "no_independent_record"
-            code_layer["reason"] = _with_uncounted(problem, code_layer)
-            result["passed"] = False
+    # Independence is not a condition on a merge. Main's decision of 01:23 on
+    # 28 December: an internal row lands on its required checks being green plus
+    # one record from whoever wrote the change. The independent record is a
+    # condition on publishing a release, and it is checked there - in
+    # `tools/release_independence.py`, against the exact SHA being published -
+    # rather than here, where the only thing that could stand in for "is this a
+    # release" is a flag someone can turn off or a list of files that guesses.
+    # `independence_problem` stays in this module because the release check uses
+    # the same rules; nothing in the merge path calls it any more.
 
     # The protocol says code first, then readiness: a readiness verdict answers
     # "is this ready to land", and nothing is ready before the change itself has
