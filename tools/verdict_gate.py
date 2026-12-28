@@ -1053,6 +1053,9 @@ def write_decision(path, number, head_sha, result):
         "head_sha": head_sha,
         "base_sha": result.get("base_sha"),
         "passed": bool(result["passed"]),
+        # الطبقة اللي القرار اتحسب عليها، مكتوبة في الملف نفسه: اللي بيقرا
+        # الملف ما يقدرش يستنتجها من إن فيه صف واحد بس.
+        "decided_by": list(result.get("decided_by") or vr.DECIDING_LAYERS),
         # A block that could not be read is not a verdict, and it is not
         # nothing either: somebody wrote it and it was not counted. It travels
         # with the decision whatever the decision was, so a run that passed on

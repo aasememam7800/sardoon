@@ -62,6 +62,26 @@ class TheComparison(unittest.TestCase):
         self.assertEqual(1, len(found))
         self.assertIn("published failure", found[0])
 
+    def test_a_readiness_mirror_is_not_a_disagreement(self):
+        """المرآة مش خلاف، والحجب على الطبقة اللي بتحكم لسه بيتقال.
+
+        الحالتين في مكان واحد عشان الحالة دي تفشل لو حد رجّع الطبقتين
+        للمقارنة: رفض على الـreadiness مع صف كود ناجح = مفيش خلاف، وحكم كود
+        محجوب تحت صف منشور ناجح = خلاف بيتقال بالاسم.
+        """
+        # المنشور على المرآة «success» والقرار على طبقته «رفض»: مقارنة
+        # الطبقتين هتقول خلاف، والمقارنة الصح ما بتقولش - القرار ما اتحسبش
+        # على المرآة.
+        self.assertEqual([], rg.disagreements(
+            decision(True, False),
+            {"verdict/code": "success", "verdict/readiness": "success"}),
+            "a readiness reject was counted as a disagreement with the merge")
+        named = rg.disagreements(
+            decision(False, True),
+            {"verdict/code": "success", "verdict/readiness": "success"})
+        self.assertEqual(1, len(named))
+        self.assertIn("verdict/code", named[0])
+
     def test_a_missing_context_is_not_agreement(self):
         """الفحص الغايب مش موافقة - على الطبقة اللي بتحكم.
 
