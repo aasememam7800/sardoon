@@ -136,8 +136,8 @@ jobs:
                 elif [ "$PRS" -gt 1 ]; then
                   REFUSAL="$PRS merged pull requests claim landing $LANDED ($(printf '%s' "$MERGED_PRS" | jq -r '[.[] | "#\(.number)"] | join(", ")')): refusing to pick one"
                 else
-                  PR="$(printf '%s' "$MERGED_PRS" | jq -r '.[0].number')"
-                  PR_HEAD="$(printf '%s' "$MERGED_PRS" | jq -r '.[0].head.sha')"
+                  PR="$(printf '%s' "$MERGED_PRS" | jq -r '.[0].number' | tr -d '\r')"
+                  PR_HEAD="$(printf '%s' "$MERGED_PRS" | jq -r '.[0].head.sha' | tr -d '\r')"
                   if [ -z "$PR_HEAD" ] || [ "$PR_HEAD" = "null" ]; then
                     REFUSAL="PR #$PR is associated with landing $LANDED but carries no head sha, so there is no head to find a run for"
                   else
@@ -163,8 +163,12 @@ jobs:
                         # الشجرة والأبوين بترتيبهم، لأن الكوميت بيتغيّر لما الـmerge ref يتبنى تاني
                         # (d9987c9e: 60149e3b وc91368e0، شجرة واحدة، وهي اللي نزلت).
                         else
+                          # المعرّف بيتقشّر من الـCR هنا، مش عند اللي بيستخدمه:
+                          # على runner بيطلع CRLF، والاسم اللي فيه CR مش هوية
+                          # موجودة، والفشل كان بيبان كأن الشهادة غايبة.
                           for candidate in $(printf '%s' "$RUNS_JSON" \
-                               | jq -r "$ELIGIBLE | sort_by(.created_at) | .[].id"); do
+                               | jq -r "$ELIGIBLE | sort_by(.created_at) | .[].id" \
+                               | tr -d '\r'); do
                             IDS="${IDS:+$IDS }$candidate"
                             # سبب فشل التنزيل بيتقال: رفض من غير سبب مش تشخيص.
                             if ! download_output="$("$GH" run download "$candidate" \

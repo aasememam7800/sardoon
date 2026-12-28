@@ -541,6 +541,33 @@ def bash_calls_in(source):
     return problems
 
 
+class TheRunIdSurvivesACarriageReturn(unittest.TestCase):
+    """jq على runner بيطلع CRLF: المعرّف بيتقشّر قبل ما يبقى اسم ملف."""
+
+    def test_a_jq_that_emits_crlf_still_finds_the_identity(self):
+        from test_the_merge_tree_selector_reads_what_each_run_measured import (
+            TheSelectorReadsWhatEachRunMeasured as Cases)
+        case = Cases("test_two_green_runs_that_measured_the_same_tree_are_one_tested_identity")
+        case.setUp()
+        self.addCleanup(case.doCleanups)
+        case.identity(52310945673)
+        case.identity(52311071468)
+        case.runs(52311071468, 52310945673)
+        real = shutil.which("jq")
+        self.assertTrue(real, "no jq on this machine to wrap")
+        # jq بيطلّع CRLF، زي ما بيعمل على runner ويندوز
+        wrapper = os.path.join(case.bin, "jq")
+        with open(wrapper, "w", encoding="utf-8") as handle:
+            handle.write('#!/bin/sh\nexec "%s" "$@" | sed "s/$/\\r/"\n' % real)
+        os.chmod(wrapper, 0o755)
+        result = case.run_step()
+        output = result.stdout + result.stderr
+        self.assertEqual(0, result.returncode,
+                         "a CRLF run id broke the lookup: %s" % output[-800:])
+        self.assertIn("52310945673", output,
+                      "the run id did not survive the carriage return")
+
+
 class TheStepCallsGhUnlessItIsToldOtherwise(unittest.TestCase):
     """الافتراضي في الـworkflow: `gh`. التحقيق بيدّي مسار مطلق، والإنتاج لأ."""
 
