@@ -198,6 +198,46 @@ class TheOldDataFolder(unittest.TestCase):
                       "the window never names the folder that was left behind: %r"
                       % (said,))
 
+    def test_the_notice_the_move_produces_is_the_one_the_window_shows(self):
+        """الطريق الحقيقي: نقل بيطلع رسالة، ونافذة بتتبني بيها، ورسالة بتظهر."""
+        from PySide6 import QtWidgets
+        import test_qt
+        import subflow_qt_main
+        from subflow_qt.window import MainWindow  # noqa: F401 - the real class
+
+        app = QtWidgets.QApplication.instance() or QtWidgets.QApplication([])
+        self.assertIsNotNone(app)
+        legacy = self.old_folder()
+        (self.root / self.brand.PRODUCT_NAME).write_text("not a folder", encoding="utf-8")
+        notice = self.engine.move_data_folder()
+        self.assertTrue(notice, "the move that cannot run produced no notice")
+        engine = test_qt.FakeEngine({})
+        window = subflow_qt_main.create_window(engine, engine.load_settings(), notice)
+        self.addCleanup(window._request_quit)
+        self.assertEqual(notice, window.startup_notice,
+                         "the notice the move produced did not reach the window, so a "
+                         "person opening the program is told nothing")
+        shown = []
+        with patch.object(QtWidgets.QMessageBox, "warning",
+                          side_effect=lambda *args, **kwargs: shown.append(args)):
+            window.announce_startup()
+        said = " ".join(str(part) for call in shown for part in call)
+        self.assertIn(str(legacy), said,
+                      "the window did not show the folder the work is still in: %r"
+                      % (said,))
+
+    def test_main_hands_the_notice_to_the_window(self):
+        """النداء في `main` بيمرّر الرسالة؛ لو اتمرّرت فاضية الحالة فوق بتفشل."""
+        tree = ast.parse(io.open(MAIN, encoding="utf-8").read())
+        calls = [node for node in ast.walk(tree)
+                 if isinstance(node, ast.Call) and isinstance(node.func, ast.Name)
+                 and node.func.id == "create_window"]
+        self.assertTrue(calls, "subflow_qt_main.py never builds a window through "
+                               "create_window, so the notice has no path to it")
+        self.assertTrue(any(isinstance(arg, ast.Name) and arg.id == "data_notice"
+                            for arg in calls[0].args),
+                        "main() builds the window without the notice the move produced")
+
     def test_the_startup_reads_the_old_folder_before_it_reads_settings(self):
         """النداء قبل قراءة الإعدادات: النقل بعد القراءة بيحفظ على مسار فاضي."""
         tree = ast.parse(io.open(MAIN, encoding="utf-8").read())
