@@ -482,6 +482,18 @@ def required_contexts(base_sha=None, root=None):
     return names, str(data.get("updated_at") or "")
 
 
+def unexpanded_contexts(names):
+    """السياقات اللي اسمها لسه قالب matrix ما اتوسّعش.
+
+    `tests (shard ${{ matrix.shard }} of 4)` هو اسم وظيفة قبل ما GitHub
+    يوسّع الـmatrix. لو الـruleset طلب الاسم ده حرفيًا، فهو سياق محدش بينتجه:
+    الشاردات بتتنشر بأسماء `tests (shard 1 of 4)`..`4 of 4`، فالاسم المطلوب
+    مش موجود أبدًا، والـhead بيعدّي «مفيش فحص فاشل» وهو فيه صفر شارد اشتغل.
+    ده اللي حصل على head #673.
+    """
+    return [name for name in (names or []) if "${{" in name]
+
+
 def _validated_block(body):
     """The comment's first verdict record, validated, or None."""
     try:
@@ -497,7 +509,7 @@ def _validated_block(body):
 
 
 def collect(api, number, head_sha, issuers, comments=None, lands=None,
-            disjoint=None):
+            disjoint=None, required=None):
     """The validated, bound decision for one pull request."""
     pull = api.pull(number)
     # The tip of the base branch now, and only that. The sha frozen onto the
@@ -635,7 +647,13 @@ def collect(api, number, head_sha, issuers, comments=None, lands=None,
     # شايف واحد وعشرين. الرقم بيتحسب هنا من اللي اتقرا، مش من اللي بيدخل التست.
     result["checks_seen"] = len(seen)
     readiness = result["layers"].get("readiness") or {}
-    expected, set_stamp = required_contexts(base_sha=base_tip)
+    if required is not None:
+        # A seam for the cases: the required set comes from the ruleset copy in
+        # the tree, and a test cannot write that copy without becoming the
+        # thing it is testing.
+        expected, set_stamp = list(required), "the caller's own list"
+    else:
+        expected, set_stamp = required_contexts(base_sha=base_tip)
     result["required_set"] = {
         "source": ".github/ruleset-baseline.json",
         "updated_at": set_stamp,
@@ -643,7 +661,19 @@ def collect(api, number, head_sha, issuers, comments=None, lands=None,
         "note": "the baseline is a copy of the live ruleset; "
                 "tools/ruleset_guard.py compares the two daily",
     }
-    if readiness.get("passed") and expected is None:
+    unexpanded = unexpanded_contexts(expected)
+    if unexpanded:
+        readiness["passed"] = False
+        readiness["reason"] = (
+            "readiness cannot pass when a required context is a workflow "
+            "template that never expanded: %s. A context whose name is still "
+            "${{ ... }} is a check nobody reports - the matrix produces "
+            "names like \"tests (shard 1 of 4)\", so the required name "
+            "matches nothing, no job runs under it, and a head can read as "
+            "green with no test run at all."
+            % ", ".join(unexpanded))
+        result["passed"] = False
+    elif readiness.get("passed") and expected is None:
         readiness["passed"] = False
         readiness["reason"] = ("readiness cannot pass when the required set "
                                "cannot be read: .github/ruleset-baseline.json "

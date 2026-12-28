@@ -94,6 +94,19 @@ class RulesetTests(unittest.TestCase):
         self.assertIn("required contexts missing", joined)
         self.assertIn("verdict/code", joined)
 
+    def test_a_required_context_that_is_a_matrix_template_is_a_failure(self):
+        """صف 116: الـruleset بيطلب اسم قالب، والوظيفة بتتنشر باسم متوسّع."""
+        broken = ruleset()
+        for rule in broken["rules"]:
+            if rule["type"] == "required_status_checks":
+                rule["parameters"]["required_status_checks"] = [
+                    {"context": "build"},
+                    {"context": "tests (shard ${{ matrix.shard }} of 4)"}]
+        problems = ruleset_guard.evaluate_ruleset(broken, expected=["build",
+            "tests (shard ${{ matrix.shard }} of 4)"])
+        self.assertTrue(any("workflow template that never expanded" in p
+                            for p in problems), problems)
+
     def test_turning_off_up_to_date_is_a_failure(self):
         broken = ruleset()
         for rule in broken["rules"]:
