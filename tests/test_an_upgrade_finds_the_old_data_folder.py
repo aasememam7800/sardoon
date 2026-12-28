@@ -239,23 +239,30 @@ class TheOldDataFolder(unittest.TestCase):
                         "main() builds the window without the notice the move produced")
 
     def test_the_startup_reads_the_old_folder_before_it_reads_settings(self):
-        """النداء قبل قراءة الإعدادات: النقل بعد القراءة بيحفظ على مسار فاضي."""
+        """النداء قبل قراءة الإعدادات، بترتيب التنفيذ مش بأرقام السطور."""
         tree = ast.parse(io.open(MAIN, encoding="utf-8").read())
-        calls = []
-        for node in ast.walk(tree):
-            if isinstance(node, ast.Call) and isinstance(node.func, ast.Attribute):
-                calls.append((node.func.attr, node.lineno))
-        moved = [line for name, line in calls if name == "move_data_folder"]
-        settings = [line for name, line in calls if name == "load_settings"]
-        self.assertTrue(moved, "subflow_qt_main.py never calls move_data_folder()")
-        self.assertTrue(settings, "subflow_qt_main.py never loads settings")
-        self.assertLess(min(moved), min(settings),
-                        "the data folder is moved after settings are read, so the "
-                        "first launch after an upgrade writes defaults over the "
-                        "person's settings")
-        self.assertTrue([line for name, line in calls if name == "announce_startup"],
-                        "subflow_qt_main.py never asks the window to announce the "
-                        "result, so a failed move is only in the log")
+        main = [node for node in tree.body
+                if isinstance(node, ast.FunctionDef) and node.name == "main"]
+        self.assertTrue(main, "subflow_qt_main.py has no main()")
+        order = {}
+        for index, statement in enumerate(main[0].body):
+            for node in ast.walk(statement):
+                if isinstance(node, ast.Call) and isinstance(node.func, ast.Attribute):
+                    order.setdefault(node.func.attr, index)
+                if (isinstance(node, ast.Call) and isinstance(node.func, ast.Name)
+                        and node.func.id == "create_window"):
+                    order.setdefault("create_window", index)
+        for name in ("move_data_folder", "load_settings", "create_window", "announce_startup"):
+            self.assertIn(name, order,
+                          "main() never calls %s, so the notice has no path to the "
+                          "person" % name)
+        self.assertLess(order["move_data_folder"], order["load_settings"],
+                        "the data folder is moved after settings are read, so the first "
+                        "launch after an upgrade writes defaults over the person's settings")
+        self.assertLess(order["move_data_folder"], order["create_window"],
+                        "the window is built before the move, so it cannot carry the notice")
+        self.assertLess(order["create_window"], order["announce_startup"],
+                        "the notice is announced before the window that shows it exists")
 
 
 if __name__ == "__main__":
