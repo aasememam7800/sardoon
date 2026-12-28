@@ -83,7 +83,7 @@ class ThePackSaysTwoNumbersNotOne(unittest.TestCase):
         self.assertIn("unpacked", RESOLUTION,
                       "the pin carries no unpacked measurement, so the free-space "
                       "number has nothing behind it")
-        unpacked = RESOLUTION["unpacked"]["wheels_bytes"]
+        unpacked = RESOLUTION["unpacked"]["allocated_bytes"]
         self.assertGreater(unpacked, 0, "the unpacked measurement is empty")
         measured = getattr(musicpack, "UNPACKED_MB", None)
         self.assertIsNotNone(
@@ -119,9 +119,67 @@ class ThePackSaysTwoNumbersNotOne(unittest.TestCase):
                          "these wheels carry no unpacked size, so the total cannot be "
                          "re-derived from the pin: %s" % (missing,))
         self.assertEqual(
-            RESOLUTION["unpacked"]["wheels_bytes"],
+            RESOLUTION["unpacked"]["logical_bytes"],
             sum(entry["unpacked_bytes"] for entry in RESOLUTION["wheels"]),
-            "the pin's unpacked total is not the sum of its own wheels")
+            "the pin's logical total is not the sum of its own wheels")
+
+    def test_the_measurement_is_what_the_filesystem_allocates(self):
+        """المحجوز مش طول الملفات: البلوك الكامل بياكل مساحة مالهاش وجود منطقي."""
+        block = RESOLUTION["unpacked"]
+        for field in ("block_size", "files", "dirs", "logical_bytes",
+                      "allocated_bytes", "rounding_bytes"):
+            self.assertIn(field, block,
+                          "the pin does not record %r, so the allocated figure cannot "
+                          "be re-derived from it" % (field,))
+        self.assertGreaterEqual(block["block_size"], 512)
+        self.assertGreater(block["files"], 1000,
+                           "the pack is thousands of files; a count that small says the "
+                           "measurement walked the wrong tree")
+        self.assertEqual(
+            block["allocated_bytes"], block["logical_bytes"] + block["rounding_bytes"],
+            "the pin's allocated total is not its logical total plus its rounding")
+        self.assertGreater(
+            block["rounding_bytes"], 0,
+            "a logical total and an allocated total that agree mean the allocation was "
+            "never measured - st_blocks was read from the same number")
+
+    def test_the_check_and_the_screen_use_one_unit(self):
+        """الشاشة بتقول الرقم، والفحص لازم يقارن بنفس الرقم مش بـMiB منه."""
+        self.assertTrue(hasattr(musicpack, "enough_space"),
+                        "the disk check has no function a case can call, so the unit "
+                        "it compares in is not testable")
+        need = musicpack.NEED_FREE_MB * 1000000
+        self.assertFalse(musicpack.enough_space(need - 1),
+                         "the check accepted one byte less than the number it shows")
+        self.assertTrue(musicpack.enough_space(need),
+                        "the check refused exactly the number it shows")
+        self.assertTrue(
+            musicpack.enough_space(musicpack.NEED_FREE_MB * 1024 * 1024 - 1),
+            "the check is still comparing in MiB: it refused %d bytes, which is more "
+            "than the %d it shows on screen"
+            % (musicpack.NEED_FREE_MB * 1024 * 1024 - 1, need))
+
+    def test_no_document_quotes_a_pack_size_the_pin_does_not_measure(self):
+        """UNIFIED.md كان بيقول ٩٠٠ ميجا تنزيل، والپين بيقيس ٢٢٧."""
+        import re
+        source = io.open(os.path.join(ROOT, "UNIFIED.md"), encoding="utf-8").read()
+        self.assertNotIn("about 900 MB", source,
+                         "UNIFIED.md still says the pack downloads about 900 MB, and the "
+                         "pin measures %.2f MB" % MEASURED_MB)
+        # الجملة اللي بتتكلم عن التنزيل بس، مش كل رقم ميجا في الملف.
+        sentence = [line for line in source.splitlines() if "downloads about" in line]
+        self.assertTrue(sentence, "UNIFIED.md no longer says what the install downloads")
+        numbers = re.findall(r"(\d[\d,\.]*) ?MB", " ".join(sentence))
+        self.assertTrue(numbers,
+                        "the install sentence quotes no size, so it is not checkable")
+        allowed = (int(MEASURED_MB), int(MEASURED_MB) + 1,
+                   musicpack.DOWNLOAD_MB, musicpack.NEED_FREE_MB)
+        for number in numbers:
+            self.assertIn(
+                int(float(number.replace(",", ""))), allowed,
+                "UNIFIED.md says the install downloads %s MB, and the pin measures "
+                "%.2f MB with a requirement of %d MB free"
+                % (number, MEASURED_MB, musicpack.NEED_FREE_MB))
 
     def test_the_interface_names_both_numbers_from_the_constants(self):
         from strings import _TABLE
