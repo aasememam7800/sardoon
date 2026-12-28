@@ -243,14 +243,16 @@ class FakeEngine(object):
         return "Problem: %s" % error
 
     def translate_text_file(self, path, src, dst, engine, progress=None, cancel=None):
-        # وضع النص: مفيش توقيتات، فالناتج ملف نصي مترجم جنب الأصل
+        # وضع النص: مفيش توقيتات، فالناتج ملف نصي مترجم جنب الأصل.
+        # التقرير بيرجع مع الناتج زي المحرك الحقيقي: الفيك بيرجّع نفس الشكل،
+        # وإلا الصفحة بتتختبر على عقد مش موجود.
         self.text_translated = getattr(self, "text_translated", []) + [(path, src, dst, engine)]
         if progress:
             progress(1, 1)
         target = os.path.splitext(path)[0] + "." + str(dst) + ".txt"
         with open(target, "w", encoding="utf-8") as handle:
             handle.write("translated\n")
-        return target, 1
+        return target, 1, getattr(self, "text_report", None)
 
     def translate_document(self, path, src, dst, engine, progress=None, cancel=None):
         self.documents_translated = getattr(self, "documents_translated", []) + [path]

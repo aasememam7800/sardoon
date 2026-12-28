@@ -43,6 +43,25 @@ ENGINE_NOTES = {"online_off": "online_engine_off",
                 "online": "online_note"}
 
 
+def text_result_message(target, count, report=None):
+    """رسالة نتيجة ترجمة النص: العدد والملف، وسطر بكام سطر رجع مش ترجمة.
+
+    الدالة هنا عشان الرسالة اللي المستخدم بيقراها تبقى قابلة للاختبار من غير
+    نافذة: الناتج نفسه مش كفاية، لأن ملف فيه سطور منسوخة بيبان مترجم كله.
+
+    الأرقام من `blocked_reason_counts` زي صفحة الترجمة العادية: الحجب مش
+    النسخ بس - سطر رجع فاضي أو نصه مش بنفس الكتابة بيتحجب كمان، والرسالة
+    اللي بتقول "منسوخ" على سطر مش منسوخ بتخلي المستخدم يدوّر في المكان الغلط.
+    """
+    summary = (report or {}).get("summary") or {}
+    blocked = int(summary.get("viewer_blocked") or 0)
+    text = tr("text_translate_done") % (count, os.path.basename(str(target)))
+    if blocked:
+        copied, deleted = translation_qa.blocked_reason_counts(report)
+        other = max(0, blocked - copied - deleted)
+        text += "\n" + tr("text_translate_blocked") % (blocked, copied, deleted, other)
+    return text
+
 class _ToolPage(QtWidgets.QWidget):
     """أساس مشترك: حالة الانشغال والقفل العام (شغل واحد في المرة) وبطاقة التشغيل الثابتة."""
 
@@ -598,12 +617,14 @@ class TranslatePage(_ToolPage):
                     ctx.progress(int(100 * done / max(1, total)))
 
                 if self.document_mode():
-                    target, count = self.engine.translate_document(path, src, dst, name,
-                                                                  report, ctx.cancel)
+                    target, count, gate = self.engine.translate_document(
+                        path, src, dst, name, report, ctx.cancel)
                 else:
-                    target, count = self.engine.translate_text_file(path, src, dst, name,
-                                                                    report, ctx.cancel)
-                return target, count, None, None
+                    target, count, gate = self.engine.translate_text_file(
+                        path, src, dst, name, report, ctx.cancel)
+                # التقرير بيرجع مع الناتج: من غيره الرسالة ما تعرفش تقول كام
+                # سطر رجع مش ترجمة، وده اللي العيب ده كله عنه.
+                return target, count, gate
 
             self.runner.start(text_work,
                               on_error=lambda error: self.engine.friendly_engine_error(name, error))
@@ -706,8 +727,9 @@ class TranslatePage(_ToolPage):
             return
         if self._mode == "text":
             target, count = value[0], value[1]
+            report = value[2] if len(value) > 2 else None
             self.last_output = target
-            self._show_result(tr("text_translate_done") % (count, os.path.basename(target)), ok=True)
+            self._show_result(text_result_message(target, count, report), ok=True)
             # مفيش توقيتات، فمفيش حرق: زرار الحرق مش بيظهر في وضع النص
             self.go_burn_btn.hide()
             self.open_btn.show()
