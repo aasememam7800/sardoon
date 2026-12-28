@@ -77,6 +77,58 @@ def same_context(document_name, job_name):
     return norm(document_name) == norm(job_name)
 
 
+
+def the_shard_job():
+    """(اسم الوظيفة كقالب، قيم الـmatrix) من الـworkflow اللي بيشغّل الشاردات.
+
+    الاسم اللي في الـworkflow هو قالب: `tests (shard ${{ matrix.shard }} of 4)`.
+    اللي بيتنشر فعلًا هو الاسم بعد ما GitHub يوسّع الـmatrix، والفرق بين الاتنين
+    هو صف 116: على head #673 السياق المطلوب كان القالب نفسه، فمفيش وظيفة
+    اتنشرت بالاسم ده، ومفيش شارد اشتغل، والـhead اتقري كأنه أخضر.
+    """
+    path = os.path.join(WORKFLOWS, "build-windows.yml")
+    lines = open(path, encoding="utf-8").read().splitlines()
+    for index, line in enumerate(lines):
+        found = re.match(r"^\s{4}name:\s*(.+?)\s*$", line)
+        if not found or "${{" not in found.group(1):
+            continue
+        template = found.group(1)
+        for later in lines[index + 1:]:
+            values = re.match(r"^\s+shard:\s*\[(.+?)\]\s*$", later)
+            if values:
+                return template, [item.strip() for item in values.group(1).split(",")]
+    return None, []
+
+
+class TheShardNamesAreExpandedBeforeTheyAreRequired(unittest.TestCase):
+    """صف 116: اسم قالب مش سياق، ومحدش بينتجه."""
+
+    def test_the_workflow_expands_its_shard_names(self):
+        template, values = the_shard_job()
+        self.assertIsNotNone(template, "no job in build-windows.yml names itself "
+                                       "from a matrix value any more")
+        self.assertIn("${{ matrix.shard }}", template)
+        self.assertEqual(["1", "2", "3", "4"], values,
+                         "the shard matrix is not the four values the required "
+                         "contexts name")
+
+    def test_the_required_names_are_the_expanded_ones(self):
+        template, values = the_shard_job()
+        expanded = {template.replace("${{ matrix.shard }}", value)
+                    for value in values}
+        required = {name for name in required_contexts()
+                    if name.startswith("tests (shard")}
+        self.assertEqual(expanded, required,
+                         "the required shard contexts are not the names the "
+                         "workflow really produces")
+
+    def test_the_template_itself_is_not_a_required_context(self):
+        template, _values = the_shard_job()
+        self.assertNotIn(template, required_contexts(),
+                         "the unexpanded template is a required context: no job "
+                         "can ever report it")
+
+
 class TheRequiredListIsChecked(unittest.TestCase):
 
     def test_every_named_context_is_a_job_somewhere(self):
