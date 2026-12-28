@@ -130,6 +130,25 @@ class TheOldDataFolder(unittest.TestCase):
                       "the message does not name the folder that was not moved: %r"
                       % (text,))
 
+    def test_a_destination_that_already_holds_data_is_left_alone(self):
+        """مجلد جديد فيه شغل: مفيش حاجة بتتنقل، واللي فيه بيفضل زي ما هو."""
+        legacy = self.old_folder()
+        new = Path(self.brand.data_dir())
+        (new / "models").mkdir(parents=True)
+        (new / "settings.json").write_text('{"font_scale": 90}', encoding="utf-8")
+        (new / "models" / "big.bin").write_text("newer weights", encoding="utf-8")
+        before = {path: path.read_bytes() for path in new.rglob("*") if path.is_file()}
+        notice = self.engine.move_data_folder()
+        after = {path: path.read_bytes() for path in new.rglob("*") if path.is_file()}
+        self.assertEqual(before, after,
+                         "the move wrote into a data folder that already held work")
+        self.assertTrue((legacy / "settings.json").is_file(),
+                        "the legacy folder was moved or emptied into a destination "
+                        "that was already in use")
+        self.assertFalse(notice,
+                         "nothing was moved and the program still claims it did: %r"
+                         % (notice,))
+
     def test_the_window_says_it_at_startup(self):
         """الرسالة بتوصل للواجهة، مش للسجل بس."""
         from PySide6 import QtWidgets
