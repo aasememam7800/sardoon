@@ -57,13 +57,18 @@ class FakeApi(object):
                 "user": {"login": AUTHOR},
                 "created_at": "2026-12-19T21:00:00Z"}
 
-    checks = ()
+    # الفحوص المطلوبة خضرا: من التغيير اللي شال طبقة الـreadiness، حكم الكود
+    # هو اللي بيحكم على الفحوص كمان. الحالات هنا بتسأل عن البلوكات، فمن غير
+    # الأرضية دي كانت هترفض بسبب المجموعة الناقصة مش بسبب البلوك.
+    checks = tuple({"name": name, "status": "completed", "conclusion": "success",
+                    "id": index + 1}
+                   for index, name in enumerate(verdict_gate.required_contexts()[0]))
 
     def get(self, path):
         if path.endswith("/git/ref/heads/main"):
             return {"object": {"sha": BASE}}
         if "/check-runs" in path:
-            return {"total_count": 0, "check_runs": []}
+            return {"total_count": len(self.checks), "check_runs": list(self.checks)}
         raise AssertionError("unexpected read: %s" % path)
 
     def issue_comments(self, number):

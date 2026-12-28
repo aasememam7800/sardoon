@@ -185,7 +185,12 @@ class ACrashedGateBlocksTheMerge(unittest.TestCase):
                 done = run_script(script, standing="failure")
                 output = done.stdout + done.stderr
                 self.assertNotEqual(0, done.returncode, output)
-                self.assertIn("refusal already stands", output)
+                # الاتنين بيقولوا نفس الحاجة بكلام مختلف: الحكم اللي واقف
+                # على الـhead مش بيتمسح، والصف ده مش بيحلّ محله. صف الكود
+                # بيقول «a refusal already stands»، والمرآة بتقول «that
+                # refusal stands» - والحالة دي بتقيس المعنى المشترك.
+                self.assertIn("refusal", output)
+                self.assertIn("stands", output)
 
     def test_the_crash_row_stays_and_is_not_a_required_name(self):
         for path in WORKFLOWS:
