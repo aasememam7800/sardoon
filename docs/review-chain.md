@@ -513,6 +513,20 @@ decide. This document records the state of the platform, not the decision:
 - The repository has exactly one collaborator with write access.
 - The gate reports `same-person dual coverage` whenever both layers resolve to
   one login, and counts it as **one** reviewer, never two.
+- **At the merge, independence is declared, not verified.** The gate checks the
+  shape of the signature: a role and an identity that is not the author's. It
+  does not, and cannot, prove who wrote the comment. Every record here is posted
+  from one account, so the difference between the reviewer's signature and the
+  author's is a line of text either of them could type. Measured on #676, where
+  the audit asked which record the gate chose and could only be answered from the
+  declaration itself.
+  The carrier is the workflow that writes the verdict as a commit status, and the
+  second identity is a **recorded choice, not built** (26 December): its natural
+  place is the carrier, and until it exists the rule cannot be enforced - it is
+  declared only. `QUEUE.md` item 19 carries that choice and its status, and this
+  paragraph is a description of what the code does, not a decision: **this item
+  must not later read as if a decision had been made that could have been carried
+  out.**
 - **Independence is declared by the record, not inferred from the account.**
   Every record here is posted from one shared account by Aasem's choice, so the
   posting account cannot say whether a change was reviewed independently. The
