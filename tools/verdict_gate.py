@@ -289,6 +289,13 @@ def _uncounted_note(comment, error):
     return "comment %s: %s" % (comment.get("id"), error)
 
 
+# ملفات بتتكتب لكل فرع وبتتحرك مع كل دمج: سطر `_unmeasured` واحد في
+# test_timings.json كان بيدفع دورة ريكورد كاملة على كل دمج، والملف نفسه بيانات
+# مولّدة بيتحقق منها فحص الـtimings بعد الدمج. الاستثناء ده بيشتغل بس لما
+# التقاطع كله يكون من الملفات دي - أي ملف تاني اتحرك بيرجّع الرفض زي ما هو.
+BOOKKEEPING = ("tools/test_timings.json", "tools/test_removals.json")
+
+
 class FilesThatMoved(object):
     """Are the files that moved between the record's base and the tip disjoint?
 
@@ -378,9 +385,18 @@ class FilesThatMoved(object):
                            "read (%s)" % (record_base[:7], base_tip[:7], last))
         moved = {line.strip() for line in (out or "").splitlines() if line.strip()}
         overlap = sorted(moved & mine)
-        if overlap:
+        bookkeeping = [path for path in overlap if path in BOOKKEEPING]
+        real = [path for path in overlap if path not in BOOKKEEPING]
+        if real:
             return False, ("the files that moved include %s, which this pull "
-                           "request also changes" % ", ".join(overlap[:5]))
+                           "request also changes" % ", ".join(real[:5]))
+        if bookkeeping:
+            return True, ("%d file(s) moved between %s and %s, none of them among "
+                          "this pull request's %d; the overlap was %s, a bookkeeping "
+                          "file that the post-merge timings check validates, and it "
+                          "was stepped over on purpose"
+                          % (len(moved), record_base[:7], base_tip[:7], len(mine),
+                             ", ".join(bookkeeping)))
         return True, ("%d file(s) moved between %s and %s, none of them among "
                       "this pull request's %d" % (len(moved), record_base[:7],
                                                   base_tip[:7], len(mine)))
