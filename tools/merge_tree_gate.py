@@ -251,18 +251,35 @@ def run_list_problem(response):
     return ""
 
 
-def page_problem(raw):
-    """سبب رفض رد بيتكلم عن صفحة تالية، أو "" لو الرد هو القايمة كلها.
+def page_split(raw):
+    """(بلوك الهيدرات، الجسم): أول فاصل، CRLF CRLF أو LF LF، الأقرب الأول.
 
-    gh api --include بيحط الهيدرات قبل جسم الرد. الهيدر الوحيد اللي بيهم هنا
-    هو Link: لو فيه rel="next" يبقى اللي في الإيد أول صفحة، مش القايمة.
+    السلك مش بيستخدم فاصل واحد: gh api --include بيطبع سطر الحالة بـLF،
+    وكل هيدر بـCRLF، والفاصل CRLF CRLF. الفحص اللي بيدوّر على LF LF بس
+    بيرفض الرد الحقيقي كأنه من غير هيدرات - وده اللي حصل على main.
     """
+    crlf = raw.find("\r\n\r\n")
+    lf = raw.find("\n\n")
+    places = [place for place in (crlf, lf) if place >= 0]
+    if not places:
+        return None, None
+    first = min(places)
+    width = 4 if first == crlf else 2
+    return raw[:first], raw[first + width:]
+
+
+def page_problem(raw):
+    """سبب رفض رد بيتكلم عن صفحة تالية، أو "" لو الرد هو القايمة كلها."""
     if not isinstance(raw, str) or not raw.strip():
         return "the response is empty, so it cannot be told from a first page"
-    head, sep, _body = raw.partition("\n\n")
-    if not sep:
+    head, _body = page_split(raw)
+    if head is None:
         return ("the response carries no header block, so a next page cannot be "
                 "ruled out")
+    first_line = head.splitlines()[0] if head.splitlines() else ""
+    if not first_line.upper().startswith("HTTP/"):
+        return ("the response does not start with a status line: its first line is "
+                "%r, so a next page cannot be ruled out" % first_line[:60])
     for line in head.splitlines():
         name, _, value = line.partition(":")
         if name.strip().lower() != "link":
@@ -274,9 +291,9 @@ def page_problem(raw):
 
 
 def page_body(raw):
-    """جسم الرد من غير الهيدرات، أو النص كله لو مفيش هيدرات."""
-    head, sep, body = raw.partition("\n\n")
-    return body if sep else raw
+    """جسم الرد من غير الهيدرات، أو النص كله لو مفيش فاصل."""
+    head, body = page_split(raw)
+    return raw if head is None else body
 
 
 def measurement_text(record):
