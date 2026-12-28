@@ -99,7 +99,13 @@ class _FakeApi(object):
 
 def _mover(files, diff_text, code=0):
     mover = verdict_gate.FilesThatMoved(_FakeApi(files), 7, root="/tmp")
-    mover._git = lambda *args: (code, diff_text, "")
+
+    def git(*args):
+        if args and args[0] == "ls-tree":
+            return 0, "100644 blob abcdef\t%s" % args[-1], ""
+        return code, diff_text, ""
+
+    mover._git = git
     return mover
 
 
@@ -150,3 +156,89 @@ def test_a_base_that_is_not_an_ancestor_of_the_tip_is_refused_even_when_disjoint
     assert "not an ancestor" in why, why
     assert not any(args[:1] == ("diff",) for args in calls), (
         "the diff was read for a base that is not behind the tip")
+
+
+def test_every_bookkeeping_member_has_a_case_of_its_own():
+    """عضو في المجموعة من غير تست = عضو يتضاف من غير ما حد ياخد باله."""
+    import io as _io
+    source = _io.open(os.path.join(HERE, "tests",
+                                   "test_a_moved_base_keeps_a_verdict_when_the_files_are_disjoint.py"),
+                      encoding="utf-8").read()
+    for member in verdict_gate.BOOKKEEPING:
+        assert member in source, ("%s is exempted from the collision rule and no case "
+                                 "in this module names it" % member)
+    assert "tools/test_removals.json" not in verdict_gate.BOOKKEEPING, (
+        "test_removals.json is exempted and nothing reads it after a merge")
+
+
+def test_every_bookkeeping_member_is_read_by_a_check_after_the_merge():
+    """العضو بيتستاهل الإعفاء لما فيه فحص بعد الدمج بيقرا الملف ده فعلًا.
+
+    مش القايمة اللي بتقرر: `tools/check_timings.py` هو اللي بيتقري، فالعضو
+    لازم يظهر جواه. عضو جديد من غير فحص بيرجع رفض هنا، مش بعد شهر.
+    """
+    import ast as _ast
+    import io as _io
+    source = _io.open(os.path.join(HERE, "tools", "check_timings.py"),
+                      encoding="utf-8").read()
+    tree = _ast.parse(source)
+    # الملف بيتقرا لما يظهر كوسيط لنداء، أو كنص بيتفتح - مش لما اسمه ييجي في
+    # تعليق. الحالة القديمة كانت بتدور على الاسم في النص، فتعليق بيسمّي الملف
+    # كان بيعدّيها.
+    read = set()
+    for node in _ast.walk(tree):
+        if isinstance(node, _ast.Call):
+            for arg in list(node.args) + [kw.value for kw in node.keywords]:
+                if isinstance(arg, _ast.Constant) and isinstance(arg.value, str):
+                    read.add(arg.value)
+        if isinstance(node, _ast.Constant) and isinstance(node.value, str):
+            for member in verdict_gate.BOOKKEEPING:
+                if os.path.basename(member) in node.value:
+                    read.add(node.value)
+    for member in verdict_gate.BOOKKEEPING:
+        name = os.path.basename(member)
+        assert any(name in value for value in read), (
+            "%s is exempted from the collision rule and tools/check_timings.py "
+            "never opens or parses it, so the exception is covering a file "
+            "nothing validates after the merge" % member)
+
+
+def test_a_bookkeeping_path_that_is_a_symlink_is_not_exempt():
+    mover = _mover([{"filename": "tools/test_timings.json"}],
+                   "tools/test_timings.json\n")
+    mover._git = lambda *args: ((0, "120000 blob abc\ttools/test_timings.json", "")
+                                if args and args[0] == "ls-tree"
+                                else (0, "tools/test_timings.json\n", ""))
+    separate, why = mover(OLD_BASE, TIP)
+    assert separate is False, why
+    assert "not a regular file" in why, why
+
+
+def test_a_rename_onto_a_bookkeeping_path_is_not_exempt():
+    mover = _mover([{"filename": "tools/test_timings.json",
+                     "status": "renamed",
+                     "previous_filename": "engine.py"}],
+                   "tools/test_timings.json\n")
+    separate, why = mover(OLD_BASE, TIP)
+    assert separate is False, why
+    assert "rename" in why, why
+
+
+def test_an_overlap_that_is_only_bookkeeping_is_not_a_collision():
+    """test_timings.json بيتحرك مع كل دمج: تقاطع فيه لوحده مش تصادم."""
+    mover = _mover([{"filename": "tools/test_timings.json"}],
+                   "tools/test_timings.json\n")
+    separate, why = mover(OLD_BASE, TIP)
+    assert separate is True, why
+    assert "tools/test_timings.json" in why, why
+    assert "stepped over on purpose" in why, why
+
+
+def test_one_real_file_in_the_overlap_keeps_the_old_refusal():
+    """وملف كود واحد في التقاطع بيرجّع الرفض، حتى لو معاه ملف bookkeeping."""
+    mover = _mover([{"filename": "tools/test_timings.json"},
+                    {"filename": "engine.py"}],
+                   "tools/test_timings.json\nengine.py\n")
+    separate, why = mover(OLD_BASE, TIP)
+    assert separate is False, why
+    assert "engine.py" in why, why
