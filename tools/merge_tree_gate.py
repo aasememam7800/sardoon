@@ -639,6 +639,29 @@ def self_test():
     return 1 if failures else 0
 
 
+def identity_summary(path):
+    """(الشجرة، الأبوين بترتيبهم) من شهادة run، أو SystemExit بيقول السبب.
+
+    الاختيار بين runين أخضر بيعتمد على اللي كل واحد فيهم قاسه، والقياس ده
+    في الشهادة. شهادة ناقصة أو مش مقروءة مش قياس: اللي مش معروف ما بيتحسبش
+    اتفاق، والـworkflow بيسأل هنا بدل ما يقرا JSON بسطر shell.
+    """
+    import json as _json
+    try:
+        with open(path, encoding="utf-8") as handle:
+            record = _json.load(handle)
+    except Exception as error:
+        raise SystemExit("the identity %s cannot be read as JSON: %s" % (path, error))
+    if not isinstance(record, dict):
+        raise SystemExit("the identity %s is not one record" % (path,))
+    tree = record.get("tree")
+    parents = record.get("parents")
+    if not tree or not isinstance(parents, list) or not parents:
+        raise SystemExit("the identity %s carries no tree or no ordered parents"
+                         % (path,))
+    return tree, [str(parent) for parent in parents]
+
+
 def main(argv=None):
     parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     parser.add_argument("--root", default=".", help="the checkout to read")
@@ -665,10 +688,18 @@ def main(argv=None):
                         help="the ci-identity JSON written by the PR's own run: the "
                              "tree the checks actually ran on. Pass every candidate; "
                              "two records that disagree are a conflict, not a choice")
+    parser.add_argument("--identity-summary", default="",
+                        help="print the tree and the ordered parents a run's "
+                             "ci-identity file records, or exit non-zero with the "
+                             "reason it is not an identity")
     parser.add_argument("--self-test", action="store_true",
                         help="prove the gate fails on a tree that is not the merge")
     args = parser.parse_args(argv)
 
+    if args.identity_summary:
+        tree, parents = identity_summary(args.identity_summary)
+        print(tree, ",".join(parents))
+        return 0
     if args.self_test:
         return self_test()
     if args.base or args.head or args.expect_tree:

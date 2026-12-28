@@ -196,6 +196,54 @@ class TheSelectorReadsWhatEachRunMeasured(unittest.TestCase):
         self.assertIn("52310945673", output, "the refusal does not name the first run")
         self.assertIn("52311071468", output, "the refusal does not name the second run")
 
+    def test_a_run_whose_artifact_did_not_arrive_is_refused_by_name(self):
+        """run أخضر بلا شهادة: المجهول مش اتفاق، والرفض بيسمّي الـrun.
+
+        الشهادة الغايبة كانت بتتخطّى زي لو إنها طابقت، أو بتتشال من القائمة
+        زي لو إن الـrun ما حصلش. الاتنين غلط: اللي مش معروف ما بيتحسبش موافقة.
+        """
+        self.identity(52310945673)
+        self.runs(52311071468, 52310945673)
+        result = self.run_step()
+        output = result.stdout + result.stderr
+        self.assertNotEqual(0, result.returncode,
+                            "a run with no identity was accepted: %s" % output[-800:])
+        self.assertIn("52311071468", output,
+                      "the refusal does not name the run whose identity is missing")
+        self.assertIn("52310945673", output,
+                      "the refusal does not name the run that did arrive")
+
+    def test_an_identity_with_no_tree_is_refused_by_name(self):
+        """ملف بيتقرا JSON ومفيهوش شجرة: ده مجهول، مش صفر ولا اتفاق."""
+        self.identity(52310945673)
+        with open(os.path.join(self.fixtures, "identity-52311071468.json"), "w",
+                  encoding="utf-8") as handle:
+            json.dump({"commit": "c" * 40, "parents": [self.base, self.head]}, handle)
+        self.runs(52311071468, 52310945673)
+        result = self.run_step()
+        output = result.stdout + result.stderr
+        self.assertNotEqual(0, result.returncode,
+                            "an identity without a tree was accepted: %s" % output[-800:])
+        self.assertIn("52311071468", output,
+                      "the refusal does not name the run whose identity carries no tree")
+
+    def test_the_same_tree_with_the_parents_in_another_order_is_refused(self):
+        """نفس الشجرة وأبوين مقلوبين: الترتيب جزء من اللي اتقاس، فمش اتفاق."""
+        self.identity(52310945673)
+        self.identity(52311071468)
+        with open(os.path.join(self.fixtures, "identity-52311071468.json"), "w",
+                  encoding="utf-8") as handle:
+            json.dump({"commit": "c" * 40, "tree": self.tree,
+                       "parents": [self.head, self.base]}, handle)
+        self.runs(52311071468, 52310945673)
+        result = self.run_step()
+        output = result.stdout + result.stderr
+        self.assertNotEqual(0, result.returncode,
+                            "parents in another order were accepted as agreement: %s"
+                            % output[-800:])
+        self.assertIn("52310945673", output, "the refusal does not name the first run")
+        self.assertIn("52311071468", output, "the refusal does not name the second run")
+
     def test_one_green_run_still_uses_that_run(self):
         """الحالة اللي كانت شغالة تفضل شغالة: مرشح واحد، شهادته هي المتجرّبة."""
         self.identity(52311071468)
