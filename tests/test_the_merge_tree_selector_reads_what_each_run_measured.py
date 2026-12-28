@@ -113,7 +113,10 @@ def write_fake_gh(directory):
         handle.write('#!/bin/sh\n'
                      'PY=python3\n'
                      'command -v python3 >/dev/null 2>&1 || PY=python\n'
-                     'exec "$PY" "$(dirname "$0")/gh.py" "$@"\n')
+                     'DIR="$(dirname "$0")"\n'
+                     '# Git Bash بيدّي مسار POSIX، وبايثون ويندوز مش بيفهمه.\n'
+                     'command -v cygpath >/dev/null 2>&1 && DIR="$(cygpath -w "$DIR")"\n'
+                     'exec "$PY" "$DIR/gh.py" "$@"\n')
     os.chmod(launcher, 0o755)
     cmd = os.path.join(directory, "gh.cmd")
     with open(cmd, "w", encoding="utf-8") as handle:
