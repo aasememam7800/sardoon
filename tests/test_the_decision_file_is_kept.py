@@ -8,6 +8,12 @@
 
 #729 بيطلب رفع الملف كـartifact مع كل رن بيكتبه. الملف ده بيقرا الـworkflow كنص،
 زي `test_verdict_gate_workflow.py`، عشان ما يحتاجش YAML parser ولا شبكة.
+
+Red before the change: all four shape cases fail on `2e9d0a6`, where the job has
+no upload step at all. The last two are red against the first version of this
+change, where the name carried the head and the run but not the attempt: two
+attempts of one run rendered the same name, which is the collision that would
+fail the deciding job on a re-run.
 """
 import os
 import re
@@ -73,3 +79,48 @@ def test_a_blocked_decision_is_kept_too():
     condition = re.search(r"(?m)^\s+if: (.+)$", step)
     assert condition, step
     assert condition.group(1).strip().startswith("always()"), condition.group(1)
+
+
+def _render(value, head="a" * 40, run_id="52350030548", attempt="1"):
+    """الشكل اللي الاسم بيطلع بيه، من غير GitHub: نفس الدلالة، أول قيمة غير فاضية."""
+    table = {"steps.base.outputs.head": head,
+             "github.event.pull_request.head.sha": head,
+             "github.sha": head,
+             "github.run_id": run_id,
+             "github.run_attempt": attempt}
+
+    def one(expression):
+        for part in [p.strip() for p in expression.split("||")]:
+            if part in table and table[part]:
+                return table[part]
+        return ""
+
+    return re.sub(r"\$\{\{(.+?)\}\}", lambda m: one(m.group(1)), value)
+
+
+def _name_template():
+    step = upload_step(read())
+    assert step is not None, "no upload step"
+    match = re.search(r"(?m)^\s+name: (.+)$", step)
+    assert match, step
+    return match.group(1).strip()
+
+
+def test_the_artifact_name_carries_the_attempt():
+    """من غير الـattempt، إعادة التشغيل بتحاول ترفع على اسم محجوز.
+
+    أسماء الـartifacts ما بتتغيرش و`overwrite` افتراضه `false`، وإعادة التشغيل
+    بتحتفظ بنفس `run_id`، فالمحاولة التانية بتلاقي اسم المحاولة الأولى موجود
+    والخطوة بترجّع فشل - على المسار اللي جوب التعليق موجود عشانه.
+    """
+    template = _name_template()
+    assert "github.run_attempt" in template, template
+
+
+def test_two_attempts_of_one_run_do_not_share_a_name():
+    template = _name_template()
+    first = _render(template, attempt="1")
+    second = _render(template, attempt="2")
+    assert first != second, (first, second)
+    assert first.endswith("-1") and second.endswith("-2"), (first, second)
+    assert "52350030548" in first and "52350030548" in second, (first, second)
