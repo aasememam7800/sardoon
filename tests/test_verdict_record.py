@@ -740,12 +740,38 @@ class EvaluateTests(unittest.TestCase):
         self.assertFalse(result["layers"]["readiness"]["passed"])
         self.assertIn("no valid code verdict", result["layers"]["code"]["reason"])
 
-    def test_a_code_verdict_without_readiness_fails(self):
-        # Ten of the sixteen merges audited on 2026-12-19 landed exactly here.
+    def test_a_code_verdict_does_not_need_a_readiness_record(self):
+        """الحكم بيتقرر على طبقة الكود. الطبقة التانية لسه بتتحسب وبتتقرا.
+
+        الحالة دي كانت بتقول العكس: عشرة من ستاشر دمج في 2026-12-19 عدّوا
+        بالشكل ده وكان لازم يفشلوا، لأن الـreadiness كانت بتوقّع على نفس
+        الأرقام. بعد ما بقت مرآة، الفشل ده بيمنع دمج من غير سبب - بس الطبقة
+        لسه بتتحسب ولسه بتظهر، عشان الريكوردات القديمة تفضل مقروءة زي ما كانت.
+        """
         result = vr.evaluate([candidate(record())], ctx())
-        self.assertFalse(result["passed"])
+        self.assertTrue(result["passed"],
+                        result["layers"]["code"].get("reason"))
         self.assertTrue(result["layers"]["code"]["passed"])
-        self.assertFalse(result["layers"]["readiness"]["passed"])
+        self.assertIn("readiness", result["layers"],
+                      "the readiness layer stopped being readable at all")
+        self.assertFalse(result["layers"]["readiness"]["passed"],
+                         "the readiness layer stopped reporting what it sees")
+        self.assertEqual(["code"], result["decided_by"])
+
+    def test_the_aggregate_agrees_with_the_published_code_row(self):
+        """القرار الداخلي والصف اللي الدمج بيقراه لازم يقولوا نفس الحاجة.
+
+        ريكورد مراجع سليم، مفيش ريكورد readiness مستقلة، والفحوص خضرا: الطبقة
+        اللي بتتنشر بتقول pass، والحكم الكلي لازم يوافقها. الحالة دي هي اللي
+        كانت هتمسك التناقض اللي اتقاس: الملف الداخلي قال blocked والصف المنشور
+        قال pass.
+        """
+        result = vr.evaluate([candidate(record())], ctx())
+        self.assertTrue(result["layers"]["code"]["passed"])
+        self.assertTrue(result["passed"],
+                        "the aggregate disagrees with the row the merge reads")
+        self.assertEqual(result["layers"]["code"]["passed"], result["passed"])
+        self.assertEqual(["code"], result["decided_by"])
 
     def test_both_layers_approving_passes(self):
         result = vr.evaluate(
@@ -756,9 +782,9 @@ class EvaluateTests(unittest.TestCase):
     def test_a_readiness_verdict_signed_before_the_code_verdict_does_not_pass(self):
         """#223 on 2026-12-20 merged exactly this way: readiness 58s ahead of code.
 
-        Both verdicts were valid, approved and on the same tuple, and the pair
-        went green. Order is part of the record: readiness answers "is this
-        ready to land", and nothing is ready before the change is approved.
+        الحكم الكلي بقى بيتبع طبقة الكود، فالترتيب ده ما بقاش بيفشّل الدمج.
+        اللي بيفضل مطلوب إن الطبقة نفسها تفضل شايفة الترتيب وتقوله - الفحص
+        اللي كان بيمسك #223 لازم يفضل موجود، بس على طبقته، مش على القرار.
         """
         later = NOW + datetime.timedelta(minutes=10)
         result = vr.evaluate(
@@ -766,9 +792,11 @@ class EvaluateTests(unittest.TestCase):
                               issued_at="2026-12-19T21:21:36Z"), 1, when=NOW),
              candidate(record(issued_at="2026-12-19T21:31:36Z"), 2, when=later)],
             ctx())
-        self.assertFalse(result["passed"])
+        self.assertTrue(result["passed"],
+                        result["layers"]["code"].get("reason"))
         self.assertTrue(result["layers"]["code"]["passed"])
-        self.assertFalse(result["layers"]["readiness"]["passed"])
+        self.assertFalse(result["layers"]["readiness"]["passed"],
+                         "the readiness layer stopped reporting the order it saw")
         self.assertEqual("code_after_readiness",
                          result["layers"]["readiness"]["refused_by"])
         self.assertIn("later than the readiness verdict",
@@ -818,12 +846,22 @@ class EvaluateTests(unittest.TestCase):
                          result["layers"]["readiness"]["refused_by"])
         self.assertIn("sign code", result["layers"]["readiness"]["reason"])
 
-    def test_a_readiness_reject_fails_even_with_a_code_approval(self):
+    def test_a_readiness_reject_is_recorded_and_does_not_decide(self):
+        """الاتنين مطلوبين: الرفض لسه متسجّل ومقروء، والقرار ما اتحركش.
+
+        لو حد شال الريكورد بدل ما ينزّل درجته، السطر التاني بيمسك ده.
+        """
         result = vr.evaluate(
             [candidate(record(), 1),
              candidate(record(layer="readiness", verdict="reject"), 2)], ctx())
-        self.assertFalse(result["passed"])
-        self.assertIn("reject from", result["layers"]["readiness"]["reason"])
+        self.assertTrue(result["passed"],
+                        result["layers"]["code"].get("reason"))
+        self.assertIn("readiness", result["layers"],
+                      "the readiness layer was removed instead of demoted")
+        self.assertFalse(result["layers"]["readiness"]["passed"])
+        self.assertIn("reject from", result["layers"]["readiness"]["reason"],
+                      "the readiness reject stopped being reported")
+        self.assertEqual(["code"], result["decided_by"])
 
     def test_a_later_approval_supersedes_an_earlier_reject(self):
         later = NOW + datetime.timedelta(minutes=10)

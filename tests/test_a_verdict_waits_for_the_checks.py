@@ -208,6 +208,23 @@ class TheDecisionWaitsForTheChecks(unittest.TestCase):
                         result["layers"]["code"].get("reason"))
 
 
+class TheDecisionAndTheRowAgree(unittest.TestCase):
+    """الملف الداخلي والصف المنشور ما يقدروش يقولوا حاجتين."""
+
+    def test_the_aggregate_follows_the_code_row_when_the_checks_are_green(self):
+        result = decide([])
+        self.assertTrue(result["layers"]["code"]["passed"],
+                        result["layers"]["code"].get("reason"))
+        self.assertEqual(result["layers"]["code"]["passed"], result["passed"],
+                         "the decision artifact says the opposite of the row the "
+                         "merge condition reads")
+
+    def test_the_aggregate_still_refuses_when_the_code_row_refuses(self):
+        result = decide([check("build", "completed", "failure")])
+        self.assertFalse(result["layers"]["code"]["passed"])
+        self.assertFalse(result["passed"])
+
+
 class TheRequiredSetHasToBeThere(unittest.TestCase):
     """«مفيش فحص فاشل» مش نفس «الفحوص عدّت».
 
