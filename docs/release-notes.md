@@ -7,3 +7,4 @@ The section is `Unreleased` on purpose: it carries no version number, because th
 ## Unreleased
 
 - A language pair whose offline models are not installed used to finish as done, with no translation and a note in the log. It now stops and says why, and the files behind it stay waiting until that is fixed.
+- **If you installed 4.0.0, download the new version by hand.** The in-app update check in 4.0.0 reads the repository address before the file name, so once the repository was renamed it will not offer a newer release. Nothing inside 4.0.0 can change that, so no update reaches it through the app.
