@@ -46,38 +46,75 @@ def bash_that_works():
     return found
 
 
-FAKE_GH = r"""#!/bin/sh
-# gh مزيّف: بيرد من مجلد fixtures، وبيفشل بصوت عالي على أي نداء مش متوقع.
-if [ "$1" = "api" ]; then
-  case "$2" in
-    */commits/*/pulls) cat "$FIXTURES/pulls.json" ;;
-    */actions/runs*) cat "$FIXTURES/runs.json" ;;
-    *) echo "fake gh: unexpected api call $2" >&2; exit 1 ;;
-  esac
-  exit 0
-fi
-if [ "$1" = "run" ] && [ "$2" = "download" ]; then
-  id="$3"
-  shift 3
-  dir=""
-  while [ $# -gt 0 ]; do
-    case "$1" in
-      -D) dir="$2"; shift 2 ;;
-      *) shift ;;
-    esac
-  done
-  if [ -z "$dir" ]; then echo "fake gh: download with no -D" >&2; exit 1; fi
-  if [ ! -f "$FIXTURES/identity-$id.json" ]; then
-    echo "fake gh: no identity for run $id" >&2
-    exit 1
-  fi
-  mkdir -p "$dir"
-  cp "$FIXTURES/identity-$id.json" "$dir/ci-identity-merge-tree.json"
-  exit 0
-fi
-echo "fake gh: unexpected call $*" >&2
-exit 1
+FAKE_GH = r"""# gh مزيّف: بيرد من مجلد fixtures، وبيفشل بصوت عالي على أي نداء مش متوقع.
+# مكتوب بايثون مش sh: على ويندوز مفيش sh، وسكربت شل على الـPATH مش بيتنفّذ.
+import os
+import shutil
+import sys
+
+here = os.environ.get("FIXTURES") or os.path.dirname(os.path.abspath(__file__))
+argv = sys.argv[1:]
+
+
+def fail(message):
+    sys.stderr.write("fake gh: %s\n" % message)
+    raise SystemExit(1)
+
+
+if argv[:1] == ["api"]:
+    target = argv[1]
+    if "/commits/" in target and target.endswith("/pulls"):
+        sys.stdout.write(open(os.path.join(here, "pulls.json"), encoding="utf-8").read())
+    elif "/actions/runs" in target:
+        sys.stdout.write(open(os.path.join(here, "runs.json"), encoding="utf-8").read())
+    else:
+        fail("unexpected api call %s" % target)
+    raise SystemExit(0)
+
+if argv[:2] == ["run", "download"]:
+    run_id = argv[2]
+    rest = argv[3:]
+    directory = ""
+    while rest:
+        if rest[0] == "-D" and len(rest) > 1:
+            directory = rest[1]
+            rest = rest[2:]
+        else:
+            rest = rest[1:]
+    if not directory:
+        fail("download with no -D")
+    source = os.path.join(here, "identity-%s.json" % run_id)
+    altered = os.path.join(here, "identity-%s-altered.json" % run_id)
+    if os.path.exists(altered):
+        source = altered
+    if not os.path.exists(source):
+        fail("no identity for run %s" % run_id)
+    os.makedirs(directory, exist_ok=True)
+    shutil.copyfile(source, os.path.join(directory, "ci-identity-merge-tree.json"))
+    raise SystemExit(0)
+
+fail("unexpected call %s" % " ".join(argv))
 """
+
+
+def write_fake_gh(directory):
+    """gh المزيّف على الـPATH: بايثون، ومعه مُشغّل بالشكل اللي النظام بيدوّره.
+
+    على لينكس اسمه `gh` وسكربت sh صغير بينادي البايثون، وعلى ويندوز `gh.cmd`.
+    """
+    script = os.path.join(directory, "gh.py")
+    with open(script, "w", encoding="utf-8") as handle:
+        handle.write(FAKE_GH)
+    if os.name == "nt":
+        launcher = os.path.join(directory, "gh.cmd")
+        with open(launcher, "w", encoding="utf-8") as handle:
+            handle.write('@python "%~dp0gh.py" %*\n')
+        return launcher
+    launcher = os.path.join(directory, "gh")
+    with open(launcher, "w", encoding="utf-8") as handle:
+        handle.write('#!/bin/sh\nexec python3 "$(dirname "$0")/gh.py" "$@"\n')
+    os.chmod(launcher, 0o755)
+    return launcher
 
 
 def read_workflow(path=WORKFLOW):
@@ -142,10 +179,7 @@ class TheSelectorReadsWhatEachRunMeasured(unittest.TestCase):
                         "head": {"sha": self.head}}], handle)
         self.bin = os.path.join(self.root, "bin")
         os.makedirs(self.bin)
-        gh = os.path.join(self.bin, "gh")
-        with open(gh, "w", encoding="utf-8") as handle:
-            handle.write(FAKE_GH)
-        os.chmod(gh, 0o755)
+        write_fake_gh(self.bin)
         self.script = os.path.join(self.root, "step.sh")
         with open(self.script, "w", encoding="utf-8") as handle:
             handle.write("set -euo pipefail\n" + step_script(read_workflow()) + "\n")
