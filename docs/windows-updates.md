@@ -94,6 +94,20 @@ Sources: [GitHub latest-release API](https://docs.github.com/en/rest/releases/re
    Do not create or publish a release or tag until authorized. If unsigned,
    say Windows may warn about an unrecognized publisher or block execution under
    its settings. Signing identifies the publisher, not a promise of no warning.
+   Say which setting, because on current Windows the answer is not a warning:
+   **Smart App Control** blocks an unsigned binary by default unless it is signed
+   by a certificate authority in the Microsoft Trusted Root Program. A tester
+   with it on gets "this app can't run" and nothing else. The note we publish
+   has to name Smart App Control and say where the setting is (Windows Security
+   -> App & browser control -> Smart App Control). Without that sentence the
+   beta's first feedback can be about a security policy rather than the product.
+
+   On turning it back off, say what is known and what is reported rather than
+   one flat claim: Microsoft's Smart App Control overview still says re-enabling
+   it needs a clean install, while the KB5079391 write-up (March 2026) says it
+   can be switched back on without one. Two Microsoft pages disagree, so the
+   note we ship cites KB5079391 for the without-reinstalling path and does not
+   promise it on a machine where the overview is what applies.
 5. After authorization, attach the final installer to a stable GitHub Release
    marked Latest. The GitHub API must report `uploaded`, the exact installer
    name and byte size, and `digest: sha256:...` matching the locally recorded

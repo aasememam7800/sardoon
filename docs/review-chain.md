@@ -811,3 +811,19 @@ test, so the hour yields neither a red line to fix nor a number to re-weight.
 On the same commit, `tests/test_qt_right_click.py` ran its ten tests in 8.128s
 once the modal in its cleanup was removed (#207). A per-test timeout would have
 named the test in minutes; the job timeout named nothing in an hour.
+
+## Reading a branch that predates a merge
+
+A scan that diffs a pull request's head against `main` reads every branch cut
+before a merge as **removing that merge's work**. It is not: the branch simply
+never contained it, and the pull request's own change is the diff against the
+merge base, which is what the review is about.
+
+Measured on 28 December: a branch cut before #692 merged showed 175 deletions
+against the tip - `tools/verdict_gate.py`, a test file, `DECISIONS.md` and two
+workflows - and 16 insertions in one file against its own base. Nothing was
+being removed; the branch was older than the merge.
+
+So the rule for reading one: `git diff <merge-base> <head>`, never
+`git diff main <head>`. A branch that is genuinely older than the tip is
+rebased before it is reviewed, so the two answers agree.
