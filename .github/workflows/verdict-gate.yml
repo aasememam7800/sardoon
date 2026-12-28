@@ -500,6 +500,19 @@ jobs:
                   summary.write("\n")
           PY
 
+      # القرار بيتكتب هنا وبيترمي: الرن بيموت والملف معاه، فالدليل الدائم على
+      # أي قرار هو السطر المطبوع بس. الرفع هنا بيخلّي الملف يتقرا بعد كده -
+      # والاسم بيقول على أنهي head وعلى أنهي رن، عشان رنّين على نفس الـhead
+      # ما يتلخبطوش. `if-no-files-found: ignore` لأن البوابة اللي وقعت قبل ما
+      # تكتب الملف لازم تسجّل اللي حصل، مش فشل تاني على رفع ملف مش موجود.
+      - name: Keep the decision
+        if: always() && steps.base.outputs.skip != 'true' && github.event_name != 'push'
+        uses: actions/upload-artifact@v4
+        with:
+          name: verdict-decision-${{ steps.base.outputs.head || github.event.pull_request.head.sha || github.sha }}-${{ github.run_id }}
+          path: verdict-decision.json
+          if-no-files-found: ignore
+
   # The two required contexts. `if: always()` is the whole point: a skipped job
   # records a check with the conclusion `skipped`, and a required status check
   # is satisfied by a `successful`, `skipped` or `neutral` status, so a gate

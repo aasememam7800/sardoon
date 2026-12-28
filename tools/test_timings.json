@@ -140,6 +140,7 @@
     "tests/test_the_count_is_what_a_person_reads.py",
     "tests/test_the_cut_never_splits_a_tag.py",
     "tests/test_the_cut_never_splits_a_tag.py",
+    "tests/test_the_decision_file_is_kept.py",
     "tests/test_the_default_engine_can_be_installed.py",
     "tests/test_the_default_language_is_one_constant.py",
     "tests/test_the_dialog_probes_answer.py",
