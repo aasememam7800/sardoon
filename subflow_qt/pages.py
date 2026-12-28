@@ -861,6 +861,7 @@ class TranscribePage(QtWidgets.QWidget):
                                      counts[filestate.DONE_WITHOUT_TRANSLATION_AND_BURN],
                                      counts[filestate.DONE_CHECK_TAIL],
                                      counts[filestate.FAILED],
+                                     counts[filestate.RECORD_UNAPPLIED],
                                      len(self._partial_failed))
 
     def _first_failure(self):

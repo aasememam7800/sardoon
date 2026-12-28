@@ -35,6 +35,7 @@ sys.path.insert(0, os.path.join(ROOT, "tests"))
 import editor_document  # noqa: E402
 import engine  # noqa: E402
 import filestate  # noqa: E402
+import subflow_qt.strings as subflow_qt_strings  # noqa: E402
 
 from test_qt import HAVE_QT  # noqa: E402
 
@@ -285,6 +286,28 @@ class ABlockedLineNeverReachesTheBurn(BlockedLineBase):
                 out, burns = self._stop_with(damage)
                 self.assertEqual([], burns, name)
                 self.assertEqual(filestate.RECORD_UNAPPLIED, out["state"], name)
+
+    def test_the_counts_line_does_not_call_a_stopped_file_done(self):
+        """الحالة الجديدة ما بتتعدّش «تم» في سطر الأعداد كمان، مش في الصف بس.
+
+        الصف كان بيقول «وقف» والعداد فوقه كان بيعدّه «تم». الجرد بيعرف الحالة
+        الجديدة، وسطر الأعداد بيسمّيها برقمها.
+        """
+        counts = filestate.summarize([filestate.RECORD_UNAPPLIED])
+        self.assertEqual(0, counts[filestate.DONE],
+                         "a stopped file is counted as done in the counts")
+        self.assertEqual(1, counts[filestate.RECORD_UNAPPLIED])
+        mixed = filestate.summarize([filestate.DONE, filestate.RECORD_UNAPPLIED])
+        self.assertEqual(1, mixed[filestate.DONE])
+        self.assertEqual(1, mixed[filestate.RECORD_UNAPPLIED])
+        # والسطر نفسه بيحمل الرقم: صيغة بسبعة أرقام كانت هتسقّط الثامن.
+        text = subflow_qt_strings.tr("state_counts") % (
+            counts[filestate.DONE], counts[filestate.DONE_WITHOUT_TRANSLATION],
+            counts[filestate.DONE_WITHOUT_BURN],
+            counts[filestate.DONE_WITHOUT_TRANSLATION_AND_BURN],
+            counts[filestate.DONE_CHECK_TAIL], counts[filestate.FAILED],
+            counts[filestate.RECORD_UNAPPLIED], 0)
+        self.assertIn("1", text)
 
     def test_the_older_path_where_the_burn_did_run_still_ends_done(self):
         """الملف اللي اتحرق وفيه سطور فاضية خلص فعلاً: ما يبقاش «وقف»."""
