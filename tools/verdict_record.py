@@ -74,7 +74,16 @@ REQUIRED = ("schema", "pr", "layer", "verdict", "issuer", "issued_at",
             "head_sha", "base_sha", "scope", "evidence", "not_tested")
 
 OPTIONAL = ("tested_merge_sha", "dual_coverage", "attestation", "notes",
-            "code_comment_id")
+            "code_comment_id", "role")
+
+# Who wrote the record, in the record's own words. A record is used for one
+# role and only that role: an author-side record is the change's own account of
+# itself and is never evidence of independence, whatever its prose looks like;
+# a reviewer record is the review. The distinction exists because the gate has
+# one posting account and cannot tell the two apart by who published them - the
+# #687 breach, where two of our own records in the reviewer's form satisfied a
+# hold that asked for the external reviewer.
+ROLES = ("author", "reviewer")
 
 
 class VerdictError(ValueError):
@@ -277,6 +286,11 @@ def validate(record):
     for item in not_tested:
         if not _nonempty_str(item):
             raise VerdictError("every not_tested entry must be a non-empty string")
+
+    role = record.get("role")
+    if role is not None and role not in ROLES:
+        raise VerdictError("role must be one of %s, got %r"
+                           % (", ".join(ROLES), role))
 
     dual = record.get("dual_coverage")
     if dual is not None:
@@ -805,6 +819,17 @@ def independence_problem(record, ctx):
     adopted. Until that identity exists the rule cannot be enforced, and this
     function declares rather than enforces it.
     """
+    # The record's own declaration decides what it can be used for. An
+    # author-side record says what the change is; it is not a review of it, and
+    # a gate that reads its prose for the reviewer's form is reading a shape
+    # rather than a role - the door #687 came through, from the other side.
+    declared = (record.get("role") or "").strip().lower()
+    if declared == "author":
+        return ("declares itself author side: this record is the change's own "
+                "account of itself, so it cannot be the independent review of "
+                "this head whatever its prose carries. The independence "
+                "requirement needs a record that declares the reviewer role")
+
     dual = record.get("dual_coverage") or {}
     rests = (dual.get("rests_on") or "").strip()
     reviewer = (dual.get("reviewer") or "").strip()
@@ -925,6 +950,19 @@ def evaluate(candidates, ctx):
             valid.append(cand)
         # الترتيب في مكان واحد: `_moment` تحت. النسخة المكرّرة هنا كانت
         # بتخلي تغيير واحدة يسيب التانية بتقول حاجة تانية.
+        # The reviewer-side record decides the layer whenever one is present.
+        # Newest-wins stays, but only between records of the same role: on
+        # 28 December an author-side record of ours, posted 107 seconds after
+        # the external reviewer's, displaced it as the deciding record and the
+        # readiness that cited theirs was refused for citing a record that no
+        # longer decided the head. The rule that reads right is the one that
+        # matches the question: independence is answered by the reviewer's
+        # record, so a record that is not the review cannot outrank it on time.
+        reviewers = [cand for cand in valid
+                     if str((cand.get("record") or {}).get("role") or "").lower()
+                     == "reviewer"]
+        if reviewers:
+            valid = reviewers
         valid.sort(key=_moment)
         tied_ids = set()
         if valid:
