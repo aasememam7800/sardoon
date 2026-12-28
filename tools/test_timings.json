@@ -40,6 +40,7 @@
     "tests/test_added_file_probe_runs_off_the_ui_thread.py",
     "tests/test_an_export_replaces_its_own_file.py",
     "tests/test_an_unknown_space_check_stops_the_run.py",
+    "tests/test_an_upgrade_finds_the_old_data_folder.py",
     "tests/test_asr_windows.py",
     "tests/test_atomic_write_order.py",
     "tests/test_atomic_writes_are_the_only_way.py",
