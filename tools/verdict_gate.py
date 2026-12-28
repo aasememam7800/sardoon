@@ -1035,7 +1035,11 @@ def decision_still_stands(decision, current_tip):
 
 
 def write_decision(path, number, head_sha, result):
-    """Write the two verdicts where the workflow's job checks can read them.
+    """Write the verdict where the workflow's job checks can read it.
+
+    One row is published, from the layer that decides. The other layer stays in
+    the schema and stays readable - old records carry two and were merged on two
+    - but it is not what the decision is made of any more.
 
     The gate used to publish the verdicts as check runs created through the
     API. A check run made that way is not counted by a required status check
