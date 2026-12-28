@@ -500,7 +500,10 @@ stale entry, a mutation that changes nothing, and a test path that names nothing
 test is already red, then applies the mutation and requires a **failure** at the
 case the entry names - not an error. A mutation that breaks the module's syntax
 kills the test while it imports, and a red that never reached the rule is not
-proof; neither is a case that was red before the rule was touched. The `static` job runs both. A manual entry is allowed
+proof; neither is a case that was red before the rule was touched. Every run is
+a child with a bounded timeout, and a timeout is classified like an error: a
+test that hangs is not proof of the rule, and the file is put back either way,
+because the runner reads the timeout instead of letting it out of the call. The `static` job runs both. A manual entry is allowed
 only with a written reason and a visible test. The runner has an entry of its own,
 so a change that stops it refusing is itself refused.
 

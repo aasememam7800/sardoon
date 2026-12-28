@@ -17,7 +17,10 @@
 
 الأوامر:
   --check   كل مدخل بيطابق الشجرة: الملف والـmarker والتست موجودين، والمعرّفات وحيدة.
-  --run     لكل مدخل: يتغيّر الملف، يتشغّل التست، لازم يفشل، والملف يرجع زي ما كان.
+  --run     لكل مدخل: يتشغّل التست الأول (لازم يعدّي)، يتغيّر الملف، يتشغّل تاني،
+            لازم يفشل في التأكيد اللي المدخل سمّاه، والملف يرجع زي ما كان في الحالتين.
+            كل تست بيتشغّل في طفل محدود بـTEST_TIMEOUT_SECONDS: تست بيعلّق بيتقتل
+            ويتصنّف `timeout` - مش إثبات، ومش job واقف.
             سطر واحد لكل قاعدة، والنتيجة `ok` أو `NOT A RULE` بالسبب.
 """
 import argparse
@@ -32,6 +35,11 @@ import tempfile
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 MANIFEST = os.path.join(ROOT, "tools", "rule_coverage.json")
+
+# كل تست بيتشغّل في طفل، والطفل بيتقتل عند الحد ده. تست بيعلّق من غير حد بيوقف
+# الـjob كله، والـfinally اللي بيرجّع الملف ما بيوصلش لسطر - فالحد هو اللي بيخلي
+# التصنيف والاسترجاع يحصلوا في كل الحالات.
+TEST_TIMEOUT_SECONDS = 180
 
 
 def load(path=MANIFEST):
@@ -100,7 +108,8 @@ def run(entries, root=ROOT, stream=sys.stdout, runner=None):
     وهو بيستورد، والـrunner كان بيعدّ ده إثبات. وكمان تست كان أحمر أصلًا قبل
     التغيير كان هيعدّي بنفس الطريقة. فالاتنين بقوا شرط: خط أساس أخضر قبل
     التغيير، وبعده فشل في التأكيد اللي اتسمّى - مش error ولا collection error
-    ولا timeout.
+    ولا timeout. والتست اللي بيعلّق بيتقتل عند TEST_TIMEOUT_SECONDS ويرجع
+    `timeout`، فالـfinally بيرجّع الملف حتى لو الطفل ما خلّصش.
     """
     runner = runner or _run_test
     red = 0
@@ -151,8 +160,21 @@ def _names_the_case(test, output):
     return bool(case) and ("FAIL: %s " % case) in output
 
 
-def _run_test(test, root):
-    """("pass" | "fail" | "error", المخرجات): إيه اللي حصل بالظبط."""
+def _as_text(stream):
+    if not stream:
+        return ""
+    if isinstance(stream, bytes):
+        return stream.decode("utf-8", "replace")
+    return stream
+
+
+def _run_test(test, root, timeout=TEST_TIMEOUT_SECONDS):
+    """("pass" | "fail" | "error" | "timeout", المخرجات): إيه اللي حصل بالظبط.
+
+    الطفل بيتقتل عند `timeout`. الـTimeoutExpired بيتقري هنا ويرجع `timeout`،
+    مش يطلع بره الدالة: لو طلع، الـfinally في `run` هيرجّع الملف بس الـrun كله
+    هيقع، والمدخل اللي بعده ما بيتشغّلش.
+    """
     module, _, case = test.partition("::")
     name = module.replace("/", ".").replace(".py", "")
     if case:
@@ -161,8 +183,13 @@ def _run_test(test, root):
     env["PYTHONPATH"] = os.pathsep.join(
         [os.path.join(root, "tests"), os.path.join(root, "tools"), root,
          env.get("PYTHONPATH", "")]).strip(os.pathsep)
-    result = subprocess.run([sys.executable, "-m", "unittest", name],
-                            cwd=root, env=env, capture_output=True, text=True)
+    try:
+        result = subprocess.run([sys.executable, "-m", "unittest", name],
+                                cwd=root, env=env, capture_output=True, text=True,
+                                timeout=timeout)
+    except subprocess.TimeoutExpired as expired:
+        # الطفل اتقتل عند الحد: معلّق مش دليل على القاعدة.
+        return "timeout", _as_text(expired.stdout) + _as_text(expired.stderr)
     output = (result.stdout or "") + (result.stderr or "")
     if result.returncode == 0:
         return "pass", output

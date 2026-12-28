@@ -80,6 +80,10 @@ ALLOWED = {
     ("tools/merge_tree_gate.py", "git"): (1, "a git read for the merge gate, awaited"),
     ("tools/preview_e2e.py", "make_fixtures"): (2, "the preview harness building its own fixtures, awaited"),
     ("tools/preview_e2e.py", "main"): (1, "the preview harness recording the screen, which it stops itself"),
+    # بوابة إثبات القواعد: الطفل هو التست اللي بتشغّله البوابة نفسها، وواحد بس،
+    # ومحدود بـTEST_TIMEOUT_SECONDS - التست اللي بيعلّق بيتقتل ويتصنّف `timeout`
+    # بدل ما يوقف الـjob. مش طفل تطبيق، ومفيش حاجة بتلغيه.
+    ("tools/rule_coverage.py", "_run_test"): (1, "the coverage gate running the one test it names, awaited with its output captured and the bounded timeout that file declares (TEST_TIMEOUT_SECONDS), so a hang is classified instead of stalling the gate; it starts no app child"),
     ("tools/run_tests.py", "_git"): (1, "a git read for the test runner, awaited"),
     ("tools/run_tests.py", "kill_tree"): (1, "the test runner's own Windows kill, on the child it spawned"),
     ("tools/run_tests.py", "run_one_in_child"): (1, "the test runner's child, which its own kill_tree owns"),

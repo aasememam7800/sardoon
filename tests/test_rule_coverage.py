@@ -9,6 +9,7 @@
 import io
 import json
 import os
+import shutil
 import sys
 import tempfile
 import unittest
@@ -118,9 +119,45 @@ class TheRunnerOnlyAcceptsARuleThatReddens(unittest.TestCase):
         self.assertEqual(1, red)
         self.assertIn("not at the case this entry names", text)
 
+    def test_a_timeout_is_not_a_failure(self):
+        """معلّق مش دليل: الحد بيقتل الطفل ويرجّع timeout، والمدخل بيتقال مش إثبات."""
+        red, text, _path = self.one((("pass", ""), ("timeout", "")))
+        self.assertEqual(1, red)
+        self.assertIn("(timeout)", text)
+
     def test_the_file_goes_back_the_way_it_was(self):
         _red, _text, path = self.one(self.reddening())
         self.assertEqual("the rule\n", io.open(path, encoding="utf-8").read())
+
+    def test_the_file_goes_back_when_the_test_times_out(self):
+        """الـfinally بيوصل لسطره حتى لما الطفل يتقتل عند الحد."""
+        _red, _text, path = self.one((("pass", ""), ("timeout", "")))
+        self.assertEqual("the rule\n", io.open(path, encoding="utf-8").read())
+
+
+class AHangingTestIsBoundedAndClassified(unittest.TestCase):
+    """الحد نفسه: تست بيعلّق بيتقتل ويرجع timeout، مش يوقف الـjob."""
+
+    def test_a_test_that_never_returns_is_classified_as_a_timeout(self):
+        directory = tempfile.mkdtemp()
+        self.addCleanup(shutil.rmtree, directory, True)
+        with io.open(os.path.join(directory, "test_hangs.py"), "w",
+                     encoding="utf-8") as handle:
+            handle.write("import time\n"
+                         "import unittest\n\n\n"
+                         "class Hangs(unittest.TestCase):\n"
+                         "    def test_it_never_returns(self):\n"
+                         "        time.sleep(30)\n")
+        outcome, output = rule_coverage._run_test(
+            "test_hangs.Hangs.test_it_never_returns", directory, timeout=1)
+        self.assertEqual("timeout", outcome, output)
+
+    def test_the_bound_is_the_default_and_not_only_the_callers_choice(self):
+        """الحد الافتراضي هو اللي بيحمي البوابة، مش الحد اللي الحالة بتمرّره."""
+        self.assertEqual((rule_coverage.TEST_TIMEOUT_SECONDS,),
+                         rule_coverage._run_test.__defaults__)
+        self.assertIsInstance(rule_coverage.TEST_TIMEOUT_SECONDS, int)
+        self.assertGreater(rule_coverage.TEST_TIMEOUT_SECONDS, 0)
 
 
 class TheRuleCoversItself(unittest.TestCase):
