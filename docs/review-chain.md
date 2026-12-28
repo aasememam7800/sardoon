@@ -505,6 +505,12 @@ decide. This document records the state of the platform, not the decision:
   `dual_coverage.reviewer` names who gave it, and `dual_coverage.head_sha` names
   the head it read. The issuer is never used to make this pass: `same_person_dual`
   stays reported and is not what decides it.
+- **An open note from the independent reviewer blocks the merge.** Aasem's
+  rule, 28 December: a note the independent reviewer has opened is answered
+  before the pull request lands, and it is not turned into a row after the
+  merge - "we do not fix it and then come back and fix it again". If a note
+  opens after a merge, the first row in the queue is the fix for it, ahead of
+  every other defect.
 - **The independence requirement is on publishing a release, not on merging.**
   Aasem's decision of 01:23 on 28 December: an internal row lands on its
   required checks being green plus **one record from whoever wrote the change**.
