@@ -233,7 +233,7 @@ class ABlockedLineNeverReachesTheBurn(BlockedLineBase):
         """
         target, _count, _blocked = self.translate()
         record = engine._edoc.sidecar_path(target)
-        with io.open(record, "w", encoding="utf-8") as handle:
+        with open(record, "w", encoding="utf-8") as handle:
             handle.write("{not json")
         burns = []
 
