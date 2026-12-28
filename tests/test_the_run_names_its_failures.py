@@ -33,6 +33,29 @@ class Bad(unittest.TestCase):
         self.assertEqual(done.returncode, 0, "the child exited 3")
 '''
 
+SILENT = '''import os
+import unittest
+
+
+class Silent(unittest.TestCase):
+    def test_it(self):
+        # العملية بتقفل نفسها من جوه التست: مافيش نتيجة بتتكتب، وده المسار
+        # اللي كان بيرجع 1 من نص اللفة قبل ما التقرير والتوقيتات يتكتبوا.
+        os._exit(0)
+'''
+
+SLOW = '''import sys
+import time
+import unittest
+
+
+class Slow(unittest.TestCase):
+    def test_it(self):
+        print("the child was here before the kill", flush=True)
+        sys.stdout.flush()
+        time.sleep(30)
+'''
+
 GOOD = '''import unittest
 
 
@@ -107,6 +130,53 @@ class TheRunNamesItsFailures(unittest.TestCase):
         result = self.run_runner("tests/test_good.py", "--base", self.base)
         self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
         self.assertNotIn("FAIL ", result.stdout)
+
+    def test_a_child_that_writes_no_result_still_leaves_the_report_and_timings(self):
+        """الملفات بتتكتب قبل الخروج، مش بعده: ده المسار اللي الحالة دي عنه.
+
+        الملف اللي عملية الطفل بتاعته مشيت من غير نتيجة كان بيرجع 1 من نص اللفة،
+        والكتابة كانت بعد المكان ده - فالخطوة اللي بتحفظ الملفات كانت بتلاقي
+        الرف فاضي في الحالة اللي الحفظ اتعمل عشانها بالظبط.
+        """
+        (self.root / "tests" / "test_silent.py").write_text(SILENT, encoding="utf-8")
+        result = self.run_runner("tests/test_silent.py", "--base", self.base,
+                                 "--report", "run-report.json",
+                                 "--timings", "run-timings.json")
+        self.assertEqual(result.returncode, 1, result.stdout + result.stderr)
+        self.assertIn("without writing a result", result.stdout,
+                      "the run did not report the silent death at all: %r"
+                      % (result.stdout[-900:],))
+        report = self.root / "run-report.json"
+        timings = self.root / "run-timings.json"
+        self.assertTrue(report.exists(),
+                        "the child died without a result and the report was never "
+                        "written, so the upload step has nothing to upload in the one "
+                        "case the row exists for; output: %r"
+                        % (result.stdout[-900:],))
+        self.assertTrue(timings.exists(),
+                        "the child died without a result and the timings were never "
+                        "written; output: %r" % (result.stdout[-900:],))
+        import json
+        self.assertIn("totals", json.loads(report.read_text(encoding="utf-8")),
+                      "the report written on the silent-death path has no totals in it")
+
+    def test_a_timed_out_file_shows_the_child_s_last_output(self):
+        """المسار اللي بيقتل الطفل كان بيقول إنه اتقتل وبس، مش آخر ما كتبه."""
+        (self.root / "tests" / "test_slow.py").write_text(SLOW, encoding="utf-8")
+        result = self.run_runner("tests/test_slow.py", "--base", self.base,
+                                 "--file-timeout", "3")
+        self.assertEqual(result.returncode, 1, result.stdout + result.stderr)
+        self.assertIn("TIMEOUT tests/test_slow.py", result.stdout,
+                      "the file was not reported as a timeout: %r"
+                      % (result.stdout[-900:],))
+        problems = result.stdout.split("PROBLEM(S)")[-1]
+        self.assertIn("last output from the child", problems,
+                      "the timeout problem carries no tail, so the one thing the "
+                      "child did say before it was killed is not in the report: %r"
+                      % (problems[-900:],))
+        self.assertIn("the child was here before the kill", problems,
+                      "the tail on the timeout path does not carry what the child "
+                      "printed: %r" % (problems[-900:],))
 
     def test_the_real_display_workflow_keeps_the_run_s_report(self):
         """الوركفلو كان بيشغّل ومش بيحفظ: خمس وركفلو تانية بتحفظ."""

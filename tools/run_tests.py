@@ -1425,6 +1425,42 @@ def main(argv):
     finished = set()
     timeouts = {}
     not_evaluated = []
+
+    def write_artifacts():
+        """التقرير والتوقيتات بيتكتبوا قبل أي خروج، مش في آخر اللفة بس.
+
+        العيب: الملف اللي العملية بتاعته مشيت من غير نتيجة بيرجع 1 من نص اللفة،
+        والكتابة كانت بعد المكان ده - فالخطوة اللي بتحفظ الملفات كانت بتلاقي
+        الرف فاضي في الحالة اللي الملفات دي اتعملت عشانها بالظبط. الملفين
+        بيتكتبوا دلوقتي من نفس الوظيفة، فاللي بيقرر إن الجولة خلصت مش بيقرر
+        إن الملفات تتكتب.
+        """
+        if timings_path:
+            # أرقام حقيقية بدل التخمين: كل اختبار بوقته، وكل ملف بمجموعه.
+            # دي اللي بتغذي تقسيم الشظايا وأي تحقيق في بطء خطوة الاختبارات.
+            try:
+                with open(timings_path, "w", encoding="utf-8") as handle:
+                    json.dump({"files": dict(sorted(file_seconds.items())),
+                               "tests": dict(sorted(test_timings.items())),
+                               # حقل مستقل: «مهلة» مش نوع فشل تاني، ومكانها
+                               # في البيانات غير مكان الفشل العادي.
+                               "timeouts": dict(sorted(timeouts.items()))},
+                              handle, indent=1, sort_keys=False)
+                print("timings written: %s" % timings_path)
+            except OSError as error:
+                problems.append("could not write timings: %s" % error)
+        if report_path:
+            # التقرير المكني: الـworkflow بيقراه عشان يقول «not evaluated» على
+            # اللوحة بدل ما يسيبه يتقري كفشل أسيرشنات.
+            try:
+                with open(report_path, "w", encoding="utf-8") as handle:
+                    json.dump({"ceiling": file_timeout,
+                               "not_evaluated": not_evaluated,
+                               "timeouts": dict(sorted(timeouts.items())),
+                               "totals": dict(totals)}, handle, indent=1)
+                print("report written: %s" % report_path)
+            except OSError as error:
+                problems.append("could not write the report: %s" % error)
     for path in files:
         rel = path.relative_to(ROOT).as_posix() if path.is_relative_to(ROOT) \
             else str(path)
@@ -1503,7 +1539,9 @@ def main(argv):
                 "never ran for this file. %s. %s. The shard continued with "
                 "the remaining files."
                 % (rel, child["seconds"], file_timeout,
-                   len(plain) + len(methods), written, where))
+                   len(plain) + len(methods), written, where)
+                + ("\nlast output from the child:\n%s" % output_tail(child["stdout"])
+                   if output_tail(child["stdout"]) else ""))
             print("TIMEOUT %s after %.1fs (killed; the shard continues)"
                   % (rel, child["seconds"]), flush=True)
             finished.add(rel)
@@ -1522,6 +1560,9 @@ def main(argv):
                 % (rel, child["exit"], exit_explanation(child["exit"]))
                 + ("\nlast output from the child:\n%s" % output_tail(child["stdout"])
                    if output_tail(child["stdout"]) else ""))
+            # الملفات بتتكتب قبل الخروج: ده بالظبط المسار اللي كان بيسيب الرف
+            # فاضي، والخطوة اللي بتحفظ بتدور على ملفات مش موجودة.
+            write_artifacts()
             print("\n=== %d PROBLEM(S) ===" % len(problems))
             for problem in problems:
                 print("-", problem)
@@ -1634,20 +1675,8 @@ def main(argv):
         print("TIMEOUT FILE %s after %.1fs (killed; shard continued)"
               % (rel, seconds))
     print("TESTS discovered=%d executed=%d" % (tests_discovered, tests_executed))
+    write_artifacts()
     if timings_path:
-        # أرقام حقيقية بدل التخمين: كل اختبار بوقته، وكل ملف بمجموعه.
-        # دي اللي بتغذي تقسيم الشظايا وأي تحقيق في بطء خطوة الاختبارات.
-        try:
-            with open(timings_path, "w", encoding="utf-8") as handle:
-                json.dump({"files": dict(sorted(file_seconds.items())),
-                           "tests": dict(sorted(test_timings.items())),
-                           # حقل مستقل: «مهلة» مش نوع فشل تاني، ومكانها
-                           # في البيانات غير مكان الفشل العادي.
-                           "timeouts": dict(sorted(timeouts.items()))},
-                          handle, indent=1, sort_keys=False)
-            print("timings written: %s" % timings_path)
-        except OSError as error:
-            problems.append("could not write timings: %s" % error)
         slowest = sorted(test_timings.items(), key=lambda item: -item[1])[:15]
         print("slowest tests:")
         for name, seconds in slowest:
@@ -1656,18 +1685,6 @@ def main(argv):
         print("slowest files:")
         for name, seconds in slow_files:
             print("  %7.2fs %s" % (seconds, name))
-    if report_path:
-        # التقرير المكني: الـworkflow بيقراه عشان يقول «not evaluated» على
-        # اللوحة بدل ما يسيبه يتقري كفشل أسيرشنات.
-        try:
-            with open(report_path, "w", encoding="utf-8") as handle:
-                json.dump({"ceiling": file_timeout,
-                           "not_evaluated": not_evaluated,
-                           "timeouts": dict(sorted(timeouts.items())),
-                           "totals": dict(totals)}, handle, indent=1)
-            print("report written: %s" % report_path)
-        except OSError as error:
-            problems.append("could not write the report: %s" % error)
     print("TOTAL pass=%(pass)d fail=%(fail)d error=%(error)d skip=%(skip)d "
           "expected_failure=%(expected_failure)d "
           "unexpected_success=%(unexpected_success)d timeout=%(timeout)d"
