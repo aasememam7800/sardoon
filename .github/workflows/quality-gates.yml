@@ -187,11 +187,14 @@ jobs:
                             # الشهادة اللي مش مقروءة أو ناقصة شجرة/أبوين مش اتفاق:
                           # المجهول ما بيتحسبش مطابقة، والـrun اللي جابها بيتسمّى.
                           # القراءة نفسها في الأداة اللي البوّابة بتستخدمها.
-                          if ! seen="$(python3 tools/merge_tree_gate.py \
-                               --identity-summary "$file")"; then
-                            REFUSAL="run $candidate carried an identity that is not one - no tree, no ordered parents, or not JSON (candidates: $IDS), so the runs on this head cannot be shown to have measured the same tree: an unreadable identity is not agreement"
+                          # السبب من الأداة نفسها بيتقال في الرفض: الرفض اللي
+                          # مالوش سبب مش تشخيص، والـrun اللي جاب الشهادة بيتسمّى.
+                          if ! summary="$(python3 tools/merge_tree_gate.py \
+                               --identity-summary "$file" 2>&1)"; then
+                            REFUSAL="run $candidate carried an identity that is not one: $summary (candidates: $IDS), so the runs on this head cannot be shown to have measured the same tree: a malformed identity is not agreement"
                             break
                           fi
+                          seen="$summary"
                           if [ -z "$AGREED" ]; then
                             AGREED="$seen"
                             CHOSEN="$candidate"

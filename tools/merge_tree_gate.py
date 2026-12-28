@@ -132,6 +132,30 @@ def reconstruct(root, left, right):
     return None, [], error
 
 
+def identity_shape(record):
+    """السبب إن السجل ده مش هوية run، أو None لو هو واحدة.
+
+    هوية الدمج بتقول حاجتين: الشجرة اللي اتقاست، والأبوين بترتيبهم - اتنين
+    بالظبط. الفحص على الحقيقة مش على الوجود: سلسلة نصية غير فاضية "موجودة"،
+    وأب واحد "فيه حاجة"، والاتنين مش هوية. الشكل ده حكم واحد بيتنادى من
+    مكانين: قراءة البوّابة واختيار الـworkflow بين الـruns.
+    """
+    if not isinstance(record, dict):
+        return "is not one record"
+    if not record.get("commit"):
+        return "carries no commit"
+    if not record.get("tree"):
+        return "carries no tree"
+    parents = record.get("parents")
+    if not isinstance(parents, list):
+        return "carries parents that are not a list of two"
+    if len(parents) != 2:
+        return "carries %d parent(s), and a merge identity has exactly two" % len(parents)
+    if not all(isinstance(parent, str) and parent for parent in parents):
+        return "carries a parent that is not a commit id"
+    return None
+
+
 def read_tested_identity(paths):
     """شهادات من run تاني (الـPR): الـcommit والشجرة اللي اشتغل عليهم فعلًا.
 
@@ -153,9 +177,9 @@ def read_tested_identity(paths):
         else:
             records.append(loaded)
     for record in records:
-        for key in ("commit", "tree"):
-            if not record.get(key):
-                raise SystemExit("the tested identity %s has no %s" % (paths, key))
+        problem = identity_shape(record)
+        if problem:
+            raise SystemExit("the tested identity %s %s" % (paths, problem))
     return records
 
 
@@ -652,14 +676,10 @@ def identity_summary(path):
             record = _json.load(handle)
     except Exception as error:
         raise SystemExit("the identity %s cannot be read as JSON: %s" % (path, error))
-    if not isinstance(record, dict):
-        raise SystemExit("the identity %s is not one record" % (path,))
-    tree = record.get("tree")
-    parents = record.get("parents")
-    if not tree or not isinstance(parents, list) or not parents:
-        raise SystemExit("the identity %s carries no tree or no ordered parents"
-                         % (path,))
-    return tree, [str(parent) for parent in parents]
+    problem = identity_shape(record)
+    if problem:
+        raise SystemExit("the identity %s %s" % (path, problem))
+    return record["tree"], list(record["parents"])
 
 
 def main(argv=None):

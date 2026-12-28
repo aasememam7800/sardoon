@@ -227,6 +227,53 @@ class TheSelectorReadsWhatEachRunMeasured(unittest.TestCase):
         self.assertIn("52311071468", output,
                       "the refusal does not name the run whose identity carries no tree")
 
+    def _refuse_a_malformed_identity(self, payload, note, reason):
+        """runين أخضر بنفس الشهادة المش هوية: لازم يرفض، ومش ممكن يطابق.
+
+        الشكل ده هو اللي بيسأل عن الحارس نفسه: الشهادتين متطابقتين، فمقارنة
+        الشجرة والأبوين لوحدها هتقول «اتفاق». اللي بيرفض هو إن السجل مش هوية
+        أصلًا - ولو الحارس ده اتشال، الحالة دي بتعدّي.
+        """
+        for run_id in (52310945673, 52311071468):
+            path = os.path.join(self.fixtures, "identity-%s.json" % run_id)
+            with open(path, "w", encoding="utf-8") as handle:
+                handle.write(payload if isinstance(payload, str) else json.dumps(payload))
+        self.runs(52311071468, 52310945673)
+        result = self.run_step()
+        output = result.stdout + result.stderr
+        self.assertNotEqual(0, result.returncode,
+                            "%s was accepted as agreement: %s" % (note, output[-800:]))
+        self.assertIn("52310945673", output,
+                      "the refusal does not name the run it read first")
+        self.assertIn(reason, output,
+                      "the refusal does not say what is wrong with the identity: %s"
+                      % output[-600:])
+
+    def test_an_identity_that_is_not_json_is_refused_by_name(self):
+        """ملف مش JSON: مفيش قياس، فمفيش اتفاق."""
+        self._refuse_a_malformed_identity("{this is not json", "an identity that is not JSON",
+                                         "cannot be read as JSON")
+
+    def test_an_identity_with_no_parents_field_is_refused_by_name(self):
+        """شجرة من غير أبوين: الشجرة لوحدها مش هوية دمج."""
+        self._refuse_a_malformed_identity(
+            {"commit": "c" * 40, "tree": self.tree}, "an identity with no parents",
+            "carries parents that are not a list of two")
+
+    def test_an_identity_with_one_parent_is_refused_by_name(self):
+        """أب واحد: «فيه حاجة» مش «اتنين بترتيبهم»."""
+        self._refuse_a_malformed_identity(
+            {"commit": "c" * 40, "tree": self.tree, "parents": [self.base]},
+            "an identity with one parent", "carries 1 parent(s)")
+
+    def test_an_identity_with_parents_as_a_string_is_refused_by_name(self):
+        """الأبوين كنص: «موجود» مش «لستة»."""
+        self._refuse_a_malformed_identity(
+            {"commit": "c" * 40, "tree": self.tree,
+             "parents": "%s,%s" % (self.base, self.head)},
+            "an identity whose parents are a string",
+            "carries parents that are not a list of two")
+
     def test_the_same_tree_with_the_parents_in_another_order_is_refused(self):
         """نفس الشجرة وأبوين مقلوبين: الترتيب جزء من اللي اتقاس، فمش اتفاق."""
         self.identity(52310945673)
