@@ -10,6 +10,7 @@
 """
 import json
 import os
+import re
 import shutil
 import subprocess
 import sys
@@ -19,6 +20,25 @@ import unittest
 HERE = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 WORKFLOW = os.path.join(HERE, ".github", "workflows", "quality-gates.yml")
 STEP_NAME = "Rebuild the landing and check what this trigger can vouch for"
+
+def bash_that_works():
+    """الـbash اللي الجهاز ده بيشغّل بيه فعلًا.
+
+    على runner ويندوز `bash` على الـPATH هو مشغّل WSL، وبيرجع «no installed
+    distributions» قبل ما ينفّذ أي حاجة. الملف ده كان بينادي `bash` على طول،
+    فالأربعتاشر حالة كلهم فشلوا هناك في 15:22Z - والشجرة الخضراء على لينكس
+    مكانتش بتقول حاجة عن الـrunner اللي بيشغّلهم. الحلّال موجود في
+    tests/test_display_name.py، وبيتستورد مش بيتنسخ.
+    """
+    from test_display_name import publish_shell
+    found = publish_shell()
+    if not found:
+        raise RuntimeError(
+            "no bash on this machine can run a script: PATH bash and Git Bash "
+            "were both tried and neither answered. A test that cannot run is "
+            "not a test that passed")
+    return found
+
 
 FAKE_GH = r"""#!/bin/sh
 # gh مزيّف: بيرد من مجلد fixtures، وبيفشل بصوت عالي على أي نداء مش متوقع.
@@ -158,8 +178,8 @@ class TheSelectorReadsWhatEachRunMeasured(unittest.TestCase):
         env.update({"GITHUB_EVENT_NAME": "push", "GITHUB_REPOSITORY": "o/r",
                     "GITHUB_JOB": "merge-tree", "FIXTURES": self.fixtures,
                     "PATH": self.bin + os.pathsep + env.get("PATH", "")})
-        return subprocess.run(("bash", self.script), cwd=self.repo, env=env,
-                              capture_output=True, text=True, timeout=120)
+        return subprocess.run((bash_that_works(), self.script), cwd=self.repo,
+                              env=env, capture_output=True, text=True, timeout=180)
 
     def test_two_green_runs_that_measured_the_same_tree_are_one_tested_identity(self):
         """الرأس اللي عليه runين أخضر شافوا نفس الشجرة: فيه شجرة واحدة متجرّبة.
@@ -381,6 +401,31 @@ class TheSelectorReadsWhatEachRunMeasured(unittest.TestCase):
                          % (result.stdout + result.stderr)[-800:])
         self.assertIn("52311071468", result.stdout + result.stderr,
                       "the gate did not name the run it used")
+
+
+class NoTestCallsBashDirectly(unittest.TestCase):
+    """حارس على الحلّال نفسه: أي ملف بينادي `bash` على طول بيفشل هنا.
+
+    المشكلة اللي الحارس ده بيمنعها: ملف بيشتغل أخضر على لينكس وبيفشل كله على
+    الـrunner، لأن `bash` هناك مش bash. الحلّال موجود، واللي بيعدّيه بيتسمّى.
+    """
+
+    DIRECT = re.compile(r"""subprocess\.(?:run|Popen|check_output|check_call)\(\s*[\[("']+\s*["']bash["']""")
+
+    def test_no_test_file_invokes_bash_by_name(self):
+        here = os.path.dirname(os.path.abspath(__file__))
+        offenders = []
+        for name in sorted(os.listdir(here)):
+            if not name.endswith(".py"):
+                continue
+            path = os.path.join(here, name)
+            with open(path, encoding="utf-8") as handle:
+                text = handle.read()
+            if self.DIRECT.search(text):
+                offenders.append(name)
+        self.assertEqual([], offenders,
+                         "these test files call bash by name instead of asking "
+                         "the resolver: %s" % (offenders,))
 
 
 if __name__ == "__main__":
