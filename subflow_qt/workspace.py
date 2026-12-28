@@ -750,13 +750,18 @@ class Workspace(QtWidgets.QWidget):
         self.detail.show_line(index, line, self._style())
 
     def load_file(self, entry):
-        """ملف اتختار من الطابور: نحمّل ترجمته ونرسم موجته وفيديوه."""
+        """ملف اتختار من الطابور: نحمّل ترجمته ونرسم موجته وفيديوه.
+
+        False لما المحرر يرفض التبديل: تعديل في الملف المفتوح ما اتكتبش،
+        وسطر من الملف التاني كان هياخد مكانه من غير ما حد يشوف.
+        """
         if entry is None:
-            return
+            return True
         if entry.srt and os.path.isfile(entry.srt):
-            self.lineset.load(entry.srt)
-        else:
-            self.lineset.clear()
+            if self.lineset.load(entry.srt) is None:
+                return False
+        elif self.lineset.clear() is None:
+            return False
         rows = self.lineset.lines
         self.waveform.set_data(rows, entry.duration or (rows[-1].end if rows else 0.0),
                               selected=self.lineset.selected + 1)
@@ -777,6 +782,7 @@ class Workspace(QtWidgets.QWidget):
             self.player.show_cue(None, "")
         self.refresh_counts()
         self.pipeline_strip.refresh(entry)
+        return True
 
     def set_waveform_peaks(self, peaks):
         self.waveform.peaks = list(peaks or [])
