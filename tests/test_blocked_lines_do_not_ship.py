@@ -90,14 +90,10 @@ class TheBlockedLineIsBlankedInEveryExport(unittest.TestCase):
             changed[1] = (changed[1][0], changed[1][1], "This line was translated after all.")
             subtitles.write_srt(path, changed)
             rows = subtitles.read_subs(path)
-            said = []
-            with mock.patch.object(engine._vc, "log", said.append):
-                out, blocked = engine.export_rows(path, rows)
-            self.assertEqual([], blocked)
-            self.assertEqual([row[2] for row in rows], [row[2] for row in out],
-                             "a record that does not describe this file blanked a line")
-            self.assertTrue(any("could not be applied" in str(line) for line in said),
-                            "the export was as it is and nothing said why: %r" % (said,))
+            with self.assertRaises(RuntimeError) as caught:
+                engine.export_rows(path, rows)
+            self.assertIn("does not describe", str(caught.exception),
+                          "a record that does not describe this file did not refuse the export")
 
     def test_a_file_with_no_record_is_exported_as_it_is(self):
         with tempfile.TemporaryDirectory() as folder:
