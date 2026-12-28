@@ -210,3 +210,39 @@ def test_a_test_file_in_the_base_that_is_not_utf8_refuses_by_name():
             raise AssertionError("a non-UTF-8 test file was accepted into the inventory")
     finally:
         run_tests._git = real
+
+
+def test_a_real_ref_beginning_with_a_dash_resolves_end_to_end():
+    """ref حقيقي اسمه بيبدأ بـ`-`: بيتعمل، والـrunner بيحلّه ويرجّع الكوميت الصح.
+
+    مش بنتأكد إن `--end-of-options` اتبعتت وخلاص - بنعمل ref فعلي في مستودع
+    مؤقت، ونخلّي نفس دالة الحلّ تشتغل عليه بـgit الحقيقي، ونقارن الكوميت اللي
+    رجع بالكوميت اللي الـref بيشاور عليه.
+    """
+    import shutil
+    import tempfile
+
+    folder = tempfile.mkdtemp(prefix="dashref-")
+    real = run_tests._git
+
+    def git_here(*args):
+        return subprocess.run(["git"] + list(args), cwd=folder,
+                              capture_output=True, check=False)
+
+    try:
+        env = ["-c", "user.email=t@example.invalid", "-c", "user.name=t"]
+        assert git_here("init", "-q", ".").returncode == 0
+        assert git_here(*env, "commit", "-q", "--allow-empty", "-m", "one").returncode == 0
+        first = git_here("rev-parse", "HEAD").stdout.decode().strip()
+        assert git_here(*env, "commit", "-q", "--allow-empty", "-m", "two").returncode == 0
+        head = git_here("rev-parse", "HEAD").stdout.decode().strip()
+        assert first != head
+        assert git_here("update-ref", "refs/heads/-dash", first).returncode == 0
+
+        run_tests._git = git_here
+        resolved = run_tests.resolve_base("-dash")
+    finally:
+        run_tests._git = real
+        shutil.rmtree(folder, ignore_errors=True)
+
+    assert resolved == first, (resolved, first)
