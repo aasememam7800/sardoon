@@ -442,7 +442,15 @@ which waits for the four shards and had not started; it went green at 02:23:35
 and nothing re-decided the pull request until someone re-ran the gate by hand.
 The gate now polls the head's check runs and decides only when none is still
 running, with a twenty-minute bound, naming what it waited for when the bound is
-reached.
+reached. The gate's own rows are excluded from that question, and the exclusion is
+built on the row rather than on a name: anything that points at the run that is
+asking, in `details_url` or `external_id`, is the gate answering itself and does
+not hold the wait open. A name list was not enough - the rehearsal workflow
+writes `rehearsal/verdict/code`, `rehearsal/verdict/readiness` and `verdict`
+under the job's own id, so the one place the wait can be tried before it ships
+would have hit the timeout every time. The question lives in `tools/gate_wait.py` and is
+answered on a real payload in the tests, not by searching the workflow's text for
+a word.
 
 A required context has to be a name a job really reports. The shard contexts are
 written as `tests (shard 1 of 4)` because that is what the workflow's matrix
