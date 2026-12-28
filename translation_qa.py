@@ -60,6 +60,10 @@ SPACELESS_LANGUAGES = {"ja", "zh", "ko", "th", "lo", "my", "km"}
 SPACELESS_CHAR_LIMIT = 0.20
 CATASTROPHIC_TARGET_LETTERS = 4
 VIEWER_BLOCKING_CODES = frozenset(("untranslated_copy", "too_short", "empty", "wrong_script"))
+# حد الحذف: أكتر من نصف السطر محذوف = محجوب، في كل الاتجاهات. ثابت باسمه
+# لأن الرقم نفسه هو القرار (DECISIONS.md البند 49)، والحالة تثبته بتغييره:
+# سطر في الفراغ 0.45-0.50 محجوب عند 0.50 وماشي عند 0.45.
+DELETION_CHAR_LIMIT = 0.50
 _SPACELESS_CHARS = re.compile(
     "[\u3040-\u30ff\u3400-\u4dbf\u4e00-\u9fff\uac00-\ud7af\u0e00-\u0eff]")
 
@@ -303,14 +307,11 @@ def check_line(source, target, src="", dst="", glossary=None,
                     "untranslated_copy_review", "warning",
                     "copy=%.2f chrf=%.1f words=%d" % (
                         copy_ratio, copy_chrf, meaning_words)))
-        elif copy_ratio >= 0.85 or copy_chrf >= 80:
+        elif copy_ratio > 0.50 or copy_chrf >= 80:
+            # رقم واحد في الاتجاهين: أكتر من نصف السطر منسوخ من المصدر = محجوب،
+            # زي أكتر من نصفه محذوف تمامًا. الشريط 0.60-0.85 كان تحذير فقط، وده كان الثقب.
             issues.append(_issue(
                 "untranslated_copy", "error",
-                "copy=%.2f chrf=%.1f words=%d" % (
-                    copy_ratio, copy_chrf, meaning_words)))
-        elif copy_ratio >= 0.60 or 60 <= copy_chrf < 80:
-            issues.append(_issue(
-                "untranslated_copy_review", "warning",
                 "copy=%.2f chrf=%.1f words=%d" % (
                     copy_ratio, copy_chrf, meaning_words)))
 
@@ -363,12 +364,9 @@ def check_line(source, target, src="", dst="", glossary=None,
                 code = "deletion_review" if src_word_count > 30 else "compact_omission_review"
                 issues.append(_issue(code, "warning", detail))
         else:
-            if (src_code, dst_code) == ("en", "ar"):
-                char_limit = 0.45
-            elif (src_code, dst_code) == ("ar", "en"):
-                char_limit = 0.50
-            else:
-                char_limit = 0.45
+            # نفس الرقم في الاتجاهين: أكتر من نصف السطر محذوف = محجوب. كان 0.45
+            # لغير عربي→إنجليزي، فسطر فيه أقل من نصف النص كان بيعدّي.
+            char_limit = DELETION_CHAR_LIMIT
             if char_ratio < char_limit and word_ratio < 0.50:
                 if src_word_count > 30:
                     issues.append(_issue("deletion_review", "warning", detail))
@@ -491,6 +489,23 @@ def check_rows(source_rows, target_rows, src="", dst="", glossary=None):
                                             if line["copy_blocked"]),
                         "deletion_blocked": sum(
                             1 for line in lines if line["deletion_blocked"])}}
+
+
+def blocked_reason_counts(report):
+    """(المحجوب للنسخ، المحجوب للحذف) من تقرير دفعة.
+
+    الرسالة اللي المستخدم بيشوفها لازم تقول أي قاعدة مسكت السطر، وإلا ما يعرفش
+    يصلح إيه: المنسوخ يتصلح بترجمة، والمحذوف يتصلح بكتابة الباقي.
+    """
+    copied = deleted = 0
+    for line in (report or {}).get("lines") or []:
+        if not line.get("viewer_blocked"):
+            continue
+        if line.get("copy_blocked"):
+            copied += 1
+        elif line.get("deletion_blocked"):
+            deleted += 1
+    return copied, deleted
 
 
 def viewer_blocked_lines(report):

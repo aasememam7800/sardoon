@@ -64,11 +64,15 @@ class CopyDeletionGateTests(unittest.TestCase):
                            "Hello there my friend, how are you?")
         self.assertEqual(codes.get("untranslated_copy"), "error")
 
-    def test_partial_copy_review(self):
+    def test_partial_copy_is_blocked(self):
+        """القاعدة بقت رقم واحد في الاتجاهين: أكتر من نصف السطر منسوخ = محجوب.
+
+        قرار المالك يوم 28 ديسمبر الساعة 08:07، في DECISIONS.md البند 49.
+        """
         codes = self.codes("Hello there my friend, how are you today?",
                            "Hello there my friend, how كيف حالك؟")
-        self.assertIn("untranslated_copy_review", codes)
-        self.assertNotIn("untranslated_copy", codes)
+        self.assertEqual(codes.get("untranslated_copy"), "error")
+        self.assertNotIn("untranslated_copy_review", codes)
 
     def test_deletion_requires_length_and_words(self):
         # مكثفة لكن كلمات كافية: لا حذف مؤكد
