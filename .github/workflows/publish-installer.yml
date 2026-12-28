@@ -61,6 +61,11 @@ jobs:
           RUN_ID: ${{ steps.pick.outputs.run_id }}
         run: bash tools/publish_steps/check-binaries.sh
       - uses: actions/checkout@v4
+      - name: Refuse to publish without an independent record on this exact SHA
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          RUN_ID: ${{ steps.pick.outputs.run_id }}
+        run: bash tools/publish_steps/check-independence.sh
 
       - uses: actions/download-artifact@v4
         if: ${{ steps.check.outputs.found == 'yes' }}
