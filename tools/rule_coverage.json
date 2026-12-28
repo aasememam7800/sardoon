@@ -42,7 +42,7 @@
       "find": "    if unexpanded:",
       "replace": "    if False:"
     },
-    "test": "tests/test_verdict_gate.py::AUnexpandedRequiredContext.test_a_required_context_that_is_still_a_template_fails_readiness"
+    "test": "tests/test_verdict_gate.py::AUnexpandedRequiredContext.test_a_required_context_that_is_still_a_template_fails_the_code_verdict"
   },
   {
     "id": "the-gates-own-rows-do-not-hold-the-wait",
