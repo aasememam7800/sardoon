@@ -385,10 +385,9 @@ def _decoded(completed, what):
             "this runner can read" % what)
 
 
-_SHA_SHAPE = re.compile(r"\A[0-9a-f]{40}\Z")
-# الشكل اللي بيوصل لـgit كـrev: ما يبدأش بـ`-` (ده option لـgit مش rev)، وما فيهوش
-# مسافة ولا NUL. أي حاجة تانية بتترفض قبل ما تبقى argument.
-_REV_SHAPE = re.compile(r"\A[A-Za-z0-9_][A-Za-z0-9._/@^~{}-]*\Z")
+# المعرّفات في git نوعين: sha1 (٤٠ حرف) وsha256 (٦٤). المستودع ده sha1،
+# بس فحص بيرفض معرّف sha256 صحيح هو فحص غلط - فالاتنين مقبولين.
+_SHA_SHAPE = re.compile(r"\A(?:[0-9a-f]{40}|[0-9a-f]{64})\Z")
 
 
 def _sha_or_refuse(value, what):
@@ -406,14 +405,6 @@ def _sha_or_refuse(value, what):
     return value
 
 
-def _rev_or_refuse(value):
-    """An explicit --base, or a refusal before it becomes a git argument."""
-    if not _REV_SHAPE.match(value or ""):
-        raise BaseUnavailable(
-            "--base %r is not a well-formed revision, so it is not passed to "
-            "git; a value that begins with '-' is an option to git rather than "
-            "a revision" % (value or "")[:80])
-    return value
 
 
 def is_test_file(rel):
@@ -444,7 +435,10 @@ def resolve_base(explicit=""):
     head_sha = _sha_or_refuse(_decoded(head, "head commit id"), "head commit id")
 
     def commit_of(rev):
-        wanted = _git("rev-parse", "--verify", rev + "^{commit}")
+        # `--end-of-options` بيخلّي git يقرا القيمة كـrev حتى لو بتبدأ بـ`-`،
+        # فما فيش داعي لرفض اسم ref حقيقي زي `refs/heads/-dash`.
+        wanted = _git("rev-parse", "--verify", "--end-of-options",
+                      rev + "^{commit}")
         if wanted.returncode != 0:
             return None
         found = _sha_or_refuse(_decoded(wanted, "commit id for %r" % rev),
@@ -452,7 +446,7 @@ def resolve_base(explicit=""):
         return found if found and found != head_sha else None
 
     if explicit:
-        rev = commit_of(_rev_or_refuse(explicit))
+        rev = commit_of(explicit)
         if rev is None:
             raise BaseUnavailable(
                 "--base %s is not a commit in this checkout, or it is this "

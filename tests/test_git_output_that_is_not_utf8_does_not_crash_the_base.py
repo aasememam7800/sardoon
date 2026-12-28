@@ -59,7 +59,7 @@ def _is_merge_base(args):
 
 
 def _is_commit(args):
-    return args[:1] == ("rev-parse",) and len(args) > 2 and args[2].endswith("^{commit}")
+    return args[:1] == ("rev-parse",) and len(args) > 2 and args[-1].endswith("^{commit}")
 
 
 def _outcome(fake):
@@ -140,19 +140,38 @@ def test_a_commit_id_that_is_not_forty_hex_refuses_before_comparison():
             raise AssertionError("a seven-character value was accepted as a commit id")
 
 
-def test_a_base_that_begins_with_dashes_never_reaches_git():
-    """`--base` اللي بيبدأ بـ`-` هو option لـgit، مش rev: ما يوصلش كـargument."""
-    fake = _FakeGit([(_is_head, (0, GOOD, b""))])
-    bad = "--upload-pack=touch /tmp/pwned"
+def test_a_dash_leading_ref_reaches_git_with_the_terminator():
+    """ref حقيقي بيبدأ بـ`-` يوصل لـgit، والـterminator هو اللي بيحميه.
+
+    `git check-ref-format 'refs/heads/-dash'` بترجع 0، فالاسم ده ref صحيح.
+    رفضه بالشكل كان بيخلّي ref حقيقي غير قابل للاستخدام؛ `--end-of-options`
+    بيخلّي git يقراه كـrev بدل ما يقراه option، من غير ما يرفض حاجة صحيحة.
+    """
+    sha = "b" * 40
+    fake = _FakeGit([(_is_head, (0, GOOD, b"")),
+                     (_is_commit, (0, (sha + "\n").encode(), b""))])
+    with fake:
+        value = run_tests.resolve_base("-dash")
+    assert value == sha, value
+    asked = [call for call in fake.calls if call[:1] == ("rev-parse",) and len(call) > 2]
+    assert any("--end-of-options" in call for call in asked), asked
+
+
+def test_a_sixty_four_hex_value_is_accepted():
+    """معرّف sha256 (٦٤ حرف) صحيح، والفحص ما يرفضهوش.
+
+    المستودع ده sha1، بس فحص بيرفض معرّف sha256 صحيح بيبقى غلط في مستودع sha256.
+    """
+    long_sha = "c" * 64
+    base_sha = "d" * 64
+    fake = _FakeGit([(_is_head, (0, (long_sha + "\n").encode(), b"")),
+                     (_is_merge_base, (0, (base_sha + "\n").encode(), b""))])
     with fake:
         try:
-            run_tests.resolve_base(bad)
+            value = run_tests.resolve_base("")
         except run_tests.BaseUnavailable as refused:
-            assert "not a well-formed revision" in str(refused), str(refused)
-        else:
-            raise AssertionError("a value beginning with dashes was accepted")
-    reached = [call for call in fake.calls if any(bad in str(arg) for arg in call)]
-    assert not reached, reached
+            raise AssertionError("a sixty-four character id was refused: %s" % refused)
+    assert value == base_sha, value
 
 
 def test_a_test_file_in_the_base_that_is_not_utf8_refuses_by_name():
