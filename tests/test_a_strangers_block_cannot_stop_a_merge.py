@@ -59,6 +59,24 @@ class AStrangersBlockCannotStopAMergeTest(unittest.TestCase):
         self.assertIn("4242", text,
                       "the ignored block was dropped instead of named in the log")
 
+    def test_a_block_that_names_no_author_at_all_is_treated_as_ours(self):
+        """Row 117: an unknown identity is not a friendly one.
+
+        The reviewer inverted this half of the rule on the merged head and every
+        case in this file stayed green, because every other case passes an
+        author. This one passes none.
+        """
+        entry = note([unreadable("")])
+        self.assertFalse(entry["passed"],
+                         "a malformed block that names no author left the layer standing")
+        self.assertEqual("unreadable_record", entry.get("refused_by"))
+
+    def test_the_rule_that_decides_it_is_the_one_for_an_unnamed_block(self):
+        """Ask the rule itself, so inverting it reddens this case and not the log."""
+        ours, strangers = vr._by_issuer([unreadable("")], chosen())
+        self.assertEqual(1, len(ours), "an unnamed block was counted as a stranger's")
+        self.assertEqual([], strangers)
+
     def test_our_own_bad_block_still_refuses_the_layer(self):
         entry = note([unreadable("aasememam7800")])
         self.assertFalse(entry["passed"],

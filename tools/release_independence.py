@@ -21,6 +21,7 @@ sends the next person to guess.
 """
 import json
 import os
+import re
 import subprocess
 import sys
 

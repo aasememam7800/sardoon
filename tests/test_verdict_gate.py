@@ -243,9 +243,10 @@ def _review_record():
         "issued_at": "2026-12-19T20:00:00Z", "head_sha": HEAD,
         "base_sha": BASE, "scope": "the independent review this record rests on",
         "evidence": ["read the change"], "not_tested": ["the windowed layer"],
-        "dual_coverage": {"same_person": False,
-                          "rests_on": "independent review comment 7",
-                          "reviewer": "reviewer-a", "head_sha": HEAD},
+        # A review stands on its own: it declares no review of its own. It used
+        # to cite comment 7 here, which is the record under test - a review that
+        # cites the thing it reviews is not a second pair of eyes, and the gate
+        # now checks the citation in turn rather than one step deep.
     }
     return {"id": 99,
             "body": "<!-- subflow-verdict v1\n%s\n-->\n\nThe independent review of "
