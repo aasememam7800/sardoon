@@ -1,0 +1,80 @@
+[
+  {
+    "id": "unnamed-author-is-ours",
+    "file": "tools/verdict_record.py",
+    "branch": "a malformed block that names no author is treated as ours, so it can fail our layer",
+    "marker": "        elif not author or author in identity:",
+    "mutation": {
+      "find": "        elif not author or author in identity:",
+      "replace": "        elif author in identity:"
+    },
+    "test": "tests/test_a_strangers_block_cannot_stop_a_merge.py::AStrangersBlockCannotStopAMergeTest.test_a_block_that_names_no_author_at_all_is_treated_as_ours",
+    "mode": "mutation"
+  },
+  {
+    "id": "a-record-may-be-the-review",
+    "file": "tools/verdict_record.py",
+    "branch": "a record that is itself the review on this head is accepted without citing another",
+    "marker": "own = ((ctx.get(\"comments_by_id\") or {}).get(int(ctx.get(\"comment_id\") or 0))",
+    "mutation": {
+      "find": "        if body and citation_problem(body, head) is None:\n            return None",
+      "replace": "        if False:\n            return None"
+    },
+    "test": "tests/test_verdict_record.py::IndependenceTests.test_a_record_that_is_itself_the_review_is_accepted_without_a_citation"
+  },
+  {
+    "id": "a-citation-is-checked-in-turn",
+    "file": "tools/verdict_record.py",
+    "branch": "a cited review has to stand on its own, or its own citation resolves in turn",
+    "marker": "    depth = int(ctx.get(\"_depth\") or 0)",
+    "mutation": {
+      "find": "    if depth < 2 and known is not None and by_id is not None:",
+      "replace": "    if False:"
+    },
+    "test": "tests/test_a_release_is_not_cut_without_an_independent_record.py::TheWholeSetIsJudgedAndNotOneRecordAtATime.test_the_real_set_is_refused_and_the_chain_is_named"
+  },
+  {
+    "id": "a-required-context-that-never-expands",
+    "file": "tools/verdict_gate.py",
+    "branch": "a required context whose name is still a matrix template is refused",
+    "marker": "def unexpanded_contexts(names):",
+    "mutation": {
+      "find": "    if unexpanded:",
+      "replace": "    if False:"
+    },
+    "test": "tests/test_verdict_gate.py::AUnexpandedRequiredContext.test_a_required_context_that_is_still_a_template_fails_readiness"
+  },
+  {
+    "id": "the-gates-own-rows-do-not-hold-the-wait",
+    "file": "tools/gate_wait.py",
+    "branch": "a check written by the run that is asking does not hold the wait open",
+    "marker": "def from_this_run(run, run_id):",
+    "mutation": {
+      "find": "        if from_this_run(run, run_id):\n            continue",
+      "replace": ""
+    },
+    "test": "tests/test_verdict_gate_workflow.py::TheReadinessWaitsForTheHeadToStopForming.test_the_rehearsals_own_rows_do_not_hold_its_wait_open"
+  },
+  {
+    "id": "a-record-has-two-times",
+    "file": "tools/verdict_record.py",
+    "branch": "a record whose declared and published times straddle the merge raises a signal",
+    "marker": "def timing_signal(declared, published, merged_at):",
+    "mutation": {
+      "find": "    if before(declared) == before(published):",
+      "replace": "    if True:"
+    },
+    "test": "tests/test_verdict_record.py::TheTwoTimesOfARecord.test_the_decision_carries_the_signal_when_the_times_straddle_the_merge"
+  },
+  {
+    "id": "the-runner-refuses-a-rule-that-stays-green",
+    "file": "tools/rule_coverage.py",
+    "branch": "a rule whose test stays green when the rule is removed is reported, not accepted",
+    "marker": "        if passed:",
+    "mutation": {
+      "find": "        if passed:",
+      "replace": "        if False:"
+    },
+    "test": "tests/test_rule_coverage.py::TheRunnerOnlyAcceptsARuleThatReddens.test_a_rule_that_stays_green_is_not_a_rule"
+  }
+]
