@@ -224,6 +224,7 @@ jobs:
             brand.py
             tools/verdict_record.py
             tools/verdict_gate.py
+            tools/gate_wait.py
             .github/verdict-issuers.txt
             .github/ruleset-baseline.json
             docs/review-chain.md
@@ -238,14 +239,17 @@ jobs:
           set -euo pipefail
           echo "this merge of pull request #${{ steps.base.outputs.pr }} carries the verdicts of head ${{ steps.base.outputs.head }}; the two required contexts check that head's evidence themselves, and a merge without a passing verdict fails there" >> "$GITHUB_STEP_SUMMARY"
 
-      # صف 123: الـreadiness كانت بتقرر قبل ما مجموعة فحوص الرأس تخلص. على #676
-      # خلصت 02:16:44 بـ«Timings table matches the run مش موجود» — مش لأنه ناقص،
-      # لأنه لسه ما اشتغلش (بيستنى الشاردات الأربعة). وTimings خلص أخضر 02:23:35
-      # ومحدش أعاد القرار، فكان لازم إعادة يدوية على كل هيد.
+      # صف 123: الـreadiness كانت بتقرر قبل ما مجموعة فحوص الرأس تخلص، فتفشل على
+      # سياق لسه ما اشتغلش (على #676: "Timings table matches the run" مش موجود
+      # لأنه كان لسه مستني الشاردات). البوابة بتستنى دلوقتي لحد ما مفيش فحص شغال.
       #
-      # الحل هنا: البوابة بتستنى لحد ما كل فحص على الرأس يخلص (أو المهلة تخلص)،
-      # وبعدين تقرر. الانتظار محدود ومكتوب، واللي بتستناه بيتطبع بالاسم.
+      # الاستثناء اللي بيخلّي ده ممكن: فحوص البوابة نفسها (`verdict/code`،
+      # `verdict/readiness`، `verdict gate (hands the two layers over)`) بتتكتب من
+      # نفس الـrun، فلو اتحسبت في القايمة ما تفضاش أبدًا وفرع المهلة يبقى الفرع
+      # الوحيد. السؤال نفسه في tools/gate_wait.py، وبيتجاب على مدخل حقيقي في
+      # التستات - مش بالتدوير على نص هنا.
       - name: Wait for the head's checks to stop forming
+        if: steps.base.outputs.skip != 'true' && github.event_name != 'push'
         id: settle
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
@@ -263,16 +267,21 @@ jobs:
               echo "::warning::the checks on $head could not be read, so this run decides on what it has rather than waiting blind"
               exit 0
             fi
-            pending="$(printf '%s' "$json" | jq -r '[.check_runs[] | select(.status != "completed") | .name] | join(", ")')"
-            if [ -z "$pending" ]; then
-              echo "settled: every check on $head has concluded"
+            set +e
+            printf '%s' "$json" | python3 tools/gate_wait.py
+            status=$?
+            set -e
+            if [ "$status" -eq 0 ]; then
+              exit 0
+            fi
+            if [ "$status" -eq 2 ]; then
+              echo "::warning::the check runs could not be read as JSON, so this run decides on what it has"
               exit 0
             fi
             if [ "$(date +%s)" -ge "$deadline" ]; then
-              echo "::warning::still forming after 20 minutes, deciding on what has concluded: $pending"
+              echo "::warning::still forming after 20 minutes, deciding on what has concluded"
               exit 0
             fi
-            echo "waiting for: $pending"
             sleep 30
           done
 
