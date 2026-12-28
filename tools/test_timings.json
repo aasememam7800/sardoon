@@ -185,6 +185,7 @@
     "tests/test_the_report_survives_a_resume.py",
     "tests/test_the_required_list_matches_the_workflows.py",
     "tests/test_the_review_bot_is_an_allowed_issuer.py",
+    "tests/test_the_run_list_is_the_whole_list.py",
     "tests/test_the_run_names_its_failures.py",
     "tests/test_the_selected_line_is_readable.py",
     "tests/test_the_selected_row_is_visible.py",
@@ -287,6 +288,10 @@
     "tests/test_install.py": 8.11,
     "tests/test_job_queue.py": 3.11,
     "tests/test_key_sources.py": 5.0,
+    "tests/test_layout_fit_the_bars.py": 6.688,
+    "tests/test_layout_fit_the_cards.py": 18.859,
+    "tests/test_layout_fit_the_controls.py": 22.063,
+    "tests/test_layout_fit_the_guard.py": 72.797,
     "tests/test_lock.py": 44.359,
     "tests/test_measure.py": 0.016,
     "tests/test_memory_engine.py": 0.594,
@@ -395,11 +400,7 @@
     "tests/test_vertical_output.py": 23.5,
     "tests/test_visible_entries.py": 9.797,
     "tests/test_watch_panel_request_id.py": 0.11,
-    "tests/test_workflow_powershell_parses.py": 7.75,
-    "tests/test_layout_fit_the_guard.py": 72.797,
-    "tests/test_layout_fit_the_controls.py": 22.063,
-    "tests/test_layout_fit_the_cards.py": 18.859,
-    "tests/test_layout_fit_the_bars.py": 6.688
+    "tests/test_workflow_powershell_parses.py": 7.75
   },
   "tests": {
     "tests/test_asr_eval_set.py::BuilderTests.test_digits_and_latin_are_counted_from_the_same_rule": 0.0,
