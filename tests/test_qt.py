@@ -138,6 +138,12 @@ class FakeEngine(object):
                 handle.write('{"lines": [0.4, 0.9]}')
         return (srt, txt, {}, 2)
 
+    def export_rows(self, srt, rows):
+        """نفس الدالة الحقيقية: الحجب قرار المحرك، والنائب ما بيعملش نسخة تانية منه.
+        """
+        import engine as real_engine
+        return real_engine.export_rows(srt, rows)
+
     def friendly_error(self, error):
         return "Problem: %s" % error
 
