@@ -8,6 +8,7 @@
 الملف ده بياخد جسم الخطوة من الـworkflow نفسه — زي test_verdict_gate_workflow.py —
 وبيشغّله في مستودع git حقيقي مع `gh` مزيّف. مفيش شبكة ولا YAML parser.
 """
+import ast
 import json
 import os
 import re
@@ -412,29 +413,135 @@ class TheSelectorReadsWhatEachRunMeasured(unittest.TestCase):
                       "the gate did not name the run it used")
 
 
-class NoTestCallsBashDirectly(unittest.TestCase):
-    """حارس على الحلّال نفسه: أي ملف بينادي `bash` على طول بيفشل هنا.
+BASH_NAMES = {"bash", "bash.exe", "sh", "sh.exe"}
+SPAWNERS = {"run", "Popen", "call", "check_call", "check_output",
+            "getoutput", "getstatusoutput"}
 
-    المشكلة اللي الحارس ده بيمنعها: ملف بيشتغل أخضر على لينكس وبيفشل كله على
-    الـrunner، لأن `bash` هناك مش bash. الحلّال موجود، واللي بيعدّيه بيتسمّى.
+
+def _basename(word):
+    return os.path.basename(word.strip().strip("'\"")).lower()
+
+
+def _binds(tree):
+    """الاسم -> (نوع، قيمة) لربط بسيط: نص، أول عنصر في لستة، أو دالة.
+
+    من غير ده، قائمة في متغيّر أو دالة في متغيّر بيمرّوا من غير ما يتشافوا.
+    """
+    found = {}
+    for node in ast.walk(tree):
+        if not isinstance(node, ast.Assign) or len(node.targets) != 1:
+            continue
+        if not isinstance(node.targets[0], ast.Name):
+            continue
+        name, value = node.targets[0].id, node.value
+        if isinstance(value, ast.Constant) and isinstance(value.value, str):
+            found[name] = ("text", value.value)
+        elif isinstance(value, (ast.List, ast.Tuple)) and value.elts:
+            first = value.elts[0]
+            if isinstance(first, ast.Constant) and isinstance(first.value, str):
+                found[name] = ("argv", first.value)
+        elif isinstance(value, ast.Attribute) and isinstance(value.value, ast.Name):
+            found[name] = ("call", "%s.%s" % (value.value.id, value.attr))
+    return found
+
+
+def _called(node, binds):
+    if isinstance(node, ast.Attribute):
+        return "%s.%s" % (getattr(node.value, "id", ""), node.attr)
+    if isinstance(node, ast.Name):
+        bound = binds.get(node.id)
+        return bound[1] if bound and bound[0] == "call" else node.id
+    return ""
+
+
+def _argv0(node, binds):
+    """أول كلمة في الأمر: نص، أو أول عنصر في لستة، أو متغيّر مربوط بواحد منهم."""
+    if isinstance(node, ast.Constant) and isinstance(node.value, str):
+        return node.value
+    if isinstance(node, (ast.List, ast.Tuple)) and node.elts:
+        first = node.elts[0]
+        if isinstance(first, ast.Constant) and isinstance(first.value, str):
+            return first.value
+        if isinstance(first, ast.Name) and first.id in binds:
+            bound = binds[first.id]
+            return bound[1] if bound[0] in ("text", "argv") else ""
+    if isinstance(node, ast.Name) and node.id in binds:
+        bound = binds[node.id]
+        if bound[0] in ("text", "argv"):
+            return bound[1]
+    return ""
+
+
+def bash_calls_in(source):
+    """(السطر، السبب) لكل نداء بيشغّل bash أو sh بالاسم في ملف اختبار."""
+    tree = ast.parse(source)
+    binds = _binds(tree)
+    problems = []
+    for node in ast.walk(tree):
+        if not isinstance(node, ast.Call):
+            continue
+        name = _called(node.func, binds)
+        if name.startswith("os.") and name.split(".", 1)[1] in ("system", "popen"):
+            word = _argv0(node.args[0], binds) if node.args else ""
+            if _basename(word.split()[0] if word.split() else "") in BASH_NAMES:
+                problems.append((node.lineno, "os.%s runs %s" % (name.split(".")[1], word)))
+            continue
+        if name.split(".")[0] != "subprocess" and name not in SPAWNERS:
+            continue
+        if not node.args:
+            continue
+        word = _argv0(node.args[0], binds)
+        head = word.split()[0] if word.split() else ""
+        if _basename(head) in BASH_NAMES:
+            problems.append((node.lineno, "%s runs %s" % (name, word)))
+    return problems
+
+
+class NoTestCallsBashDirectly(unittest.TestCase):
+    """حارس على الحلّال: أي نداء لـbash أو sh بالاسم في ملف اختبار بيفشل هنا.
+
+    النداء مش لازم يكون نص في أول لستة: أمر نصي بـshell=True، أو قائمة في
+    متغيّر، أو os.system، أو sh بدل bash، أو دالة subprocess في متغيّر -
+    كلهم بيشغّلوا bash من غير ما يعدّوا على الحلّال، وكلهم بيقعوا على
+    ويندوز. الحارس بيقرا الشجرة، مش بيدوّر على شكل واحد.
     """
 
-    DIRECT = re.compile(r"""subprocess\.(?:run|Popen|check_output|check_call)\(\s*[\[("']+\s*["']bash["']""")
-
-    def test_no_test_file_invokes_bash_by_name(self):
+    def test_no_test_file_runs_bash_or_sh_by_name(self):
         here = os.path.dirname(os.path.abspath(__file__))
         offenders = []
         for name in sorted(os.listdir(here)):
             if not name.endswith(".py"):
                 continue
-            path = os.path.join(here, name)
-            with open(path, encoding="utf-8") as handle:
-                text = handle.read()
-            if self.DIRECT.search(text):
-                offenders.append(name)
+            with open(os.path.join(here, name), encoding="utf-8") as handle:
+                source = handle.read()
+            try:
+                problems = bash_calls_in(source)
+            except SyntaxError:
+                continue
+            for line, reason in problems:
+                offenders.append("%s:%d %s" % (name, line, reason))
         self.assertEqual([], offenders,
-                         "these test files call bash by name instead of asking "
-                         "the resolver: %s" % (offenders,))
+                         "these test files run bash or sh without the resolver: %s"
+                         % (offenders,))
+
+    def test_the_five_shapes_are_each_caught(self):
+        """خمس أشكال للنداء غير المباشر: كل واحد لازم يتلقط، مش الشكل اللي كتبناه."""
+        shapes = {
+            "a text command with shell=True":
+                "subprocess.run('bash step.sh', shell=True)\n",
+            "a command list held in a variable":
+                "cmd = ['bash', 'step.sh']\nsubprocess.run(cmd)\n",
+            "os.system":
+                "os.system('bash step.sh')\n",
+            "a direct sh":
+                "subprocess.run(['sh', 'step.sh'])\n",
+            "an indirect subprocess call":
+                "runner = subprocess.run\nrunner(['bash', 'step.sh'])\n",
+        }
+        for label, source in shapes.items():
+            with self.subTest(shape=label):
+                self.assertTrue(bash_calls_in(source),
+                                "the guard did not catch %s: %r" % (label, source))
 
 
 if __name__ == "__main__":
