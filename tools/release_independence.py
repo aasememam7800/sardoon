@@ -64,14 +64,13 @@ def _names_the_sha(record, sha):
     return bool(sha) and named == str(sha).strip().lower()
 
 
-def _context(found, sha):
+def _context(found, sha, author=""):
     """The context `independence_problem` reads, built from the comments themselves.
 
     This is the gate's own shape: the comment ids that exist, what each of them
     is, and the author of the change. The release check does not get to answer
     the question with a weaker rule of its own - it calls the rule.
     """
-    authors = [item["author"] for item in found if item["author"]]
     return {
         "head_sha": sha,
         "comment_ids": set(int(item["comment_id"]) for item in found
@@ -79,11 +78,11 @@ def _context(found, sha):
         "comments_by_id": dict((int(item["comment_id"]), {"body": item["body"],
                                                           "author": item["author"]})
                                for item in found if item["comment_id"] is not None),
-        "author": authors[0] if authors else "",
+        "author": author,
     }
 
 
-def verdict(found, sha):
+def verdict(found, sha, author=""):
     """(ok, message). The message names the SHA and what is missing, always."""
     on_this_sha = [item for item in found if _names_the_sha(item["record"], sha)]
     approving = [item for item in on_this_sha
@@ -98,7 +97,7 @@ def verdict(found, sha):
                        % (sha, len(on_this_sha)))
     problems = []
     for item in approving:
-        context = _context(found, sha)
+        context = _context(found, sha, author)
         context["comment_id"] = item["comment_id"]
         problem = vr.independence_problem(item["record"], context)
         if not problem:
@@ -113,7 +112,7 @@ def verdict(found, sha):
                                                             "; ".join(problems)))
 
 
-def audit(releases, comments_for):
+def audit(releases, comments_for, author_for=None):
     """Every published release that went out without an independent record.
 
     `releases` is a list of {"tag": str, "sha": str}; `comments_for(sha)` returns
@@ -125,7 +124,8 @@ def audit(releases, comments_for):
     for release in releases:
         sha = release.get("sha") or ""
         tag = release.get("tag") or ""
-        ok, message = verdict(records(comments_for(sha)), sha)
+        author = (author_for(sha) if author_for else "") or ""
+        ok, message = verdict(records(comments_for(sha)), sha, author)
         if not ok:
             problems.append("release %s (%s): %s" % (tag, sha, message))
     return problems
@@ -143,14 +143,28 @@ def _api(path):
 
 def comments_on(repo, sha):
     """Every comment on the pull requests that carry this commit."""
+    return pull_evidence(repo, sha)["comments"]
+
+
+def pull_evidence(repo, sha):
+    """The comments on the commit's pull requests, and the author of the change.
+
+    The author is the pull request's, not the comment's: every comment here is
+    posted from one shared account, so a record that names its own author as the
+    reviewer can only be refused if the author of the branch is passed in
+    separately.
+    """
     pulls = _api("repos/%s/commits/%s/pulls" % (repo, sha))
     out = []
+    author = ""
     for pull in pulls or []:
         number = pull.get("number")
         if number is None:
             continue
+        if not author:
+            author = ((pull.get("user") or {}).get("login") or "")
         out.extend(_api("repos/%s/issues/%d/comments?per_page=100" % (repo, number)) or [])
-    return out
+    return {"comments": out, "author": author}
 
 
 def published_releases(repo):
@@ -172,6 +186,7 @@ def main(argv):
     repo = ""
     sha = ""
     comments_file = ""
+    author_override = ""
     do_audit = "--audit" in argv
     for index, item in enumerate(argv):
         if item == "--repo" and index + 1 < len(argv):
@@ -180,11 +195,15 @@ def main(argv):
             sha = argv[index + 1]
         if item == "--comments-file" and index + 1 < len(argv):
             comments_file = argv[index + 1]
+        if item == "--author" and index + 1 < len(argv):
+            author_override = argv[index + 1]
     if not repo:
         print("release independence: no --repo given, so nothing could be checked.")
         return 2
     if do_audit:
-        problems = audit(published_releases(repo), lambda target: comments_on(repo, target))
+        problems = audit(published_releases(repo),
+                         lambda target: comments_on(repo, target),
+                         lambda target: pull_evidence(repo, target)["author"])
         if problems:
             for problem in problems:
                 print(problem)
@@ -200,9 +219,11 @@ def main(argv):
         # to prove the check on the real comments of a real head.
         with open(comments_file, encoding="utf-8") as handle:
             comments = json.load(handle)
+        author = author_override
     else:
-        comments = comments_on(repo, sha)
-    ok, message = verdict(records(comments), sha)
+        evidence = pull_evidence(repo, sha)
+        comments, author = evidence["comments"], evidence["author"]
+    ok, message = verdict(records(comments), sha, author)
     print(message)
     return 0 if ok else 1
 

@@ -126,6 +126,28 @@ class TheReleaseRefusesWithoutAnIndependentRecord(unittest.TestCase):
         self.assertFalse(ok)
         self.assertIn("none of them approves it", message)
 
+    def test_the_author_comes_from_the_pull_request(self):
+        """The rule turns on the author, so the author has to reach it.
+
+        Moved here from the merge gate with the rule: if the release check ever
+        passes an empty author again, this case passes the record it must
+        refuse - which is how the line was empty for a night.
+        """
+        found = ri.records([declaring(21, "independent review comment 9",
+                                      reviewer="aasememam7800 (independent reviewer B)"),
+                            review(9)])
+        ok, message = ri.verdict(found, SHA, AUTHOR)
+        self.assertFalse(ok, "a record naming the pull request's own author with a role "
+                             "beside the login passed: the author never reached the rule")
+
+    def test_the_comment_set_comes_from_the_pull_request(self):
+        """A citation has to name a comment this pull request actually carries."""
+        found = ri.records([declaring(22, "independent review comment 987654321")])
+        ok, message = ri.verdict(found, SHA, AUTHOR)
+        self.assertFalse(ok, "a record citing a comment that is not on the pull request passed: "
+                             "the comment set never reached the rule")
+        self.assertIn("cites no comment on this pull request", message)
+
     def test_an_independent_record_on_the_sha_passes_and_names_both(self):
         ok, message = ri.verdict(
             ri.records([declaring(18, "independent review comment 9"), review(9)]), SHA)
