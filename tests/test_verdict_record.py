@@ -401,18 +401,35 @@ class IndependenceTests(unittest.TestCase):
         return [candidate(record(dual_coverage=dual), 1),
                 candidate(record(layer="readiness", dual_coverage=dual), 2)]
 
-    def test_the_merge_gate_does_not_demand_an_independent_record(self):
-        """Main's decision of 01:23: an internal row lands on one record.
+    def test_a_record_on_an_old_head_is_refused(self):
+        """Aasem's policy of 28 December: the record is bound to the full SHA."""
+        result = vr.evaluate(self.code_and_readiness(
+            {"same_person": False, "rests_on": "independent review comment 7874499946",
+             "reviewer": "reviewer-a", "head_sha": OTHER}), ctx())
+        self.assertFalse(result["passed"])
+        self.assertEqual("no_independent_record",
+                         result["layers"]["code"].get("refused_by"))
 
-        The independence condition belongs to publishing a release, and it is
-        checked there against the exact SHA being published. A merge gate that
-        demands it turns every internal row into two records and a reviewer
-        wait, which is what the decision removed.
-        """
+    def test_a_head_with_no_record_is_refused(self):
         result = vr.evaluate(self.code_and_readiness(None), ctx())
-        self.assertTrue(result["passed"],
-                        "the merge gate refused a record for declaring no independent "
-                        "review: %r" % (result["layers"]["code"].get("reason"),))
+        self.assertFalse(result["passed"])
+        self.assertEqual("no_independent_record",
+                         result["layers"]["code"].get("refused_by"))
+
+    def test_a_record_on_this_head_is_accepted(self):
+        result = vr.evaluate(self.code_and_readiness(
+            {"same_person": False, "rests_on": "independent review comment 7874499946",
+             "reviewer": "reviewer-a", "head_sha": HEAD}),
+            ctx(comment_ids={7874499946}, comment_id=1,
+                comments_by_id={7874499946: {
+                    "body": "<!-- subflow-verdict v1\n%s\n-->\n\nThe independent "
+                            "review.\n\n\u2014 role: independent-reviewer-B, agent: "
+                            "agent-01REVIEW, written by his assistant"
+                            % vr.json.dumps(record(dual_coverage={
+                                "same_person": False,
+                                "rests_on": "independent review comment 7",
+                                "reviewer": "reviewer-a", "head_sha": HEAD}))}}))
+        self.assertTrue(result["passed"], result["layers"]["code"].get("reason"))
 
     def test_the_release_check_still_refuses_a_record_with_no_independent_review(self):
         problem = vr.independence_problem(record(dual_coverage=None), ctx())
