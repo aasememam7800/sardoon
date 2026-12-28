@@ -595,7 +595,7 @@ class OneCommentTwoBlocks(unittest.TestCase):
 
 
 class AUnexpandedRequiredContext(unittest.TestCase):
-    """Row 116: سياق مطلوب اسمه لسه قالب matrix ما اتوسّعش.
+    """سياق مطلوب اسمه لسه قالب matrix ما اتوسّعش (رُصد على #673).
 
     On head #673 the required contexts came back literally as
     `tests (shard ${{ matrix.shard }} of 4)`: no shard job existed under that

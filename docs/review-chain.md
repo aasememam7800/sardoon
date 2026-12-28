@@ -440,20 +440,38 @@ starts reads as a refusal on a head that is still being written. On #676 the
 readiness check concluded at 02:16:44 naming `Timings table matches the run`,
 which waits for the four shards and had not started; it went green at 02:23:35
 and nothing re-decided the pull request until someone re-ran the gate by hand.
-The gate now polls the head's check runs and decides only when none is still
+The gate polls the head's check runs and decides only when none is still
 running, with a twenty-minute bound, naming what it waited for when the bound is
-reached. The gate's own rows are excluded from that question, and the exclusion is
-built on the row rather than on a name: anything that points at the run that is
-asking, in `details_url` or `external_id`, is the gate answering itself and does
-not hold the wait open. A name list was not enough - the rehearsal workflow
-writes `rehearsal/verdict/code`, `rehearsal/verdict/readiness` and `verdict`
-under the job's own id, so the one place the wait can be tried before it ships
-would have hit the timeout every time. The run number is read as a number: the
-segment after `actions/runs/` in `details_url` is compared whole, and
-`external_id` only when it *is* the run id. Searching for the digits as a prefix
-would treat `runs/9990` as `runs/999` and hide a running shard. The question lives in `tools/gate_wait.py` and is
-answered on a real payload in the tests, not by searching the workflow's text for
-a word.
+reached. The head it polls is the one the decision acts on: it is resolved in the
+step that resolves the base, on every branch that is not skipped, for the events
+the gate answers. The first version read a value that step wrote on the push
+branch only, while the wait itself is skipped on push, so it resolved nothing and
+left in three seconds saying so - a case now reads the base step, walks every
+branch, and fails when a branch that can reach the wait leaves the head
+unwritten.
+
+**The live proof of the wait is still owed.** Every gate run on a pull request
+executes the gate from the base branch, so the heads that carried this change
+were judged by the version on `main` - the one whose wait resolved no head. The
+wait has therefore not yet been seen to work; the run that proves it is the first
+head after this lands, and what proves it is the step ending `settled` instead of
+leaving with an empty head. A head whose checks had all concluded before the gate
+reached it prints `settled` and never prints `waiting for:`, and that is the wait
+working - there was nothing to wait for. A head still forming prints the names it
+is waiting for first. Until such a run exists, this paragraph describes what the
+code does and the proof is outstanding.
+
+The gate's own rows are excluded from the question, and the exclusion is built on
+the row rather than on a name: a check whose `details_url` names the asking run,
+or whose `external_id` is that run, is the gate answering itself. A name list was
+not enough - the rehearsal workflow writes `rehearsal/verdict/code`,
+`rehearsal/verdict/readiness` and `verdict` under the job's own id, so the one
+place the wait can be tried before it ships would have hit the timeout every
+time. The run number is compared whole: the segment after `actions/runs/` in
+`details_url`, and `external_id` only when it *is* the run id, because searching
+for the digits as a prefix treats `runs/9990` as `runs/999` and hides a running
+shard. The question lives in `tools/gate_wait.py` and is answered on a real
+payload in the tests, not by searching the workflow's text for a word.
 
 A required context has to be a name a job really reports. The shard contexts are
 written as `tests (shard 1 of 4)` because that is what the workflow's matrix

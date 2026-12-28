@@ -84,7 +84,7 @@ def the_shard_job():
 
     الاسم اللي في الـworkflow هو قالب: `tests (shard ${{ matrix.shard }} of 4)`.
     اللي بيتنشر فعلًا هو الاسم بعد ما GitHub يوسّع الـmatrix، والفرق بين الاتنين
-    هو صف 116: على head #673 السياق المطلوب كان القالب نفسه، فمفيش وظيفة
+    على head #673 السياق المطلوب كان القالب نفسه، فمفيش وظيفة
     اتنشرت بالاسم ده، ومفيش شارد اشتغل، والـhead اتقري كأنه أخضر.
     """
     path = os.path.join(WORKFLOWS, "build-windows.yml")
@@ -127,7 +127,7 @@ class TheDocumentedListIsTheOneTheGateReads(unittest.TestCase):
 
 
 class TheShardNamesAreExpandedBeforeTheyAreRequired(unittest.TestCase):
-    """صف 116: اسم قالب مش سياق، ومحدش بينتجه."""
+    """اسم قالب مش سياق، ومحدش بينتجه (رُصد على #673)."""
 
     def test_the_workflow_expands_its_shard_names(self):
         template, values = the_shard_job()

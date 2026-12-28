@@ -95,7 +95,7 @@ class RulesetTests(unittest.TestCase):
         self.assertIn("verdict/code", joined)
 
     def test_a_required_context_that_is_a_matrix_template_is_a_failure(self):
-        """صف 116: الـruleset بيطلب اسم قالب، والوظيفة بتتنشر باسم متوسّع."""
+        """الـruleset بيطلب اسم قالب، والوظيفة بتتنشر باسم متوسّع (رُصد على #673)."""
         broken = ruleset()
         for rule in broken["rules"]:
             if rule["type"] == "required_status_checks":
