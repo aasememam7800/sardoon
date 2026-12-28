@@ -81,6 +81,10 @@ jobs:
           # اشتغلت عليها الفحوص.
           # قراءة شهادة الـrun نفسه بالأداة: قراءة JSON بسطر python كانت بتوقع
           # بـKeyError من غير ما تقول أي ملف ولا أي سبب.
+          # الأمر اللي بيتكلّم مع الـAPI: `gh` افتراضيًا، والتحقيق بيحدّده
+          # بمطلق مسار عشان ما يعتمدش على إزاي الاسم بيتحل في الـPATH.
+          GH="${SUBFLOW_GH:-gh}"
+          echo "gh executable: $GH"
           MEASURED="$(python3 tools/merge_tree_gate.py \
             --identity-tree "ci-identity-${GITHUB_JOB}.json")"
           echo "tree this run measured: $MEASURED"
@@ -119,7 +123,7 @@ jobs:
               # أو rebase مالوش عنوان دمج، والـPR بيكون مقفول وقت اللفة دي،
               # فقائمة pull_requests جوه runs API بتبقى فاضية. commits/{sha}/pulls
               # بيرجّع الـPR المقفول عادي، فالسلسلة بتفضل كاملة بعد الإغلاق.
-              PULLS_JSON="$(gh api "repos/$GITHUB_REPOSITORY/commits/$LANDED/pulls" 2>/dev/null || true)"
+              PULLS_JSON="$("$GH" api "repos/$GITHUB_REPOSITORY/commits/$LANDED/pulls" 2>/dev/null || true)"
               if [ -z "$PULLS_JSON" ]; then
                 REFUSAL="the lookup of the pull request for landing $LANDED failed: a fetch that did not happen is not an absent pull request"
               else
@@ -139,7 +143,7 @@ jobs:
                   else
                     # قراءة واحدة، والاختيار والعدّ منها هي: قراءتين لقايمة بتتغيّر
                     # هما نفس سباق المرجع المتحرك اللي ضيّع ست نتايج قبل كده.
-                    RUNS_JSON="$(gh api \
+                    RUNS_JSON="$("$GH" api \
                       "repos/$GITHUB_REPOSITORY/actions/runs?head_sha=$PR_HEAD&event=pull_request&per_page=100" \
                       2>/dev/null || true)"
                     if [ -z "$RUNS_JSON" ]; then
@@ -162,7 +166,7 @@ jobs:
                           for candidate in $(printf '%s' "$RUNS_JSON" \
                                | jq -r "$ELIGIBLE | sort_by(.created_at) | .[].id"); do
                             IDS="${IDS:+$IDS }$candidate"
-                            if ! gh run download "$candidate" --repo "$GITHUB_REPOSITORY" \
+                            if ! "$GH" run download "$candidate" --repo "$GITHUB_REPOSITORY" \
                                  -n ci-identity-merge-tree -D "pr-identity-$candidate" >/dev/null 2>&1; then
                               REFUSAL="run $candidate could not be downloaded (candidates: $IDS), so the runs on this head cannot be shown to have measured the same tree: a failed fetch is not agreement"
                               break

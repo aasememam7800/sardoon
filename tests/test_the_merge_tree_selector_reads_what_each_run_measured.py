@@ -228,7 +228,9 @@ class TheSelectorReadsWhatEachRunMeasured(unittest.TestCase):
         env = dict(os.environ)
         env.update({"GITHUB_EVENT_NAME": "push", "GITHUB_REPOSITORY": "o/r",
                     "GITHUB_JOB": "merge-tree", "FIXTURES": self.fixtures,
-                    "PATH": self.bin + os.pathsep + env.get("PATH", "")})
+                    # الأمر المزيّف بمسار مطلق: مفيش PATH، ومفيش gh بتاع
+                    # الـrunner بيحجب حاجة.
+                    "SUBFLOW_GH": os.path.join(self.bin, "gh")})
         return subprocess.run((bash_that_works(), self.script), cwd=self.repo,
                               env=env, capture_output=True, text=True, timeout=180)
 
@@ -536,6 +538,21 @@ def bash_calls_in(source):
         if _basename(head) in BASH_NAMES:
             problems.append((node.lineno, "%s runs %s" % (name, word)))
     return problems
+
+
+class TheStepCallsGhUnlessItIsToldOtherwise(unittest.TestCase):
+    """الافتراضي في الـworkflow: `gh`. التحقيق بيدّي مسار مطلق، والإنتاج لأ."""
+
+    def test_the_default_is_gh_and_every_call_uses_it(self):
+        script = step_script(read_workflow())
+        self.assertIn('GH="${SUBFLOW_GH:-gh}"', script,
+                      "the step does not default to gh when SUBFLOW_GH is unset")
+        self.assertIn('echo "gh executable: $GH"', script,
+                      "the step does not log the executable it used")
+        self.assertNotIn("$(gh ", script,
+                         "a call still names gh directly instead of $GH")
+        self.assertNotIn("! gh run download", script,
+                         "a download still names gh directly instead of $GH")
 
 
 class NoTestCallsBashDirectly(unittest.TestCase):
