@@ -200,6 +200,36 @@ def test_the_bookkeeping_member_is_opened_when_the_check_runs():
             "opened it; what it opened was %r" % (member, opened))
 
 
+def test_the_check_actually_reads_the_table_it_is_exempted_for():
+    """الإعفاء بيقول إن البوابة بتقرا الملف - والحالة دي بتوريك إن القراية بتفرق."""
+    import io as _io
+    import json as _json
+    import tempfile
+    import check_timings
+
+    with tempfile.TemporaryDirectory() as folder:
+        table = _json.load(_io.open(os.path.join(HERE, "tools", "test_timings.json"),
+                                    encoding="utf-8"))
+        files = table.get("files") or {}
+        assert files, "the committed table has no files to mutate"
+        name = sorted(files)[0]
+        table["files"] = dict(files)
+        table["files"][name] = 0.001
+        copy = os.path.join(folder, "test_timings.json")
+        _io.open(copy, "w", encoding="utf-8").write(_json.dumps(table))
+        shard = os.path.join(folder, "timings-shard-1.json")
+        _io.open(shard, "w", encoding="utf-8").write(_json.dumps({"files": {name: 600.0}}))
+        real_committed = check_timings.COMMITTED
+        check_timings.COMMITTED = copy
+        try:
+            code = check_timings.main([shard])
+        finally:
+            check_timings.COMMITTED = real_committed
+    assert code != 0, (
+        "the check stayed green after a table that understates %s by orders of "
+        "magnitude, so the file it is exempted for is opened and not read" % name)
+
+
 def test_a_bookkeeping_path_that_is_a_symlink_is_not_exempt():
     mover = _mover([{"filename": "tools/test_timings.json"}],
                    "tools/test_timings.json\n")
