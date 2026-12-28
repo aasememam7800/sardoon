@@ -368,6 +368,23 @@ def _git(*args):
                           capture_output=True, check=False)
 
 
+def _decoded(completed, what):
+    """git's stdout as text, or a refusal that names which value could not be read.
+
+    A value that is not UTF-8 is not a commit id this runner can name, and the
+    comparison it feeds is a comparison about which base to compare against. So
+    it refuses here, with the value named, rather than reaching a comparison as
+    replacement text: a base we cannot decode is a base we cannot establish.
+    """
+    try:
+        return completed.stdout.decode("utf-8").strip()
+    except UnicodeDecodeError:
+        raise BaseUnavailable(
+            "the %s could not be decoded as UTF-8, so there is no base to "
+            "compare against; the bytes git printed there do not name a commit "
+            "this runner can read" % what)
+
+
 def is_test_file(rel):
     """True for the files the runner discovers: tests/**/test_*.py."""
     parts = rel.split("/")
@@ -393,13 +410,13 @@ def resolve_base(explicit=""):
         raise BaseUnavailable(
             "this checkout has no git commit (git rev-parse HEAD: %s)"
             % head.stderr.decode("utf-8", "replace").strip())
-    head_sha = head.stdout.decode("utf-8", "surrogateescape").strip()
+    head_sha = _decoded(head, "head commit id")
 
     def commit_of(rev):
         wanted = _git("rev-parse", "--verify", rev + "^{commit}")
         if wanted.returncode != 0:
             return None
-        found = wanted.stdout.decode("utf-8", "surrogateescape").strip()
+        found = _decoded(wanted, "commit id for %r" % rev)
         return found if found and found != head_sha else None
 
     if explicit:
@@ -422,7 +439,7 @@ def resolve_base(explicit=""):
             " and pass --base if the base is a different ref")
     fork = _git("merge-base", "HEAD", "origin/main")
     if fork.returncode == 0:
-        rev = fork.stdout.decode("utf-8", "surrogateescape").strip()
+        rev = _decoded(fork, "merge-base commit id")
         if rev and rev != head_sha:
             return rev
     rev = commit_of("HEAD^")
