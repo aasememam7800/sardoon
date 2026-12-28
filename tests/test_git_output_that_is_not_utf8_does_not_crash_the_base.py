@@ -71,23 +71,31 @@ def _outcome(fake):
             return None, str(refused)
 
 
-def test_a_head_sha_with_a_stray_byte_is_not_a_crash():
+def test_a_head_sha_with_a_stray_byte_is_refused_not_crashed():
     value, refusal = _outcome(_FakeGit([(_is_head, (0, BAD, b""))]))
-    assert value is not None or refusal, (value, refusal)
+    assert value is None, (value, refusal)
+    assert refusal and "head commit id" in refusal, refusal
+    # الرفض لازم يقول إن السبب فكّ، مش شكل: لو الموقع اتغيّر لـreplace أو ignore
+    # القيمة بتفكّ وبتوصل لفحص الشكل، والرسالة بتتغيّر - والحالة دي بتمسك ده.
+    assert "could not be decoded as UTF-8" in refusal, refusal
 
 
-def test_a_merge_base_with_a_stray_byte_is_not_a_crash():
+def test_a_merge_base_with_a_stray_byte_is_refused_not_crashed():
     fake = _FakeGit([(_is_head, (0, GOOD, b"")),
                      (_is_merge_base, (0, BAD, b""))])
     value, refusal = _outcome(fake)
-    assert value is not None or refusal, (value, refusal)
+    assert value is None, (value, refusal)
+    assert refusal and "merge-base commit id" in refusal, refusal
+    assert "could not be decoded as UTF-8" in refusal, refusal
 
 
-def test_a_commit_lookup_with_a_stray_byte_is_not_a_crash():
+def test_a_commit_lookup_with_a_stray_byte_is_refused_not_crashed():
     fake = _FakeGit([(_is_head, (0, GOOD, b"")),
                      (_is_commit, (0, BAD, b""))])
     value, refusal = _outcome(fake)
-    assert value is not None or refusal, (value, refusal)
+    assert value is None, (value, refusal)
+    assert refusal and "commit id for" in refusal, refusal
+    assert "could not be decoded as UTF-8" in refusal, refusal
 
 
 def test_two_different_stray_bytes_each_refuse_and_name_which_value_failed():
@@ -102,6 +110,7 @@ def test_two_different_stray_bytes_each_refuse_and_name_which_value_failed():
         value, refusal = _outcome(_FakeGit([(_is_head, (0, bad, b""))]))
         assert value is None, (value, refusal)
         assert refusal and "head commit id" in refusal, refusal
+        assert "could not be decoded as UTF-8" in refusal, refusal
 
 
 def test_the_merge_base_and_the_commit_lookup_name_themselves_when_they_fail():
@@ -111,3 +120,36 @@ def test_the_merge_base_and_the_commit_lookup_name_themselves_when_they_fail():
         value, refusal = _outcome(_FakeGit(list(answers)))
         assert value is None, (value, refusal)
         assert refusal and named in refusal, refusal
+        assert "could not be decoded as UTF-8" in refusal, refusal
+
+
+def test_a_commit_id_that_is_not_forty_hex_refuses_before_comparison():
+    """قيمة بتفكّ تمامًا بس مش commit id: تترفض قبل المقارنة.
+
+    git بيرجّع ٤٠ حرف hex على التلاتة، وده العقد. الحالة دي بتختبر اللي يحصل لو
+    العقد اتكسر: `4f2c1a9` بتفكّ UTF-8 عادي، فالفكّ لوحده ما بيمسكش حاجة - والشكل
+    هو اللي بيمسك.
+    """
+    fake = _FakeGit([(_is_head, (0, b"4f2c1a9\n", b""))])
+    with fake:
+        try:
+            run_tests.resolve_base("")
+        except run_tests.BaseUnavailable as refused:
+            assert "forty-character hexadecimal" in str(refused), str(refused)
+        else:
+            raise AssertionError("a seven-character value was accepted as a commit id")
+
+
+def test_a_base_that_begins_with_dashes_never_reaches_git():
+    """`--base` اللي بيبدأ بـ`-` هو option لـgit، مش rev: ما يوصلش كـargument."""
+    fake = _FakeGit([(_is_head, (0, GOOD, b""))])
+    bad = "--upload-pack=touch /tmp/pwned"
+    with fake:
+        try:
+            run_tests.resolve_base(bad)
+        except run_tests.BaseUnavailable as refused:
+            assert "not a well-formed revision" in str(refused), str(refused)
+        else:
+            raise AssertionError("a value beginning with dashes was accepted")
+    reached = [call for call in fake.calls if any(bad in str(arg) for arg in call)]
+    assert not reached, reached

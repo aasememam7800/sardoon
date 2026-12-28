@@ -385,6 +385,37 @@ def _decoded(completed, what):
             "this runner can read" % what)
 
 
+_SHA_SHAPE = re.compile(r"\A[0-9a-f]{40}\Z")
+# الشكل اللي بيوصل لـgit كـrev: ما يبدأش بـ`-` (ده option لـgit مش rev)، وما فيهوش
+# مسافة ولا NUL. أي حاجة تانية بتترفض قبل ما تبقى argument.
+_REV_SHAPE = re.compile(r"\A[A-Za-z0-9_][A-Za-z0-9._/@^~{}-]*\Z")
+
+
+def _sha_or_refuse(value, what):
+    """A commit id, or a refusal that names the value and what was expected.
+
+    The value comes from a subprocess and goes on to be compared with another
+    commit id and then passed to another subprocess. A value that is not forty
+    hexadecimal characters is not a commit id, and it refuses here rather than
+    reaching either.
+    """
+    if not _SHA_SHAPE.match(value or ""):
+        raise BaseUnavailable(
+            "the %s is not a forty-character hexadecimal commit id (%r), so "
+            "there is no base to compare against" % (what, (value or "")[:80]))
+    return value
+
+
+def _rev_or_refuse(value):
+    """An explicit --base, or a refusal before it becomes a git argument."""
+    if not _REV_SHAPE.match(value or ""):
+        raise BaseUnavailable(
+            "--base %r is not a well-formed revision, so it is not passed to "
+            "git; a value that begins with '-' is an option to git rather than "
+            "a revision" % (value or "")[:80])
+    return value
+
+
 def is_test_file(rel):
     """True for the files the runner discovers: tests/**/test_*.py."""
     parts = rel.split("/")
@@ -410,17 +441,18 @@ def resolve_base(explicit=""):
         raise BaseUnavailable(
             "this checkout has no git commit (git rev-parse HEAD: %s)"
             % head.stderr.decode("utf-8", "replace").strip())
-    head_sha = _decoded(head, "head commit id")
+    head_sha = _sha_or_refuse(_decoded(head, "head commit id"), "head commit id")
 
     def commit_of(rev):
         wanted = _git("rev-parse", "--verify", rev + "^{commit}")
         if wanted.returncode != 0:
             return None
-        found = _decoded(wanted, "commit id for %r" % rev)
+        found = _sha_or_refuse(_decoded(wanted, "commit id for %r" % rev),
+                               "commit id for %r" % rev)
         return found if found and found != head_sha else None
 
     if explicit:
-        rev = commit_of(explicit)
+        rev = commit_of(_rev_or_refuse(explicit))
         if rev is None:
             raise BaseUnavailable(
                 "--base %s is not a commit in this checkout, or it is this "
@@ -439,7 +471,8 @@ def resolve_base(explicit=""):
             " and pass --base if the base is a different ref")
     fork = _git("merge-base", "HEAD", "origin/main")
     if fork.returncode == 0:
-        rev = _decoded(fork, "merge-base commit id")
+        rev = _sha_or_refuse(_decoded(fork, "merge-base commit id"),
+                             "merge-base commit id")
         if rev and rev != head_sha:
             return rev
     rev = commit_of("HEAD^")
