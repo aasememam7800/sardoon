@@ -1,14 +1,15 @@
 # The gate reads CI itself
 
-The readiness record used to be a second signature asserting that the checks on a
-head had passed. The gate can read that fact itself, on the exact commit it is
-about to merge, so the assertion is gone: a head now carries one record from the
-author's side and one from the external reviewer, and the checks are observed
-rather than declared.
+The readiness record is a second signature asserting that the checks on a head
+passed. The gate can read that fact itself, on the exact commit it is about to
+merge, so the assertion adds no evidence the gate does not have.
 
-This file is the rule the gate implements. It is written as a rule, not as an
-implementation note, because the way this can silently go wrong is a stale green
-counted for a head that never ran it.
+**It is still required today.** The workflow still asks for `verdict/readiness`
+and the gate refuses a head without it, so a head carries three records, not two.
+Removing that layer is a change of its own, the workflow and the gate together,
+and it has not landed. This file states the rule; where the tree does not yet
+implement a sentence, the sentence says so, because the way this can silently go
+wrong is a stale green counted for a head that never ran it.
 
 ## What the gate reads
 
@@ -19,10 +20,13 @@ counted for a head that never ran it.
   **exact head commit** being merged: `commits/<head>/check-runs`. It never asks
   for the branch, the pull request, or a base commit, because those answers can
   describe a different tree.
-- Within that answer it takes the **newest run per name**, ordered by the
-  server's own completion time and then by run id. The API returns every attempt,
+- Within that answer it takes the **newest run per name by run id**: for each
+  name, the run with the highest id wins. The API returns every attempt,
   including ones a re-run superseded, so "the last row in the array" is not the
-  newest run; the array order is not the time order.
+  newest run; the array order is not the time order. **Ordering by completion
+  time is not implemented**: a run created later and finished earlier still wins
+  on its id. If completion time is what is wanted, that is a change to the code,
+  not a reading of it.
 - A green run of the same name on a different commit is never accepted. It
   cannot be reached by this query, and no fallback to a base or a previous head
   exists.
@@ -69,11 +73,22 @@ else.
 - **Reviewer**: declares the reviewer role and is the only record that satisfies
   the independence requirement.
 
-The gate requires one of each on the head, refuses when either is missing, and
-refuses when a record's declared role does not match the check it is being used
-for. That last clause is the fix for #687: the question is not "does this record
-look like a reviewer record" but "is this record being used for the role it
-declares, and does the declaration match the check".
+**That is the intended rule, and the gate does not enforce it yet.** What the
+gate does today: it requires a record that satisfies the independence requirement
+on the code layer, and it requires a readiness record. It does not require an
+author-side record, and it does not read a `role` field at all - the reader it
+runs from the base branch refuses a record carrying `role` as an unknown field.
+So on a head that carries this rule, the evaluation still answers "does this
+record look like a reviewer record", not "is this record being used for the role
+it declares". The fix for #687 is in the tree and is not in force until the gate
+that reads it accepts the field.
+
+**What declaring a role proves.** Nothing about who issued the record. It is a
+description the record makes about itself, and the gate has one posting account,
+so it cannot tell the two apart by who published them. The separation is worth
+having because it stops an author-side record from being counted as a review; it
+is not an identity check. Until an identity exists, the honest sentence is "this
+record says which role it is for", not "this record is by that person".
 
 ## The base a decision was taken on
 
