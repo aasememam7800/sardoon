@@ -108,6 +108,59 @@ class SwitchingKeepsPendingEditsTest(unittest.TestCase):
         self.assertEqual("cannot be written", lines.at(0).text)
         self.assertTrue(failures, "the refusal said nothing about the failure")
 
+    def test_clearing_the_queue_with_an_unwritable_edit_changes_nothing(self):
+        i18n.set_language("en")
+        fake = RefusingEngine()
+        values = fake.load_settings()
+        values["ui_language"] = "en"
+        theme.apply(self.app, True, 100)
+        window = MainWindow(fake, values)
+        self.addCleanup(destroy, window)
+        window.add_paths([self.first, self.second])
+        window.show_file(0)
+        self.assertTrue(window.lineset.set_text(0, "cannot be written"))
+        original = list(window.batch.files)
+        answer = QtWidgets.QMessageBox.question
+        QtWidgets.QMessageBox.question = staticmethod(lambda *a, **k: QtWidgets.QMessageBox.Yes)
+        self.addCleanup(setattr, QtWidgets.QMessageBox, "question", answer)
+        cleared = window.clear_queue()
+        self.assertFalse(cleared, "the queue was emptied and the edit went with it")
+        self.assertEqual(original, list(window.batch.files))
+        self.assertEqual(self.first, window.lineset.path)
+        self.assertEqual("cannot be written", window.lineset.at(0).text)
+        self.assertEqual(0, window.workspace.queue._selected)
+
+    def test_live_rows_do_not_replace_a_pending_edit(self):
+        lines = LineSet(RefusingEngine())
+        lines.load(self.first)
+        self.assertTrue(lines.set_text(0, "cannot be written"))
+        shown = lines.show_live([(0.0, 1.0, "live row")])
+        self.assertIsNone(shown, "the live rows replaced an edit that was not written")
+        self.assertEqual(self.first, lines.path)
+        self.assertEqual("cannot be written", lines.at(0).text)
+
+    def test_a_refused_sync_load_leaves_the_two_paths_agreeing(self):
+        i18n.set_language("en")
+        fake = RefusingEngine()
+        values = fake.load_settings()
+        values["ui_language"] = "en"
+        theme.apply(self.app, True, 100)
+        window = MainWindow(fake, values)
+        self.addCleanup(destroy, window)
+        window.add_paths([self.first])
+        entry = window.batch.files[0]
+        entry.srt = self.first
+        window.show_file(0)
+        self.assertTrue(window.lineset.set_text(0, "cannot be written"))
+        window.workspace.lines.strip_text.setText("")
+        window._synced(self.second, ())
+        # الحرق بيقرا lineset.path والتصدير بيقرا entry.srt: الاتنين لازم
+        # يفضلوا على نفس الملف، والرسالة ما تقولش "اتربطت".
+        self.assertEqual(self.first, window.lineset.path)
+        self.assertEqual(self.first, entry.srt,
+                         "the entry moved to the synced file while the editor stayed")
+        self.assertNotIn("Synced", window.workspace.lines.strip_text.text())
+
     def test_the_window_keeps_the_file_whose_edit_could_not_be_saved(self):
         i18n.set_language("en")
         fake = RefusingEngine()
@@ -124,6 +177,10 @@ class SwitchingKeepsPendingEditsTest(unittest.TestCase):
         self.assertEqual(0, window.batch.index,
                          "the queue moved to a file the editor never opened")
         self.assertEqual(self.first, window.lineset.path)
+        # الصف المختار في الطابور نفسه، مش الموديل بس: الطابور كان بيفضل على
+        # الملف التاني والمحرر على الأول، وده بيبان للمستخدم على طول.
+        self.assertEqual(0, window.workspace.queue._selected,
+                         "the queue's selected row moved to a file the editor never opened")
 
 
 if __name__ == "__main__":

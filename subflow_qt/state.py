@@ -159,7 +159,7 @@ class LineSet(QtCore.QObject):
         self._timer.timeout.connect(self.save)
 
     # ---------- تحميل ----------
-    def _leave_current(self):
+    def leave_current(self):
         """True لما الملف المفتوح مالوش تعديل ضايع، أو تعديله اتكتب دلوقتي.
 
         التبديل بيستبدل السطور ويوقف مؤقّت الحفظ، فتعديل جوه المهلة (٧٠٠ مللي)
@@ -174,7 +174,7 @@ class LineSet(QtCore.QObject):
         return self.flush()
 
     def load(self, path):
-        if not self._leave_current():
+        if not self.leave_current():
             return None
         self.live = False
         self.path = str(path or "")
@@ -211,7 +211,7 @@ class LineSet(QtCore.QObject):
         التعديل والتراجع بيتقفلوا هنا: السطر لسه بيتولّد، والكتابة فيه هتتوه
         أول ما الملف الحقيقي يوصل. لما التفريغ يخلص، load(path) بياخد مكانها.
         """
-        if not self._leave_current():
+        if not self.leave_current():
             return None
         self.path = ""
         self.live = True
