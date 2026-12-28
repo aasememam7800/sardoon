@@ -1153,6 +1153,9 @@ _TABLE = {
                           "This unlocks %d line(s) in this file, and the engine can overwrite them again. Sure?"),
     "protect_cleared": ("اتشال القفل عن %d سطر.", "Unlocked %d line(s)."),
     "protect_none": ("مفيش سطر مقفول في الملف ده.", "No locked lines in this file."),
+    "data_folder_not_moved": (
+        "بياناتك القديمة في المجلد %s، وما قدرناش ننقلها لـ%s (%s). مفيش حاجة اتمسحت: افتح المجلد القديم وانقل ملفاته للمجلد الجديد.",
+        "Your work from the previous version is in %s, and it could not be moved to %s (%s). Nothing was deleted: open the old folder and copy its files into the new one."),
 
 }
 
