@@ -17,8 +17,13 @@ reason carried the issuer and the two times and no id, and the decision file had
 no `selected` entry at all. The fifth case - a layer with no record - is green
 before and after by design: it asserts that no id is invented when there is
 nothing selected, which is what keeps "names its selection" from turning into
-"names something". The change is additive, so the base tree is the mutation:
-nothing here needed to be removed by hand to make the four red.
+"names something".
+
+The last two cases are red against the first version of this change, and the red
+is the defect itself: `records` did not exist, so the author record that the
+reviewer filter dropped was named nowhere - not in the reason, not in `selected`,
+not in the decision file. The change is additive, so the tree before it is the
+mutation: nothing had to be removed by hand to make these red.
 """
 import datetime
 import json
@@ -143,3 +148,40 @@ def test_the_decision_file_carries_the_selected_record():
     assert entry["selected"]["comment_id"] == LIVE, entry
     assert "comment %d" % LIVE in entry["reason"], entry["reason"]
     assert decision["layers"]["code"]["selected"]["comment_id"] == LIVE
+
+
+def test_a_record_the_reviewer_filter_dropped_is_still_named():
+    """الكاتب اللي اتقرا واتشال بالفلتر لسه بيتقال بالـid.
+
+    الفلتر بيسيب ريكورد المراجع لوحده، فريكورد الكاتب ما بيبقاش الفايز - وكان
+    برضه ما بيظهرش في أي مخرج، ولا في اللوج ولا في ملف القرار. الاتنين بيتقالوا:
+    `selected` للفايز، و`records` للاتنين بالدور.
+    """
+    candidates, ctx = _fixture(("reviewer", REVIEW, EARLY), (None, 9002, LATE))
+    result = vr.evaluate(candidates, ctx)
+    layer = result["layers"]["code"]
+    assert layer["selected"]["comment_id"] == REVIEW, layer["selected"]
+    assert layer["records"] == {"author": 9002, "reviewer": REVIEW}, layer["records"]
+
+    path = os.path.join(tempfile.mkdtemp(), "decision.json")
+    decision = vg.write_decision(path, 717, HEAD, result)
+    stored = json.load(open(path, encoding="utf-8"))
+    assert stored["layers"]["code"]["records"] == {"author": 9002, "reviewer": REVIEW}
+    assert decision["layers"]["code"]["records"]["author"] == 9002
+
+
+def test_a_role_with_no_valid_record_is_null_not_missing():
+    """«مفيش ريكورد بالدور ده» مكتوبة، مش سايبينها ناقصة.
+
+    لو المفتاح اتشال، اللي بيقرا المخرج ما يقدرش يفرّق بين دور ما اتبصّش عليه
+    ودور مفيش له ريكورد. الاتنين هنا مكتوبين، والتاني `null`.
+    """
+    candidates, ctx = _fixture((None, LIVE, LATE))
+    result = vr.evaluate(candidates, ctx)
+    layer = result["layers"]["code"]
+    assert layer["records"] == {"author": LIVE, "reviewer": None}, layer["records"]
+    assert "reviewer" in layer["records"], layer["records"]
+
+    empty_candidates, empty_ctx = _fixture()
+    empty = vr.evaluate(empty_candidates, empty_ctx)["layers"]["code"]
+    assert empty["records"] == {"author": None, "reviewer": None}, empty["records"]

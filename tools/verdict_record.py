@@ -997,6 +997,20 @@ def evaluate(candidates, ctx):
         # longer decided the head. The rule that reads right is the one that
         # matches the question: independence is answered by the reviewer's
         # record, so a record that is not the review cannot outrank it on time.
+        # قبل ما فلتر المراجع يضيّق `valid`: ريكورد اتقرا واتفحص وبعدين اتشال
+        # بالفلتر لسه اتقرا. من غير السطر ده الـid بتاعه ما بيظهرش في أي مخرج،
+        # والفرق بين «مفيش ريكورد بالدور ده» و«ما اتبصّش عليه» بيضيع. الدور
+        # اللي مفيش له ريكورد صالح بيتكتب `null`، مش بيتشال.
+        newest_by_role = {"author": None, "reviewer": None}
+        for cand in valid:
+            cand_role = ("reviewer"
+                         if str((cand.get("record") or {}).get("role") or "").lower()
+                         == "reviewer" else "author")
+            standing_best = newest_by_role[cand_role]
+            if standing_best is None or _moment(cand) > _moment(standing_best):
+                newest_by_role[cand_role] = cand
+        records = {role: (cand.get("comment_id") if cand is not None else None)
+                   for role, cand in newest_by_role.items()}
         reviewers = [cand for cand in valid
                      if str((cand.get("record") or {}).get("role") or "").lower()
                      == "reviewer"]
@@ -1019,6 +1033,7 @@ def evaluate(candidates, ctx):
                                                for cand in tied)),
                         "chosen": None,
                         "refused": refused,
+                        "records": records,
                     }
                     _note_uncounted(result["layers"][layer], layer, refused,
                                     None, ctx)
@@ -1034,6 +1049,7 @@ def evaluate(candidates, ctx):
                           "no %s verdict binds this pull request" % layer,
                 "chosen": None,
                 "refused": refused,
+                "records": records,
             }
             _note_uncounted(result["layers"][layer], layer, refused, None, ctx)
             continue
@@ -1058,6 +1074,7 @@ def evaluate(candidates, ctx):
                               standing.get("comment_id"))),
                 "chosen": None,
                 "refused": refused,
+                "records": records,
                 "standing_reject": standing.get("comment_id"),
             }
             continue
@@ -1094,6 +1111,7 @@ def evaluate(candidates, ctx):
                 "declared_at": record["issued_at"],
                 "published_at": published_at,
             },
+            "records": records,
             "tied_ids": sorted(tied_ids),
             "chosen": {
                 "comment_id": chosen.get("comment_id"),
