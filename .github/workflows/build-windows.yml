@@ -98,6 +98,16 @@ jobs:
         if: steps.scope.outputs.docs_only != 'true'
         run: python tools/shard_plan.py --check --of 4
 
+      # صف 120: وجود تست مش إثبات. كل قاعدة في البوابة ليها مدخل في
+      # tools/rule_coverage.json، وكل مدخل بيتغيّر فعلًا ويتشغّل التست بتاعه -
+      # ولو التست فضل أخضر، القاعدة مش قاعدة والفحص بيفشل. المدخلات نفسها
+      # بتتحقق الأول (marker موجود، التست موجود، التغيير بيغيّر حاجة).
+      - name: Every rule in the gate reddens its own test
+        if: steps.scope.outputs.docs_only != 'true'
+        run: |
+          python tools/rule_coverage.py --check
+          python tools/rule_coverage.py --run
+
   # A clean Windows machine installs the pinned set with --require-hashes, and
   # nothing else. It exists because the lock was once assembled with
   # `pip download --platform win_amd64` run on a Linux interpreter: pip resolves
