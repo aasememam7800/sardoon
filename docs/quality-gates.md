@@ -85,6 +85,27 @@ It fails, and says which conflict it found, when:
 - the base is right and the tree is not — it prints both trees and the paths that
   differ.
 
+### What the workflow hands the gate: values, not a path
+
+The candidate's `ci-identity-merge-tree` artifact is read **once**, by
+`tools/merge_tree_gate.py --identity-summary`, which prints the validated record as
+canonical JSON: `{"commit": <40 hex>, "parents": [<40 hex>, <40 hex>], "tree": <40
+hex>}`. The workflow compares candidates on `{tree, parents}` - not the commit,
+which is what changes when the merge ref is rebuilt - and hands the chosen record
+to the gate as `--tested-identity-values`, so the gate never reads the file again.
+Validation and refusal therefore live in one place: `identity_shape()`, which is
+also what `read_tested_identity` uses when a path is passed directly.
+
+The shape rule is strict on purpose. A merge identity is a commit, a tree, and
+exactly two ordered parents, all forty-character ids. Anything else is refused by
+name: not JSON, no tree, a tree that is not an id (`12345`, `true`), no parents
+field, one parent, parents as a string. A malformed record is never agreement.
+
+The run's own identity is read with `--identity-tree`, which needs a tree and
+nothing else - a single-parent landing has one parent, so the two-parent rule does
+not apply to it - and names the file and the reason when it fails, instead of a
+bare traceback.
+
 ### More than one green run on the same head
 
 A head can carry two successful `Quality gates` runs. A branch that leaves a head

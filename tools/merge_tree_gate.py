@@ -132,6 +132,13 @@ def reconstruct(root, left, right):
     return None, [], error
 
 
+def _is_sha(value):
+    """معرّف git كامل: 40 حرف hex. النوع جزء من الشكل، مش تفصيلة."""
+    if not isinstance(value, str) or len(value) != 40:
+        return False
+    return all(character in "0123456789abcdef" for character in value.lower())
+
+
 def identity_shape(record):
     """السبب إن السجل ده مش هوية run، أو None لو هو واحدة.
 
@@ -142,17 +149,17 @@ def identity_shape(record):
     """
     if not isinstance(record, dict):
         return "is not one record"
-    if not record.get("commit"):
-        return "carries no commit"
-    if not record.get("tree"):
-        return "carries no tree"
+    if not _is_sha(record.get("commit")):
+        return "carries a commit that is not a forty-character id"
+    if not _is_sha(record.get("tree")):
+        return "carries a tree that is not a forty-character id"
     parents = record.get("parents")
     if not isinstance(parents, list):
         return "carries parents that are not a list of two"
     if len(parents) != 2:
         return "carries %d parent(s), and a merge identity has exactly two" % len(parents)
-    if not all(isinstance(parent, str) and parent for parent in parents):
-        return "carries a parent that is not a commit id"
+    if not all(_is_sha(parent) for parent in parents):
+        return "carries a parent that is not a forty-character id"
     return None
 
 
@@ -180,6 +187,28 @@ def read_tested_identity(paths):
         problem = identity_shape(record)
         if problem:
             raise SystemExit("the tested identity %s %s" % (paths, problem))
+    return records
+
+
+def read_identity_values(values):
+    """سجلات الشهادة اللي الـworkflow قراها وحكم على شكلها، كقيم مش كملفات.
+
+    الفصل اللي بيمنع الانحراف: مكان واحد بيقرا الملف ويحكم على شكله
+    (identity_summary)، والباقي بياخد القيم اللي اتحكم عليها. الشكل هنا هو
+    نفسه اللي identity_summary بيطبعه: {"commit", "tree", "parents"}، والأبوين
+    لستة من اتنين بترتيبهم.
+    """
+    import json as _json
+    records = []
+    for value in values:
+        try:
+            record = _json.loads(value)
+        except Exception as error:
+            raise SystemExit("the tested identity values are not JSON: %s" % error)
+        problem = identity_shape(record)
+        if problem:
+            raise SystemExit("the tested identity values %s" % problem)
+        records.append(record)
     return records
 
 
@@ -663,6 +692,24 @@ def self_test():
     return 1 if failures else 0
 
 
+def identity_tree(path):
+    """الشجرة اللي شهادة run بتقولها، أو SystemExit بيسمّي الملف والسبب.
+
+    دي شهادة الـrun نفسه، مش شهادة مرشح: كوميت واحد مش دمج ليه أب واحد،
+    فقاعدة الأبوين الاتنين مش بتنطبق هنا. اللي بينطبق إن فيه شجرة، وإن أي
+    فشل بيسمّي الملف وسببه بدل ما يطلع KeyError من غير عنوان.
+    """
+    import json as _json
+    try:
+        with open(path, encoding="utf-8") as handle:
+            record = _json.load(handle)
+    except Exception as error:
+        raise SystemExit("the identity %s cannot be read as JSON: %s" % (path, error))
+    if not isinstance(record, dict) or not record.get("tree"):
+        raise SystemExit("the identity %s carries no tree" % (path,))
+    return record["tree"]
+
+
 def identity_summary(path):
     """(الشجرة، الأبوين بترتيبهم) من شهادة run، أو SystemExit بيقول السبب.
 
@@ -679,7 +726,10 @@ def identity_summary(path):
     problem = identity_shape(record)
     if problem:
         raise SystemExit("the identity %s %s" % (path, problem))
-    return record["tree"], list(record["parents"])
+    # الشكل اللي بيطلع من هنا هو اللي الـworkflow بيمرّره للبوّابة: الكائن
+    # كامل، بقيم اتحكم على شكلها مرة واحدة.
+    return {"commit": record["commit"], "tree": record["tree"],
+            "parents": list(record["parents"])}
 
 
 def main(argv=None):
@@ -704,10 +754,19 @@ def main(argv=None):
                         help="accept a merge landing on determinism alone when no "
                              "tested identity is available, and say so out loud. "
                              "Without this flag a landing with no identity fails")
+    parser.add_argument("--tested-identity-values", nargs="+", default=[],
+                        help="the tested identity as canonical JSON values the "
+                             "workflow already read and validated with "
+                             "--identity-summary: the tool does not read the file "
+                             "again, so the validation and the refusal stay in one "
+                             "place")
     parser.add_argument("--tested-identity", nargs="+", default=[],
                         help="the ci-identity JSON written by the PR's own run: the "
                              "tree the checks actually ran on. Pass every candidate; "
                              "two records that disagree are a conflict, not a choice")
+    parser.add_argument("--identity-tree", default="",
+                        help="print the tree a run's ci-identity file records, or "
+                             "exit non-zero naming the file and the reason")
     parser.add_argument("--identity-summary", default="",
                         help="print the tree and the ordered parents a run's "
                              "ci-identity file records, or exit non-zero with the "
@@ -716,9 +775,13 @@ def main(argv=None):
                         help="prove the gate fails on a tree that is not the merge")
     args = parser.parse_args(argv)
 
+    if args.identity_tree:
+        print(identity_tree(args.identity_tree))
+        return 0
     if args.identity_summary:
-        tree, parents = identity_summary(args.identity_summary)
-        print(tree, ",".join(parents))
+        import json as _json
+        record = identity_summary(args.identity_summary)
+        print(_json.dumps(record, sort_keys=True, separators=(",", ":")))
         return 0
     if args.self_test:
         return self_test()
@@ -735,8 +798,11 @@ def main(argv=None):
                      "with itself proves nothing. Pass --base and --head from the "
                      "event instead, or drop it and let the gate say what it can "
                      "and cannot claim")
-    identity = (read_tested_identity(args.tested_identity)
-                if args.tested_identity else None)
+    identity = None
+    if args.tested_identity_values:
+        identity = read_identity_values(args.tested_identity_values)
+    elif args.tested_identity:
+        identity = read_tested_identity(args.tested_identity)
     code = check_commit(args.root, args.commit or "HEAD",
                         allow_single_parent=args.allow_single_parent,
                         tested_identity=identity,

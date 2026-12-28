@@ -159,7 +159,7 @@ class TheSelectorReadsWhatEachRunMeasured(unittest.TestCase):
                     "GITHUB_JOB": "merge-tree", "FIXTURES": self.fixtures,
                     "PATH": self.bin + os.pathsep + env.get("PATH", "")})
         return subprocess.run(("bash", self.script), cwd=self.repo, env=env,
-                              capture_output=True, text=True)
+                              capture_output=True, text=True, timeout=120)
 
     def test_two_green_runs_that_measured_the_same_tree_are_one_tested_identity(self):
         """الرأس اللي عليه runين أخضر شافوا نفس الشجرة: فيه شجرة واحدة متجرّبة.
@@ -274,6 +274,51 @@ class TheSelectorReadsWhatEachRunMeasured(unittest.TestCase):
             "an identity whose parents are a string",
             "carries parents that are not a list of two")
 
+    def test_an_identity_whose_tree_is_not_an_id_is_refused_by_name(self):
+        """الشجرة رقم أو true: الشكل بيقول معرّف 40 حرف، مش أي حاجة موجودة."""
+        self._refuse_a_malformed_identity(
+            {"commit": "c" * 40, "tree": 12345, "parents": [self.base, self.head]},
+            "an identity whose tree is not an id",
+            "carries a tree that is not a forty-character id")
+
+    def test_a_tool_older_than_the_flag_does_not_blame_the_identity(self):
+        """أداة قديمة مش شهادة بايظة: الرفض لازم يقول اللي حصل فعلًا.
+
+        الـcheckout اللي فيه أداة أقدم من --identity-summary بيخرج بـ
+        «unrecognized arguments»، والرسالة العامة كانت بتقول إن الشهادة مش
+        هوية - سبب غلط بيبعت اللي بيقرا يدوّر في المكان الغلط. الشيم هنا
+        بيرفض العلم الجديد وينفّذ الباقي بالأداة الحقيقية، فالخطوة بتوصل
+        للاختيار بدل ما تقع عند أول نداء.
+        """
+        self.identity(52310945673)
+        self.identity(52311071468)
+        self.runs(52311071468, 52310945673)
+        real = os.path.join(HERE, "tools", "merge_tree_gate.py")
+        shim_dir = os.path.join(self.root, "old_tools")
+        os.makedirs(shim_dir, exist_ok=True)
+        shim = (
+            "import subprocess, sys\n"
+            "if '--identity-summary' in sys.argv:\n"
+            "    sys.stderr.write('merge_tree_gate.py: error: unrecognized "
+            "arguments: --identity-summary\\n')\n"
+            "    raise SystemExit(2)\n"
+            "raise SystemExit(subprocess.run([sys.executable, %r] + sys.argv[1:]).returncode)\n"
+            % real)
+        with open(os.path.join(shim_dir, "merge_tree_gate.py"), "w", encoding="utf-8") as handle:
+            handle.write(shim)
+        # الـcheckout بيحل tools من الشجرة، فبنبدّل الرابط بمجلد فيه الشيم
+        os.unlink(os.path.join(self.repo, "tools"))
+        os.symlink(shim_dir, os.path.join(self.repo, "tools"))
+        result = self.run_step()
+        output = result.stdout + result.stderr
+        self.assertNotEqual(0, result.returncode, "an old tool was accepted: %s" % output[-600:])
+        self.assertIn("predates", output,
+                      "the refusal does not say the tool is older than the flag: %s"
+                      % output[-600:])
+        self.assertNotIn("carried an identity that is not one", output,
+                         "the refusal blames the identity for an old tool: %s"
+                         % output[-600:])
+
     def test_the_same_tree_with_the_parents_in_another_order_is_refused(self):
         """نفس الشجرة وأبوين مقلوبين: الترتيب جزء من اللي اتقاس، فمش اتفاق."""
         self.identity(52310945673)
@@ -290,6 +335,41 @@ class TheSelectorReadsWhatEachRunMeasured(unittest.TestCase):
                             % output[-800:])
         self.assertIn("52310945673", output, "the refusal does not name the first run")
         self.assertIn("52311071468", output, "the refusal does not name the second run")
+
+    def test_two_pull_requests_claiming_one_landing_are_named(self):
+        """هبوط عليه PRين مقفولين: الرفض بيسمّي رقمي الاتنين، مش العدّ بس.
+
+        مفيش run يتسمّى في الحالة دي، فاللي محتاج يروح يشوف هو أرقام الـPRs.
+        """
+        self.identity(52310945673)
+        self.runs(52310945673)
+        with open(os.path.join(self.fixtures, "pulls.json"), "w", encoding="utf-8") as handle:
+            json.dump([{"number": 708, "state": "closed", "merged_at": "2026-12-28T14:40:02Z",
+                        "head": {"sha": self.head}},
+                       {"number": 709, "state": "closed", "merged_at": "2026-12-28T14:41:02Z",
+                        "head": {"sha": self.head}}], handle)
+        result = self.run_step()
+        output = result.stdout + result.stderr
+        self.assertNotEqual(0, result.returncode, "two claims on one landing were accepted")
+        self.assertIn("#708", output, "the refusal does not name the first pull request")
+        self.assertIn("#709", output, "the refusal does not name the second pull request")
+
+    def test_this_run_s_own_identity_that_is_not_json_names_the_file(self):
+        """شهادة الـrun نفسه بايظة: الخطوة بتوقف وبتسمّي الملف، مش traceback."""
+        self.identity(52310945673)
+        self.runs(52310945673)
+        with open(os.path.join(self.repo, "ci-identity-merge-tree.json"), "w",
+                  encoding="utf-8") as handle:
+            handle.write("{not json")
+        result = self.run_step()
+        output = result.stdout + result.stderr
+        self.assertNotEqual(0, result.returncode, "a broken identity was accepted")
+        self.assertIn("ci-identity-merge-tree.json", output,
+                      "the failure does not name the file it could not read: %s"
+                      % output[-500:])
+        self.assertIn("cannot be read as JSON", output,
+                      "the failure does not say what is wrong with the file: %s"
+                      % output[-500:])
 
     def test_one_green_run_still_uses_that_run(self):
         """الحالة اللي كانت شغالة تفضل شغالة: مرشح واحد، شهادته هي المتجرّبة."""
