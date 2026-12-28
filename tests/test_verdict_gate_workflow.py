@@ -44,6 +44,52 @@ def concurrency_block(text):
     return text.split("\nconcurrency:", 1)[1].split("\njobs:", 1)[0]
 
 
+class TheReadinessWaitsForTheHeadToStopForming(unittest.TestCase):
+    """صف 123: الـreadiness كانت بتقرر على مجموعة لسه بتتكتب.
+
+    على #676 خلصت 02:16:44 بـ«Timings table matches the run مش موجود» لأن
+    Timings لسه ما اشتغلش، وTimings خلص أخضر 02:23:35 ومحدش أعاد القرار. البوابة
+    بتستنى دلوقتي لحد ما كل فحص على الرأس يخلص، بمهلة مكتوبة، وبتقول بتستنى إيه.
+    """
+
+    def step(self):
+        text = job_block(read(), "verdict")
+        start = text.index("- name: Wait for the head's checks to stop forming")
+        rest = text[start:]
+        end = rest.find("- name:", 10)
+        return rest[:end if end != -1 else len(rest)]
+
+    def test_the_gate_waits_for_the_heads_checks_before_it_decides(self):
+        text = job_block(read(), "verdict")
+        settle = text.index("- name: Wait for the head's checks to stop forming")
+        decide = text.index("- name: Decide the two verdicts")
+        self.assertLess(settle, decide,
+                        "the gate decides before it waits for the head's checks")
+
+    def test_the_wait_polls_the_checks_and_stops_when_none_is_running(self):
+        step = self.step()
+        self.assertIn("check-runs", step)
+        self.assertIn('select(.status != "completed")', step)
+        self.assertIn("sleep", step, "the wait does not poll: it reads once")
+        self.assertIn("settled", step)
+
+    def test_the_wait_is_bounded_and_says_what_it_is_waiting_for(self):
+        step = self.step()
+        self.assertIn("deadline", step, "the wait has no deadline")
+        self.assertIn("still forming after", step,
+                      "the wait does not say what it gave up on")
+        self.assertIn("waiting for:", step,
+                      "the wait does not name the checks it is waiting for")
+
+    def test_the_gate_job_has_room_for_the_wait(self):
+        text = job_block(read(), "verdict")
+        limit = re.search(r"timeout-minutes: (\d+)", text)
+        self.assertIsNotNone(limit)
+        self.assertGreaterEqual(int(limit.group(1)), 20,
+                                "the job's timeout is shorter than the wait it "
+                                "performs, so the wait would be killed by it")
+
+
 class AFinishedSuiteReDecides(unittest.TestCase):
     """فحص بيخلص بعد الحكم بيغيّر الحكم، والبوابة ما تردش على نفسها.
 
