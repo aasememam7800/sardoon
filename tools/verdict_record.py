@@ -997,6 +997,20 @@ def evaluate(candidates, ctx):
         # longer decided the head. The rule that reads right is the one that
         # matches the question: independence is answered by the reviewer's
         # record, so a record that is not the review cannot outrank it on time.
+        # قبل ما فلتر المراجع يضيّق `valid`: ريكورد اتقرا واتفحص وبعدين اتشال
+        # بالفلتر لسه اتقرا. من غير السطر ده الـid بتاعه ما بيظهرش في أي مخرج،
+        # والفرق بين «مفيش ريكورد بالدور ده» و«ما اتبصّش عليه» بيضيع. الدور
+        # اللي مفيش له ريكورد صالح بيتكتب `null`، مش بيتشال.
+        newest_by_role = {"author": None, "reviewer": None}
+        for cand in valid:
+            cand_role = ("reviewer"
+                         if str((cand.get("record") or {}).get("role") or "").lower()
+                         == "reviewer" else "author")
+            standing_best = newest_by_role[cand_role]
+            if standing_best is None or _moment(cand) > _moment(standing_best):
+                newest_by_role[cand_role] = cand
+        records = {role: (cand.get("comment_id") if cand is not None else None)
+                   for role, cand in newest_by_role.items()}
         reviewers = [cand for cand in valid
                      if str((cand.get("record") or {}).get("role") or "").lower()
                      == "reviewer"]
@@ -1019,6 +1033,7 @@ def evaluate(candidates, ctx):
                                                for cand in tied)),
                         "chosen": None,
                         "refused": refused,
+                        "records": records,
                     }
                     _note_uncounted(result["layers"][layer], layer, refused,
                                     None, ctx)
@@ -1034,6 +1049,7 @@ def evaluate(candidates, ctx):
                           "no %s verdict binds this pull request" % layer,
                 "chosen": None,
                 "refused": refused,
+                "records": records,
             }
             _note_uncounted(result["layers"][layer], layer, refused, None, ctx)
             continue
@@ -1058,6 +1074,7 @@ def evaluate(candidates, ctx):
                               standing.get("comment_id"))),
                 "chosen": None,
                 "refused": refused,
+                "records": records,
                 "standing_reject": standing.get("comment_id"),
             }
             continue
@@ -1069,18 +1086,32 @@ def evaluate(candidates, ctx):
         if signal:
             result.setdefault("timing_signals", []).append(
                 "comment %s: %s" % (chosen.get("comment_id"), signal))
+        # الريكورد اللي اتحكم بيه بيتقال بالـid بتاعه، مش بالوقت بس: على #717
+        # كان على الـhead ريكوردين من الكاتب، واحد اتجاوِز وواحد حاكم، والفرق
+        # بينهم ما كانش مقروء من مخرَج الـgate - كان لازم يترتّب `issued_at`
+        # ويُستنتج. سطر بالـid بيخلّي الاختيار مقروء من المخرَج نفسه.
+        published_at = (chosen.get("comment_at").strftime("%Y-%m-%dT%H:%M:%SZ")
+                        if chosen.get("comment_at") else "an unknown time")
         result["layers"][layer] = {
             "passed": record["verdict"] == "approve",
-            "reason": ("%s verdict from %s, declared at %s, published at %s"
+            "reason": ("%s verdict from %s, declared at %s, published at %s, comment %s"
                        % (record["verdict"], record["issuer"],
-                          record["issued_at"],
-                          (chosen.get("comment_at").strftime("%Y-%m-%dT%H:%M:%SZ")
-                           if chosen.get("comment_at") else "an unknown time")))
+                          record["issued_at"], published_at,
+                          chosen.get("comment_id")))
                       if record["verdict"] == "approve" else
-                      ("reject from %s, declared at %s, published at %s"
-                       % (record["issuer"], record["issued_at"],
-                          (chosen.get("comment_at").strftime("%Y-%m-%dT%H:%M:%SZ")
-                           if chosen.get("comment_at") else "an unknown time"))),
+                      ("reject from %s, declared at %s, published at %s, comment %s"
+                       % (record["issuer"], record["issued_at"], published_at,
+                          chosen.get("comment_id"))),
+            # الشكل المهيكل لنفس الحقيقة: اللي بيقرا الملف بعدين ما يفكّش سطر
+            # نص لكي يعرف أنهي كومنت اتحكم بيه، ولا يدوّر على الدور.
+            "selected": {
+                "comment_id": chosen.get("comment_id"),
+                "role": record.get("role") or "author",
+                "issuer": record["issuer"],
+                "declared_at": record["issued_at"],
+                "published_at": published_at,
+            },
+            "records": records,
             "tied_ids": sorted(tied_ids),
             "chosen": {
                 "comment_id": chosen.get("comment_id"),

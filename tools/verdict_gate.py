@@ -1082,6 +1082,11 @@ def write_decision(path, number, head_sha, result):
             "check": CHECK_NAMES[layer],
             "passed": bool(entry["passed"]),
             "reason": entry["reason"],
+            # الريكورد اللي اتحكم بيه، بالـid: القرار بيقول «مين قال» من غير
+            # ما حد يستنتج الاختيار من ترتيب `issued_at` في كومنتات الـPR.
+            "selected": entry.get("selected"),
+            # نفس الحقيقة بالدور: اللي فاز واللي اتقرا وقبل الفلتر اتشال.
+            "records": entry.get("records"),
         }
     with open(path, "w", encoding="utf-8") as handle:
         json.dump(decision, handle, indent=1, ensure_ascii=False)
@@ -1146,6 +1151,12 @@ def main(argv=None):
             print("  %-18s %-8s %s" % (CHECK_NAMES[layer],
                                        "pass" if entry["passed"] else "fail",
                                        entry["reason"]))
+            # الريكورد اللي اتقرا في الطبقة دي، بالدور: الفايز واحد، واللي
+            # اتشال بالفلتر لسه اتقرا - والاتنين بيتقالوا بالـid.
+            records = entry.get("records") or {}
+            print("  %-18s %-8s records: author %s, reviewer %s"
+                  % (CHECK_NAMES[layer], "",
+                     records.get("author"), records.get("reviewer")))
         for problem in result.get("problems") or []:
             print("  unreadable verdict block, not counted: %s" % problem)
         for signal in result.get("timing_signals") or []:
