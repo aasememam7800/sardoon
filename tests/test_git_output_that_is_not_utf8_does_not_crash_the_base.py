@@ -153,3 +153,41 @@ def test_a_base_that_begins_with_dashes_never_reaches_git():
             raise AssertionError("a value beginning with dashes was accepted")
     reached = [call for call in fake.calls if any(bad in str(arg) for arg in call)]
     assert not reached, reached
+
+
+def test_a_test_file_in_the_base_that_is_not_utf8_refuses_by_name():
+    """ملف اختبار مش UTF-8 في الـbase: رفض بالاسم، مش فكّ بتبديل.
+
+    الشجرة بترفض الملف ده (بتسجّله «ما اتنفذش» وبتفشل الرن)، والـbase كان
+    بيفكّه بـ`replace` - يعني جرد لملف اتغيّرت بايتاته، مقارنة بملف تاني.
+    """
+    import io
+    import tarfile
+
+    payload = io.BytesIO()
+    with tarfile.open(fileobj=payload, mode="w") as tar:
+        data = b"def test_x():\n    pass\n\xff\xfe\n"
+        info = tarfile.TarInfo("tests/test_bad_bytes.py")
+        info.size = len(data)
+        tar.addfile(info, io.BytesIO(data))
+    archive = payload.getvalue()
+
+    real = run_tests._git
+
+    def fake(*args):
+        if args[:1] == ("archive",):
+            return subprocess.CompletedProcess(args, 0, archive, b"")
+        return subprocess.CompletedProcess(args, 1, b"", b"no such thing")
+
+    run_tests._git = fake
+    try:
+        try:
+            run_tests.base_sources("a" * 40)
+        except run_tests.BaseUnavailable as refused:
+            message = str(refused)
+            assert "tests/test_bad_bytes.py" in message, message
+            assert "is not UTF-8" in message, message
+        else:
+            raise AssertionError("a non-UTF-8 test file was accepted into the inventory")
+    finally:
+        run_tests._git = real

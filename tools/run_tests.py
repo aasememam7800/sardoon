@@ -508,7 +508,17 @@ def base_sources(rev):
             handle = tar.extractfile(member)
             if handle is None:
                 continue
-            sources[member.name] = handle.read().decode("utf-8", "replace")
+            # الملف اللي مش UTF-8 في الـbase ما بيتقريش بـreplace: الجرد اللي
+            # بيتقارن بيه الشجرة لازم يبقى جرد الملف اللي في الـbase فعلًا، وملف
+            # اتغيّرت بايتاته بيبقى ملف تاني - فبيترفض بالاسم، زي ما الشجرة
+            # بترفضه (وهي بتسجّله «ما اتنفذش» وبتفشل الرن).
+            try:
+                sources[member.name] = handle.read().decode("utf-8")
+            except UnicodeDecodeError:
+                raise BaseUnavailable(
+                    "the test file %s in the base commit %s is not UTF-8, so the "
+                    "inventory of it cannot be read; decoding it with replacement "
+                    "would compare a different file" % (member.name, rev[:12]))
     if not sources:
         raise BaseUnavailable(
             "the base commit %s has tests/ but no test file in it: an empty "
