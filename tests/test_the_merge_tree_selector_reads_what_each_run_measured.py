@@ -1,0 +1,212 @@
+# -*- coding: utf-8 -*-
+"""الاختيار في «merge tree is deterministic» بيقارن اللي كل run قاسه، مش بيعدّ.
+
+الحادثة: فرع رجع لكوميت كان شايله قبل كده، فطلع على نفس الرأس run أخضر تاني
+لنفس الـworkflow. البوّابة كانت بتعدّ المرشحين وترفض لما يبقوا اتنين، فسقط
+هبوط شجرته سليمة (d9987c9e، والـruns 52310945673 و52311071468).
+
+الملف ده بياخد جسم الخطوة من الـworkflow نفسه — زي test_verdict_gate_workflow.py —
+وبيشغّله في مستودع git حقيقي مع `gh` مزيّف. مفيش شبكة ولا YAML parser.
+"""
+import json
+import os
+import shutil
+import subprocess
+import sys
+import tempfile
+import unittest
+
+HERE = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+WORKFLOW = os.path.join(HERE, ".github", "workflows", "quality-gates.yml")
+STEP_NAME = "Rebuild the landing and check what this trigger can vouch for"
+
+FAKE_GH = r"""#!/bin/sh
+# gh مزيّف: بيرد من مجلد fixtures، وبيفشل بصوت عالي على أي نداء مش متوقع.
+if [ "$1" = "api" ]; then
+  case "$2" in
+    */commits/*/pulls) cat "$FIXTURES/pulls.json" ;;
+    */actions/runs*) cat "$FIXTURES/runs.json" ;;
+    *) echo "fake gh: unexpected api call $2" >&2; exit 1 ;;
+  esac
+  exit 0
+fi
+if [ "$1" = "run" ] && [ "$2" = "download" ]; then
+  id="$3"
+  shift 3
+  dir=""
+  while [ $# -gt 0 ]; do
+    case "$1" in
+      -D) dir="$2"; shift 2 ;;
+      *) shift ;;
+    esac
+  done
+  if [ -z "$dir" ]; then echo "fake gh: download with no -D" >&2; exit 1; fi
+  if [ ! -f "$FIXTURES/identity-$id.json" ]; then
+    echo "fake gh: no identity for run $id" >&2
+    exit 1
+  fi
+  mkdir -p "$dir"
+  cp "$FIXTURES/identity-$id.json" "$dir/ci-identity-merge-tree.json"
+  exit 0
+fi
+echo "fake gh: unexpected call $*" >&2
+exit 1
+"""
+
+
+def read_workflow(path=WORKFLOW):
+    with open(path, "r", encoding="utf-8") as handle:
+        return handle.read()
+
+
+def job_block(text, name):
+    import re
+    match = re.search(r"^  %s:\n(.*?)(?=^  [a-z][a-z0-9-]*:\n|\Z)" % re.escape(name),
+                      text, re.MULTILINE | re.DOTALL)
+    assert match, "no job %r in the workflow" % name
+    return match.group(1)
+
+
+def step_script(text, step_name=STEP_NAME, job="merge-tree"):
+    """جسم `run: |` بتاع خطوة واحدة، من غير الـindent بتاع YAML."""
+    block = job_block(text, job)
+    start = block.index("- name: %s" % step_name)
+    lines = block[start:].splitlines()
+    header = next(index for index, line in enumerate(lines) if line.strip() == "run: |")
+    indent = len(lines[header]) - len(lines[header].lstrip())
+    body = []
+    for line in lines[header + 1:]:
+        if line.strip() and (len(line) - len(line.lstrip())) <= indent:
+            break
+        body.append(line[indent + 2:] if line.strip() else "")
+    return "\n".join(body)
+
+
+class TheSelectorReadsWhatEachRunMeasured(unittest.TestCase):
+    """الخطوة بتتشاف على مستودع حقيقي: دمج، وشهادة، و`gh` بيرد من ملفات."""
+
+    def setUp(self):
+        self.root = tempfile.mkdtemp(prefix="selector-")
+        self.addCleanup(shutil.rmtree, self.root, True)
+        self.repo = os.path.join(self.root, "repo")
+        os.makedirs(self.repo)
+        self.git("init", "-q")
+        self.git("config", "user.email", "t@example.invalid")
+        self.git("config", "user.name", "t")
+        self.base = self.commit("base.txt", "base", "the base")
+        self.head = self.commit("head.txt", "head", "the head")
+        self.git("checkout", "-q", "-b", "landing", self.base)
+        self.merge = self.merge_head()
+        # tools/ مطلوبة عشان merge_tree_gate.py، ومش جزء من الشجرة المدموجة
+        # اللي البوّابة بتقارنها: البوّابة بتقرا HEAD من المستودع.
+        os.symlink(os.path.join(HERE, "tools"), os.path.join(self.repo, "tools"))
+        self.tree = self.git("rev-parse", "HEAD^{tree}").strip()
+        with open(os.path.join(self.repo, "ci-identity-merge-tree.json"), "w",
+                  encoding="utf-8") as handle:
+            json.dump({"commit": self.merge, "tree": self.tree,
+                       "parents": [self.base, self.head]}, handle)
+        self.fixtures = os.path.join(self.root, "fixtures")
+        os.makedirs(self.fixtures)
+        with open(os.path.join(self.fixtures, "pulls.json"), "w", encoding="utf-8") as handle:
+            json.dump([{"number": 708, "state": "closed", "merged_at": "2026-12-28T14:40:02Z",
+                        "head": {"sha": self.head}}], handle)
+        self.bin = os.path.join(self.root, "bin")
+        os.makedirs(self.bin)
+        gh = os.path.join(self.bin, "gh")
+        with open(gh, "w", encoding="utf-8") as handle:
+            handle.write(FAKE_GH)
+        os.chmod(gh, 0o755)
+        self.script = os.path.join(self.root, "step.sh")
+        with open(self.script, "w", encoding="utf-8") as handle:
+            handle.write("set -euo pipefail\n" + step_script(read_workflow()) + "\n")
+
+    def git(self, *args):
+        return subprocess.run(("git",) + args, cwd=self.repo, check=True,
+                              capture_output=True, text=True).stdout
+
+    def commit(self, name, text, message):
+        with open(os.path.join(self.repo, name), "w", encoding="utf-8") as handle:
+            handle.write(text)
+        self.git("add", name)
+        self.git("commit", "-q", "-m", message)
+        return self.git("rev-parse", "HEAD").strip()
+
+    def merge_head(self):
+        self.git("merge", "-q", "--no-ff", "-m", "the landing", self.head)
+        return self.git("rev-parse", "HEAD").strip()
+
+    def identity(self, run_id, tree=None, commit=None):
+        """شهادة run: نفس اللي ci_identity.py بيكتبه، بالأبوين."""
+        record = {"commit": commit or self.merge, "tree": tree or self.tree,
+                  "parents": [self.base, self.head]}
+        with open(os.path.join(self.fixtures, "identity-%s.json" % run_id), "w",
+                  encoding="utf-8") as handle:
+            json.dump(record, handle)
+
+    def runs(self, *ids):
+        """الـruns المرشحة بالترتيب اللي الـAPI بيرجّعه: الأحدث الأول."""
+        records = [{"id": run_id, "name": "Quality gates", "event": "pull_request",
+                    "status": "completed", "conclusion": "success",
+                    "head_sha": self.head,
+                    "created_at": "2026-12-28T14:0%d:00Z" % (len(ids) - index)}
+                   for index, run_id in enumerate(ids)]
+        with open(os.path.join(self.fixtures, "runs.json"), "w", encoding="utf-8") as handle:
+            json.dump({"total_count": len(records), "workflow_runs": records}, handle)
+
+    def run_step(self):
+        env = dict(os.environ)
+        env.update({"GITHUB_EVENT_NAME": "push", "GITHUB_REPOSITORY": "o/r",
+                    "GITHUB_JOB": "merge-tree", "FIXTURES": self.fixtures,
+                    "PATH": self.bin + os.pathsep + env.get("PATH", "")})
+        return subprocess.run(("bash", self.script), cwd=self.repo, env=env,
+                              capture_output=True, text=True)
+
+    def test_two_green_runs_that_measured_the_same_tree_are_one_tested_identity(self):
+        """الرأس اللي عليه runين أخضر شافوا نفس الشجرة: فيه شجرة واحدة متجرّبة.
+
+        ده الهبوط اللي سقط: d9987c9e، والـruns 52310945673 و52311071468،
+        والاتنين على 34936e7b بنفس القاعدة. البوّابة كانت بتعدّهم وترفض.
+
+        الكوميتين مختلفين هنا زي الواقع بالظبط: refs/pull/708/merge اتبنى
+        تاني لما الفرع رجع للرأس، فبقى 60149e3b بعد ما كان c91368e0،
+        والشجرة واحدة. المقارنة على الكوميت كانت هترفض الحالة دي كمان.
+        """
+        self.identity(52310945673, commit="6" * 40)
+        self.identity(52311071468, commit="c" * 40)
+        self.runs(52311071468, 52310945673)
+        result = self.run_step()
+        self.assertEqual(0, result.returncode,
+                         "the gate refused two green runs that measured the same tree: %s"
+                         % (result.stdout + result.stderr)[-800:])
+        self.assertIn("52310945673", result.stdout,
+                      "the gate did not say which run it used: %s" % result.stdout[-400:])
+        self.assertIn("52311071468", result.stdout,
+                      "the gate did not name the run it merged over: %s" % result.stdout[-400:])
+
+    def test_two_green_runs_that_measured_different_trees_are_refused_by_name(self):
+        """الشجرتين مختلفتين: مفيش شجرة واحدة نطالب بيها، والرفض بيسمّي الاتنين."""
+        self.identity(52310945673)
+        self.identity(52311071468, tree="0" * 40)
+        self.runs(52311071468, 52310945673)
+        result = self.run_step()
+        output = result.stdout + result.stderr
+        self.assertNotEqual(0, result.returncode,
+                            "the gate accepted two runs that measured different trees: %s"
+                            % output[-800:])
+        self.assertIn("52310945673", output, "the refusal does not name the first run")
+        self.assertIn("52311071468", output, "the refusal does not name the second run")
+
+    def test_one_green_run_still_uses_that_run(self):
+        """الحالة اللي كانت شغالة تفضل شغالة: مرشح واحد، شهادته هي المتجرّبة."""
+        self.identity(52311071468)
+        self.runs(52311071468)
+        result = self.run_step()
+        self.assertEqual(0, result.returncode,
+                         "a single green run stopped working: %s"
+                         % (result.stdout + result.stderr)[-800:])
+        self.assertIn("52311071468", result.stdout + result.stderr,
+                      "the gate did not name the run it used")
+
+
+if __name__ == "__main__":
+    unittest.main()

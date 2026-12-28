@@ -105,6 +105,12 @@ jobs:
               IDENTITY=""
               REFUSAL=""
               RUN_ID=""
+              # المقارنة بين المرشحين بتحتاج مكان تتحفظ فيه الشجرة اللي
+              # اتوافق عليها، والـrun اللي هيتاخد منها الشهادة.
+              CHOSEN=""
+              CHOSEN_FILE=""
+              AGREED=""
+              IDS=""
               LANDED="$(git rev-parse HEAD)"
               LANDING_BASE="$(git rev-parse HEAD^1)"
               # الـPR بيتحل من كوميت الهبوط نفسه، مش من عنوان الدمج: دمج squash
@@ -146,17 +152,56 @@ jobs:
                         REFUSAL="the run list could not be read for PR #$PR head $PR_HEAD: a fetch that did not happen is not a missing run"
                       elif [ "$CANDIDATES" -eq 0 ]; then
                         REFUSAL="no successful pull_request run of this workflow exists for PR #$PR on head $PR_HEAD, so there is no tested tree to compare against"
-                      elif [ "$CANDIDATES" -gt 1 ]; then
-                        REFUSAL="$CANDIDATES successful pull_request runs match PR #$PR on head $PR_HEAD: refusing to pick one"
-                      else
+                      elif [ "$CANDIDATES" -eq 1 ]; then
                         RUN_ID="$(printf '%s' "$RUNS_JSON" | jq -r "$ELIGIBLE | .[0].id")"
+                      else
+                        # أكتر من run أخضر على نفس الرأس: ما بنعدّهمش، بنقارن
+                        # اللي كل واحد فيهم قاسه. الهوية فيها الشجرة والأبوين،
+                        # والكوميت نفسه ممكن يختلف (merge ref اتبنى تاني لما
+                        # الفرع رجع للرأس) من غير ما يتغير اللي اتقاس. الهبوط
+                        # d9987c9e كان بالظبط كده: 60149e3b وc91368e0، شجرة
+                        # واحدة، وهي اللي نزلت.
+                        for candidate in $(printf '%s' "$RUNS_JSON" \
+                             | jq -r "$ELIGIBLE | sort_by(.created_at) | .[].id"); do
+                          IDS="${IDS:+$IDS }$candidate"
+                          if ! gh run download "$candidate" --repo "$GITHUB_REPOSITORY" \
+                               -n ci-identity-merge-tree -D "pr-identity-$candidate" >/dev/null 2>&1; then
+                            REFUSAL="run $candidate could not be downloaded, so the runs on this head cannot be shown to have measured the same tree: a failed fetch is not agreement"
+                            break
+                          fi
+                          file=""
+                          for candidate_file in "pr-identity-$candidate"/ci-identity-*.json; do
+                            if [ -f "$candidate_file" ]; then file="$candidate_file"; break; fi
+                          done
+                          if [ -z "$file" ]; then
+                            REFUSAL="run $candidate carried no ci-identity-*.json, so the runs on this head cannot be shown to have measured the same tree"
+                            break
+                          fi
+                          # الشجرة والأبوين هما اللي بيقولوا إيه اللي اتقاس.
+                          # الكوميت مش داخل المقارنة، لأنه هو اللي بيتغيّر من
+                          # غير ما يتغيّر المقاس.
+                          seen="$(python3 -c "import json,sys; r=json.load(open(sys.argv[1])); print(r['tree'], ','.join(r.get('parents') or []))" "$file")"
+                          if [ -z "$AGREED" ]; then
+                            AGREED="$seen"
+                            CHOSEN="$candidate"
+                            CHOSEN_FILE="$file"
+                          elif [ "$seen" != "$AGREED" ]; then
+                            REFUSAL="the successful pull_request runs on head $PR_HEAD measured different things ($IDS): $AGREED against $candidate: $seen - refusing to pick one"
+                            break
+                          fi
+                        done
+                        if [ -z "$REFUSAL" ] && [ -n "$CHOSEN" ]; then
+                          RUN_ID="$CHOSEN"
+                          IDENTITY="$CHOSEN_FILE"
+                          echo "more than one successful pull_request run measured head $PR_HEAD ($IDS), and every one of them measured the same tree and parents ($AGREED): using run $RUN_ID"
+                        fi
                       fi
                     fi
                   fi
                 fi
               fi
               echo "landing $LANDED on base $LANDING_BASE, PR ${PR:-none} head ${PR_HEAD:-none}"
-              if [ -z "$REFUSAL" ] && [ -n "$RUN_ID" ]; then
+              if [ -z "$REFUSAL" ] && [ -n "$RUN_ID" ] && [ -z "$IDENTITY" ]; then
                 if gh run download "$RUN_ID" --repo "$GITHUB_REPOSITORY" \
                      -n ci-identity-merge-tree -D pr-identity; then
                   IDENTITY="$(ls pr-identity/ci-identity-*.json 2>/dev/null || true)"
