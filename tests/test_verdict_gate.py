@@ -755,10 +755,6 @@ class ARecordHasToSayWhoSaysIt(unittest.TestCase):
         self.assertIn("written by his assistant", " ".join(result["problems"]))
 
 
-if __name__ == "__main__":
-    unittest.main()
-
-
     def test_the_author_comes_from_the_pull_request(self):
         """The author line is what this rule turns on, so it is measured here.
 
@@ -790,7 +786,6 @@ if __name__ == "__main__":
                          "passed: the comment set never reached the rule")
         self.assertIn("cites no comment on this pull request",
                       result["layers"]["code"]["reason"])
-
 
 class TheExitCodeIsNotTheDecision(unittest.TestCase):
     """الحكم المحجوب بيطلع exit 0، لأن الـcheck هو اللي بيحمل الأحمر.
@@ -908,3 +903,7 @@ class TheGateReadsTheWholeHead(unittest.TestCase):
         self.assertEqual(failed, [], "a superseded failure decided the head")
         self.assertIn("Timings table matches the run", newest)
         self.assertEqual(pending, [])
+
+
+if __name__ == "__main__":
+    unittest.main()
