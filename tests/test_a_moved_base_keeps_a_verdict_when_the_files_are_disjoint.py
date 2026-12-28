@@ -150,3 +150,23 @@ def test_a_base_that_is_not_an_ancestor_of_the_tip_is_refused_even_when_disjoint
     assert "not an ancestor" in why, why
     assert not any(args[:1] == ("diff",) for args in calls), (
         "the diff was read for a base that is not behind the tip")
+
+
+def test_an_overlap_that_is_only_bookkeeping_is_not_a_collision():
+    """test_timings.json بيتحرك مع كل دمج: تقاطع فيه لوحده مش تصادم."""
+    mover = _mover([{"filename": "tools/test_timings.json"}],
+                   "tools/test_timings.json\n")
+    separate, why = mover(OLD_BASE, TIP)
+    assert separate is True, why
+    assert "tools/test_timings.json" in why, why
+    assert "stepped over on purpose" in why, why
+
+
+def test_one_real_file_in_the_overlap_keeps_the_old_refusal():
+    """وملف كود واحد في التقاطع بيرجّع الرفض، حتى لو معاه ملف bookkeeping."""
+    mover = _mover([{"filename": "tools/test_timings.json"},
+                    {"filename": "engine.py"}],
+                   "tools/test_timings.json\nengine.py\n")
+    separate, why = mover(OLD_BASE, TIP)
+    assert separate is False, why
+    assert "engine.py" in why, why
