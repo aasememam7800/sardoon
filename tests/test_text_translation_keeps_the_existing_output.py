@@ -48,6 +48,32 @@ class TextTranslationKeepsTheExistingOutputTest(unittest.TestCase):
         self.assertEqual(1, len(others), others)
         self.assertIn("ترجمة one", _read(os.path.join(self.folder, others[0])))
 
+    def test_the_third_translation_goes_to_the_third_name(self):
+        # اللوب هو اللي بيدوّر على أول اسم فاضي: تثبيته على .2 بيكتب فوق ناتج
+        # تشغيل سابق، والملف اللي على القرص هو اللي بيتقاس هنا.
+        source = _write(self.folder, "notes.txt", "one\n")
+        first = _write(self.folder, "notes.ar.txt", "الترجمة الأولى\n")
+        second = _write(self.folder, "notes.ar.2.txt", "الترجمة التانية\n")
+        text_translate.translate_text_file(source, "en", "ar", lambda texts: ["واحد"])
+        self.assertEqual("الترجمة الأولى\n", _read(first))
+        self.assertEqual("الترجمة التانية\n", _read(second))
+        third = os.path.join(self.folder, "notes.ar.3.txt")
+        self.assertTrue(os.path.isfile(third), sorted(os.listdir(self.folder)))
+        self.assertIn("واحد", _read(third))
+
+    def test_a_copy_that_differs_only_in_case_is_put_back_as_the_source(self):
+        # نسخة بحرف كبير: نفس الكلام، فالبوابة بتحجبها، والناتج لازم ياخد نص
+        # المصدر الأصلي. الحالة دي هي اللي بتفرّق "بيفضل بنصه الأصلي" عن
+        # "بيفضل زي ما المحرك رجّعه".
+        source_text = "this whole sentence came back exactly as it was written"
+        returned = "This whole sentence came back exactly as it was written"
+        source = _write(self.folder, "case.txt", source_text + "\n")
+        target, _count, report = text_translate.translate_text_file(
+            source, "en", "ar", lambda texts: [returned])
+        self.assertEqual(1, report["summary"]["copy_blocked"])
+        self.assertIn(source_text, _read(target),
+                      "a blocked line kept the engine's text instead of the source")
+
     def test_a_line_that_comes_back_as_the_source_is_blocked_and_kept(self):
         # سطر طويل بما يكفي لبوابة النسخ: السطور القصيرة (اسم، رقم، رد) بتتراجع
         # مش بتتحجب، فالاختبار بيمسك الحالة اللي البوابة بتحجبها فعلًا.

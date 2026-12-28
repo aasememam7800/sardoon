@@ -207,6 +207,7 @@
     "tests/test_the_standard_buttons_speak_the_interface.py",
     "tests/test_the_sync_runs_before_the_burn.py",
     "tests/test_the_template_is_a_filename.py",
+    "tests/test_the_tools_page_text_path.py",
     "tests/test_the_transcript_text_has_one_writer.py",
     "tests/test_the_translated_file_carries_its_coverage.py",
     "tests/test_the_type_scale.py",

@@ -34,10 +34,28 @@ class TextTranslationResultMessageTest(unittest.TestCase):
         self.assertNotIn("original text", message)
 
     def test_blocked_lines_are_named_in_the_message(self):
-        message = text_result_message("/tmp/notes.ar.txt", 3,
-                                      {"summary": {"viewer_blocked": 2}})
+        report = {"lines": [{"index": 0, "viewer_blocked": True, "copy_blocked": True},
+                            {"index": 1, "viewer_blocked": True, "deletion_blocked": True}],
+                  "summary": {"viewer_blocked": 2, "copy_blocked": 1,
+                              "deletion_blocked": 1}}
+        message = text_result_message("/tmp/notes.ar.txt", 3, report)
         self.assertIn("2", message)
         self.assertIn("original text", message)
+        # الأرقام من blocked_reason_counts: منسوخ 1، محذوف 1، وسبب تاني 0
+        self.assertIn("copied from the source: 1", message)
+        self.assertIn("more than half deleted: 1", message)
+        self.assertIn("another reason: 0", message)
+
+    def test_a_block_that_is_not_a_copy_is_not_called_one(self):
+        # سطر فاضي أو بنص مش بنفس الكتابة بيتحجب برضه، والرسالة ما تقولش عليه
+        # "منسوخ" - الكلمة الغلط بتبعت المستخدم يدوّر في المكان الغلط.
+        report = {"lines": [{"index": 0, "viewer_blocked": True, "copy_blocked": False,
+                             "deletion_blocked": False}],
+                  "summary": {"viewer_blocked": 1, "copy_blocked": 0,
+                              "deletion_blocked": 0}}
+        message = text_result_message("/tmp/notes.ar.txt", 2, report)
+        self.assertIn("copied from the source: 0", message)
+        self.assertIn("another reason: 1", message)
 
     def test_no_report_still_gives_the_count_and_the_file(self):
         message = text_result_message("/tmp/notes.ar.txt", 1, None)
