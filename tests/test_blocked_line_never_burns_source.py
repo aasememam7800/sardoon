@@ -19,6 +19,7 @@
 وكل السطور محجوبة معناها الترجمة فشلت، مش ترجمة فيها فراغات: مفيش حرق، والملف
 بيفضل للتصليح، والسبب بيتقال.
 """
+import json
 import os
 import shutil
 import sys
@@ -33,6 +34,7 @@ sys.path.insert(0, os.path.join(ROOT, "tests"))
 
 import editor_document  # noqa: E402
 import engine  # noqa: E402
+import filestate  # noqa: E402
 
 from test_qt import HAVE_QT  # noqa: E402
 
@@ -223,6 +225,80 @@ class ABlockedLineNeverReachesTheBurn(BlockedLineBase):
             self.assertIsInstance(number, int)
             self.assertTrue(1 <= number <= len(rows),
                             "the run record names a line the file does not have: %r" % (number,))
+
+    def _stop_with(self, damage):
+        """يشغّل المسار التلقائي على ملف فيه سطر محجوب بعد ما يخرّب المستند."""
+        target, _count, _blocked = self.translate()
+        damage(target)
+        burns = []
+        with patch.object(engine, "translate_file", return_value=(target, 0, 1)), \
+             patch.object(engine, "has_video_stream", return_value=True), \
+             patch.object(engine, "detected_language", return_value=SRC), \
+             patch.object(engine, "burn",
+                          side_effect=lambda *a, **k: burns.append(a) or "out.mp4"):
+            out = engine.auto_after("video.mp4", self.srt,
+                                    {"auto_flow": True, "auto_translate_to": DST,
+                                     "language": SRC, "auto_burn": True},
+                                    lambda *a: None)
+        return out, burns
+
+    def test_a_record_that_cannot_be_applied_leaves_the_file_not_done(self):
+        """الملف اللي وقف ما يبقاش «تم»: الحالة تقول وقف، والسبب يبان في سطر."""
+        def corrupt(target):
+            with open(engine._edoc.sidecar_path(target), "w",
+                      encoding="utf-8") as handle:
+                handle.write("{not json")
+        out, burns = self._stop_with(corrupt)
+        self.assertEqual([], burns, "the automatic run burned a file it could not apply")
+        self.assertEqual(filestate.RECORD_UNAPPLIED, out["state"],
+                         "a stopped file reports a finished state: %r" % (out.get("state"),))
+        self.assertTrue((out.get("errors") or []),
+                        "the stop carries no reason: %r" % (out,))
+
+    def test_every_reason_the_record_can_be_unusable_for_stops_the_file(self):
+        """الأربعة اللي بيرجّعهم _document_blocked، مش واحد بس."""
+        def unreadable(target):
+            with open(engine._edoc.sidecar_path(target), "w",
+                      encoding="utf-8") as handle:
+                handle.write("{not json")
+
+        def wrong_count(target):
+            path = engine._edoc.sidecar_path(target)
+            data = json.load(open(path, encoding="utf-8"))
+            data["cues"][0]["b"] = True
+            data["cues"] = data["cues"][:-1]
+            json.dump(data, open(path, "w", encoding="utf-8"))
+
+        def stale(target):
+            path = engine._edoc.sidecar_path(target)
+            data = json.load(open(path, encoding="utf-8"))
+            data["cues"][0]["b"] = True
+            for key in list(data["cues"][0]):
+                if key != "b":
+                    data["cues"][0][key] = "0000"
+            json.dump(data, open(path, "w", encoding="utf-8"))
+
+        for name, damage in (("unreadable", unreadable),
+                             ("different count", wrong_count),
+                             ("a digest that no longer matches", stale)):
+            with self.subTest(reason=name):
+                out, burns = self._stop_with(damage)
+                self.assertEqual([], burns, name)
+                self.assertEqual(filestate.RECORD_UNAPPLIED, out["state"], name)
+
+    def test_the_older_path_where_the_burn_did_run_still_ends_done(self):
+        """الملف اللي اتحرق وفيه سطور فاضية خلص فعلاً: ما يبقاش «وقف»."""
+        target, _count, _blocked = self.translate()
+        with patch.object(engine, "translate_file", return_value=(target, 0, 1)), \
+             patch.object(engine, "has_video_stream", return_value=True), \
+             patch.object(engine, "detected_language", return_value=SRC), \
+             patch.object(engine, "burn", return_value="out.mp4"):
+            out = engine.auto_after("video.mp4", self.srt,
+                                    {"auto_flow": True, "auto_translate_to": DST,
+                                     "language": SRC, "auto_burn": True},
+                                    lambda *a: None)
+        self.assertEqual(filestate.DONE, out["state"],
+                         "the blanked-lines path stopped reporting done: %r" % (out.get("state"),))
 
     def _all_blocked_file(self):
         """ملف كله محجوب: بيتكتب مباشرة، لأن المحرك بيرفض ترجمة كلها فاضية."""

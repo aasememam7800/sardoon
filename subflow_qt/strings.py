@@ -273,6 +273,8 @@ _TABLE = {
     "translation_skipped": ("الترجمة ما اشتغلتش: الفيديو فيه النص الأصلي.",
                             "The translation did not run: the video carries the original text."),
     "state_without_burn": ("تم من غير حرق", "Done without burn"),
+    "state_record_unapplied": ("وقف: المستند اللي جنب الملف ما اتطبقش",
+                               "Stopped: the record beside the file could not be applied"),
     "state_without_translation_and_burn": ("تم من غير ترجمة ولا حرق",
                                            "Done without translation or burn"),
     "state_without_extras": ("تم، والمخرج الإضافي ناقص",

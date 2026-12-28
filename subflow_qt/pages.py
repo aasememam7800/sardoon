@@ -772,7 +772,8 @@ class TranscribePage(QtWidgets.QWidget):
                    filestate.DONE_CHECK_TAIL: "state_check_tail",
                    filestate.DONE_WITHOUT_EXTRAS: "state_without_extras",
                    filestate.NO_SPEECH: "state_no_speech",
-                   filestate.FAILED: "state_failed"}.get(state, "state_done"))
+                   filestate.FAILED: "state_failed",
+                   filestate.RECORD_UNAPPLIED: "state_record_unapplied"}.get(state, "state_done"))
 
     def _extra_lines(self):
         """سطور النتيجة: اللي الوضع التلقائي عمله والملفات الزيادة اللي المحرك طلّعها."""

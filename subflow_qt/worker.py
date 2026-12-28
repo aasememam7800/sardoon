@@ -342,7 +342,8 @@ class TranscribeWorker(QtCore.QObject):
                     # النجاح بيتعدّ هنا، مش قبل السلسلة: ملف وقفت سلسلته ما
                     # وصّلش لآخرها، وحسابه نجاح في مكان وفشل في مكان تاني
                     # بيسيب الدفعة تقول حاجتين متضادتين عن ملف واحد.
-                    successes += 1
+                    if info.get("state") != filestate.RECORD_UNAPPLIED:
+                        successes += 1
                     self.file_done.emit(video, srt, txt, int(rows), info)
         except BaseException:
             # BaseException مش Exception: SystemExit أو أي حاجة تانية كانت بتطلع

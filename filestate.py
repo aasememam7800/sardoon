@@ -13,6 +13,9 @@
 """
 
 DONE = "done"
+# الملف وقف لأن المستند اللي جنبه ما قدرش يتطبّق: مش «تم»، ومش «من غير حرق» كمان -
+# الحرق ما اتحاولش أصلًا لأن اللي محجوب مجهول.
+RECORD_UNAPPLIED = "record_unapplied"
 DONE_WITHOUT_TRANSLATION = "done_without_translation"
 DONE_WITHOUT_BURN = "done_without_burn"
 DONE_WITHOUT_TRANSLATION_AND_BURN = "done_without_translation_and_burn"
@@ -34,6 +37,8 @@ NOTE_TRANSLATE = "translate"
 NOTE_TRANSLATE_FAILED = "translate_failed"
 NOTE_MODEL = "model"
 NOTE_BURN = "burn"
+# الحجب اللي جنب الملف موجود ومش قابل للتطبيق: الملف وقف، ما خلصش.
+NOTE_RECORD_UNAPPLIED = "record_unapplied"
 # المخرج الإضافي اتفشل: الملف الأساسي موجود، والملف اللي جانبه مش موجود.
 NOTE_CLEAN = "clean_video"
 NOTE_AUDIO_COPY = "audio_copy"
@@ -64,6 +69,9 @@ def state_for(notes=(), failed=False, check_tail=False):
         # فالحالة تقول «راجع آخر الملف» حتى لو الترجمة أو الحرق عدّوا.
         return DONE_CHECK_TAIL
     notes = set(notes or ())
+    if NOTE_RECORD_UNAPPLIED in notes:
+        # أوسع من أي نقص تاني: الملف وقف، ومحتوياته ما اتحرقتش ولا اتصدّرت.
+        return RECORD_UNAPPLIED
     no_translation = (NOTE_TRANSLATE in notes or NOTE_MODEL in notes
                       or NOTE_TRANSLATE_FAILED in notes)
     no_burn = NOTE_BURN in notes

@@ -1254,6 +1254,10 @@ AUTO_NOTE_TRANSLATE = _filestate.NOTE_TRANSLATE
 AUTO_NOTE_NO_VIDEO = "no_video"
 AUTO_NOTE_BURN = _filestate.NOTE_BURN
 AUTO_NOTE_BLOCKED = "blocked_cues"
+# الحجب موجود ومش قابل للتطبيق: ده مش «سطور محجوبة اتحرقت فاضية»، ده ملف وقف.
+# ليه رمز لوحده: الحالة اللي بيوصلها لازم تقول كده، والمسار التاني اللي حصل فيه
+# حرق فعلاً بيفضل بحالته «تم».
+AUTO_NOTE_RECORD_UNAPPLIED = "record_unapplied"
 AUTO_NOTE_ALREADY = _filestate.NOTE_ALREADY
 # المزامنة اتطلبت وما حصلتش: السبب بيتكتب في notes وفي out["sync_reason"]،
 # عشان صف المرحلة يقول ليه بدل ما يسكت.
@@ -1719,7 +1723,12 @@ def auto_after(video, srt, settings, on_status, job=None, progress=None,
         _rows = _subtitles.read_subs(srt)
     except Exception:
         _rows = []
-    blocked, _why = _document_blocked(srt, _rows)
+    blocked, why = _document_blocked(srt, _rows)
+    if why:
+        # الحجب موجود ومش قابل للتطبيق: ما نعرفش أنهي سطور محجوبة، فما نحرقش.
+        # الحراق بيرفض بعد كده بنفسه، لكن المسار ده هو اللي محدش بيبص عليه.
+        note(AUTO_NOTE_RECORD_UNAPPLIED, step=AUTO_NOTE_TRANSLATE, error=why)
+        return finish()
     if blocked:
         out["blocked_cues"] = [place + 1 for place in blocked]
         if len(blocked) >= len(_rows):
