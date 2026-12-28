@@ -99,7 +99,13 @@ class _FakeApi(object):
 
 def _mover(files, diff_text, code=0):
     mover = verdict_gate.FilesThatMoved(_FakeApi(files), 7, root="/tmp")
-    mover._git = lambda *args: (code, diff_text, "")
+
+    def git(*args):
+        if args and args[0] == "ls-tree":
+            return 0, "100644 blob abcdef\t%s" % args[-1], ""
+        return code, diff_text, ""
+
+    mover._git = git
     return mover
 
 
@@ -150,3 +156,86 @@ def test_a_base_that_is_not_an_ancestor_of_the_tip_is_refused_even_when_disjoint
     assert "not an ancestor" in why, why
     assert not any(args[:1] == ("diff",) for args in calls), (
         "the diff was read for a base that is not behind the tip")
+
+
+def test_every_bookkeeping_member_has_a_case_of_its_own():
+    """عضو في المجموعة من غير تست = عضو يتضاف من غير ما حد ياخد باله."""
+    import io as _io
+    source = _io.open(os.path.join(HERE, "tests",
+                                   "test_a_moved_base_keeps_a_verdict_when_the_files_are_disjoint.py"),
+                      encoding="utf-8").read()
+    for member in verdict_gate.BOOKKEEPING:
+        assert member in source, ("%s is exempted from the collision rule and no case "
+                                 "in this module names it" % member)
+    assert "tools/test_removals.json" not in verdict_gate.BOOKKEEPING, (
+        "test_removals.json is exempted and nothing reads it after a merge")
+
+
+def test_the_bookkeeping_member_is_opened_when_the_check_runs():
+    """الحالة بتشغّل الفحص وبتشوف الملف اللي اتفتح، مش بتقرا مصدره.
+
+    أي نص في المصدر - تعليق، ثابت، أو join ميت - كان بيعدّي الحالة القديمة.
+    اللي بيعدّي هنا هو إن الفحص بيفتح الملف فعلًا لما بيشتغل.
+    """
+    import builtins
+    import check_timings
+
+    opened = []
+    real_open = builtins.open
+
+    def recorder(path, *args, **kwargs):
+        opened.append(str(path))
+        return real_open(path, *args, **kwargs)
+
+    builtins.open = recorder
+    try:
+        self_code = check_timings.main(["--print-ceiling"])
+    finally:
+        builtins.open = real_open
+    assert self_code == 0, "the check did not run: exit %r" % (self_code,)
+    for member in verdict_gate.BOOKKEEPING:
+        name = os.path.basename(member)
+        assert any(path.endswith(name) for path in opened), (
+            "%s is exempted from the collision rule and running the check never "
+            "opened it; what it opened was %r" % (member, opened))
+
+
+def test_a_bookkeeping_path_that_is_a_symlink_is_not_exempt():
+    mover = _mover([{"filename": "tools/test_timings.json"}],
+                   "tools/test_timings.json\n")
+    mover._git = lambda *args: ((0, "120000 blob abc\ttools/test_timings.json", "")
+                                if args and args[0] == "ls-tree"
+                                else (0, "tools/test_timings.json\n", ""))
+    separate, why = mover(OLD_BASE, TIP)
+    assert separate is False, why
+    assert "not a regular file" in why, why
+
+
+def test_a_rename_onto_a_bookkeeping_path_is_not_exempt():
+    mover = _mover([{"filename": "tools/test_timings.json",
+                     "status": "renamed",
+                     "previous_filename": "engine.py"}],
+                   "tools/test_timings.json\n")
+    separate, why = mover(OLD_BASE, TIP)
+    assert separate is False, why
+    assert "rename" in why, why
+
+
+def test_an_overlap_that_is_only_bookkeeping_is_not_a_collision():
+    """test_timings.json بيتحرك مع كل دمج: تقاطع فيه لوحده مش تصادم."""
+    mover = _mover([{"filename": "tools/test_timings.json"}],
+                   "tools/test_timings.json\n")
+    separate, why = mover(OLD_BASE, TIP)
+    assert separate is True, why
+    assert "tools/test_timings.json" in why, why
+    assert "stepped over on purpose" in why, why
+
+
+def test_one_real_file_in_the_overlap_keeps_the_old_refusal():
+    """وملف كود واحد في التقاطع بيرجّع الرفض، حتى لو معاه ملف bookkeeping."""
+    mover = _mover([{"filename": "tools/test_timings.json"},
+                    {"filename": "engine.py"}],
+                   "tools/test_timings.json\nengine.py\n")
+    separate, why = mover(OLD_BASE, TIP)
+    assert separate is False, why
+    assert "engine.py" in why, why
