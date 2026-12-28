@@ -853,6 +853,11 @@ def main(argv=None):
                         help="the ci-identity JSON written by the PR's own run: the "
                              "tree the checks actually ran on. Pass every candidate; "
                              "two records that disagree are a conflict, not a choice")
+    parser.add_argument("--candidates-count", default=None,
+                        help="how many candidate runs the step counted: the number "
+                             "of identities passed must equal it, because a subset "
+                             "is not the set and an agreement between one run and "
+                             "itself is not a comparison")
     parser.add_argument("--choose-identity", nargs="+", default=[],
                         help="the canonical JSON of every candidate identity: "
                              "prints the one they agree on, or exits non-zero "
@@ -903,6 +908,18 @@ def main(argv=None):
         return 0
     if args.choose_identity:
         import json as _json
+        raw_count = args.candidates_count
+        if raw_count is None:
+            raise SystemExit("--choose-identity needs --candidates-count: without "
+                             "the number the step counted, a subset of the "
+                             "candidates cannot be told from all of them, and the "
+                             "agreement check would be skipped silently")
+        try:
+            expected = int(raw_count)
+        except (TypeError, ValueError):
+            raise SystemExit("--candidates-count is not a number: %r" % (raw_count,))
+        if expected < 0:
+            raise SystemExit("--candidates-count is negative: %d" % expected)
         records = []
         for value in args.choose_identity:
             try:
@@ -913,6 +930,11 @@ def main(argv=None):
             if problem:
                 raise SystemExit("a candidate identity %s" % problem)
             records.append(record)
+        if len(records) != expected:
+            raise SystemExit(
+                "the step passed %d of %d candidate identities: a subset is not "
+                "the set, and the agreement check across candidates would be "
+                "skipped without saying so" % (len(records), expected))
         chosen, reason = choose_measured_identity(records)
         if reason:
             raise SystemExit(reason)

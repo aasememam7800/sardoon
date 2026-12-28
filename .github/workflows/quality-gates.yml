@@ -214,7 +214,7 @@ jobs:
                             SUMMARIES+=("$summary")
                           done
                             if [ -z "$REFUSAL" ] && [ "${#SUMMARIES[@]}" -gt 0 ]; then
-                              if chosen="$(python3 tools/merge_tree_gate.py --choose-identity "${SUMMARIES[@]}" 2>&1)"; then
+                              if chosen="$(python3 tools/merge_tree_gate.py --candidates-count "$CANDIDATES" --choose-identity "${SUMMARIES[@]}" 2>&1)"; then
                                 IDENTITY_VALUES="$chosen"
                                 RUN_ID="$CHOSEN"
                                 echo "${#SUMMARIES[@]} successful pull_request run(s) measured head $PR_HEAD ($IDS); every one of them measured the same tree and parents: using run $RUN_ID"

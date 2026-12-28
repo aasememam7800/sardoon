@@ -38,6 +38,7 @@ def choose(*records):
     args = [sys.executable, TOOL, "--choose-identity"]
     args += [json.dumps(record, sort_keys=True, separators=(",", ":"))
              for record in records]
+    args += ["--candidates-count", str(len(records))]
     done = subprocess.run(args, capture_output=True, text=True)
     return done.returncode, done.stdout.strip(), done.stderr.strip()
 
@@ -90,14 +91,16 @@ class TheChosenIdentityIsTheOneTheyAgreeOn(unittest.TestCase):
         self.assertIn("forty-character", err)
 
     def test_a_candidate_that_is_not_json_is_refused(self):
-        args = [sys.executable, TOOL, "--choose-identity", "not json"]
+        args = [sys.executable, TOOL, "--choose-identity", "not json",
+                "--candidates-count", "1"]
         done = subprocess.run(args, capture_output=True, text=True)
         self.assertNotEqual(0, done.returncode, "a candidate that is not JSON was accepted")
         self.assertIn("not JSON", done.stderr)
 
     def test_no_candidates_is_refused(self):
         """مفيش مرشحين: الباب بيرفض ما يستقبلش نداء من غير قيم، ما بيدّعيش اتفاق."""
-        done = subprocess.run([sys.executable, TOOL, "--choose-identity"],
+        done = subprocess.run([sys.executable, TOOL, "--choose-identity",
+                               "--candidates-count", "0"],
                               capture_output=True, text=True)
         self.assertNotEqual(0, done.returncode, "an empty candidate list was accepted")
         self.assertEqual("", done.stdout.strip(), "the tool printed a choice with no candidates")
