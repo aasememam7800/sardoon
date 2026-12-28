@@ -950,6 +950,19 @@ def evaluate(candidates, ctx):
             valid.append(cand)
         # الترتيب في مكان واحد: `_moment` تحت. النسخة المكرّرة هنا كانت
         # بتخلي تغيير واحدة يسيب التانية بتقول حاجة تانية.
+        # The reviewer-side record decides the layer whenever one is present.
+        # Newest-wins stays, but only between records of the same role: on
+        # 28 December an author-side record of ours, posted 107 seconds after
+        # the external reviewer's, displaced it as the deciding record and the
+        # readiness that cited theirs was refused for citing a record that no
+        # longer decided the head. The rule that reads right is the one that
+        # matches the question: independence is answered by the reviewer's
+        # record, so a record that is not the review cannot outrank it on time.
+        reviewers = [cand for cand in valid
+                     if str((cand.get("record") or {}).get("role") or "").lower()
+                     == "reviewer"]
+        if reviewers:
+            valid = reviewers
         valid.sort(key=_moment)
         tied_ids = set()
         if valid:
