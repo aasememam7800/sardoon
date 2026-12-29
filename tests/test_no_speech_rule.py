@@ -87,39 +87,37 @@ class NeedsOriginalVoiceCheckTests(unittest.TestCase):
         self.assertFalse(qc.is_likely_non_speech(ambiguous))
 
 
-class SeparationIsNotCorroboratedTests(unittest.TestCase):
-    """The original track cannot corroborate what separation recovered.
+class TheCorroborationTrackTests(unittest.TestCase):
+    """Which track is asked about an ambiguous cue.
 
     Measured on run 52476227115: the rescue produced one cue at 1.62-2.82 s and
-    the no-speech guard dropped it with "ambiguous processed cue without
-    original-track voice activity". The signal that asked for the check was
-    no_speech_prob=0.5258, avg_logprob=-0.4240 - the same numbers the separation
-    was there to overcome.
+    the guard dropped it with "ambiguous processed cue without original-track
+    voice activity" - the mix cannot hear the line the separation recovered.
+    And measured on run 52480162916: skipping the check entirely let the credits
+    fixture write a file, so the check still has to run - on the track the
+    transcript came from.
     """
 
-    AMBIGUOUS = {"no_speech_prob": 0.5258327722549438, "avg_logprob": -0.4240367889404297}
+    def test_a_separated_transcript_is_asked_about_its_own_track(self):
+        self.assertEqual(
+            "/work/sep/htdemucs/audio/vocals.wav",
+            qc.corroboration_track("/work/sep/htdemucs/audio/vocals.wav",
+                                   "/work/audio.wav", True))
 
-    def test_a_cue_on_a_separated_track_is_not_sent_to_the_original(self):
-        self.assertTrue(qc.needs_original_voice_check(self.AMBIGUOUS))
-        self.assertFalse(qc.needs_original_voice_corroboration(
-            "/work/sep/htdemucs/audio/vocals.wav", "/work/audio.wav", True,
-            self.AMBIGUOUS))
+    def test_a_separated_then_denoised_transcript_asks_the_denoised_track(self):
+        self.assertEqual(
+            "/work/speech_clean.wav",
+            qc.corroboration_track("/work/speech_clean.wav", "/work/audio.wav", True))
 
-    def test_a_denoised_track_still_asks_the_original(self):
-        self.assertTrue(qc.needs_original_voice_corroboration(
-            "/work/denoised.wav", "/work/audio.wav", False, self.AMBIGUOUS))
-        # والنسخة المفصولة بعد إزالة الدوشة عليها: العلم بيفضل True
-        self.assertFalse(qc.needs_original_voice_corroboration(
-            "/work/speech_clean.wav", "/work/audio.wav", True, self.AMBIGUOUS))
+    def test_a_denoised_transcript_still_asks_the_original(self):
+        self.assertEqual(
+            "/work/audio.wav",
+            qc.corroboration_track("/work/speech_clean.wav", "/work/audio.wav", False))
 
-    def test_the_original_is_not_asked_about_itself(self):
-        self.assertFalse(qc.needs_original_voice_corroboration(
-            "/work/audio.wav", "/work/audio.wav", False, self.AMBIGUOUS))
-
-    def test_a_clear_cue_is_not_sent_anywhere(self):
-        self.assertFalse(qc.needs_original_voice_corroboration(
-            "/work/denoised.wav", "/work/audio.wav", False,
-            {"no_speech_prob": 0.10}))
+    def test_the_original_is_asked_about_itself(self):
+        self.assertEqual(
+            "/work/audio.wav",
+            qc.corroboration_track("/work/audio.wav", "/work/audio.wav", False))
 
 
 if __name__ == "__main__":

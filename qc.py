@@ -433,25 +433,21 @@ def needs_original_voice_check(signal):
                  (no_speech >= 0.35 and logprob is not None and logprob <= -0.80)))
 
 
-def needs_original_voice_corroboration(asr_track, wav, separated, signal):
-    """هل يُسأل الصوت الأصلي يشهد على سطر مشكوك فيه؟
+def corroboration_track(asr_track, wav, separated):
+    """الصوت اللي بنسأله عن الكلام: الأصل، إلا لو التفريغ جه من نسخة مفصولة.
 
-    الفحص بيسأل الأصل عن كلام في نفس النافذة. لما الصوت اللي اتفّرغ هو نسخة
-    **مفصولة** (demucs)، السؤال نفسه غلط مش صارم: الفصل موجود أصلًا لأن الأصل
-    مش سامع الكلام المغطّى بالموسيقى، فسؤال الأصل بيرفض بالظبط السطر اللي
-    الفصل لقطه. مقيس على run 52476227115: السطر 1.62-2.82 s اتفّرغ، وبعده
-    اترمي بـ"ambiguous processed cue without original-track voice activity"،
-    والإشارة نفسها (no_speech_prob=0.5258, avg_logprob=-0.4240) هي اللي خلّت
-    الفحص يتسأل أصلًا.
+    الفحص بيسأل مسار تاني عن كلام في نافذة السطر المشكوك فيه. لما التفريغ جه
+    من نسخة **مفصولة**، الأصل هو المسار الغلط: الفصل موجود أصلًا عشان يلقط
+    كلام الأصول مش سامعاه (مغطّى بموسيقى)، فسؤال الأصل بيرفض بالظبط السطر
+    اللي الفصل رجّعه - مقيس على run 52476227115: السطر 1.62-2.82 s اتفّرغ
+    واترمى بـ"ambiguous processed cue without original-track voice activity".
 
-    على مسار معالجة تاني (denoise) السؤال لسه معناه: النسخة المنضّفة بتحافظ
-    على الأصل، فالأصل يقدر يشهد. وعلى الصوت الأصلي نفسه مفيش سؤال. والعلم
-    `separated` مطلوب مش `speech_from`: إزالة الدوشة بعد الفصل بتكتب
-    speech_from = "denoise" والمسار يفضل مفصولًا.
+    فبنسأل نفس المسار اللي التفريغ سمعه. Silero موديل تاني، فالفحص لسه مستقل
+    عن Whisper، وده اللي بيفرّق بين سطر رجّعه الفصل (الصوت المفصول فيه كلام)
+    وسطر في ملف مفيهوش كلام (مفيش كلام في الاتنين). القياس اللي حكم: نسخة
+    بتتخطّى الفحص خالص سابت ملف الـcredits يكتب ملف واحد بدل صفر.
     """
-    if asr_track == wav or separated:
-        return False
-    return needs_original_voice_check(signal)
+    return asr_track if separated else wav
 
 
 def needs_review(signal, thresholds=None):

@@ -3001,8 +3001,7 @@ def _process_one(video, settings, job, on_status, on_progress, on_cue, work, bat
     def missing_original_voice(segment, signal):
         """Ask the original track to corroborate ambiguous processed cues."""
         nonlocal raw_voice
-        if not qc.needs_original_voice_corroboration(asr_track, wav, separated,
-                                                     signal):
+        if asr_track == wav or not qc.needs_original_voice_check(signal):
             return False
         if raw_voice is None:
             # Reuse faster-whisper's Silero VAD, once and only if needed.
@@ -3010,7 +3009,8 @@ def _process_one(video, settings, job, on_status, on_progress, on_cue, work, bat
             from faster_whisper.audio import decode_audio
             from faster_whisper.vad import get_speech_timestamps
             try:
-                intervals = get_speech_timestamps(decode_audio(wav))
+                intervals = get_speech_timestamps(decode_audio(
+                    qc.corroboration_track(asr_track, wav, separated)))
                 raw_voice = ([r["start"] / 16000 for r in intervals],
                              [r["end"] / 16000 for r in intervals])
             except Exception:
