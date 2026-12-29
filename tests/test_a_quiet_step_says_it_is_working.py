@@ -92,6 +92,35 @@ class AQuietStepSaysItIsWorking(unittest.TestCase):
                       "the message names only part of what was kept: %r" % message)
         self.assertEqual(caught.exception.kept, ["audio.wav", "cache.json"])
 
+    def test_a_half_second_wait_is_not_reported_as_no_wait(self):
+        """الموعد نص ثانية، والجملة كانت بتقول «0 ثانية» - جملة مالهاش معنى.
+
+        `stopped_note` كانت بتطبع `int(seconds)`، فأي انتظار أقل من ثانية كان
+        بيطلع صفر، والشخص بيقرا إن الأمر ماسكتش خالص.
+        """
+        with self.assertRaises(video_clean.StoppedWhileQuiet) as caught:
+            video_clean.run_cmd(self._child(IDLE_CHILD), self.job, cwd=self.home,
+                                idle_timeout=0.5)
+        message = str(caught.exception)
+        self.assertIn("0.5 seconds", message,
+                      "a half-second wait is not reported in tenths: %r" % message)
+        self.assertNotIn("0 seconds", message,
+                         "the sentence says the command was never quiet: %r" % message)
+
+    def test_a_whole_second_wait_keeps_a_whole_number(self):
+        """والثانية الكاملة بتفضل صحيحة: الإصلاح مش «كل حاجة بالعُشر»."""
+        text = video_clean.render(video_clean.stopped_note(3, "ffmpeg", []))
+        self.assertIn("3 seconds", text, "a whole-second wait lost its number: %r" % text)
+        self.assertNotIn("3.0 seconds", text,
+                         "a whole-second wait is printed as a fraction: %r" % text)
+
+    def test_the_wait_reads_in_the_person_s_language(self):
+        """نفس الرقم في الجملة العربية، من غير ما يتحول لصفر."""
+        i18n.set_language("ar")
+        text = video_clean.render(video_clean.stopped_note(0.5, "ffmpeg", []))
+        self.assertIn("0.5", text, "the Arabic sentence lost the tenths: %r" % text)
+        self.assertIn("ثانية", text, "the Arabic sentence is not Arabic: %r" % text)
+
     def test_a_stopped_step_with_nothing_written_says_so(self):
         with self.assertRaises(video_clean.StoppedWhileQuiet) as caught:
             video_clean.run_cmd(self._child(IDLE_CHILD), self.job, cwd=self.home,
