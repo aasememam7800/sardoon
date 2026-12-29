@@ -30,6 +30,73 @@ def elided_parts(text):
 
 @unittest.skipUnless(HAVE_QT, "PySide6 not installed")
 class WorkspaceTest(WorkspaceFixture, unittest.TestCase):
+    def test_the_summary_counts_a_partial_file_as_finished(self):
+        """الناقص بيتعدّ في الجملة اللي بيقراها الشخص، مش صفر.
+
+        ملف خلص من غير حرق مش نجاح، بس هو ملف خلص: الجملة تقول اتنين، وإلا
+        الملخص بيقول «خلصوا صفر» والصفوف تحته بتقول إن فيه ملفين اتفرّغوا.
+        """
+        from subflow_qt.pages import TranscribePage
+        from subflow_qt.strings import tr
+        import filestate
+        engine = FakeEngine()
+        page = TranscribePage(engine, engine.load_settings())
+        self.addCleanup(destroy, page)
+        page._burned = []
+        folder, (a, b) = self.files("a.mp4", "b.mp4")
+        page.queue = [a, b]
+        page._states = {a: filestate.DONE_WITHOUT_BURN,
+                        b: filestate.DONE_WITHOUT_TRANSLATION}
+        page._on_all_done(False, 0, 0, 2)
+        self.app.processEvents()
+        said = page.result_text.text()
+        self.assertIn(tr("done_partial") % 2, said,
+                      "the summary does not count the two files that finished partially: %r"
+                      % said)
+
+    def test_the_partial_count_comes_from_the_signal_not_a_second_count(self):
+        """الرقم مصدره واحد: الإشارة اللي الـworker بعتها، مش إعادة حساب هنا.
+
+        خريطة الصفحة والإشارة ممكن يختلفوا لحظة - ملف حالته لسه مش محدّثة،
+        أو حالة اتغيّرت بعد الإشارة. لما يحصل ده، الجملة لازم تقول اللي الـ
+        worker قاله؛ إعادة العدّ هنا بتعمل رقمين لنفس الحكاية، وواحد منهم
+        بيقول للمستخدم حاجة الـworker ما قالهاش.
+        """
+        from subflow_qt.pages import TranscribePage
+        from subflow_qt.strings import tr
+        import filestate
+        engine = FakeEngine()
+        page = TranscribePage(engine, engine.load_settings())
+        self.addCleanup(destroy, page)
+        page._burned = []
+        folder, (a, b) = self.files("a.mp4", "b.mp4")
+        page.queue = [a, b]
+        # الخريطة تقول خلصوا، والإشارة تقول اتنين خلصوا ناقص: الجملة تتبع الإشارة
+        page._states = {a: filestate.DONE, b: filestate.DONE}
+        page._on_all_done(False, 0, 0, 2)
+        self.app.processEvents()
+        said = page.result_text.text()
+        self.assertIn(tr("done_partial") % 2, said,
+                      "the page recounted the partials itself instead of reading the "
+                      "count the worker sent: %r" % said)
+
+    def test_the_bar_is_not_zero_when_a_batch_finished_partially(self):
+        """والشريط كمان: دفعة فيها ملفات خلصت ناقصة مش دفعة فاضية."""
+        from subflow_qt.pages import TranscribePage
+        import filestate
+        engine = FakeEngine()
+        page = TranscribePage(engine, engine.load_settings())
+        self.addCleanup(destroy, page)
+        page._burned = []
+        folder, (a, b) = self.files("a.mp4", "b.mp4")
+        page.queue = [a, b]
+        page._states = {a: filestate.DONE_WITHOUT_BURN,
+                        b: filestate.DONE_WITHOUT_TRANSLATION}
+        page._on_all_done(False, 0, 0, 2)
+        self.app.processEvents()
+        self.assertEqual(100, page.bar.value(),
+                         "the bar was left at zero for a batch that finished partially")
+
     def test_the_status_line_names_the_first_failure_and_its_reason(self):
         # سطر الحالة كان بيقول «التفاصيل تحت» والتفاصيل في كارت فوق. في الشاشة
         # الواحدة الشريط تحت السطور هو اللي بيحكي نهاية الدفعة، والرسالة
@@ -40,7 +107,7 @@ class WorkspaceTest(WorkspaceFixture, unittest.TestCase):
         folder, (a, b) = self.files("a.mp4", "b.mp4")
         window.add_paths([a, b])
         window._on_file_failed(a, "ffmpeg said the audio stream is missing")
-        window._on_all_done(False, 1, 1)
+        window._on_all_done(False, 1, 1, 0)
         status = window.workspace.lines.strip_text.text()
         self.assertIn("a.mp4", status)
         self.assertIn("ffmpeg said the audio stream is missing", status)
@@ -170,13 +237,13 @@ class WorkspaceTest(WorkspaceFixture, unittest.TestCase):
 
         engine.save_settings = save
         page._burned = []
-        page._on_all_done(False, 0, 1)
+        page._on_all_done(False, 0, 1, 0)
         self.app.processEvents()
         self.assertEqual(len(saves), 1)
         self.assertTrue(page.result_card.isVisible())
         self.assertTrue(page.save_status.isVisible())
         self.assertEqual(page.save_status.text(), tr("settings_not_saved"))
-        page._on_all_done(False, 0, 1)
+        page._on_all_done(False, 0, 1, 0)
         self.app.processEvents()
         self.assertEqual(len(saves), 2)
         self.assertTrue(page.save_status.isHidden())

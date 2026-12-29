@@ -2324,7 +2324,7 @@ class MainWindow(QtWidgets.QMainWindow):
     def _on_paused(self, done, total, next_name):
         self._paused_at = (done, total)
 
-    def _on_all_done(self, cancelled, failures, successes):
+    def _on_all_done(self, cancelled, failures, successes, partials):
         self._flush_progress_now()
         self.busy = False
         self._maybe_finish_pending_close()

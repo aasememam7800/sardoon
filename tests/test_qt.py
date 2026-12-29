@@ -834,7 +834,7 @@ class WorkspaceTest(WorkspaceFixture, unittest.TestCase):
         page = TranscribePage(engine, engine.load_settings())
         self.addCleanup(destroy, page)
         page._burned = []
-        page._on_all_done(False, 0, 1)  # Schedules the next event-loop fit.
+        page._on_all_done(False, 0, 1, 0)  # Schedules the next event-loop fit.
         page.result_text.deleteLater()
         QtCore.QCoreApplication.sendPostedEvents(page.result_text, QtCore.QEvent.DeferredDelete)
         self.assertFalse(isValid(page.result_text))

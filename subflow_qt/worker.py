@@ -130,7 +130,10 @@ class TranscribeWorker(QtCore.QObject):
     partial = QtCore.Signal(str, object)
     message = QtCore.Signal(str, object, str)
     watch_deferred = QtCore.Signal(str, str)
-    all_done = QtCore.Signal(bool, int, int)           # اتلغى؟، عدد الفاشل، عدد الناجح
+    # اتلغى؟، عدد الفاشل، عدد اللي خلص كامل، عدد اللي خلص ناقص.
+    # الناقص مش نجاح: العدّاد فوق القايمة ما يقولش «تم» على شغل ناقص،
+    # والسطر اللي تحته بيفصّل كل حالة لوحدها.
+    all_done = QtCore.Signal(bool, int, int, int)
     # وقفة مؤقتة: الرقم اللي وقف عنده (1-based)، العدد الكلي، اسم الملف اللي بعده.
     # الوقفة مش إلغاء: اللي خلص خلص، والباقي مستني في القايمة.
     paused = QtCore.Signal(int, int, str)
@@ -193,7 +196,7 @@ class TranscribeWorker(QtCore.QObject):
     @QtCore.Slot()
     def run(self):
         engine = self.engine
-        cancelled, failures, successes = False, 0, 0
+        cancelled, failures, successes, partials = False, 0, 0, 0
         # الدفعة بتملك الموديل: بيتحمّل مرة واحدة للقايمة كلها، وبيتحرر هنا
         batch = engine.begin_batch()
         try:
@@ -342,7 +345,12 @@ class TranscribeWorker(QtCore.QObject):
                     # النجاح بيتعدّ هنا، مش قبل السلسلة: ملف وقفت سلسلته ما
                     # وصّلش لآخرها، وحسابه نجاح في مكان وفشل في مكان تاني
                     # بيسيب الدفعة تقول حاجتين متضادتين عن ملف واحد.
-                    successes += 1
+                    # والملف اللي خلص من غير ترجمة أو من غير حرق مش نجاح:
+                    # الحالة بتتقري هنا مرة واحدة، والعدّادين ما بيخلطوش.
+                    if filestate.is_partial(info.get("state")):
+                        partials += 1
+                    else:
+                        successes += 1
                     self.file_done.emit(video, srt, txt, int(rows), info)
         except BaseException:
             # BaseException مش Exception: SystemExit أو أي حاجة تانية كانت بتطلع
@@ -351,7 +359,7 @@ class TranscribeWorker(QtCore.QObject):
             failures += 1
         finally:
             batch.close()
-            self.all_done.emit(cancelled, failures, successes)
+            self.all_done.emit(cancelled, failures, successes, partials)
 
 
 class _TaskContext:
