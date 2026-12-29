@@ -2584,6 +2584,11 @@ COMPLETENESS_TAIL_MANY = (
 # وصل لآخر الصوت» ما يبقاش مقارنة تساوي بالضبط. الرقم بيتقاس من تفريغات
 # خلصت فعلًا (تشخيص المصفوفة) وبيتكتب هنا مع الملفات اللي جاء منها.
 TAIL_END_TOLERANCE = 0.0  # NOT MEASURED YET - the matrix diagnostic sets this
+# الصوت اللي بعد آخر سطر وما اتفرّغش: خبر عن اللي اتقاس، من غير ادّعاء إنه
+# كلام ومن غير ادّعاء إن التفريغ وقف. المفتاح هو نفس النص في lang.json.
+COMPLETENESS_TAIL_ACTIVITY = (
+    "There is audio after the last line that was not transcribed. Check it before "
+    "translating or burning.")
 COMPLETENESS_TAIL_ONE = (
     "The transcript covers %.0f s of a %.0f s file: the last second produced no "
     "words. The partial subtitle was saved; check the file, and run it again if it "
@@ -3289,8 +3294,13 @@ def _process_one(video, settings, job, on_status, on_progress, on_cue, work, bat
         raise RuntimeError(t(message) % (completeness["last_end"] or 0,
                                          completeness["duration"], tail_seconds))
     if completeness["verdict"] == "suspect":
-        on_status(msg("The transcript ends well before the end of the "
-                      "file; check the tail before translating or burning"))
+        if completeness.get("decode_reached_end") is True:
+            # التفريغ وصل لآخر الصوت، فالسطر اللي وقف بدري مش دليل على قطع:
+            # اللي اتقاس إن فيه صوت بعد آخر سطر ما اتفرّغش، وده اللي بيتقال.
+            on_status(t(COMPLETENESS_TAIL_ACTIVITY))
+        else:
+            on_status(msg("The transcript ends well before the end of the "
+                          "file; check the tail before translating or burning"))
     # الشغل خلص: النقطة بتتشال. الحالة الوحيدة اللي بتفضل فيها هي «مبتور»،
     # لأن هناك الملف محتاج محاولة تانية تكمّل من نفس المكان.
     _clear_checkpoint(video)
