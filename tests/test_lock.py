@@ -412,6 +412,29 @@ class LockTest(unittest.TestCase):
         self.assertFalse(video_clean.acquire_single_instance())
         self.assertTrue(child.poll() is None, "the holder exited on its own")
 
+    def test_the_holder_puts_its_file_back_when_it_is_deleted(self):
+        """ملف القفل اتشال والصاحب شغال: بيرجع، مش نسيب نسخة شغالة بلا قفل."""
+        self._fast_beat(beat=0.05)
+        self.assertTrue(video_clean.acquire_single_instance())
+        self.addCleanup(video_clean._release_session)
+        os.remove(video_clean.LOCK_FILE)
+        deadline = time.time() + 5
+        while time.time() < deadline and not os.path.exists(video_clean.LOCK_FILE):
+            time.sleep(0.05)
+        self.assertTrue(os.path.exists(video_clean.LOCK_FILE),
+                        "the session file was deleted and the holder never put it back")
+        with open(video_clean.LOCK_FILE, encoding="utf-8") as handle:
+            self.assertEqual(os.getpid(), int(handle.read().split()[0]))
+
+    def test_a_released_session_is_not_put_back(self):
+        """بعد الفك الملف ما يرجعش: نبضة في النص ما تسيبش قفل شبح."""
+        self._fast_beat(beat=0.05)
+        self.assertTrue(video_clean.acquire_single_instance())
+        video_clean._release_session()
+        time.sleep(0.4)
+        self.assertFalse(os.path.exists(video_clean.LOCK_FILE),
+                         "a released session left its file behind")
+
     def test_no_termination_path_is_left(self):
         """مفيش مسار بيقفل نسخة تانية: الدالة القديمة اتشالت خلاص."""
         self.assertFalse(hasattr(video_clean, "_kill_pid"))

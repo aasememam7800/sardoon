@@ -7585,6 +7585,14 @@ def _heartbeat(stop):
             return
         owner = _session_owner()
         if owner is None:
+            # الملف مش موجود ≠ الملف مش مقروء: اللي اتشال بيرجع، وده الفرق بين
+            # «قفل اتشال بالغلط» و«نسخة تانية خدت الجلسة». من غير الرجوع ده،
+            # مسح الملف بيسيب نسخة شغالة بلا قفل ونسخة تانية بتدخل مكانها.
+            if not os.path.exists(LOCK_FILE):
+                if _rewrite_session_file():
+                    log("Session: the session file was removed - put it back")
+                else:
+                    log("Session: the session file was removed and could not be put back")
             continue                    # مش مقروء: مش دليل، فبنكمل زي ما إحنا
         if owner != os.getpid():
             if not _SESSION_LOST[0]:
@@ -7642,6 +7650,20 @@ def _take_session_file():
                                 _process_start_marker(os.getpid()),
                                 session_token()))
     return True
+
+
+def _rewrite_session_file():
+    """بيرجّع ملف الجلسة باسمنا (نفس المحتوى اللي الحجز بيكتبه). True لو اتكتب."""
+    try:
+        os.makedirs(APP_DATA, exist_ok=True)
+        handle = os.open(LOCK_FILE, os.O_CREAT | os.O_TRUNC | os.O_WRONLY, 0o600)
+        with os.fdopen(handle, "w", encoding="utf-8") as out:
+            out.write("%d %s %s" % (os.getpid(),
+                                    _process_start_marker(os.getpid()),
+                                    session_token()))
+        return True
+    except Exception:
+        return False
 
 
 def _drop_session_file():
