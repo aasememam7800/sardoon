@@ -170,12 +170,13 @@ class ThePushCheckAsksWhatCIAsks(unittest.TestCase):
         # السكربت من الشجرة الحقيقية بيخلّي استيراداته تنجح هناك، فالنسخة
         # اللي بتتدفع ما بتتقاسش.
         staged = os.path.join(self.repo, "tools", "prepush_check.py")
-        # ومحيط نضيف كمان: `run_tests.py` بيحط جذر المستودع على `sys.path`
-        # للعملية اللي بتشغّل الاختبارات، فلو الابن ورث ده، استيراد من الجذر
-        # بينجح هنا ويفشل في دفعة حقيقية - الحالة تبقى خضرا على العيب اللي
-        # اتكتبت عشانه. `-I` بيمنع الوراثة، والمجلد الحالي برّه الشجرة.
+        # ومحيط زي اللي `push.sh` بيديه للابن: `run_tests.py` بيبني بيئة الطفل
+        # من `os.environ` (سطر 1103)، وإدخال جذر المستودع في `sys.path` (سطور
+        # 1383-1386) في عملية الاختبار نفسها، مش في الطفل. فاللي لازم يتشال هو
+        # `PYTHONPATH` بس، والمجلد الحالي برّه الشجرة. `-I` كان هيزوّد شرط مش
+        # عند المنتج: بيمنع `PYTHONPATH` ومجلد الـsite، فيرفض دفعة كانت هتعدي.
         env = {name: value for name, value in os.environ.items() if name != "PYTHONPATH"}
-        result = subprocess.run([sys.executable, "-I", staged, self.base, self.repo],
+        result = subprocess.run([sys.executable, staged, self.base, self.repo],
                                 capture_output=True, text=True, env=env, cwd=self._dir.name)
         said = result.stdout + result.stderr
         self.assertIn("tests/test_a.py::AThing.test_one", said,
