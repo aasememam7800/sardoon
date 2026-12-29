@@ -279,7 +279,7 @@ def main(argv):
     available = loader.getTestCaseNames(NoSpeechPipelineTests)
     if os.environ.get("SUBFLOW_ASR_DEMUCS") != "1":
         available = [name for name in available
-                     if name != "test_demucs_can_recover_speech_the_raw_vad_misses"]
+                     if name != "test_demucs_does_not_rescue_speech_the_raw_vad_misses"]
     if not os.environ.get("SUBFLOW_ASR_SENTINEL_FIXTURES"):
         available = [name for name in available if not name.startswith("test_acceptance_")]
     selected = argv or available
