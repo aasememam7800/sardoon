@@ -254,23 +254,66 @@ class ATruncatedTranscriptIsNamedPartial(_ChainFixture, unittest.TestCase):
         لكن الجملة اللي بيقراها الشخص لازم تقول إن الذيل ما اتفحصش، مش إن آخر
         ثانية ما طلعش فيها كلام.
         """
-        quiet = self._quiet_tail_file()
+        said = []
+        job = {"cancel": threading.Event(), "proc": None}
+        # الحالة دي بتقيس اللي صاحب القرار بيعمله لما الفحص يقول إنه ما اشتغلش:
+        # الجملة اللي بيقراها الشخص. النداء نفسه بيتقاس في الحالة اللي فوق،
+        # والاتنين بيعملوا مع بعض السلسلة كاملة.
+        with mock.patch.object(vc, "_tail_words_left",
+                               lambda *a, **k: (None, False), create=True):
+            with self.assertRaises(RuntimeError) as raised:
+                vc.process_one(str(self.video), self.settings, job,
+                               said.append, lambda *args, **kwargs: None)
+        message = str(raised.exception)
+        # العبارة اللي بتفرّق، مش البادئة اللي التلات جمل بيشتركو فيها: «The
+        # transcript covers» موجودة في جملة «ما طلعش كلام» برضه، فحالة بتقيسها
+        # كانت بتفضل خضرا والفرع بتاع «الفحص ما اشتغلش» متشال.
+        self.assertIn("could not be checked for words", message,
+                      "the refusal does not say the tail could not be checked: %r" % (message,))
+        self.assertNotIn("produced no words", message,
+                         "the refusal claims the tail produced no words: %r" % (message,))
+
+    def test_a_model_that_raises_is_reported_as_not_run_and_leaves_no_folder(self):
+        """الموديل اللي بيرمي: الفحص بيقول إنه ما اشتغلش، والمجلد بيرجع متمسوح.
+
+        ده نفس النداء الحقيقي اللي كان بيتبلع فيه الخطأ ويرجع None من غير ما
+        حد يعرف إن الفحص ما اشتغلش، فاللي بيتقاس هنا الاتنين: الحالة اللي
+        رجعت، والمجلد اللي القص عمله.
+        """
+        import shutil
+        if not shutil.which("ffmpeg") and not vc.tool_path("ffmpeg"):
+            self.skipTest("ffmpeg is not on this machine, so there is no real slicer to run")
+        wav = self._quiet_tail_file()
+        seen = []
 
         class Failing(object):
             def transcribe(self, audio, **opts):
+                seen.append(audio)
                 raise TypeError("the model was handed something it cannot open")
 
-        said = []
-        job = {"cancel": threading.Event(), "proc": None}
-        with mock.patch.object(vc, "_slice_for_tail",
-                               return_value=(os.path.dirname(quiet), quiet), create=True):
-            with mock.patch.object(vc, "model", lambda *a, **k: Failing(), create=True):
-                with self.assertRaises(RuntimeError) as raised:
-                    vc.process_one(str(self.video), self.settings, job,
-                                   said.append, lambda *args, **kwargs: None)
-        message = str(raised.exception)
-        self.assertIn(vc.COMPLETENESS_TAIL_UNCHECKED.split("%")[0].strip(), message,
-                      "the refusal does not say the tail could not be checked: %r" % (message,))
+        words, checked = vc._tail_words_left(Failing(), wav, 2.0, 30.0)
+        self.assertIsNone(words, "a failed check reported words: %r" % (words,))
+        self.assertFalse(checked, "a failed check reported that it ran")
+        self.assertEqual(len(seen), 1, "the model was not asked: %r" % (seen,))
+        self.assertFalse(os.path.exists(os.path.dirname(seen[0])),
+                         "the slice folder is still there after a raise: %r" % (os.path.dirname(seen[0]),))
+
+    def test_the_unchecked_sentence_is_registered_in_both_tables(self):
+        """جملة «الفحص ما اشتغلش» مسجّلة في الجدول بالعربي والإنجليزي.
+
+        الحماية نفسها اللي على جملة الاكتمال: الجملة مفتاح في lang.json، فحذف
+        ترجمة بيريّن في الجدول اللي بيتراجع، مش في سطر في الكود بيغيّر طرفي
+        الحالة.
+        """
+        import json as _json
+        table_path = os.path.join(os.path.dirname(os.path.abspath(vc.__file__)), "lang.json")
+        with open(table_path, encoding="utf-8") as handle:
+            table = _json.load(handle)
+        registered = vc.COMPLETENESS_TAIL_UNCHECKED
+        self.assertIn(registered, table["en"],
+                      "the unchecked sentence is not a key in the English table")
+        self.assertIn(registered, table["ar"],
+                      "the unchecked sentence is not a key in the Arabic table")
 
     def test_the_partial_does_not_take_the_final_name(self):
         self.run_it()
