@@ -8101,6 +8101,33 @@ def _answering_pid():
     return 0
 
 
+def _answering_copy_any_lease():
+    """pid لنسخة SubFlow بترد على أي بورت قفل، أي جلسة كانت. 0 لو محدش رد.
+
+    `_answering_pid` بترفض الرد اللي مش من نفس مسار الجلسة، لأنها بتسأل «فيه
+    صاحب جلستي؟». هنا السؤال مختلف: «فيه برنامج شغال على الجهاز أصلًا؟» - نسخة
+    تانية بمجلد بيانات تاني على نفس الجهاز بورتاتها هي هي، وردها دليل إن الجهاز
+    فيه SubFlow حي، فنسخة ما قدرتش تحجز بورت تقدر تاخد جلستها وهي مطمنة.
+    الشكل هو اللي بيتقبل، مش التوكن: اللي بيرد بالشكل ده على بورت القفل عنده
+    مسار تاني يضر بيه أكتر من نافذة تانية.
+    """
+    for port in LOCK_PORTS:
+        if not port:
+            continue
+        info = _probe_lock(port, accept_unverified=True)
+        text = info.get("reply", b"").decode("ascii", "ignore").strip()
+        parts = text.split()
+        if len(parts) < 3 or parts[0] != "subflow":
+            continue
+        try:
+            pid = int(parts[1])
+        except Exception:
+            continue
+        if pid != os.getpid() and _pid_alive(pid):
+            return pid
+    return 0
+
+
 def acquire_single_instance():
     """قفل النسخة الواحدة: نسخة حية ماسكة الجلسة → النسخة الجديدة ما تفتحش. قفل ميت → بيتاخد.
 
@@ -8207,18 +8234,42 @@ def acquire_single_instance():
         return False
 
     # بورت بنرد عليه بالـpid، عشان النسخة اللي بعدنا تعرف إن فيه نسخة حية (مش شرط للقفل)
+    listening = False
     for port in LOCK_PORTS:
         try:
             sock = _bind_lock(port)
         except OSError:
             continue
         LOCK_SOCKET = sock
+        listening = True
         if port == 0:
             # صفر معناه «سيب النظام يختار»: البورت اللي اتاخد هو اللي بيتسأل بعد
             # كده. من غيره كل سؤال بعد كده بيروح لبورت صفر ومحدش بيرد.
             LOCK_PORTS = (sock.getsockname()[1],)
         _answer_probes(sock)
         break
+
+    if not listening:
+        # الحجز مش دليل على مستمع. لو مفيش بورت اتحجز، السؤال هو: فيه نسخة
+        # SubFlow بترد على أي بورت؟ لو فيه - ولو بجلسة تانية على نفس الجهاز -
+        # يبقى الجهاز فيه برنامج شغال، والنسخة دي بتاخد جلستها زي ما كانت.
+        # ولو محدش بيرد (التلاتة في TIME_WAIT، أو ماسكاهم برنامج صامت)، مفيش
+        # حد هيرد على سؤال النسخة اللي بعدنا: هي هتشوف ملف باسم عملية حية
+        # ومحدش بيرد، فتعتبره قفل ميت وتاخده - والاتنين يكتبوا في نفس مجلد
+        # الخروج. في الحالة دي بنقولها ونسيب الجلسة بدل ما ندّعيها.
+        answering = _answering_copy_any_lease()
+        if not answering:
+            log("Lock: none of the lock ports %s could be bound and no copy answers on "
+                "them - not claiming the session" % (LOCK_PORTS,))
+            try:
+                _drop_session_file(LOCK_FILE)
+            except Exception:
+                diag.swallowed()
+            _SESSION_HELD[0] = False
+            _SESSION_PATH[0] = ""
+            return False
+        log("Lock: no lock port could be bound but a copy answers (pid %d) - taking "
+            "our session without a listener of our own" % answering)
     try:
         import atexit
         atexit.register(_release_session)

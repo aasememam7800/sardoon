@@ -47,6 +47,7 @@
     "tests/test_a_verdict_waits_for_the_checks.py",
     "tests/test_a_video_opens_in_the_player.py",
     "tests/test_a_video_opens_in_the_player.py",
+    "tests/test_acquisition_is_not_a_listener.py",
     "tests/test_added_file_probe_runs_off_the_ui_thread.py",
     "tests/test_an_export_replaces_its_own_file.py",
     "tests/test_an_unknown_space_check_stops_the_run.py",
