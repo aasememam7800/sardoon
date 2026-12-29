@@ -14,8 +14,10 @@
 - كل مسار ملف اختبار (tests/... أو test_x.py) مذكور لازم يكون موجود.
 - كل اسم اختبار (test_x) لازم يكون دالة test_* في الشجرة أو اسم ملف اختبار.
 - الاختبار اللي بيتشغّل من برّه مجموعة الـrunner (ملف مش tests/**/test_*.py
-  بيناديه workflow أو سكربت في الشجرة) أسماؤه اختبارات حقيقية، وإحالة الوثائق
-  عليها مش ميتة. القاعدة هي الاستدعاء مش المجلد.
+  بينفّذه workflow أو سكربت في الشجرة) أسماؤه اختبارات حقيقية، وإحالة الوثائق
+  عليها مش ميتة. القاعدة هي الاستدعاء مش المجلد، والاستدعاء هو الأمر اللي
+  بيتنفّذ (قيمة `run:`، نداء subprocess/os، سطر في سكربت شل) - مش الاسم
+  المكتوب في تعليق أو docstring.
 - الوثيقة اللي بتحكي تاريخ (ملف اتشال، اختبار اتمسح) لازم تقول كده بعلامة
   صريحة: `<!-- not-in-tree: السبب -->` في markdown، أو `# not-in-tree: السبب`
   في ملفات الـallowlist. والعلامة نفسها بتتفحص: لو الحاجة اللي marked اتوجدت
@@ -58,11 +60,24 @@ def walk(root):
             yield os.path.join(base, name)
 
 
-# الملفات اللي ممكن تنادي اختبار برّه مجموعة الـrunner: workflows الشجرة
-# وسكربتات tools. الاتنين بيشغّلوا حاجة فعلًا؛ الوثائق مش منهم.
+# الملفات اللي ممكن تنادي اختبار برّه مجموعة الـrunner: workflows الشجرة،
+# سكربتات tools، وسكربتات الجذر. فيهم بيتقرا الأمر اللي بيتنفّذ، مش أي سطر
+# فيه مسار: الاسم المكتوب في تعليق أو في docstring مش استدعاء.
 INVOCATION_DIRS = (".github/workflows", "tools")
-INVOCATION_SUFFIXES = (".yml", ".yaml", ".py", ".sh")
+INVOCATION_SUFFIXES = (".yml", ".yaml", ".py", ".sh", ".bat", ".cmd", ".ps1")
+ROOT_SCRIPT_SUFFIXES = (".py", ".sh", ".bat", ".cmd", ".ps1")
 INVOCATION_PATH_RE = re.compile(r"(?<![\w/.-])(tests/[A-Za-z0-9_./-]+\.py)")
+RUN_KEY = re.compile(r"^(\s*)(?:-\s+)?run:\s*(.*)$")
+# النداءات اللي بتنفّذ حاجة: subprocess وos. غيرهم (open, Path.read_text)
+# بيقرا الملف، ومش استدعاء ليه.
+COMMAND_CALLS = {
+    "subprocess.run", "subprocess.call", "subprocess.check_call",
+    "subprocess.check_output", "subprocess.Popen", "subprocess.getoutput",
+    "subprocess.getstatusoutput", "os.system", "os.popen", "os.execv",
+    "os.execve", "os.execvp", "os.execvpe", "os.execl", "os.execlp",
+    "os.execlpe", "os.spawnv", "os.spawnl", "os.spawnvp", "os.posix_spawn",
+    "os.posix_spawnp",
+}
 
 
 def collected_by_runner(root, path):
@@ -76,7 +91,7 @@ def collected_by_runner(root, path):
 
 
 def invocation_sources(root):
-    """الملفات اللي بتشغّل حاجة في الشجرة: workflows وسكربتات tools."""
+    """الملفات اللي بتشغّل حاجة في الشجرة: workflows، سكربتات tools، وسكربتات الجذر."""
     found = []
     for folder in INVOCATION_DIRS:
         base = os.path.join(root, folder)
@@ -86,25 +101,140 @@ def invocation_sources(root):
             path = os.path.join(base, name)
             if name.endswith(INVOCATION_SUFFIXES) and os.path.isfile(path):
                 found.append(path)
+    try:
+        for name in sorted(os.listdir(root)):
+            path = os.path.join(root, name)
+            if name.endswith(ROOT_SCRIPT_SUFFIXES) and os.path.isfile(path):
+                found.append(path)
+    except OSError:
+        pass
     return found
 
 
+def _read(path):
+    try:
+        with open(path, "r", encoding="utf-8", errors="replace") as handle:
+            return handle.read()
+    except OSError:
+        return ""
+
+
+def workflow_commands(text):
+    """قيم `run:` في workflow بس. التعليقات وأسماء الخطوات مش أوامر."""
+    commands = []
+    lines = text.splitlines()
+    index = 0
+    while index < len(lines):
+        match = RUN_KEY.match(lines[index])
+        index += 1
+        if not match:
+            continue
+        value = match.group(2).strip()
+        indent = len(match.group(1))
+        if value in ("|", ">", "|-", ">-", "|+", ">+"):
+            block = []
+            while index < len(lines):
+                following = lines[index]
+                if following.strip() and (len(following) - len(following.lstrip())) <= indent:
+                    break
+                block.append(following)
+                index += 1
+            commands.append("\n".join(block))
+        else:
+            commands.append(value)
+    return commands
+
+
+def _dotted(node, aliases):
+    """اسم النداء كامل، بعد ما الاسم المستعار يتحوّل لاسم الموديول."""
+    parts = []
+    while isinstance(node, ast.Attribute):
+        parts.append(node.attr)
+        node = node.value
+    if not isinstance(node, ast.Name):
+        return ""
+    parts.append(node.id)
+    parts.reverse()
+    real = aliases.get(parts[0])
+    if real is None:
+        return ""
+    return ".".join([real] + parts[1:])
+
+
+def python_commands(source):
+    """الأوامر اللي الكود بينفّذها: نداءات subprocess/os وما شابهها.
+
+    الـdocstring والكومنت مش نداء: نص مكتوب فيه `tests/x.py` مبيشغّلش حاجة،
+    والبوّابة كانت بتعدّه استدعاء لو الاسم مكتوب في نص. ده اللي خلّى حذف
+    سطر `run:` الحقيقي يفضل أخضر.
+    """
+    try:
+        tree = ast.parse(source)
+    except SyntaxError:
+        return []
+    aliases = {}
+    for node in ast.walk(tree):
+        if isinstance(node, ast.Import):
+            for alias in node.names:
+                if alias.name in ("subprocess", "os"):
+                    aliases[alias.asname or alias.name] = alias.name
+        elif isinstance(node, ast.ImportFrom):
+            module = node.module or ""
+            if module in ("subprocess", "os"):
+                for alias in node.names:
+                    aliases[alias.asname or alias.name] = "%s.%s" % (module, alias.name)
+    commands = []
+    for node in ast.walk(tree):
+        if not isinstance(node, ast.Call):
+            continue
+        if _dotted(node.func, aliases) not in COMMAND_CALLS:
+            continue
+        for piece in ast.walk(node):
+            if isinstance(piece, ast.Constant) and isinstance(piece.value, str):
+                commands.append(piece.value)
+    return commands
+
+
+def shell_lines(text):
+    """سطور السكربت: الكومنت مش سطر بينفّذ."""
+    out = []
+    for line in text.splitlines():
+        stripped = line.strip()
+        if not stripped or stripped.startswith("#"):
+            continue
+        out.append(stripped)
+    return out
+
+
+def commands_in(path):
+    """الأوامر اللي ملف بينفّذها، حسب نوعه."""
+    text = _read(path)
+    if not text:
+        return []
+    if path.endswith((".yml", ".yaml")):
+        return workflow_commands(text)
+    if path.endswith(".py"):
+        # أغلب الملفات مش بتسمّي اختبار أصلًا: قراءة نص أرخص من تحليل AST.
+        if "tests/" not in text:
+            return []
+        return python_commands(text)
+    return shell_lines(text)
+
+
 def invoked_files(root):
-    """ملفات اختبار الـrunner مش بيجمعها، لكن الشجرة بتناديها بمسارها.
+    """ملفات اختبار الـrunner مش بيجمعها، لكن الشجرة بتنفّذها بمسارها.
 
     الـrunner بيجمع tests/**/test_*.py بس، فملف زي `tests/asr_no_speech_e2e.py`
     بيتشغّل كسكربت من workflow مجدول، وأسماء الاختبارات جواه اختبارات بتشتغل
-    فعلًا. القاعدة هي الاستدعاء مش المجلد: الملف لازم يكون في الشجرة، وفيه
-    workflow أو سكربت في الشجرة بينادي مساره ده. ملف موجود ومحدش بيناديه
-    بيفضل برّه، فالبوّابة مش بتبقى ممر.
+    فعلًا. القاعدة هي الاستدعاء مش المجلد، والاستدعاء هو الأمر نفسه: قيمة
+    `run:` في workflow، أو نداء subprocess/os في سكربت بايثون، أو سطر في
+    سكربت شل. الاسم اللي مكتوب في تعليق أو docstring مش استدعاء - لو عدّيناه،
+    سطر `run:` واحد يتشال والباب يفضل مفتوح بنص مكتوب في مكان تاني.
     """
     named = set()
     for source in invocation_sources(root):
-        try:
-            with open(source, "r", encoding="utf-8", errors="replace") as handle:
-                named.update(INVOCATION_PATH_RE.findall(handle.read()))
-        except OSError:
-            continue
+        for command in commands_in(source):
+            named.update(INVOCATION_PATH_RE.findall(command))
     return {relative for relative in named
             if os.path.isfile(os.path.join(root, relative))}
 
@@ -352,7 +482,7 @@ def block_problems(relative, block, root, methods, modules, pairs=(),
             block.append((number, "test",
                           "%s is written with %s, which nothing in the tree "
                           "runs (the runner collects tests/**/test_*.py, and no "
-                          "workflow or script names the file)" % (name, path),
+                          "workflow or script runs the file)" % (name, path),
                           False))
             continue
         paired.add(name)
@@ -688,6 +818,41 @@ def self_test():
         _write(scratch, "docs/guide.md",
                "see `tests/asr_script.py::test_scheduled`\n")
 
+    def add_mention_only(scratch):
+        # الاسم في تعليق وفي docstring، ومفيش أمر بينفّذه: الإحالة ميتة.
+        _write(scratch, "tests/asr_script.py",
+               "import unittest\n\n\nclass T(unittest.TestCase):\n"
+               "    def test_scheduled(self):\n        pass\n")
+        _write(scratch, ".github/workflows/asr.yml",
+               "jobs:\n  asr:\n    steps:\n"
+               "      # this used to run python tests/asr_script.py\n"
+               "      - run: echo nothing to do here\n")
+        _write(scratch, "tools/notes.py",
+               '"""\u0631\u0627\u062c\u0639 tests/asr_script.py \u0642\u0628\u0644 '
+               '\u0623\u064a \u062a\u0639\u062f\u064a\u0644."""\n')
+        _write(scratch, "docs/guide.md",
+               "see `tests/asr_script.py::test_scheduled`\n")
+
+    def add_root_script_runs(scratch):
+        # سكربت في الجذر بينفّذ الملف: استدعاء حقيقي.
+        _write(scratch, "tests/asr_script.py",
+               "import unittest\n\n\nclass T(unittest.TestCase):\n"
+               "    def test_scheduled(self):\n        pass\n")
+        _write(scratch, "setup.bat", "@echo off\npython tests/asr_script.py\n")
+        _write(scratch, "docs/guide.md",
+               "see `tests/asr_script.py::test_scheduled`\n")
+
+    def add_root_python_runs(scratch):
+        # سكربت بايثون في الجذر بينفّذ الملف بـsubprocess.
+        _write(scratch, "tests/asr_script.py",
+               "import unittest\n\n\nclass T(unittest.TestCase):\n"
+               "    def test_scheduled(self):\n        pass\n")
+        _write(scratch, "run_suite.py",
+               "import subprocess, sys\n"
+               "subprocess.run([sys.executable, 'tests/asr_script.py'])\n")
+        _write(scratch, "docs/guide.md",
+               "see `tests/asr_script.py::test_scheduled`\n")
+
     def add_script_nothing_runs(scratch):
         # نفس الملف موجود، ومفيش workflow ولا سكربت بيناديه: الإحالة ميتة.
         _write(scratch, "tests/asr_script.py",
@@ -745,6 +910,9 @@ def self_test():
          add_pair_plus_foreign_name, 0),
         ("a test in a script a workflow runs", add_script_a_workflow_runs, 0),
         ("a test in a script nothing runs", add_script_nothing_runs, 1),
+        ("a test only mentioned in a comment and a docstring", add_mention_only, 1),
+        ("a test a root batch file runs", add_root_script_runs, 0),
+        ("a test a root python script runs", add_root_python_runs, 0),
         ("a dead reference marked as history", add_marked, 0),
         ("a marker on something that exists", add_stale_marker, 1),
         ("a marker with no reason", add_marked_without_reason, 1),

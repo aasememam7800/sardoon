@@ -106,6 +106,59 @@ class DocsReferenceTests(unittest.TestCase):
         write(self.folder, "docs/guide.md", "see `test_scheduled`\n")
         self.assertEqual(quiet_report(docs_refs.report, self.folder), 0)
 
+    def test_a_mention_is_not_an_invocation(self):
+        """الاسم في تعليق أو docstring مش استدعاء: لازم يكون فيه أمر بينفّذه.
+
+        ده اللي خلّى الحذف الحقيقي يفضل أخضر: سطر `run:` الوحيد بيتشال،
+        والاسم لسه مكتوب في docstring الأداة، فالبوّابة كانت بتقول كل حاجة
+        سليمة. الإصلاح إن الاستدعاء هو الأمر نفسه.
+        """
+        write(self.folder, "tests/asr_script.py",
+              "import unittest\n\n\nclass T(unittest.TestCase):\n"
+              "    def test_scheduled(self):\n        pass\n")
+        write(self.folder, ".github/workflows/asr.yml",
+              "jobs:\n  asr:\n    steps:\n"
+              "      # this used to run python tests/asr_script.py\n"
+              "      - run: echo nothing to do here\n")
+        write(self.folder, "tools/notes.py",
+              '"""\u0631\u0627\u062c\u0639 tests/asr_script.py \u0642\u0628\u0644 '
+              '\u0623\u064a \u062a\u0639\u062f\u064a\u0644."""\n')
+        write(self.folder, "docs/guide.md",
+              "see `tests/asr_script.py::test_scheduled`\n")
+        self.assertEqual(quiet_report(docs_refs.report, self.folder), 1)
+        # نفس الاسم في قيمة `run:` بيسيب الإحالة سليمة
+        write(self.folder, ".github/workflows/asr.yml",
+              "jobs:\n  asr:\n    steps:\n"
+              "      - run: python tests/asr_script.py\n")
+        self.assertEqual(quiet_report(docs_refs.report, self.folder), 0)
+
+    def test_a_root_script_that_runs_the_file_counts(self):
+        """سكربت في الجذر بينفّذ الملف: استدعاء، مش مجلد tests ولا tools."""
+        write(self.folder, "tests/asr_script.py",
+              "import unittest\n\n\nclass T(unittest.TestCase):\n"
+              "    def test_scheduled(self):\n        pass\n")
+        write(self.folder, "docs/guide.md",
+              "see `tests/asr_script.py::test_scheduled`\n")
+        self.assertEqual(quiet_report(docs_refs.report, self.folder), 1)
+        write(self.folder, "setup.bat", "@echo off\npython tests/asr_script.py\n")
+        self.assertEqual(quiet_report(docs_refs.report, self.folder), 0)
+
+    def test_a_root_python_script_that_runs_the_file_counts(self):
+        """نفس الحاجة من بايثون في الجذر: subprocess بينفّذ المسار."""
+        write(self.folder, "tests/asr_script.py",
+              "import unittest\n\n\nclass T(unittest.TestCase):\n"
+              "    def test_scheduled(self):\n        pass\n")
+        write(self.folder, "docs/guide.md",
+              "see `tests/asr_script.py::test_scheduled`\n")
+        write(self.folder, "run_suite.py",
+              "import subprocess, sys\n"
+              "subprocess.run([sys.executable, 'tests/asr_script.py'])\n")
+        self.assertEqual(quiet_report(docs_refs.report, self.folder), 0)
+        # ونداء مش بينفّذ حاجة (قراءة نص) مش استدعاء
+        write(self.folder, "run_suite.py",
+              "print(open('tests/asr_script.py').read())\n")
+        self.assertEqual(quiet_report(docs_refs.report, self.folder), 1)
+
     def test_a_script_nothing_runs_still_refuses(self):
         """ملف برّه مجموعة الـrunner ومحدش بيناديه: الإحالة لسه ميتة."""
         write(self.folder, "tests/asr_script.py",

@@ -267,11 +267,15 @@ runs it another way. `tests/asr_no_speech_e2e.py` is a script the scheduled
 and before this rule a document that named one of its cases could not resolve:
 the queue lines written on 29 December had to describe a failure by its file, its
 run and its message instead of by the case's name. The gate now resolves a name
-against a file the tree invokes: the file is in the tree, and a workflow or a
-script in `tools/` names its path, so `test_short_greeting_with_long_silent_tail_survives`
-resolves as a case that really runs. The invocation is what counts, not the
-folder: a file nothing names stays out, so the gate is not a way through, and two
-cases hold both sides.
+against a file the tree runs: the file is in the tree, and something runs it -
+a `run:` value in a workflow, a `subprocess` or `os` call in a Python script, or a
+shell line in a script at the root or in `tools/`. So
+`test_short_greeting_with_long_silent_tail_survives` resolves as a case that
+really runs. The command is what counts, not the folder and not the mention: a
+path written in a comment, a step name or a docstring is not an invocation, and
+a file nothing runs stays out, so the gate is not a way through. Two cases hold
+both sides, and two more hold the root scripts: a `setup.bat` or a root Python
+script that runs a test file counts the same as a workflow.
 
 A document that is deliberately about something deleted says so with a marker:
 
