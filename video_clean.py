@@ -2574,6 +2574,18 @@ def process_one(video, settings, job, on_status, on_progress, on_cue=None, batch
         shutil.rmtree(work, ignore_errors=True)
 
 
+# جملة الاكتمال: المفتاح هو النص الإنجليزي اللي في lang.json، والصيغة
+# الواحدة منفصلة لأن «آخر 1 ثانية» مش عربي ولا إنجليزي.
+COMPLETENESS_TAIL_MANY = (
+    "The transcript covers %.0f s of a %.0f s file: the last %.0f s produced no "
+    "words. The partial subtitle was saved; check the file, and run it again if it "
+    "should have more.")
+COMPLETENESS_TAIL_ONE = (
+    "The transcript covers %.0f s of a %.0f s file: the last second produced no "
+    "words. The partial subtitle was saved; check the file, and run it again if it "
+    "should have more.")
+
+
 def _process_one(video, settings, job, on_status, on_progress, on_cue, work, batch=None):
     """البدن الحقيقي: كل مساراته في فولدر التشغيل اللي اتبعت له."""
     # اللغة اللي الترجمة والحرق بيقروا، وملف متعدد اللغات بيحسبها من نوافذه
@@ -3255,10 +3267,13 @@ def _process_one(video, settings, job, on_status, on_progress, on_cue, work, bat
         # الاستكمال بتفضل، فهي اللي بتخلي المحاولة تكمّل من مكانها.
         _remove_quietly(transcript_path)
         _save_checkpoint(video, settings, rows, signals=signals)
-        raise RuntimeError(t(
-            "Transcription stopped early: last line ends at %.0f s of "
-            "%.0f s. The partial subtitle was saved; run the file again.")
-            % (completeness["last_end"] or 0, completeness["duration"]))
+        # السطر نفسه هو المفتاح في lang.json، وصيغته بتتغيّر مع العدّ: «آخر 1
+        # ثانية» جملة غلط في اللغتين، فالثانية الواحدة ليها مفتاحها.
+        tail_seconds = completeness["tail_gap"] or 0
+        message = (COMPLETENESS_TAIL_ONE if round(tail_seconds) == 1
+                   else COMPLETENESS_TAIL_MANY)
+        raise RuntimeError(t(message) % (completeness["last_end"] or 0,
+                                         completeness["duration"], tail_seconds))
     if completeness["verdict"] == "suspect":
         on_status(msg("The transcript ends well before the end of the "
                       "file; check the tail before translating or burning"))

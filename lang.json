@@ -540,7 +540,6 @@
     "No translation engine worked: ": "مفيش محرك ترجمة اشتغل: ",
     "not available": "مش متاح",
     "Online engines are off: nothing was sent to any service. Turn them on in Settings first.": "محركات الترجمة الأونلاين مقفولة: مفيش أي نص اتبعت لأي خدمة. فعّلها من الإعدادات الأول.",
-    "Transcription stopped early: last line ends at %.0f s of %.0f s. The partial subtitle was saved; run the file again.": "التفريغ وقف بدري: آخر سطر بيخلص عند %.0f ثانية من %.0f ثانية. الترجمة الجزئية اتحفظت؛ شغّل الملف تاني.",
     "The transcript ends well before the end of the file; check the tail before translating or burning": "التفريغ بيخلص قبل نهاية الملف بكتير؛ راجع آخر جزء قبل الترجمة أو الحرق",
     "Some speech between the lines was not transcribed; the file continues": "فيه كلام بين السطور ما اتفرّغش؛ الملف بيكمّل",
     "Could not cut the audio at %.0f s to check its language; the file was not transcribed.": "مقدرتش أقص الصوت عند %.0f ثانية عشان أفحص لغته؛ الملف ما اتفرّغش.",
@@ -574,7 +573,9 @@
     "Where the subtitle text goes is not known for %s.": "مش معروف فين بيروح نص الترجمة مع %s.",
     "%s · %s": "%s · %s",
     "%.1f seconds": "%.1f ثانية",
-    "1 second": "ثانية واحدة"
+    "1 second": "ثانية واحدة",
+    "The transcript covers %.0f s of a %.0f s file: the last %.0f s produced no words. The partial subtitle was saved; check the file, and run it again if it should have more.": "التفريغ بيغطي %.0f ثانية من ملف %.0f ثانية: آخر %.0f ثانية ما طلعش فيها كلام. الترجمة الجزئية اتحفظت؛ راجع الملف، وشغّله تاني لو المفروض يبقى فيه كلام أكتر.",
+    "The transcript covers %.0f s of a %.0f s file: the last second produced no words. The partial subtitle was saved; check the file, and run it again if it should have more.": "التفريغ بيغطي %.0f ثانية من ملف %.0f ثانية: الثانية الأخيرة ما طلعش فيها كلام. الترجمة الجزئية اتحفظت؛ راجع الملف، وشغّله تاني لو المفروض يبقى فيه كلام أكتر."
   },
   "en": {
     "Could not tell whether the transcript covers the whole file: the media duration could not be measured. The partial subtitle was saved; run the file again.": "Could not tell whether the transcript covers the whole file: the media duration could not be measured. The partial subtitle was saved; run the file again.",
@@ -1117,7 +1118,6 @@
     "No translation engine worked: ": "No translation engine worked: ",
     "not available": "not available",
     "Online engines are off: nothing was sent to any service. Turn them on in Settings first.": "Online engines are off: nothing was sent to any service. Turn them on in Settings first.",
-    "Transcription stopped early: last line ends at %.0f s of %.0f s. The partial subtitle was saved; run the file again.": "Transcription stopped early: last line ends at %.0f s of %.0f s. The partial subtitle was saved; run the file again.",
     "The transcript ends well before the end of the file; check the tail before translating or burning": "The transcript ends well before the end of the file; check the tail before translating or burning",
     "Some speech between the lines was not transcribed; the file continues": "Some speech between the lines was not transcribed; the file continues",
     "Could not cut the audio at %.0f s to check its language; the file was not transcribed.": "Could not cut the audio at %.0f s to check its language; the file was not transcribed.",
@@ -1151,6 +1151,8 @@
     "Where the subtitle text goes is not known for %s.": "Where the subtitle text goes is not known for %s.",
     "%s · %s": "%s · %s",
     "%.1f seconds": "%.1f seconds",
-    "1 second": "1 second"
+    "1 second": "1 second",
+    "The transcript covers %.0f s of a %.0f s file: the last %.0f s produced no words. The partial subtitle was saved; check the file, and run it again if it should have more.": "The transcript covers %.0f s of a %.0f s file: the last %.0f s produced no words. The partial subtitle was saved; check the file, and run it again if it should have more.",
+    "The transcript covers %.0f s of a %.0f s file: the last second produced no words. The partial subtitle was saved; check the file, and run it again if it should have more.": "The transcript covers %.0f s of a %.0f s file: the last second produced no words. The partial subtitle was saved; check the file, and run it again if it should have more."
   }
 }
