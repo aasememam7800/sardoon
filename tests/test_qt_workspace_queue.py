@@ -30,6 +30,47 @@ def elided_parts(text):
 
 @unittest.skipUnless(HAVE_QT, "PySide6 not installed")
 class WorkspaceTest(WorkspaceFixture, unittest.TestCase):
+    def test_the_summary_counts_a_partial_file_as_finished(self):
+        """الناقص بيتعدّ في الجملة اللي بيقراها الشخص، مش صفر.
+
+        ملف خلص من غير حرق مش نجاح، بس هو ملف خلص: الجملة تقول اتنين، وإلا
+        الملخص بيقول «خلصوا صفر» والصفوف تحته بتقول إن فيه ملفين اتفرّغوا.
+        """
+        from subflow_qt.pages import TranscribePage
+        from subflow_qt.strings import tr
+        import filestate
+        engine = FakeEngine()
+        page = TranscribePage(engine, engine.load_settings())
+        self.addCleanup(destroy, page)
+        page._burned = []
+        folder, (a, b) = self.files("a.mp4", "b.mp4")
+        page.queue = [a, b]
+        page._states = {a: filestate.DONE_WITHOUT_BURN,
+                        b: filestate.DONE_WITHOUT_TRANSLATION}
+        page._on_all_done(False, 0, 0, 2)
+        self.app.processEvents()
+        said = page.result_text.text()
+        self.assertIn(tr("done_partial") % 2, said,
+                      "the summary does not count the two files that finished partially: %r"
+                      % said)
+
+    def test_the_bar_is_not_zero_when_a_batch_finished_partially(self):
+        """والشريط كمان: دفعة فيها ملفات خلصت ناقصة مش دفعة فاضية."""
+        from subflow_qt.pages import TranscribePage
+        import filestate
+        engine = FakeEngine()
+        page = TranscribePage(engine, engine.load_settings())
+        self.addCleanup(destroy, page)
+        page._burned = []
+        folder, (a, b) = self.files("a.mp4", "b.mp4")
+        page.queue = [a, b]
+        page._states = {a: filestate.DONE_WITHOUT_BURN,
+                        b: filestate.DONE_WITHOUT_TRANSLATION}
+        page._on_all_done(False, 0, 0, 2)
+        self.app.processEvents()
+        self.assertEqual(100, page.bar.value(),
+                         "the bar was left at zero for a batch that finished partially")
+
     def test_the_status_line_names_the_first_failure_and_its_reason(self):
         # سطر الحالة كان بيقول «التفاصيل تحت» والتفاصيل في كارت فوق. في الشاشة
         # الواحدة الشريط تحت السطور هو اللي بيحكي نهاية الدفعة، والرسالة
