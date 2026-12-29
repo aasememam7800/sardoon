@@ -2684,6 +2684,10 @@ def _process_one(video, settings, job, on_status, on_progress, on_cue, work, bat
     # الصوت اللي الترجمة اتغذّت عليه فعلًا. الجملة الختامية بتتحسب من ده،
     # مش من قايمة الخطوات اللي فشلت: خطوة بتفشل وخطوة بعدها بتصلّح الصوت.
     speech_from = "original"
+    # الفصل بيتسجّل كعلم لوحده، مش من speech_from: خطوة إزالة الدوشة بعد الفصل
+    # بتكتب speech_from = "denoise"، والمسار يفضل مفصولًا. من غير العلم ده
+    # الفحص بيسأل الأصل عن سطر جه من نسخة مفصولة، وهو اللي بيرفضه.
+    separated = False
     # كل خطوة بتاكل من الصوت وبترجع للأصل بتتسجّل هنا. الحالة دي بتتكتب في
     # تقرير الثقة جنب الترجمة، مش في السجل بس: تشغيل على صوت ما اتنضّفش
     # لازم يبان في سجل الرن نفسه، مش في سطر حالة بيعدّي.
@@ -2711,6 +2715,7 @@ def _process_one(video, settings, job, on_status, on_progress, on_cue, work, bat
                 log("The separated audio is from an earlier attempt")
                 speech = vocals
                 speech_from = "demucs"
+                separated = True
             else:
                 # فولدر sep لو فاضل من تشغيل قديم: demucs ممكن يخرج بكود 0 من غير ما
                 # يكتب vocals.wav، فبناخد ملف التشغيل القديم بالغلط وبنفرّغه
@@ -2723,6 +2728,7 @@ def _process_one(video, settings, job, on_status, on_progress, on_cue, work, bat
                 if os.path.exists(vocals):
                     speech = vocals
                     speech_from = "demucs"
+                    separated = True
                     # الفصل خلص فعلًا: بنعلّم الكاش، وده اللي بيخلي المحاولة الجاية
                     # تعيد الاستخدام بأمان حتى لو العملية اتقتلت قبل كده
                     cache["demucs_done"] = True
@@ -2995,7 +3001,7 @@ def _process_one(video, settings, job, on_status, on_progress, on_cue, work, bat
     def missing_original_voice(segment, signal):
         """Ask the original track to corroborate ambiguous processed cues."""
         nonlocal raw_voice
-        if not qc.needs_original_voice_corroboration(asr_track, wav, speech_from,
+        if not qc.needs_original_voice_corroboration(asr_track, wav, separated,
                                                      signal):
             return False
         if raw_voice is None:

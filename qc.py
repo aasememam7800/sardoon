@@ -433,7 +433,7 @@ def needs_original_voice_check(signal):
                  (no_speech >= 0.35 and logprob is not None and logprob <= -0.80)))
 
 
-def needs_original_voice_corroboration(asr_track, wav, speech_from, signal):
+def needs_original_voice_corroboration(asr_track, wav, separated, signal):
     """هل يُسأل الصوت الأصلي يشهد على سطر مشكوك فيه؟
 
     الفحص بيسأل الأصل عن كلام في نفس النافذة. لما الصوت اللي اتفّرغ هو نسخة
@@ -445,9 +445,11 @@ def needs_original_voice_corroboration(asr_track, wav, speech_from, signal):
     الفحص يتسأل أصلًا.
 
     على مسار معالجة تاني (denoise) السؤال لسه معناه: النسخة المنضّفة بتحافظ
-    على الأصل، فالأصل يقدر يشهد. وعلى الصوت الأصلي نفسه مفيش سؤال.
+    على الأصل، فالأصل يقدر يشهد. وعلى الصوت الأصلي نفسه مفيش سؤال. والعلم
+    `separated` مطلوب مش `speech_from`: إزالة الدوشة بعد الفصل بتكتب
+    speech_from = "denoise" والمسار يفضل مفصولًا.
     """
-    if asr_track == wav or speech_from == "demucs":
+    if asr_track == wav or separated:
         return False
     return needs_original_voice_check(signal)
 

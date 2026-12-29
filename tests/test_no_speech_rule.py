@@ -102,20 +102,23 @@ class SeparationIsNotCorroboratedTests(unittest.TestCase):
     def test_a_cue_on_a_separated_track_is_not_sent_to_the_original(self):
         self.assertTrue(qc.needs_original_voice_check(self.AMBIGUOUS))
         self.assertFalse(qc.needs_original_voice_corroboration(
-            "/work/sep/htdemucs/audio/vocals.wav", "/work/audio.wav", "demucs",
+            "/work/sep/htdemucs/audio/vocals.wav", "/work/audio.wav", True,
             self.AMBIGUOUS))
 
     def test_a_denoised_track_still_asks_the_original(self):
         self.assertTrue(qc.needs_original_voice_corroboration(
-            "/work/denoised.wav", "/work/audio.wav", "denoise", self.AMBIGUOUS))
+            "/work/denoised.wav", "/work/audio.wav", False, self.AMBIGUOUS))
+        # والنسخة المفصولة بعد إزالة الدوشة عليها: العلم بيفضل True
+        self.assertFalse(qc.needs_original_voice_corroboration(
+            "/work/speech_clean.wav", "/work/audio.wav", True, self.AMBIGUOUS))
 
     def test_the_original_is_not_asked_about_itself(self):
         self.assertFalse(qc.needs_original_voice_corroboration(
-            "/work/audio.wav", "/work/audio.wav", "original", self.AMBIGUOUS))
+            "/work/audio.wav", "/work/audio.wav", False, self.AMBIGUOUS))
 
     def test_a_clear_cue_is_not_sent_anywhere(self):
         self.assertFalse(qc.needs_original_voice_corroboration(
-            "/work/denoised.wav", "/work/audio.wav", "denoise",
+            "/work/denoised.wav", "/work/audio.wav", False,
             {"no_speech_prob": 0.10}))
 
 
