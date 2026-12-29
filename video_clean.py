@@ -2586,13 +2586,22 @@ _slice_for_tail = qc.slice_audio
 
 
 def _tail_words_left(model, audio, last_end, duration):
-    """الكلام اللي في الذيل وما اتفرّغش: (نص، اتفحص؟).
+    """الكلام اللي في الذيل وما اتفرّغش: (نص، اتفحص؟، ثواني الكلام في الذيل).
 
     النص "" معناه إن الذيل اتفحص ومطلعش كلام، والتاني None معناه إن السؤال
     ما اتسألش. `checked` بتقول أي واحد فيهم حصل، لأن الاتنين كانوا بيرجعوا
     None وده اللي خلّى الفشل يبان زي الصمت: الموديل كان بياخد (مجلد، ملف) بدل
     مسار، بيرمي TypeError، والاستثناء بيتبلع فبيرجع None، والحكم بيفضل «مبتور»
     والملف بيقف من غير ما حد يعرف إن الفحص ما اشتغلش أصلًا.
+
+    و`activity` هي اللي بتخلّي كلام الذيل دليلًا: الموديل بيكتب جملة واثقة على
+    ذيل صامت، فالكلام لوحده مش دليل على إن فيه كلام اتساب. الرقم بيتقاس على
+    نفس المقطع اللي اتدفرغ، بحكم الـVAD بتاع الموديل - مش بكشف طاقة، ومش
+    إنزال للحكم بالصوت اللي اتشال.
+
+    والقياس ده نداء تاني على نفس المقطع، فبيدفع تمن تفريغ الذيل مرتين - وده
+    مقبول لأنه مش بيتشغّل غير لما يكون فيه كلام: ذيل ما طلعش فيه كلام بيرجع
+    على طول، والقرار (الملف بيكمّل) ما بيعتمدش على رقم.
 
     القص بيرجّع (المجلد، الملف) والملكية معاه: المجلد بيتمسح هنا في finally على
     كل مسار، زي ما `qc.model_speech_seconds` بيعمل، والموديل بياخد مسار الملف
@@ -2601,23 +2610,33 @@ def _tail_words_left(model, audio, last_end, duration):
     folder = None
     try:
         if model is None or not audio:
-            return None, False
+            return None, False, None
         if float(duration or 0.0) <= float(last_end or 0.0):
-            return None, False
+            return None, False, None
         ffmpeg = tool_path("ffmpeg")
         if not ffmpeg:
-            return None, False
+            return None, False, None
         made = _slice_for_tail(audio, float(last_end), float(duration), ffmpeg=ffmpeg)
         if not made:
-            return None, False
+            return None, False, None
         folder, clip = made
         segments, _info = model.transcribe(clip, vad_filter=False)
         text = " ".join(((getattr(segment, "text", "") or "").strip())
                         for segment in segments).strip()
-        return text, True
+        if not text:
+            # مفيش كلام: القرار اتاخد خلاص (الملف بيكمّل بالتحذير المقاس)،
+            # فالقياس مش بيتشغّل. الذيل الصامت هو الحالة الشائعة، ومضاعفة
+            # تفريغه من غير سؤال مستحق هي التكلفة الوحيدة في الفحص ده.
+            return text, True, None
+        activity = qc.speech_seconds_in_clip(model, clip)
+        if activity is None:
+            # الكلام اتقرا، والقياس اللي بيديله معنى ما اتقاسش: الحكم مش
+            # بيتاخد على كلام من غير قياس.
+            return None, False, None
+        return text, True, activity
     except Exception:
         diag.swallowed()
-        return None, False
+        return None, False, None
     finally:
         if folder:
             # المجلد اللي القص رجّعه، مش أبو الملف اللي شافه في المسار.
@@ -3183,15 +3202,23 @@ def _process_one(video, settings, job, on_status, on_progress, on_cue, work, bat
     # حاجة تانية يقولها والملف بيكمّل بتحذير. ولو التفريغ نفسه وقع، الملف بيقف:
     # الفشل ناحية إن الشخص يحتفظ بشغله الناقص، مش ناحية إننا نكمل في صمت.
     if completeness["verdict"] == "truncated":
-        tail_words, tail_checked = _tail_words_left(
+        tail_words, tail_checked, tail_activity = _tail_words_left(
             model, asr_track,
             completeness.get("last_end") or 0.0,
             completeness.get("duration") or 0.0)
         completeness["tail_words"] = tail_words
         completeness["tail_checked"] = tail_checked
-        if tail_checked and tail_words == "":
-            completeness["verdict"] = "suspect"
-            completeness["tail_activity"] = True
+        completeness["tail_speech_seconds"] = tail_activity
+        if tail_checked:
+            # كلام في الذيل دليل على كلام اتساب لما يكون فيه كلام في الذيل
+            # فعلًا: تحت أرضية الكلام اللي الحكم بيستخدمها أصلًا، الجملة اللي
+            # الموديل كتبها مش دليل، والملف بيكمّل بالتحذير المقاس.
+            if tail_words == "":
+                completeness["verdict"] = "suspect"
+                completeness["tail_activity"] = True
+            elif tail_activity < qc.MIN_GAP_SPEECH_SECONDS:
+                completeness["verdict"] = "suspect"
+                completeness["tail_activity"] = True
 
     if settings.get("skip_silence"):
         kept_rows, dropped = subtitles.drop_repetitions(rows)
