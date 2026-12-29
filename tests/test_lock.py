@@ -360,6 +360,32 @@ class LockTest(unittest.TestCase):
                             "the message claims a window in front when none was raised")
         self.assertTrue(child.poll() is None, "the holder exited on its own")
 
+    def test_a_pending_raise_does_not_stop_the_port_answering(self):
+        """طلب رفع مستني الواجهة ما يقفلش البورت: القفل لازم يفضل يرد.
+
+        خيط واحد بيخدم اتصال واحد كان بيخلي طلب الرفع يحجب أي سؤال تاني على
+        نفس البورت، والقفل يبقى أعمى وقت ما حد بيطلب رفع.
+        """
+        child = self._raiser(drain=False)
+        port = video_clean.LOCK_PORTS[0]
+        self.assertNotEqual(0, port, "the holder never took a lock port")
+        pending = []
+        asker = threading.Thread(
+            target=lambda: pending.append(video_clean._ask_to_raise()))
+        asker.start()
+        try:
+            time.sleep(0.2)                  # الطلب بقى مستني في الخيط
+            info = video_clean._probe_lock(port, accept_unverified=True)
+            self.assertTrue(info.get("alive"),
+                            "the port stopped answering while a raise was pending")
+            self.assertFalse(video_clean.acquire_single_instance(),
+                             "a second copy opened beside a live holder that was "
+                             "answering a raise request")
+        finally:
+            asker.join(10)
+        self.assertEqual([False], pending, "a request nobody served was reported as raised")
+        self.assertTrue(child.poll() is None, "the holder exited on its own")
+
     def test_a_raise_request_for_another_lease_does_not_raise(self):
         """طلب رفع على مسار تاني ما بيرفعش، والنسخة التانية ما بتعتبرهوش نجاح.
 

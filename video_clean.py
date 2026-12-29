@@ -6996,41 +6996,57 @@ def _answer_probes(sock):
     pid = os.getpid()
     token = session_token()
 
+    def serve(connection, may_wait=True):
+        try:
+            connection.settimeout(0.5)
+            line = _read_open_request(connection)
+            nonce = _request_nonce(line)
+            paths, refused = _open_paths_from_request(line, token)
+            if _is_raise_request(line):
+                reply = _answer_raise(line, pid, may_wait=may_wait)
+            elif paths:
+                OPEN_PATHS.put(paths)
+                reply = "subflow %d took %d %s\n" % (
+                    pid, len(paths),
+                    _mac("took %s %d" % (nonce, len(paths)), token))
+            elif paths == []:
+                # طلب مننا بس مش مفهوم أو مش مثبت: بنقولها، عشان اللي بعت يعرف
+                reply = "subflow %d ignored %s\n" % (pid, refused)
+            elif nonce:
+                reply = "subflow %d %s %s\n" % (
+                    pid, _mac("probe %s" % nonce, token), _lease_id())
+            else:
+                # سؤال قديم من غير nonce: الـpid بس، ومفيش إثبات - فمش «حي»
+                reply = "subflow %d\n" % pid
+            connection.sendall(reply.encode())
+        except Exception:
+            diag.swallowed()
+        finally:
+            try:
+                connection.close()
+            except Exception:
+                diag.swallowed()
+
     def loop():
         while True:
             try:
                 connection, _ = sock.accept()
             except Exception:
                 return
-            try:
-                connection.settimeout(0.5)
-                line = _read_open_request(connection)
-                nonce = _request_nonce(line)
-                paths, refused = _open_paths_from_request(line, token)
-                if _is_raise_request(line):
-                    reply = _answer_raise(line, pid)
-                elif paths:
-                    OPEN_PATHS.put(paths)
-                    reply = "subflow %d took %d %s\n" % (
-                        pid, len(paths),
-                        _mac("took %s %d" % (nonce, len(paths)), token))
-                elif paths == []:
-                    # طلب مننا بس مش مفهوم أو مش مثبت: بنقولها، عشان اللي بعت يعرف
-                    reply = "subflow %d ignored %s\n" % (pid, refused)
-                elif nonce:
-                    reply = "subflow %d %s %s\n" % (
-                        pid, _mac("probe %s" % nonce, token), _lease_id())
-                else:
-                    # سؤال قديم من غير nonce: الـpid بس، ومفيش إثبات - فمش «حي»
-                    reply = "subflow %d\n" % pid
-                connection.sendall(reply.encode())
-            except Exception:
-                diag.swallowed()
-            finally:
-                try:
-                    connection.close()
-                except Exception:
-                    diag.swallowed()
+            # كل اتصال في خيطه: خيط واحد بيخدم اتصال واحد، فطلب رفع مستني
+            # الواجهة ما بيمنعش سؤال تاني على نفس البورت - والقفل بيقعد شغال
+            # وقت ما واحد بيطلب رفع.
+            if _RAISE_SLOTS.acquire(blocking=False):
+                def run(conn=connection):
+                    try:
+                        serve(conn, may_wait=True)
+                    finally:
+                        _RAISE_SLOTS.release()
+                threading.Thread(target=run, daemon=True).start()
+            else:
+                # عند السقف: بنخدم هنا من غير أي انتظار. السؤال العادي بيتجاوب،
+                # وطلب الرفع بيرد «queued» على طول - مش «raised» وهو مش مرفوع.
+                serve(connection, may_wait=False)
 
     threading.Thread(target=loop, daemon=True).start()
 
@@ -7114,9 +7130,18 @@ OPEN_REQUEST_BYTES = 64 * 1024
 
 
 RAISE_REQUESTS = queue.Queue()
-# قد إيه خيط البورت بيستنى الواجهة ترفع فعلًا قبل ما يرد «اتعمل طلب» مش «اترفعت».
+# قد إيه خيط البورت بيستنى الواجهة ترفع فعلًا قبل ما يرد «queued» بدل «raised».
 # تكتيك الواجهة 300 مللي (Qt) و400 (Tk)، فالثانيتين دي بتدي ست محاولات تقريبًا.
-RAISE_WAIT_SECONDS = 2.0
+# الاسم مختلف عن RAISE_WAIT_SECONDS تحت (ست ثواني، استنى نافذة تظهر): الاتنين
+# انتظارين مختلفين لغرضين مختلفين، والاسم الواحد كان بيخلي واحد يلغي التاني.
+RAISE_REPLY_SECONDS = 2.0
+# الطالب لازم يستنى قد المستجيب أو أطول: طالب بيستنى 0.6 ثانية ومستجيب بيستنى
+# ثانيتين بياخد «فشل» على نافذة اترفعت بعد 1.0 ثانية.
+RAISE_ASK_TIMEOUT = RAISE_REPLY_SECONDS + 0.5
+# سقف خيوط الرد. فوقه الاتصال بيتخدم في الخيط اللي بيقبل - من غير أي انتظار -
+# فالسؤال العادي بيتجاوب برضه، وطلب الرفع بيرد «queued» على طول.
+RAISE_HANDLERS = 16
+_RAISE_SLOTS = threading.BoundedSemaphore(RAISE_HANDLERS)
 
 
 def take_raise_requests():
@@ -7149,7 +7174,7 @@ def _request_lease(line):
     return parts[0] if parts else ""
 
 
-def _answer_raise(line, pid):
+def _answer_raise(line, pid, may_wait=True):
     """رد على طلب رفع: بنرفع بس لو الطلب بيخص جلسة المسار بتاعنا.
 
     البورت على الجهاز، وبصمة المسار حاجة أي عملية محلية تقدر تخمّنها. الرفض
@@ -7162,7 +7187,7 @@ def _answer_raise(line, pid):
         return "subflow %d elsewhere %s\n" % (pid, lease or "-")
     raised = threading.Event()
     RAISE_REQUESTS.put(raised)
-    if not raised.wait(RAISE_WAIT_SECONDS):
+    if not may_wait or not raised.wait(RAISE_REPLY_SECONDS):
         # الواجهة ما رفعتش في الوقت ده (خيط واجهة متجمّد، أو الطلب اتقرا بعد
         # ما الوقت خلص): بنقول «queued» بصراحة بدل «raised»، والطالب بيعتبرها
         # مش ناجحة - زي «elsewhere» بالظبط.
@@ -7170,7 +7195,7 @@ def _answer_raise(line, pid):
     return "subflow %d raised %s\n" % (pid, lease)
 
 
-def _ask_to_raise(lease=None, timeout=0.6):
+def _ask_to_raise(lease=None, timeout=None):
     """بنطلب من النسخة اللي ماسكة الجلسة ترفع نافذتها بنفسها. True لو قالت إنها رفعت.
 
     تعداد النوافذ بيفلتر على IsWindowVisible، والنافذة اللي قاعدة في التراي مخفية -
@@ -7178,6 +7203,7 @@ def _ask_to_raise(lease=None, timeout=0.6):
     وبيقول إنه رفع بس لو الطلب جه على مسار جلسته.
     """
     lease = lease or _lease_id()
+    timeout = RAISE_ASK_TIMEOUT if timeout is None else float(timeout)
     request = ("%s%s\n" % (RAISE_REQUEST_PREFIX, lease)).encode("ascii", "replace")
     for port in LOCK_PORTS:
         if not port:
