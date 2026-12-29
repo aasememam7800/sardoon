@@ -7013,7 +7013,8 @@ def _answer_probes(sock):
                     # طلب مننا بس مش مفهوم أو مش مثبت: بنقولها، عشان اللي بعت يعرف
                     reply = "subflow %d ignored %s\n" % (pid, refused)
                 elif nonce:
-                    reply = "subflow %d %s\n" % (pid, _mac("probe %s" % nonce, token))
+                    reply = "subflow %d %s %s\n" % (
+                        pid, _mac("probe %s" % nonce, token), _lease_id())
                 else:
                     # سؤال قديم من غير nonce: الـpid بس، ومفيش إثبات - فمش «حي»
                     reply = "subflow %d\n" % pid
@@ -7029,14 +7030,35 @@ def _answer_probes(sock):
     threading.Thread(target=loop, daemon=True).start()
 
 
-def _probe_lock(port, timeout=0.6):
-    """بيرجع dict: فيه alive، pid، ورد خام. لو مفيش رد خالص يبقى القفل ميت.
+def _lease_id(path=None):
+    """بصمة المسار اللي الجلسة بتاعتنا: بورت القفل على الجهاز، والملف لكل مجلد بيانات.
+
+    الرد على البورت لازم يقول الجلسة بتاعة أي مسار. من غير كده نسخة بمجلد بيانات
+    تاني - حساب ويندوز تاني، أو مجلد تاني لشخص واحد - على نفس البورت بتتحسب إنها
+    هي هي، وبتترفض بملف جلسة يخصها هي.
+    """
+    path = path or (_SESSION_PATH[0] or LOCK_FILE)
+    try:
+        key = os.path.normcase(os.path.abspath(path))
+    except Exception:
+        key = str(path)
+    return hashlib.sha256(key.encode("utf-8", "replace")).hexdigest()[:16]
+
+
+def _probe_lock(port, timeout=0.6, accept_unverified=False):
+    """بيرجع dict: فيه alive، pid، verified، ورد خام. لو مفيش رد يبقى القفل ميت.
 
     الرد بيتقبل كدليل حياة بس لو الـHMAC بتاعه يطابق توكن الجلسة اللي في
     الملف. عملية تانية ماسكة البورت وبتقول «subflow <pid>» مش دليل إن فيه نسخة
     شغالة، وقبل كده كانت النسخة الجديدة ترفض تفتح عشانها.
+
+    accept_unverified للسؤال اللي بعد الحجز: الملف ساعتها باسمنا أو مش موجود،
+    والتوكن اللي بيتحقق بيه كان في الملف اللي اتشال، فمفيش توكن. الرد وقتها
+    بيتقبل لو شكله شكل بروتوكولنا وفيه pid، وبيتسجل verified=False - وبشرط إن
+    بصمة المسار اللي في الرد تكون بصمة مسارنا: البورت على الجهاز، والجلسة لكل
+    مجلد بيانات، والرد من مجلد تاني مش رد على جلسة إحنا بناخدها منها.
     """
-    result = {"alive": False, "pid": None, "reply": b""}
+    result = {"alive": False, "pid": None, "verified": False, "reply": b""}
     token = _session_file_token()
     nonce = secrets.token_hex(8)
     try:
@@ -7063,6 +7085,13 @@ def _probe_lock(port, timeout=0.6):
     except Exception:
         result["pid"] = None
     if token and _mac_matches(_mac("probe %s" % nonce, token), parts[2]):
+        result["alive"] = True
+        result["verified"] = True
+    elif (accept_unverified and result["pid"] and len(parts[2]) >= 16
+          and len(parts) > 3 and parts[3] == _lease_id()):
+        # الشكل صح والتوكن مش متاح: بنقبل الرد كدليل حياة من غير تحقق، لأن
+        # اللي بيقدر يرد علينا بالشكل ده على بورت القفل عنده مسار تاني يضر بيه
+        # أكتر، والثمن هنا نافذة تانية مش منع الفتح.
         result["alive"] = True
     else:
         result["pid"] = None
@@ -7402,6 +7431,16 @@ def _raise_window(hwnd):
         return False
 
 
+def session_taken_message(raised):
+    """اللي المستخدم بيقراه لما نسخة تانية ماسكة الجلسة.
+
+    الرسالة بتقول اللي حصل فعلًا: «النافذة التانية قدامك» بس لو الرفع نجح.
+    """
+    if raised:
+        return t("The other {product} window is open now.")
+    return t("Another {product} is already running.")
+
+
 def raise_running_copy(pid=0, wait=None):
     """نافذة النسخة اللي ماسكة الجلسة قدام المستخدم. True لو بقت في المقدمة فعلًا.
 
@@ -7411,7 +7450,7 @@ def raise_running_copy(pid=0, wait=None):
     if not WINDOWS:
         return False
     try:
-        pid = int(pid or 0) or _live_subflow_pid()
+        pid = int(pid or 0) or _DENIED_PID[0] or _live_subflow_pid()
     except Exception:
         return False
     if not pid:
@@ -7453,6 +7492,9 @@ _SESSION_HELD = [False]
 # LOCK_FILE اتغيّر بعد الحجز، النبض كان بيعمل ملف على المسار الجديد بمعلومات
 # العملية الحية من غير ما يحجز عليه أصلًا.
 _SESSION_PATH = [""]
+# pid النسخة اللي رفضتنا، عشان الرفع بعد الرفض يمشي عليه بدل ما يدوّر على ملف
+# إحنا شايلينه في نفس الرفض.
+_DENIED_PID = [0]
 
 
 LOCK_FILE = os.path.join(APP_DATA, "session.lock")
@@ -7703,6 +7745,32 @@ def _drop_session_file(path=None):
         diag.swallowed()
 
 
+def _close_lock_socket():
+    """بيقفل بورت القفل، فالخيط اللي بيرد عليه بيخرج.
+
+    من غير القفل ده، النسخة اللي فكت الجلسة بتفضل ترد «فيه نسخة هنا» على
+    البورت بعد ما سلّمت الجلسة، فأي نسخة جديدة بتسمع الرد وترجّع الجلسة لصاحب
+    مش موجود. في البرنامج ده شباك بين release_lock في مقبض الإغلاق وموت
+    العملية، وإعادة الفتح السريعة بتوقع فيه.
+    """
+    global LOCK_SOCKET
+    sock = LOCK_SOCKET
+    LOCK_SOCKET = None
+    if sock is None:
+        return
+    # shutdown قبل close: close لوحدها بتسيب البورت بيرد، لأن الخيط الواقف في
+    # accept شايل مرجع للسوكت. القياس على لينكس: بعد close الاتصال بيفضل ينجح
+    # والرد بيوصل، وبعد shutdown الاتصال بيترفض.
+    try:
+        sock.shutdown(socket.SHUT_RDWR)
+    except Exception:
+        diag.swallowed()
+    try:
+        sock.close()
+    except Exception:
+        diag.swallowed()
+
+
 def _release_session():
     """عند الخروج النضيف: بنشيل ملف الجلسة بتاعنا. قفل من غير صاحب = قفل ميت."""
     # العلم بيتشال قبل إيقاف النبض: نبضة جسمها بيطول ممكن تكون لسه جوه الكتابة
@@ -7713,6 +7781,7 @@ def _release_session():
         _drop_session_file(_SESSION_PATH[0] or LOCK_FILE)
         log("Lock: released the session")
     _SESSION_PATH[0] = ""
+    _close_lock_socket()
 
 
 def shutdown():
@@ -7783,6 +7852,23 @@ def _live_subflow_pid():
         info = _probe_lock(port)
         if info.get("alive") and info.get("pid"):
             return int(info["pid"])
+    return 0
+
+
+def _answering_pid():
+    """pid لنسخة بترد على بورتات القفل من غير ما نقرا الملف. 0 لو محدش رد.
+
+    _live_subflow_pid() بتبدأ من الملف، فمش بتنفع للسؤال اللي بعد الحجز: الملف
+    ساعتها باسمنا. اللي عايزين نعرفه هو إذا كان فيه نسخة حية شغالة من غير ملف -
+    صاحب جلسة اتشال ملفه ولسه بيرد على البورت.
+    """
+    for port in LOCK_PORTS:
+        if not port:
+            continue
+        info = _probe_lock(port, accept_unverified=True)
+        pid = info.get("pid")
+        if info.get("alive") and pid and int(pid) != os.getpid() and _pid_alive(int(pid)):
+            return int(pid)
     return 0
 
 
@@ -7866,10 +7952,25 @@ def acquire_single_instance():
         except Exception:
             log("Lock: could not create the session file:\n" + traceback.format_exc())
             return False
+        # المسار بيتسجل هنا، قبل ما نفتح بورت الرد: الرد بيقول الجلسة بتاعة أي مسار،
+        # ولازم يكون المسار اللي اتاخد فعلًا مش global ممكن يتغيّر بعد كده.
+        _SESSION_PATH[0] = LOCK_FILE
         # بعد الحجز: نتأكد إن الملف لسه باسمنا. لو نسخة تانية سبقتنا ومسحته،
         # بننسحب بدل ما الاتنين يفتكروا إنهم أصحاب الجلسة
         if _session_file_pid() != os.getpid():
             log("Lock: our session file was taken by another copy - not starting")
+            return False
+        # المسار كان فاضي، بس ده مش دليل إن مفيش حد شغال: مسح ملف الجلسة بيسيب
+        # صاحبه حي من غير ملف. بنسأل البورتات، ولو فيه نسخة بترد بنرجّع الجلسة
+        # بدل ما نفتح نسخة تانية وتقفل نافذة المستخدم القديمة.
+        live = _answering_pid()
+        if live:
+            log("Lock: the session file was missing but a copy answers on the lock "
+                "port (pid %d) - giving the session back" % live)
+            # الـpid ده هو اللي النداء اللي بعدنا محتاجه عشان يرفع النافذة التانية.
+            # من غير تسجيله بيرجع يقراه من الملف اللي إحنا لسه شايلينه.
+            _DENIED_PID[0] = int(live)
+            _drop_session_file(LOCK_FILE)
             return False
         break
     else:
@@ -9122,7 +9223,7 @@ def main():
                 log(brand.ui("Another {product} owns the session - leaving this copy"))
             _OWNS_SETTINGS[0] = False
             try:
-                messagebox.showinfo(brand.ui("{product}"), t("The other {product} window is open now."))
+                messagebox.showinfo(brand.ui("{product}"), session_taken_message(raised))
             except Exception:
                 diag.swallowed()
             try:

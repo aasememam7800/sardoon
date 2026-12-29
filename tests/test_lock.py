@@ -92,6 +92,7 @@ class LockTest(unittest.TestCase):
         video_clean._SESSION_HELD[0] = False
         video_clean._SESSION_PATH[0] = ""
         video_clean._SESSION_LOST[0] = False
+        video_clean._DENIED_PID[0] = 0
         self._old_beat = (video_clean.SESSION_HEARTBEAT, video_clean.SESSION_STALE_SECONDS)
         self.addCleanup(self._restore)
 
@@ -104,7 +105,7 @@ class LockTest(unittest.TestCase):
                 pass
         video_clean.LOCK_FILE, video_clean.LOCK_PORTS, video_clean.LOCK_SOCKET = self.old
 
-    def _run(self, source, hold="10"):
+    def _run(self, source, hold="10", ports="0", lock_file=None):
         script = os.path.join(tempfile.mkdtemp(), "child.py")
         with open(script, "w", encoding="utf-8") as handle:
             # الطفل بيستورد video_clean، وvideo_clean بيسحب tkinter: على صندوق
@@ -115,8 +116,8 @@ class LockTest(unittest.TestCase):
             handle.write(CHILD_BOOTSTRAP % (ROOT, os.path.join(ROOT, "tools")))
             handle.write(source % ROOT if "%r" in source else source)
         env = dict(os.environ)
-        env.update({"LOCK_FILE": video_clean.LOCK_FILE,
-                    "LOCK_PORTS": "0",
+        env.update({"LOCK_FILE": lock_file or video_clean.LOCK_FILE,
+                    "LOCK_PORTS": ports,
                     "HOLD": hold,
                     "BEAT": os.environ.get("BEAT", "0.1")})
         child = subprocess.Popen([sys.executable, script], env=env,
@@ -252,6 +253,117 @@ class LockTest(unittest.TestCase):
         video_clean._process_start_marker = lambda pid: ""
         self.addCleanup(lambda: setattr(video_clean, "_process_start_marker", real))
         self.assertTrue(video_clean.acquire_single_instance())
+
+    def test_a_copy_that_answers_keeps_the_session_when_its_file_is_gone(self):
+        """المسار فاضي بس فيه نسخة بترد على البورت: الجلسة بتاعت صاحبها.
+
+        مسح ملف الجلسة بيسيب صاحبه شغال من غير ملف. النسخة الجديدة كانت بتاخد
+        المسار الفاضي وتفتح، والصاحب الحي بيسحب نفسه بعدها - نافذة المستخدم
+        القديمة بتقفل من غير سبب. سؤال البورتات هو اللي بيمنعها، ومش بيدور على
+        الملف: الملف هو اللي ناقص أصلًا.
+        """
+        os.environ["BEAT"] = "30"        # نبضة بطيئة: المسار بيفضل فاضي
+        self.addCleanup(lambda: os.environ.pop("BEAT", None))
+        child, line = self._run(HOLDER_BEAT, hold="8")
+        self.assertEqual(line, "CLAIM True", "the helper could not take the session")
+        os.remove(video_clean.LOCK_FILE)
+        self.assertFalse(video_clean.acquire_single_instance(),
+                         "a second copy opened beside a live holder whose file was gone")
+        self.assertTrue(child.poll() is None, "the live holder exited on its own")
+        self.assertFalse(os.path.exists(video_clean.LOCK_FILE),
+                         "the copy that gave the session back left its file behind")
+
+    def test_a_copy_with_another_lease_is_not_denied_on_the_shared_port(self):
+        """بورت القفل على الجهاز، وملف الجلسة لكل مجلد بيانات.
+
+        نسختين بمجلدي بيانات مختلفين على نفس الجهاز مش نسختين لنفس الجلسة:
+        حسابين ويندوز، أو مجلدين لشخص واحد. الرد على البورت لازم يقول الجلسة
+        بتاعة أي مسار، وإلا التانية بتترفض بملف جلسة تخصها هي.
+        """
+        os.environ["BEAT"] = "30"
+        self.addCleanup(lambda: os.environ.pop("BEAT", None))
+        holder, line = self._run(HOLDER_BEAT, hold="8")
+        self.assertEqual(line, "CLAIM True", "the helper could not take the session")
+        port = video_clean.LOCK_PORTS[0]
+        other_home = tempfile.mkdtemp()
+        other_lock = os.path.join(other_home, "session.lock")
+        second, line2 = self._run(HOLDER, hold="2", ports=str(port), lock_file=other_lock)
+        self.assertEqual(line2, "CLAIM True",
+                         "a copy with another lease was denied on the shared port")
+        self.assertTrue(holder.poll() is None, "the first copy exited on its own")
+
+    def test_the_qt_path_knows_the_pid_the_refusal_kept(self):
+        """مسار Qt بياخد رقم النسخة التانية من الرفض، مش من ملف الرفض شايله.
+
+        engine.other_window_pid() هو اللي مسار Qt بيستخدمه عشان يرفع النافذة،
+        وكان بيقرا ملف الجلسة - والرفض بيشيله - فبيرجع 0 وما بيحاولش يرفع.
+        """
+        import engine
+        os.environ["BEAT"] = "30"
+        self.addCleanup(lambda: os.environ.pop("BEAT", None))
+        holder, line = self._run(HOLDER_BEAT, hold="8")
+        self.assertEqual(line, "CLAIM True", "the helper could not take the session")
+        os.remove(video_clean.LOCK_FILE)
+        self.assertFalse(video_clean.acquire_single_instance())
+        self.assertEqual(0, video_clean._live_subflow_pid(),
+                         "the file was not gone, so the old path would have found the pid")
+        self.assertEqual(holder.pid, engine.other_window_pid(),
+                         "the Qt path has no pid to raise after a refusal")
+
+    def test_the_refusal_brings_the_other_window_forward(self):
+        """الرفض عنده الـpid اللي رد عليه، وبيستخدمه في رفع نافذة النسخة التانية.
+
+        الرفع كان بيدوّر على الـpid في ملف الجلسة، والرفض نفسه هو اللي شاله.
+        فالمستخدم كان بيقرا «النافذة التانية قدامك» ومفيش نافذة اتقدّمت.
+        """
+        os.environ["BEAT"] = "30"
+        self.addCleanup(lambda: os.environ.pop("BEAT", None))
+        holder, line = self._run(HOLDER_BEAT, hold="8")
+        self.assertEqual(line, "CLAIM True", "the helper could not take the session")
+        os.remove(video_clean.LOCK_FILE)
+        self.assertFalse(video_clean.acquire_single_instance())
+        self.assertEqual(holder.pid, video_clean._DENIED_PID[0],
+                         "the refusal did not keep the pid that answered")
+        self.assertEqual(0, video_clean._live_subflow_pid(),
+                         "the file was not gone, so the raise would find the pid anyway")
+        asked = []
+        real = (video_clean.WINDOWS, video_clean._find_window_for_pid,
+                video_clean._raise_window, video_clean._allow_foreground)
+        video_clean.WINDOWS = True
+        video_clean._find_window_for_pid = lambda pid: (asked.append(pid), 4242)[1]
+        video_clean._raise_window = lambda hwnd: hwnd == 4242
+        video_clean._allow_foreground = lambda pid: None
+
+        def restore():
+            (video_clean.WINDOWS, video_clean._find_window_for_pid,
+             video_clean._raise_window, video_clean._allow_foreground) = real
+        self.addCleanup(restore)
+        self.assertTrue(video_clean.raise_running_copy(),
+                        "the refusal did not bring the other window forward")
+        self.assertEqual([holder.pid], asked,
+                         "the window that was raised is not the one that answered")
+        self.assertEqual(video_clean.t("The other {product} window is open now."),
+                         video_clean.session_taken_message(True))
+        self.assertNotEqual(video_clean.session_taken_message(False),
+                            video_clean.session_taken_message(True),
+                            "the message claims a window is in front when none was raised")
+
+    def test_a_released_copy_does_not_answer_for_the_session(self):
+        """نسخة فكت الجلسة ولسه عايشة ما تفضلش ترد على بورت القفل.
+
+        الرد بعد الفك بيخلي النسخة اللي بعدها ترجّع الجلسة لصاحب مش موجود. في
+        البرنامج ده شباك بين release_lock في مقبض الإغلاق وموت العملية، وإعادة
+        الفتح السريعة بتوقع فيه. نسختين حقيقيتين، من غير أي بديل مزوّر.
+        """
+        self.assertTrue(video_clean.acquire_single_instance())
+        port = video_clean.LOCK_PORTS[0]
+        self.assertNotEqual(0, port, "the copy never took a lock port")
+        self.assertTrue(video_clean.release_lock())
+        child, line = self._run(HOLDER, hold="2", ports=str(port))
+        self.assertEqual(line, "CLAIM True",
+                         "a released copy still denied the copy that came after it")
+        self.assertIsNone(video_clean.LOCK_SOCKET,
+                          "the released copy kept its lock port open")
 
     def test_a_session_taken_by_another_copy_is_refused(self):
         """بعد الحجز بنقرا الملف تاني: لو بقى مش بتاعنا، بننسحب."""
