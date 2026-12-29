@@ -1713,7 +1713,6 @@ def take_saved_work(work, video, settings):
     الملف والإزاحة)؛ هنا بننقل بس، وبنقول في اللوج إيه اللي اتنقل.
     """
     moved = []
-    slot = saved_work_slot(video, settings)
     for name in SAVED_WORK_NAMES:
         source = saved_work_file(video, settings, name)
         if not os.path.exists(source):
