@@ -1563,7 +1563,8 @@ def run_leftovers():
     دالة واحدة للمسح وللقياس، عشان اللي بيتقال للمستخدم في صفحة التجهيز هو
     نفس اللي بيتشال فعلًا - قايمتين بيتفرّقوا مع الوقت يعني رقم بيكدب.
     """
-    for folder, wanted in ((runs_root(), None), (WORK_DIR, _leftover_in_work)):
+    for folder, wanted in ((runs_root(), None), (WORK_DIR, _leftover_in_work),
+                           (os.path.join(WORK_DIR, SAVED_DIR_NAME), None)):
         try:
             names = os.listdir(folder)
         except OSError:
@@ -1678,15 +1679,42 @@ def sync_for_burn(srt, video, settings, run=None, on_status=None):
     return result
 
 
-def take_saved_work(work):
-    """بينقل اللي محاولة سابقة سيبته لفولدر التشغيل ده، لو الفيديو هو هو.
+SAVED_DIR_NAME = "saved"
+
+
+def saved_work_slot(video, settings):
+    """الفولدر اللي محاولة سابقة سيبته لده الملف بعينه، بمفتاح من المصدر وإعداداته.
+
+    قبل كده كان فيه مكان واحد في جذر WORK_DIR: أي تشغيل بياخد اللي فيه كأنه
+    بتاعه، فأول ملف في الدفعة كان بيدّي صوته وكاشه للتاني، ومحاولة فاشلة كانت
+    بتكتب خلطة في نفس المكان. المفتاح هو نفس هوية علامة التفريغ (المصدر
+    والإعدادات اللي بتحدد اللي بيتستخرج)، فملف تاني - أو نفس الملف بإعدادات
+    تانية - يبقى مكان تاني.
+    """
+    identity = _checkpoint_identity(video, settings)
+    blob = json.dumps(identity, sort_keys=True, default=str, ensure_ascii=False)
+    digest = hashlib.sha1(blob.encode("utf-8")).hexdigest()[:16]
+    return os.path.join(WORK_DIR, SAVED_DIR_NAME, digest)
+
+
+def saved_work_file(video, settings, name):
+    """اسم واحد من اللي محاولة سابقة سيبته، في الفولدر اللي المحاولة الجاية بتدور فيه.
+
+    النقل والاستخدام والاختبارات بيسألوا الدالة دي، عشان المسار ما يتكتبش في
+    مكانين ويختلفوا بعد كده.
+    """
+    return os.path.join(saved_work_slot(video, settings), name)
+
+
+def take_saved_work(work, video, settings):
+    """بينقل اللي محاولة سابقة سيبته لده الملف لفولدر التشغيل ده.
 
     الحكم على إن اللي اتساب ينفع هو cache_reusable جوه التشغيل نفسه (بصمة
     الملف والإزاحة)؛ هنا بننقل بس، وبنقول في اللوج إيه اللي اتنقل.
     """
     moved = []
     for name in SAVED_WORK_NAMES:
-        source = os.path.join(WORK_DIR, name)
+        source = saved_work_file(video, settings, name)
         if not os.path.exists(source):
             continue
         try:
@@ -1699,13 +1727,18 @@ def take_saved_work(work):
     return moved
 
 
-def keep_work_for_retry(work):
-    """بيرجّع اللي ينفع نكمّل منه للمسارات اللي المحاولة الجاية بتدور فيها."""
+def keep_work_for_retry(work, video, settings):
+    """بيرجّع اللي ينفع نكمّل منه لمكان الملف ده، واللي المحاولة الجاية بتدور فيه."""
+    slot = saved_work_slot(video, settings)
+    try:
+        os.makedirs(slot, exist_ok=True)
+    except OSError:
+        diag.swallowed()
     for name in SAVED_WORK_NAMES:
         source = os.path.join(work, name)
         if not os.path.exists(source):
             continue
-        target = os.path.join(WORK_DIR, name)
+        target = saved_work_file(video, settings, name)
         try:
             if os.path.isdir(target):
                 shutil.rmtree(target, ignore_errors=True)
@@ -2480,12 +2513,12 @@ def process_one(video, settings, job, on_status, on_progress, on_cue=None, batch
     # حجز اسم سابه قتل قديم بيفضل واقف في وش الاسم النهائي
     sweep_stale_parts()
     work = new_run_work()
-    take_saved_work(work)
+    take_saved_work(work, video, settings)
     try:
         return _process_one(video, settings, job, on_status, on_progress, on_cue, work,
                             batch=batch)
     except BaseException:
-        keep_work_for_retry(work)
+        keep_work_for_retry(work, video, settings)
         raise
     finally:
         shutil.rmtree(work, ignore_errors=True)

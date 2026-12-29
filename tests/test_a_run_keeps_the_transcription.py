@@ -122,7 +122,8 @@ class ARunKeepsTheTranscription(unittest.TestCase):
         self._fail_once()
         self.assertEqual(len(CountingModel.calls), 1,
                          "the first attempt did not transcribe, so the fixture proves nothing")
-        self.assertTrue(os.path.exists(os.path.join(video_clean.WORK_DIR, "transcript.json")),
+        self.assertTrue(os.path.exists(video_clean.saved_work_file(
+            self.video, self.settings, "transcript.json")),
                         "the transcription was not kept for the next attempt")
         result = self._run()
         self.assertEqual(len(CountingModel.calls), 1,

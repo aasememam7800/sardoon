@@ -138,7 +138,7 @@ class ExtractionTakesTheNamedTrack(unittest.TestCase):
         with self.assertRaises(BeforeWhisper):
             video_clean.process_one(source, dict(self.settings), self.job,
                                     stop_before_transcription, lambda *args: None)
-        wav = os.path.join(video_clean.WORK_DIR, "audio.wav")
+        wav = video_clean.saved_work_file(source, self.settings, "audio.wav")
         self.assertTrue(os.path.exists(wav), "nothing was extracted")
         return wav
 
