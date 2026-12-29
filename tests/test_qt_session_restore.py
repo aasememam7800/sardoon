@@ -8,6 +8,8 @@
 كل محرك اختبار بياخد مجلد بيانات لوحده (logs جوه مجلد)، لأن ملف الجلسة بيتحط
 جنب logs: من غير العزل ده اختبار كان بيسترجع طابور اختبار تاني.
 """
+import io
+import json
 import os
 import sys
 import tempfile
@@ -112,6 +114,56 @@ class SessionRestoreTest(unittest.TestCase):
         _fresh, again = self.make(logs)
         self.assertEqual([], list(again.batch.files))
         self.assertTrue(os.path.exists(path), "the unreadable session file was deleted")
+
+    def test_a_session_with_a_short_live_row_opens_empty_and_says_so(self):
+        """سطر حيّ بقيمتين كان بيرمي في بناء النافذة: البرنامج ما كانش بيفتح خالص."""
+        folder, logs = self.data_dir()
+        _fake, window = self.make(logs)
+        path = window.session_path()
+        with io.open(path, "w", encoding="utf-8") as handle:
+            handle.write(json.dumps({"version": 1, "files": [
+                {"path": make_video(folder, "one.mp4"), "live": [[0.0, 1.0]]}]}))
+        _fresh, again = self.make(logs)
+        self.assertEqual([], list(again.batch.files))
+        said = again.statusBar().currentMessage().lower()
+        self.assertIn("empty queue", said,
+                      "the window opened empty without telling the person why: %r" % said)
+        self.assertIn("copy of it was kept", said,
+                      "the message did not say the copy was kept: %r" % said)
+        self.assertTrue(os.path.exists(path + ".corrupt"),
+                        "the file that stopped the open was not kept for looking at")
+
+    def test_a_session_that_could_not_be_copied_says_so(self):
+        """الرسالة من اللي حصل: نسخة ما اتحفظتش ما يتقالش عليها اتحفظت."""
+        folder, logs = self.data_dir()
+        _fake, window = self.make(logs)
+        path = window.session_path()
+        os.makedirs(path + ".corrupt")
+        with io.open(path, "w", encoding="utf-8") as handle:
+            handle.write(json.dumps({"version": 1, "files": [
+                {"path": make_video(folder, "one.mp4"), "live": [[0.0, 1.0]]}]}))
+        _fresh, again = self.make(logs)
+        self.assertEqual([], list(again.batch.files))
+        said = again.statusBar().currentMessage().lower()
+        self.assertIn("could not be kept", said,
+                      "the message did not say the copy failed: %r" % said)
+        self.assertNotIn("was kept next to it", said,
+                         "the message claimed a copy that was not made: %r" % said)
+
+    def test_a_session_from_another_version_is_not_called_corrupt(self):
+        """ملف نسخة تانية مش ملف تالف، والكلام لازم يفرّق."""
+        _folder, logs = self.data_dir()
+        _fake, window = self.make(logs)
+        path = window.session_path()
+        with io.open(path, "w", encoding="utf-8") as handle:
+            handle.write(json.dumps({"version": 99, "files": []}))
+        _fresh, again = self.make(logs)
+        self.assertEqual([], list(again.batch.files))
+        said = again.statusBar().currentMessage().lower()
+        self.assertIn("different version", said,
+                      "a newer session was reported as unreadable: %r" % said)
+        self.assertNotIn("could not be read", said,
+                         "a newer session was described as corrupt: %r" % said)
 
     def test_a_file_that_is_gone_is_not_put_back(self):
         folder, logs = self.data_dir()
