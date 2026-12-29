@@ -2995,7 +2995,8 @@ def _process_one(video, settings, job, on_status, on_progress, on_cue, work, bat
     def missing_original_voice(segment, signal):
         """Ask the original track to corroborate ambiguous processed cues."""
         nonlocal raw_voice
-        if asr_track == wav or not qc.needs_original_voice_check(signal):
+        if not qc.needs_original_voice_corroboration(asr_track, wav, speech_from,
+                                                     signal):
             return False
         if raw_voice is None:
             # Reuse faster-whisper's Silero VAD, once and only if needed.

@@ -433,6 +433,25 @@ def needs_original_voice_check(signal):
                  (no_speech >= 0.35 and logprob is not None and logprob <= -0.80)))
 
 
+def needs_original_voice_corroboration(asr_track, wav, speech_from, signal):
+    """هل يُسأل الصوت الأصلي يشهد على سطر مشكوك فيه؟
+
+    الفحص بيسأل الأصل عن كلام في نفس النافذة. لما الصوت اللي اتفّرغ هو نسخة
+    **مفصولة** (demucs)، السؤال نفسه غلط مش صارم: الفصل موجود أصلًا لأن الأصل
+    مش سامع الكلام المغطّى بالموسيقى، فسؤال الأصل بيرفض بالظبط السطر اللي
+    الفصل لقطه. مقيس على run 52476227115: السطر 1.62-2.82 s اتفّرغ، وبعده
+    اترمي بـ"ambiguous processed cue without original-track voice activity"،
+    والإشارة نفسها (no_speech_prob=0.5258, avg_logprob=-0.4240) هي اللي خلّت
+    الفحص يتسأل أصلًا.
+
+    على مسار معالجة تاني (denoise) السؤال لسه معناه: النسخة المنضّفة بتحافظ
+    على الأصل، فالأصل يقدر يشهد. وعلى الصوت الأصلي نفسه مفيش سؤال.
+    """
+    if asr_track == wav or speech_from == "demucs":
+        return False
+    return needs_original_voice_check(signal)
+
+
 def needs_review(signal, thresholds=None):
     """True لو أي إشارة موجودة عدّت عتبتها. الغائب لا يُعلَّم."""
     limits = dict(CONFIDENCE_THRESHOLDS)

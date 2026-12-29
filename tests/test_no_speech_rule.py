@@ -87,5 +87,37 @@ class NeedsOriginalVoiceCheckTests(unittest.TestCase):
         self.assertFalse(qc.is_likely_non_speech(ambiguous))
 
 
+class SeparationIsNotCorroboratedTests(unittest.TestCase):
+    """The original track cannot corroborate what separation recovered.
+
+    Measured on run 52476227115: the rescue produced one cue at 1.62-2.82 s and
+    the no-speech guard dropped it with "ambiguous processed cue without
+    original-track voice activity". The signal that asked for the check was
+    no_speech_prob=0.5258, avg_logprob=-0.4240 - the same numbers the separation
+    was there to overcome.
+    """
+
+    AMBIGUOUS = {"no_speech_prob": 0.5258327722549438, "avg_logprob": -0.4240367889404297}
+
+    def test_a_cue_on_a_separated_track_is_not_sent_to_the_original(self):
+        self.assertTrue(qc.needs_original_voice_check(self.AMBIGUOUS))
+        self.assertFalse(qc.needs_original_voice_corroboration(
+            "/work/sep/htdemucs/audio/vocals.wav", "/work/audio.wav", "demucs",
+            self.AMBIGUOUS))
+
+    def test_a_denoised_track_still_asks_the_original(self):
+        self.assertTrue(qc.needs_original_voice_corroboration(
+            "/work/denoised.wav", "/work/audio.wav", "denoise", self.AMBIGUOUS))
+
+    def test_the_original_is_not_asked_about_itself(self):
+        self.assertFalse(qc.needs_original_voice_corroboration(
+            "/work/audio.wav", "/work/audio.wav", "original", self.AMBIGUOUS))
+
+    def test_a_clear_cue_is_not_sent_anywhere(self):
+        self.assertFalse(qc.needs_original_voice_corroboration(
+            "/work/denoised.wav", "/work/audio.wav", "denoise",
+            {"no_speech_prob": 0.10}))
+
+
 if __name__ == "__main__":
     unittest.main()

@@ -242,7 +242,25 @@ class NoSpeechPipelineTests(unittest.TestCase):
     def test_demucs_can_recover_speech_the_raw_vad_misses(self):
         if not self.demucs:
             self.skipTest("requires real Demucs; set SUBFLOW_ASR_DEMUCS=1")
-        srt, _, _, count, _, _ = self._run("separation-rescue.wav")
+        srt, _, _, count, _, log = self._run("separation-rescue.wav")
+        if count != 1:
+            # A count is not evidence. When the cue is not there, the run says
+            # whether one was produced and which stage dropped it: the
+            # completeness verdict is computed on the decoded rows before any
+            # filter, and then the no-speech guard can drop a decoded cue.
+            print("separation-rescue: count=%d" % count)
+            print("---- dropped by the no-speech guard ----")
+            print("\n".join(line for line in log.splitlines()
+                            if "No-speech guard" in line) or "(no guard line)")
+            print("---- voice activity and completeness ----")
+            print("\n".join(line for line in log.splitlines()
+                            if "Voice activity" in line or "ompleteness" in line
+                            or "last line ends" in line) or "(none)")
+            print("---- full run log ----")
+            print(log)
+            print("---- subtitle file ----")
+            written = srt if srt and os.path.isfile(srt) else ""
+            print(open(written, encoding="utf-8").read() if written else "(no file)")
         self.assertEqual(count, 1)
         # Demucs's random shift can change the exact words; this regression is
         # about not deleting the actual timed speech cue, not word error rate.
