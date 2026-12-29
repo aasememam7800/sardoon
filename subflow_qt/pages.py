@@ -886,7 +886,7 @@ class TranscribePage(QtWidgets.QWidget):
         return sum(1 for video in self.queue
                    if filestate.is_review(self._states.get(video, filestate.DONE)))
 
-    def _on_all_done(self, cancelled, failures, successes):
+    def _on_all_done(self, cancelled, failures, successes, partials=0):
         watched = self._watched_path
         if watched and not self._watch_reported and not self._watch_waiting:
             self.watchedOutcome.emit(watched, "cancelled" if cancelled else filestate.FAILED,
@@ -894,7 +894,8 @@ class TranscribePage(QtWidgets.QWidget):
         self.busy = False
         self.bar.setRange(0, 100)
         no_speech = 0 if watched else sum(state == filestate.NO_SPEECH for state in self._states.values())
-        self.bar.setValue(0 if cancelled or not (successes or no_speech) else 100)
+        self.bar.setValue(0 if cancelled or not (successes or partials or no_speech)
+                        else 100)
         self.eta.setText("")
         if watched:
             # The permanent watch activity is the result view for automatic
@@ -920,7 +921,9 @@ class TranscribePage(QtWidgets.QWidget):
         review = self._review_count()
         if not cancelled and partial and not failures:
             # مفيش «خلصنا» وملف ناقص: العنوان بيقول، والتفاصيل تحته بالسطر
-            text = tr("done_partial") % successes
+            # الناقص بيتعدّ في الجملة دي كمان، وإلا الجملة تقول «خلصوا ٠»
+            # والدفعة فيها ملفات خلصت من غير حرق.
+            text = tr("done_partial") % (successes + partials)
         counts = (self._counts_line()
                   if not cancelled and (partial or failures or review) else "")
         if counts:

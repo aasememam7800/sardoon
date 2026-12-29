@@ -40,7 +40,7 @@ class WorkspaceTest(WorkspaceFixture, unittest.TestCase):
         folder, (a, b) = self.files("a.mp4", "b.mp4")
         window.add_paths([a, b])
         window._on_file_failed(a, "ffmpeg said the audio stream is missing")
-        window._on_all_done(False, 1, 1)
+        window._on_all_done(False, 1, 1, 0)
         status = window.workspace.lines.strip_text.text()
         self.assertIn("a.mp4", status)
         self.assertIn("ffmpeg said the audio stream is missing", status)
@@ -170,13 +170,13 @@ class WorkspaceTest(WorkspaceFixture, unittest.TestCase):
 
         engine.save_settings = save
         page._burned = []
-        page._on_all_done(False, 0, 1)
+        page._on_all_done(False, 0, 1, 0)
         self.app.processEvents()
         self.assertEqual(len(saves), 1)
         self.assertTrue(page.result_card.isVisible())
         self.assertTrue(page.save_status.isVisible())
         self.assertEqual(page.save_status.text(), tr("settings_not_saved"))
-        page._on_all_done(False, 0, 1)
+        page._on_all_done(False, 0, 1, 0)
         self.app.processEvents()
         self.assertEqual(len(saves), 2)
         self.assertTrue(page.save_status.isHidden())

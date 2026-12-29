@@ -102,7 +102,7 @@ class OneFileOneStateTests(_OneFileFixture):
         done, failed, totals = self.run_worker(
             {"side_effect": engine.EngineNotAvailable("the engine cannot run here")})
         self.assertEqual(len(totals), 1, "the batch never reported a total")
-        cancelled, failures, successes = totals[0]
+        cancelled, failures, successes, partials = totals[0]
         self.assertEqual((successes, failures), (0, 1),
                          "one file was counted as %d successes and %d failures"
                          % (successes, failures))
@@ -122,7 +122,7 @@ class OneFileOneStateTests(_OneFileFixture):
                                                                  "errors": []}})
         self.assertEqual(len(done), 1, "the file was reported %d times as done" % len(done))
         self.assertEqual(failed, [])
-        cancelled, failures, successes = totals[0]
+        cancelled, failures, successes, partials = totals[0]
         self.assertEqual((successes, failures), (1, 0))
 
 
