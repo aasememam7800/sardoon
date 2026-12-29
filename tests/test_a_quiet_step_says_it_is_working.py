@@ -104,10 +104,12 @@ class AQuietStepSaysItIsWorking(unittest.TestCase):
             video_clean.run_cmd(self._child(IDLE_CHILD), self.job, cwd=self.home,
                                 idle_timeout=0.5)
         message = str(caught.exception)
-        self.assertIn("0.5 seconds", message,
-                      "a half-second wait is not reported in tenths: %r" % message)
-        self.assertNotIn("0 seconds", message,
-                         "the sentence says the command was never quiet: %r" % message)
+        self.assertEqual(
+            "The command stopped responding (no output for 0.5 seconds) and was "
+            "stopped: %s. It had written nothing yet, so nothing was kept."
+            % " ".join(self._child(IDLE_CHILD)),
+            message,
+            "the whole sentence is the promise, not a substring of it: %r" % message)
 
     def test_the_still_working_note_says_a_sub_second_wait(self):
         """النص التاني في الزوج: لسه شغال، والمهلة نص ثانية.
@@ -120,10 +122,32 @@ class AQuietStepSaysItIsWorking(unittest.TestCase):
                             idle_timeout=0.5, on_status=seen.append)
         self.assertTrue(seen, "a quiet step that kept working said nothing")
         text = video_clean.render(seen[0])
-        self.assertIn("0.5 seconds", text,
-                      "the still-working note rounds a half-second wait to zero: %r" % text)
-        self.assertNotIn("0 seconds", text,
-                         "the note says the command was never quiet: %r" % text)
+        self.assertEqual(
+            "Still working, no output for 0.5 seconds: %s" % " ".join(self._child(BUSY_CHILD)),
+            text,
+            "the whole note is the promise, not a substring of it: %r" % text)
+
+    def test_the_sentence_says_the_unit_once(self):
+        """الوحدة بتتقال مرة واحدة: لو رجعت في الجملة كمان تبقى «0.5 seconds seconds».
+
+        الحالات اللي فوق بتقارن الجملة كلها، ودي بتثبت نفس الحاجة على الأرقام
+        التلاتة اللي الجملة بتاخدها: عُشر، ومفرد، وصحيح.
+        """
+        for seconds, wait in ((0.5, "0.5 seconds"), (1, "1 second"), (3, "3 seconds")):
+            text = video_clean.render(video_clean.stopped_note(seconds, "ffmpeg", []))
+            self.assertEqual(
+                "The command stopped responding (no output for %s) and was stopped: "
+                "ffmpeg. It had written nothing yet, so nothing was kept." % wait,
+                text,
+                "the sentence and the phrase do not say the wait the same way: %r" % text)
+        self.assertEqual(1, text.count("seconds"),
+                         "the unit is said more than once: %r" % text)
+
+    def test_the_note_says_the_unit_once_in_arabic_too(self):
+        i18n.set_language("ar")
+        text = video_clean.render(video_clean.stopped_note(0.5, "ffmpeg", []))
+        self.assertEqual(1, text.count("ثانية"),
+                         "the Arabic sentence says the unit more than once: %r" % text)
 
     def test_a_wait_of_one_is_singular(self):
         """«1 seconds» مش إنجليزي."""
