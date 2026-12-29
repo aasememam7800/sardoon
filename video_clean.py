@@ -1791,6 +1791,16 @@ def translated_output(name, target, offenders, rows, duration, recorded=None):
             float(judged.get("coverage") or 0.0))
 
 
+def transcribed_output_name(name, verdict):
+    """اسم ملف التفريغ: `.partial` لما الحكم يقول إن الملف ما اكتملش.
+
+    الاسم هو اللي بيقراه الشخص في الفولدر، فالحكم لازم يوصله من غير إعادة
+    حساب: نفس القاعدة اللي في اسم الترجمة، على نفس الحكم اللي القرار قاله.
+    """
+    partial = ".partial" if str(verdict or "") in ("truncated", "unknown") else ""
+    return "%s%s.srt" % (name, partial)
+
+
 def translated_output_name(name, target, offenders=0, verdict=""):
     """اسم ملف الترجمة بيوصف الصفوف اللي جواه.
 
@@ -3174,9 +3184,9 @@ def _process_one(video, settings, job, on_status, on_progress, on_cue, work, bat
     # يقول كده. من غير العلامة دي، المحاولة اللي بعدها بتلاقي الاسم محجوز
     # فتكتب `name_2` بسطر واحد زي الأول، والملف يبان ناتج جاهز.
     # «مش معروف» مش «كامل»: الحكم اللي ما اتقررش ما بيديش الاسم النهائي.
-    partial = completeness["verdict"] in ("truncated", "unknown")
-    srt_path = os.path.join(OUT_DIR, name + (".partial" if partial else "") + ".srt")
-    txt_path = os.path.join(OUT_DIR, name + (".partial" if partial else "") + ".txt")
+    srt_name = transcribed_output_name(name, completeness["verdict"])
+    srt_path = os.path.join(OUT_DIR, srt_name)
+    txt_path = os.path.join(OUT_DIR, os.path.splitext(srt_name)[0] + ".txt")
     with atomic_write(srt_path, encoding="utf-8") as handle:
         handle.write(build_srt(fixed_rows))
     # النص بيطلع من نفس الكاتب اللي التصدير بيكتب بيه: تعريف واحد للنص، فملف
