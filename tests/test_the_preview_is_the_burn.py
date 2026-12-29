@@ -12,6 +12,7 @@
 """
 import ast
 import io
+import shutil
 import os
 import sys
 import tempfile
@@ -213,3 +214,86 @@ class ThePreviewIsTheBurn(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main(verbosity=2)
+
+
+class TheQtPreviewIsTheBurn(unittest.TestCase):
+    """المعاينة اللي الشخص بيدوس عليها في نافذة Qt، مش اللي جنبها في Tk.
+
+    الملف اللي فوق بيقيس `video_clean._burn_subs`، والنافذة في Qt مش بتعدي عليه:
+    `subflow_qt/window.py` بتنادي `engine.preview_burn`، وده كان بيبني أمر ffmpeg
+    بتاعه هو - ستايل مكتوب في مكانه (`FontName=Arial,FontSize=18`) بدل
+    `DEFAULT_BURN_STYLE`، ومافيش عنده بوابة «Nothing to burn»، يعني ملف بلا نص
+    بيطلع منه mp4 بلا كابشن. الحالتين هنا بيقيسوا الأمر اللي بيوصل لـffmpeg من
+    الطريق ده، مش شكل الكود.
+    """
+
+    def setUp(self):
+        import engine
+        self.engine = engine
+        self.folder = tempfile.mkdtemp()
+        self.addCleanup(shutil.rmtree, self.folder, True)
+        self.video = os.path.join(self.folder, "clip.mp4")
+        io.open(self.video, "wb").write(b"not really a video")
+        self.srt = os.path.join(self.folder, "clip.srt")
+        write_srt(self.srt, [(0.0, 2.0, u"سطر")])
+        self.empty = os.path.join(self.folder, "empty.srt")
+        write_srt(self.empty, [(0.0, 2.0, u"   ")])
+        self.calls = []
+        self.saved = {name: getattr(video_clean, name) for name in
+                      ("tool_path", "has_video_stream", "run_cmd", "OUT_DIR", "WORK_DIR")}
+        video_clean.tool_path = lambda name: "ffmpeg" if name == "ffmpeg" else ""
+        video_clean.has_video_stream = lambda path: True
+        video_clean.OUT_DIR = os.path.join(self.folder, "out")
+        video_clean.WORK_DIR = os.path.join(self.folder, "work")
+
+        def fake_run(command, job, cwd=None):
+            self.calls.append(list(command))
+            io.open(command[-1], "wb").write(b"burned")
+
+        video_clean.run_cmd = fake_run
+
+    def tearDown(self):
+        for name, value in self.saved.items():
+            setattr(video_clean, name, value)
+
+    def preview(self, srt, style="", seconds=None):
+        if seconds is None:
+            return self.engine.preview_burn(self.video, srt, None, lambda text: None, style, False)
+        return self.engine.preview_burn(self.video, srt, None, lambda text: None, style, False,
+                                        seconds)
+
+    def test_the_qt_preview_burns_with_the_default_the_batch_uses(self):
+        """نفس الستايل الافتراضي: اللي بيتشاف هو اللي بيتسلّم."""
+        self.preview(self.srt, style="")
+        self.assertEqual(1, len(self.calls), "the Qt preview never reached ffmpeg")
+        burned = self.calls[0][self.calls[0].index("-vf") + 1]
+        self.assertIn(video_clean.DEFAULT_BURN_STYLE, burned,
+                      "the Qt preview burned with a style of its own (%r), so the file a person "
+                      "previews is not the file the batch will burn" % burned)
+
+    def test_a_qt_preview_with_nothing_to_burn_is_refused(self):
+        """نفس البوابة: ملف بلا نص ما يوصلش لـffmpeg من الطريق ده كمان."""
+        with self.assertRaises(RuntimeError) as caught:
+            self.preview(self.empty, style=video_clean.DEFAULT_BURN_STYLE)
+        self.assertTrue(any(word in str(caught.exception) for word in
+                            ("Nothing to burn", u"مفيش حاجة تتحرق")),
+                        "the refusal did not say why: %r" % str(caught.exception))
+        self.assertEqual([], self.calls, "ffmpeg ran on a subtitle file with no text in it")
+
+    def length_of(self, command):
+        return command[command.index("-t") + 1]
+
+    def test_a_preview_asked_for_two_seconds_burns_two(self):
+        """الطول اللي الطالب طلبه: الرقم مش مكتوب جوه التنفيذ المشترك."""
+        self.preview(self.srt, style=video_clean.DEFAULT_BURN_STYLE, seconds=2)
+        self.assertEqual(1, len(self.calls), "the Qt preview never reached ffmpeg")
+        self.assertEqual("2", self.length_of(self.calls[0]),
+                         "the preview burned %s seconds although the caller asked for 2, so the "
+                         "length is a literal inside the shared burn rather than a value passed to "
+                         "it" % (self.length_of(self.calls[0]),))
+
+    def test_the_default_preview_burns_thirty_seconds(self):
+        """والافتراضي 30: اللي النافذة بتنادي بيه ما بيتغيّرش."""
+        self.preview(self.srt, style=video_clean.DEFAULT_BURN_STYLE)
+        self.assertEqual(1, len(self.calls), "the Qt preview never reached ffmpeg")
+        self.assertEqual("30", self.length_of(self.calls[0]))

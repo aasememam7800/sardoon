@@ -3504,7 +3504,8 @@ def burn_subs(video, srt_path, job, on_status, style="", top=False):
         return _burn_subs(video, srt_path, job, on_status, burn_dir, style, top)
 
 
-def _burn_subs(video, srt_path, job, on_status, burn_dir, style="", top=False, preview=False):
+def _burn_subs(video, srt_path, job, on_status, burn_dir, style="", top=False, preview=False,
+                seconds=30):
     ffmpeg = tool_path("ffmpeg")
     if not ffmpeg:
         raise RuntimeError(t("ffmpeg is not in PATH"))
@@ -3543,7 +3544,7 @@ def _burn_subs(video, srt_path, job, on_status, burn_dir, style="", top=False, p
     def burn_cmd(audio):
         return [
             ffmpeg, "-y",
-        ] + (["-t", "30"] if preview else []) + [
+        ] + (["-t", str(int(seconds))] if preview else []) + [
             "-i", video,
         ] + maps + [
             "-vf", "subtitles=subs.srt:force_style='%s'" % (style or DEFAULT_BURN_STYLE),

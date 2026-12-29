@@ -416,9 +416,11 @@ class PreviewBurnHasItsOwnFolder(BurnIsolation):
             return 0
 
         def fake_write_srt(srt, destination, top=False):
+            # سطر واحد حقيقي: التنفيذ الواحد بيسأل الملف اللي هيتحرق «فيه نص؟»،
+            # فملف فاضي كان هيوقف الحالة على البوابة بدل ما يقيس الفولدرات.
             os.makedirs(os.path.dirname(destination), exist_ok=True)
             with open(destination, "w", encoding="utf-8") as handle:
-                handle.write("WEBVTT\n")
+                handle.write("1\n00:00:00,000 --> 00:00:02,000\nhello\n")
 
         video = self._video()
         srt = os.path.join(self.home, "subs.srt")
@@ -429,7 +431,7 @@ class PreviewBurnHasItsOwnFolder(BurnIsolation):
 
         def run():
             try:
-                results.append(engine._preview_burn_source(video, srt, None, None, None, False, 2))
+                results.append(engine.preview_burn(video, srt, None, lambda text: None, None, False, 2))
             except BaseException as error:  # noqa: BLE001 - the test reports it
                 errors.append(error)
 
