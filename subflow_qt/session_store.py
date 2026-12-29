@@ -19,8 +19,13 @@ import tempfile
 
 VERSION = 1
 
-# نسخة الملف التالف بتتحفظ جنبه بهذا اللاحقة قبل ما أي حفظ جديد يكتب فوقه
+# نسخة الملف التالف بتتحفظ جنبه بهذا اللاحقة قبل ما أي حفظ جديد يكتب فوقه.
+# نسخة واحدة: تلف تاني بيكتب فوقها، واللي بيتحفظ هو آخر ملف اتشاف تالف.
 CORRUPT_SUFFIX = ".corrupt"
+
+# السطر الحيّ بيتعرض بفك ثلاثي: `LineSet.show_live` (state.py:214) بيعمل
+# `for start, end, text in ...`، فسطر بقيمتين بيرمي وقت بناء النافذة
+LIVE_CUE_LENGTH = 3
 
 
 def session_path(app_data):
@@ -65,8 +70,9 @@ def _keep_copy(path):
 def _structure_problem(data):
     """إيه في الملف ده يمنع `restore` من قراءته؟ فاضي لو الملف سليم.
 
-    `restore` بيعمل `row.get` و`list(cue)` و`int(...)` على اللي في الملف، فأي
-    شكل تاني كان بيرمي في نص الفتح - وده كان بيوقف البرنامج كله، مش الصف بس.
+    الشرط هنا هو اللي `restore` بيعمله بالظبط، مش أكتر: `row.get` و`int(...)`
+    و`list(cue)`، وعرض السطر الحيّ بفك ثلاثي في `LineSet.show_live`. أي شكل
+    تاني كان بيرمي في نص الفتح - وده كان بيوقف البرنامج كله، مش الصف بس.
     """
     if not isinstance(data, dict):
         return "unreadable"
@@ -86,8 +92,8 @@ def _structure_problem(data):
     for row in files:
         if not isinstance(row, dict):
             return "unreadable"
-        if not isinstance(row.get("path"), str):
-            return "unreadable"
+        # المسار ما بيتفحصش: `restore` بيعمله str() بنفسه، فمسار رقمي بيبقى
+        # صف بيتقال إنه ناقص - وده سلوك كان شغال قبل التغيير ده
         try:
             int(row.get("rows") or 0)
         except (TypeError, ValueError):
@@ -98,7 +104,7 @@ def _structure_problem(data):
         if not isinstance(live, list):
             return "unreadable"
         for cue in live:
-            if not isinstance(cue, (list, tuple)) or len(cue) < 2:
+            if not isinstance(cue, (list, tuple)) or len(cue) != LIVE_CUE_LENGTH:
                 return "unreadable"
     return ""
 

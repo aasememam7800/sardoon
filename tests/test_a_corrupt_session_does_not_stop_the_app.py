@@ -59,7 +59,8 @@ class ACorruptSessionDoesNotStopTheAppTest(unittest.TestCase):
                 {"version": session_store.VERSION, "files": [None]}),
             "live that is not a list": json.dumps(self.row(live=5)),
             "live entries that are not cues": json.dumps(self.row(live=[1, 2])),
-            "a cue that is not a pair": json.dumps(self.row(live=[[1.0]])),
+            "a cue of one value": json.dumps(self.row(live=[[1.0]])),
+            "a cue of two values": json.dumps(self.row(live=[[0.0, 1.0]])),
             "rows that are not a number": json.dumps(self.row(rows="many")),
             "an index that is not a number": json.dumps(
                 {"version": session_store.VERSION, "files": [], "index": "first"}),
@@ -91,6 +92,39 @@ class ACorruptSessionDoesNotStopTheAppTest(unittest.TestCase):
                 with io.open(copy, encoding="utf-8") as handle:
                     self.assertEqual(text, handle.read(),
                                      "the copy of %s is not what was on disk" % name)
+
+    def test_a_row_whose_path_is_not_a_string_is_read_the_way_restore_reads_it(self):
+        """الحارس ما يبقاش أشد من القارئ: مسار رقمي كان بيتقال عليه ناقص، ما بقاش تلف."""
+        self.write(json.dumps({"version": session_store.VERSION, "files": [
+            {"path": self.video, "state": "waiting"},
+            {"path": 5, "state": "waiting"}]}))
+        data, why = session_store.load(self.path)
+        self.assertEqual("", why, "a numeric path made the whole session unsound")
+        self.assertIsNotNone(data)
+        entries, _index, missing = session_store.restore(data)
+        self.assertEqual([self.video], [row["path"] for row in entries],
+                         "the good row did not come back")
+        self.assertEqual(1, missing, "the row with a numeric path was not reported missing")
+        self.assertFalse(os.path.exists(self.path + session_store.CORRUPT_SUFFIX),
+                         "a session that loaded was copied aside as corrupt")
+
+    def test_the_copy_replaces_an_earlier_copy(self):
+        """نسخة واحدة جنبه: التلف التاني بيكتب فوق الأولى، مش بيلمّ نسخ."""
+        self.write("{first")
+        session_store.load(self.path)
+        self.write("{second")
+        session_store.load(self.path)
+        with io.open(self.path + session_store.CORRUPT_SUFFIX, encoding="utf-8") as handle:
+            self.assertEqual("{second", handle.read(),
+                             "the copy kept is not the file that was there last")
+
+    def test_a_copy_that_cannot_be_written_is_not_an_error(self):
+        """نسخة ما اتحفظتش ما تمنعش الفتح الفاضي: التحذير عن الملف، مش عن النسخة."""
+        os.makedirs(self.path + session_store.CORRUPT_SUFFIX)
+        self.write("{not json")
+        data, why = session_store.load(self.path)
+        self.assertIsNone(data)
+        self.assertEqual("unreadable", why)
 
     def test_a_missing_session_is_not_a_corrupt_one(self):
         data, why = session_store.load(os.path.join(self.folder, "nothing.json"))

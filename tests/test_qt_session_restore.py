@@ -115,13 +115,14 @@ class SessionRestoreTest(unittest.TestCase):
         self.assertEqual([], list(again.batch.files))
         self.assertTrue(os.path.exists(path), "the unreadable session file was deleted")
 
-    def test_a_session_with_a_broken_row_opens_empty_and_says_so(self):
-        """الصف اللي مش قاموس كان بيرمي قبل ما النافذة تظهر: البرنامج ما كانش بيفتح."""
-        _folder, logs = self.data_dir()
+    def test_a_session_with_a_short_live_row_opens_empty_and_says_so(self):
+        """سطر حيّ بقيمتين كان بيرمي في بناء النافذة: البرنامج ما كانش بيفتح خالص."""
+        folder, logs = self.data_dir()
         _fake, window = self.make(logs)
         path = window.session_path()
         with io.open(path, "w", encoding="utf-8") as handle:
-            handle.write(json.dumps({"version": 1, "files": [{"path": 5}]}))
+            handle.write(json.dumps({"version": 1, "files": [
+                {"path": make_video(folder, "one.mp4"), "live": [[0.0, 1.0]]}]}))
         _fresh, again = self.make(logs)
         self.assertEqual([], list(again.batch.files))
         said = again.statusBar().currentMessage().lower()
