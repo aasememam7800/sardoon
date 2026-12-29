@@ -877,10 +877,6 @@ class TranscribePage(QtWidgets.QWidget):
                                  else tr("counts_first_failure_bare") % name))
         return ""
 
-    def _partial_count(self):
-        return sum(1 for video in self.queue
-                   if filestate.is_partial(self._states.get(video, filestate.DONE)))
-
     def _review_count(self):
         """ملفات اتكتبت بس التفريغ محتاج مراجعة."""
         return sum(1 for video in self.queue
@@ -917,13 +913,16 @@ class TranscribePage(QtWidgets.QWidget):
             text = tr("state_no_speech") if no_speech == 1 else tr("no_speech_files") % no_speech
         else:
             text = tr("all_failed")
-        partial = self._partial_count()
+        # العدد من الإشارة، مش من الخريطة: الـworker قرّر مين ناقص، والخريطة
+        # بتتحدّث في نفس اللحظة، فإعادة حسابه هنا بتخلّي رقمين لنفس الحكاية
+        # يقدروا يختلفوا. المصدر واحد.
+        partial = partials
         review = self._review_count()
         if not cancelled and partial and not failures:
             # مفيش «خلصنا» وملف ناقص: العنوان بيقول، والتفاصيل تحته بالسطر
             # الناقص بيتعدّ في الجملة دي كمان، وإلا الجملة تقول «خلصوا ٠»
             # والدفعة فيها ملفات خلصت من غير حرق.
-            text = tr("done_partial") % (successes + partials)
+            text = tr("done_partial") % (successes + partial)
         counts = (self._counts_line()
                   if not cancelled and (partial or failures or review) else "")
         if counts:

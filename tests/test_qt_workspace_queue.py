@@ -54,6 +54,32 @@ class WorkspaceTest(WorkspaceFixture, unittest.TestCase):
                       "the summary does not count the two files that finished partially: %r"
                       % said)
 
+    def test_the_partial_count_comes_from_the_signal_not_a_second_count(self):
+        """الرقم مصدره واحد: الإشارة اللي الـworker بعتها، مش إعادة حساب هنا.
+
+        خريطة الصفحة والإشارة ممكن يختلفوا لحظة - ملف حالته لسه مش محدّثة،
+        أو حالة اتغيّرت بعد الإشارة. لما يحصل ده، الجملة لازم تقول اللي الـ
+        worker قاله؛ إعادة العدّ هنا بتعمل رقمين لنفس الحكاية، وواحد منهم
+        بيقول للمستخدم حاجة الـworker ما قالهاش.
+        """
+        from subflow_qt.pages import TranscribePage
+        from subflow_qt.strings import tr
+        import filestate
+        engine = FakeEngine()
+        page = TranscribePage(engine, engine.load_settings())
+        self.addCleanup(destroy, page)
+        page._burned = []
+        folder, (a, b) = self.files("a.mp4", "b.mp4")
+        page.queue = [a, b]
+        # الخريطة تقول خلصوا، والإشارة تقول اتنين خلصوا ناقص: الجملة تتبع الإشارة
+        page._states = {a: filestate.DONE, b: filestate.DONE}
+        page._on_all_done(False, 0, 0, 2)
+        self.app.processEvents()
+        said = page.result_text.text()
+        self.assertIn(tr("done_partial") % 2, said,
+                      "the page recounted the partials itself instead of reading the "
+                      "count the worker sent: %r" % said)
+
     def test_the_bar_is_not_zero_when_a_batch_finished_partially(self):
         """والشريط كمان: دفعة فيها ملفات خلصت ناقصة مش دفعة فاضية."""
         from subflow_qt.pages import TranscribePage

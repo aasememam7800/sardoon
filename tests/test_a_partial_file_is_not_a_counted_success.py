@@ -24,7 +24,7 @@ import filestate  # noqa: E402
 from test_one_file_one_state import _OneFileFixture  # noqa: E402
 
 
-class APartialFileIsNotACountedSuccess(_OneFileFixture):
+class APartialFileIsNotACountedSuccess(_OneFileFixture, unittest.TestCase):
     def totals_for(self, state):
         _done, _failed, totals = self.run_worker(
             {"return_value": {"srt": str(self.out / "input.srt"), "state": state,
