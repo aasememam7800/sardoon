@@ -184,3 +184,60 @@ class ThePushCheckAsksWhatCIAsks(unittest.TestCase):
         self.assertNotIn("asr_like.py", said,
                          "a file the runner does not collect was reported as a lost "
                          "name, which is the set CI refuses to record:\n%s" % said)
+
+
+class ThePushCheckCountsEveryCaseTheRunnerCollects(unittest.TestCase):
+    """الشكل التاني للاختبار: دالة على مستوى الوحدة.
+
+    الفحص كان بيقرا طرق الكلاسات بس. 352 حالة على مستوى الوحدة في 393 ملف
+    مجموعة كانت غير مرئية، فاسم بيتغيّر في واحد منهم ما بيتقالش إنه ضاع
+    محليًا، والبوّابة الساكنة في CI بتقوله - يعني دفعة بتعدّي الفحص المحلي
+    وتتوقف في CI. والبادئة `test_` مش `test`: `testing_helper` مش اختبار.
+    """
+
+    MODULE_LEVEL = """import unittest
+
+
+def test_one():
+    pass
+
+
+class T(unittest.TestCase):
+    def testing_helper(self):
+        pass
+"""
+
+    def setUp(self):
+        self._dir = tempfile.TemporaryDirectory()
+        self.addCleanup(self._dir.cleanup)
+        self.repo = self._dir.name
+        git(self.repo, "init", "-q")
+        os.makedirs(os.path.join(self.repo, "tests"))
+        stage_tools(self.repo)
+        with open(os.path.join(self.repo, "tools", "test_removals.json"), "w",
+                  encoding="utf-8") as handle:
+            handle.write("{}")
+        with open(os.path.join(self.repo, "tests", "test_m.py"), "w",
+                  encoding="utf-8") as handle:
+            handle.write(self.MODULE_LEVEL)
+        git(self.repo, "add", "-A")
+        git(self.repo, "commit", "-q", "-m", "the base")
+        self.base = git(self.repo, "rev-parse", "HEAD").stdout.strip()
+        with open(os.path.join(self.repo, "tests", "test_m.py"), "w",
+                  encoding="utf-8") as handle:
+            handle.write(self.MODULE_LEVEL.replace("def test_one", "def test_renamed")
+                         .replace("def testing_helper", "def testing_other"))
+        git(self.repo, "add", "-A")
+        git(self.repo, "commit", "-q", "-m", "two renames")
+
+    def test_a_module_level_case_that_disappears_is_reported(self):
+        staged = os.path.join(self.repo, "tools", "prepush_check.py")
+        env = {name: value for name, value in os.environ.items() if name != "PYTHONPATH"}
+        result = subprocess.run([sys.executable, staged, self.base, self.repo],
+                                capture_output=True, text=True, env=env, cwd=self._dir.name)
+        said = result.stdout + result.stderr
+        self.assertIn("tests/test_m.py::test_one", said,
+                      "a module-level case the runner collects was renamed and not "
+                      "reported:\n%s" % said)
+        self.assertNotIn("testing_helper", said,
+                         "a method that is not a test was reported as a lost name:\n%s" % said)
