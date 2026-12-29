@@ -7029,14 +7029,18 @@ def _answer_probes(sock):
     threading.Thread(target=loop, daemon=True).start()
 
 
-def _probe_lock(port, timeout=0.6):
-    """بيرجع dict: فيه alive، pid، ورد خام. لو مفيش رد خالص يبقى القفل ميت.
+def _probe_lock(port, timeout=0.6, accept_unverified=False):
+    """بيرجع dict: فيه alive، pid، verified، ورد خام. لو مفيش رد يبقى القفل ميت.
 
     الرد بيتقبل كدليل حياة بس لو الـHMAC بتاعه يطابق توكن الجلسة اللي في
     الملف. عملية تانية ماسكة البورت وبتقول «subflow <pid>» مش دليل إن فيه نسخة
     شغالة، وقبل كده كانت النسخة الجديدة ترفض تفتح عشانها.
+
+    accept_unverified للسؤال اللي بعد الحجز: الملف ساعتها باسمنا أو مش موجود،
+    والتوكن اللي بيتحقق بيه كان في الملف اللي اتشال، فمفيش توكن. الرد وقتها
+    بيتقبل لو شكله شكل بروتوكولنا وفيه pid، وبيتسجل verified=False.
     """
-    result = {"alive": False, "pid": None, "reply": b""}
+    result = {"alive": False, "pid": None, "verified": False, "reply": b""}
     token = _session_file_token()
     nonce = secrets.token_hex(8)
     try:
@@ -7063,6 +7067,12 @@ def _probe_lock(port, timeout=0.6):
     except Exception:
         result["pid"] = None
     if token and _mac_matches(_mac("probe %s" % nonce, token), parts[2]):
+        result["alive"] = True
+        result["verified"] = True
+    elif accept_unverified and result["pid"] and len(parts[2]) >= 16:
+        # الشكل صح والتوكن مش متاح: بنقبل الرد كدليل حياة من غير تحقق، لأن
+        # اللي بيقدر يرد علينا بالشكل ده على بورت القفل عنده مسار تاني يضر بيه
+        # أكتر، والثمن هنا نافذة تانية مش منع الفتح.
         result["alive"] = True
     else:
         result["pid"] = None
@@ -7786,6 +7796,23 @@ def _live_subflow_pid():
     return 0
 
 
+def _answering_pid():
+    """pid لنسخة بترد على بورتات القفل من غير ما نقرا الملف. 0 لو محدش رد.
+
+    _live_subflow_pid() بتبدأ من الملف، فمش بتنفع للسؤال اللي بعد الحجز: الملف
+    ساعتها باسمنا. اللي عايزين نعرفه هو إذا كان فيه نسخة حية شغالة من غير ملف -
+    صاحب جلسة اتشال ملفه ولسه بيرد على البورت.
+    """
+    for port in LOCK_PORTS:
+        if not port:
+            continue
+        info = _probe_lock(port, accept_unverified=True)
+        pid = info.get("pid")
+        if info.get("alive") and pid and int(pid) != os.getpid() and _pid_alive(int(pid)):
+            return int(pid)
+    return 0
+
+
 def acquire_single_instance():
     """قفل النسخة الواحدة: نسخة حية ماسكة الجلسة → النسخة الجديدة ما تفتحش. قفل ميت → بيتاخد.
 
@@ -7870,6 +7897,15 @@ def acquire_single_instance():
         # بننسحب بدل ما الاتنين يفتكروا إنهم أصحاب الجلسة
         if _session_file_pid() != os.getpid():
             log("Lock: our session file was taken by another copy - not starting")
+            return False
+        # المسار كان فاضي، بس ده مش دليل إن مفيش حد شغال: مسح ملف الجلسة بيسيب
+        # صاحبه حي من غير ملف. بنسأل البورتات، ولو فيه نسخة بترد بنرجّع الجلسة
+        # بدل ما نفتح نسخة تانية وتقفل نافذة المستخدم القديمة.
+        live = _answering_pid()
+        if live:
+            log("Lock: the session file was missing but a copy answers on the lock "
+                "port (pid %d) - giving the session back" % live)
+            _drop_session_file(LOCK_FILE)
             return False
         break
     else:

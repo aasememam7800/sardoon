@@ -253,6 +253,25 @@ class LockTest(unittest.TestCase):
         self.addCleanup(lambda: setattr(video_clean, "_process_start_marker", real))
         self.assertTrue(video_clean.acquire_single_instance())
 
+    def test_a_copy_that_answers_keeps_the_session_when_its_file_is_gone(self):
+        """المسار فاضي بس فيه نسخة بترد على البورت: الجلسة بتاعت صاحبها.
+
+        مسح ملف الجلسة بيسيب صاحبه شغال من غير ملف. النسخة الجديدة كانت بتاخد
+        المسار الفاضي وتفتح، والصاحب الحي بيسحب نفسه بعدها - نافذة المستخدم
+        القديمة بتقفل من غير سبب. سؤال البورتات هو اللي بيمنعها، ومش بيدور على
+        الملف: الملف هو اللي ناقص أصلًا.
+        """
+        os.environ["BEAT"] = "30"        # نبضة بطيئة: المسار بيفضل فاضي
+        self.addCleanup(lambda: os.environ.pop("BEAT", None))
+        child, line = self._run(HOLDER_BEAT, hold="8")
+        self.assertEqual(line, "CLAIM True", "the helper could not take the session")
+        os.remove(video_clean.LOCK_FILE)
+        self.assertFalse(video_clean.acquire_single_instance(),
+                         "a second copy opened beside a live holder whose file was gone")
+        self.assertTrue(child.poll() is None, "the live holder exited on its own")
+        self.assertFalse(os.path.exists(video_clean.LOCK_FILE),
+                         "the copy that gave the session back left its file behind")
+
     def test_a_session_taken_by_another_copy_is_refused(self):
         """بعد الحجز بنقرا الملف تاني: لو بقى مش بتاعنا، بننسحب."""
         real = video_clean._take_session_file
