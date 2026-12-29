@@ -298,6 +298,30 @@ class ATruncatedTranscriptIsNamedPartial(_ChainFixture, unittest.TestCase):
         self.assertFalse(os.path.exists(os.path.dirname(seen[0])),
                          "the slice folder is still there after a raise: %r" % (os.path.dirname(seen[0]),))
 
+    def test_a_tail_that_was_checked_and_had_words_does_not_claim_it_was_unchecked(self):
+        """الذيل اللي اتفحص ولقى كلام: الرفض بيقول اللي اتقاس، مش إن الفحص ما اشتغلش.
+
+        الاتجاه التاني للحماية: لو الكود بقى بيقول «ما اتفحصتش» على كل حكم
+        مبتور - حتى اللي اتفحص ولقى كلام - الجملة بتبقى كذبة في الاتجاه
+        المعاكس، والحالة دي بتمسكها.
+        """
+        quiet = self._quiet_tail_file()
+        self._use(self._model_whose_tail_says("words the decode never reached"))
+        said = []
+        job = {"cancel": threading.Event(), "proc": None}
+        # القطع بيتظاهر هنا بالزوج اللي بيرجّعه القص الحقيقي، فالسؤال اللي
+        # بيتقاس هو جملة الرفض لما الفحص اشتغل ولقى كلام.
+        with mock.patch.object(vc, "_slice_for_tail",
+                               return_value=(os.path.dirname(quiet), quiet), create=True):
+            with self.assertRaises(RuntimeError) as raised:
+                vc.process_one(str(self.video), self.settings, job,
+                               said.append, lambda *args, **kwargs: None)
+        message = str(raised.exception)
+        self.assertIn("produced no words", message,
+                      "the refusal does not carry the measured sentence: %r" % (message,))
+        self.assertNotIn("could not be checked for words", message,
+                         "the refusal says the tail was not checked when it was: %r" % (message,))
+
     def test_the_unchecked_sentence_is_registered_in_both_tables(self):
         """جملة «الفحص ما اشتغلش» مسجّلة في الجدول بالعربي والإنجليزي.
 
