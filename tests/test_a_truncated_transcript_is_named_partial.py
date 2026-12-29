@@ -14,6 +14,7 @@ continuing a partial rather than reading a result.
 import io
 import os
 import sys
+import threading
 import types
 import unittest
 from unittest import mock
@@ -152,6 +153,29 @@ class ATruncatedTranscriptIsNamedPartial(_ChainFixture, unittest.TestCase):
         self._use(self._model_whose_tail_says("words the decode never reached"))
         with mock.patch.object(vc.qc, "model_speech_seconds", lambda *a, **k: 0.0):
             self.run_it()
+
+    def test_the_completed_decode_says_what_was_measured(self):
+        """الجملة اللي بيقراها الشخص على التفريغ اللي كمّل: اللي اتقاس، مش ادّعاء.
+
+        التفريغ وصل لآخر الصوت والذيل مافيهوش كلام، فالملف بيكمّل - والجملة
+        الوحيدة اللي بيشوفها لازم تقول إن فيه صوت بعد آخر سطر ما اتفرّغش. الحالة
+        بتحمر تلات طرق: لو الجملة اتشالت، لو ادّعت إن التفريغ وقف بدري، ولو
+        سمّت اللي في الذيل كلامًا متأكدًا.
+        """
+        quiet = self._quiet_tail_file()
+        self._use(self._model_whose_tail_says(""))
+        said = []
+        job = {"cancel": threading.Event(), "proc": None}
+        with mock.patch.object(vc, "_slice_for_tail", return_value=quiet, create=True):
+            vc.process_one(str(self.video), self.settings, job,
+                           said.append, lambda *args, **kwargs: None)
+        text = " ".join(str(item) for item in said)
+        self.assertIn("There is audio after the last line that was not transcribed", text,
+                      "the measured sentence never reached the person: %r" % (text,))
+        self.assertNotIn("stopped early", text,
+                         "the sentence claims the transcription stopped: %r" % (text,))
+        self.assertNotIn("speech", text.lower(),
+                         "the sentence calls the tail activity confirmed speech: %r" % (text,))
 
     def test_the_partial_does_not_take_the_final_name(self):
         self.run_it()
