@@ -13,6 +13,7 @@ import ast
 import os
 import sys
 import unittest
+from unittest import mock
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 sys.path.insert(0, ROOT)
@@ -118,6 +119,46 @@ class TheTranslatedFileCarriesItsCoverageTest(unittest.TestCase):
             recorded={"verdict": "truncated", "coverage": 0.08})
         self.assertEqual("truncated", verdict)
         self.assertTrue(name.endswith(".partial.srt"))
+
+    def test_both_names_follow_the_one_decision(self):
+        """قرار واحد بيسمّي الملفين: اللي مش مقطوع ما بيتسمّاش `.partial`.
+
+        الذيل الصامت (أو اللي فيه كلام أقل من الأرضية) حكمه «مش مقطوع»، فالاسم
+        في الملفين عادي. والذيل اللي فيه كلام فوق الأرضية حكمه «مقطوع»، فالاسم
+        في الاتنين بيقول كده. الحالة دي بتتقاس على الحكم نفسه، مش على مسار
+        النداء - عشان لما الاسم يرجع يحسب النسبة من جديد تحمر.
+        """
+        rows = [[0.1, 0.4]]
+        silent = {"seconds": [0.59]}
+        loud = {"seconds": [6.0]}
+
+        def decide(plan):
+            model = type("M", (), {"__call__": None})()
+            answers = list(plan["seconds"])
+            with mock.patch.object(qc, "model_speech_seconds",
+                                   lambda *a, **k: answers.pop(0)):
+                return qc.transcription_completeness(rows, 10.0, audio="a.wav", model=model)
+
+        quiet_decision = decide(silent)
+        self.assertEqual("suspect", quiet_decision["verdict"],
+                         "the quiet tail is no longer the decision this case is about")
+        name, verdict, _coverage = video_clean.translated_output(
+            "hello", "ar", 0, rows, 10.0, recorded=quiet_decision)
+        self.assertEqual("suspect", verdict)
+        self.assertEqual("hello_ar.srt", name,
+                         "a file the decision let continue was named %r" % (name,))
+        self.assertNotIn(quiet_decision["verdict"], ("truncated", "unknown"),
+                         "the transcription file would be named partial from this decision")
+
+        loud_decision = decide(loud)
+        self.assertEqual("truncated", loud_decision["verdict"])
+        name, verdict, _coverage = video_clean.translated_output(
+            "hello", "ar", 0, rows, 10.0, recorded=loud_decision)
+        self.assertEqual("truncated", verdict)
+        self.assertTrue(name.endswith(".partial.srt"),
+                        "a file the decision stopped kept a finished name: %r" % (name,))
+        self.assertIn(loud_decision["verdict"], ("truncated", "unknown"),
+                      "the transcription file would keep a finished name from this decision")
 
     def test_the_call_site_hands_over_the_recorded_verdict(self):
         """المسار بيسلّم التقرير اللي جنب التفريغ، مش بيسأل من جديد."""
