@@ -6935,6 +6935,9 @@ LOCK_PORTS = (50573, 50574, 50575)
 # خروج النسخة كان بيبقى توكن ممكن يتنقل من ملف جلسة قديم.
 _SESSION_TOKEN = [""]
 PROBE_REQUEST_PREFIX = "subflow? "
+# طلب رفع النافذة: بيتبعت على نفس بورت القفل. الفرق عن السؤال إن ده بيطلب فعل،
+# عشان كده بيخص مسار الجلسة بالاسم ومابيتنفذش لمسار تاني.
+RAISE_REQUEST_PREFIX = "subflow! "
 
 
 def session_token():
@@ -6993,39 +6996,57 @@ def _answer_probes(sock):
     pid = os.getpid()
     token = session_token()
 
+    def serve(connection, may_wait=True):
+        try:
+            connection.settimeout(0.5)
+            line = _read_open_request(connection)
+            nonce = _request_nonce(line)
+            paths, refused = _open_paths_from_request(line, token)
+            if _is_raise_request(line):
+                reply = _answer_raise(line, pid, may_wait=may_wait)
+            elif paths:
+                OPEN_PATHS.put(paths)
+                reply = "subflow %d took %d %s\n" % (
+                    pid, len(paths),
+                    _mac("took %s %d" % (nonce, len(paths)), token))
+            elif paths == []:
+                # طلب مننا بس مش مفهوم أو مش مثبت: بنقولها، عشان اللي بعت يعرف
+                reply = "subflow %d ignored %s\n" % (pid, refused)
+            elif nonce:
+                reply = "subflow %d %s %s\n" % (
+                    pid, _mac("probe %s" % nonce, token), _lease_id())
+            else:
+                # سؤال قديم من غير nonce: الـpid بس، ومفيش إثبات - فمش «حي»
+                reply = "subflow %d\n" % pid
+            connection.sendall(reply.encode())
+        except Exception:
+            diag.swallowed()
+        finally:
+            try:
+                connection.close()
+            except Exception:
+                diag.swallowed()
+
     def loop():
         while True:
             try:
                 connection, _ = sock.accept()
             except Exception:
                 return
-            try:
-                connection.settimeout(0.5)
-                line = _read_open_request(connection)
-                nonce = _request_nonce(line)
-                paths, refused = _open_paths_from_request(line, token)
-                if paths:
-                    OPEN_PATHS.put(paths)
-                    reply = "subflow %d took %d %s\n" % (
-                        pid, len(paths),
-                        _mac("took %s %d" % (nonce, len(paths)), token))
-                elif paths == []:
-                    # طلب مننا بس مش مفهوم أو مش مثبت: بنقولها، عشان اللي بعت يعرف
-                    reply = "subflow %d ignored %s\n" % (pid, refused)
-                elif nonce:
-                    reply = "subflow %d %s %s\n" % (
-                        pid, _mac("probe %s" % nonce, token), _lease_id())
-                else:
-                    # سؤال قديم من غير nonce: الـpid بس، ومفيش إثبات - فمش «حي»
-                    reply = "subflow %d\n" % pid
-                connection.sendall(reply.encode())
-            except Exception:
-                diag.swallowed()
-            finally:
-                try:
-                    connection.close()
-                except Exception:
-                    diag.swallowed()
+            # كل اتصال في خيطه: خيط واحد بيخدم اتصال واحد، فطلب رفع مستني
+            # الواجهة ما بيمنعش سؤال تاني على نفس البورت - والقفل بيقعد شغال
+            # وقت ما واحد بيطلب رفع.
+            if _RAISE_SLOTS.acquire(blocking=False):
+                def run(conn=connection):
+                    try:
+                        serve(conn, may_wait=True)
+                    finally:
+                        _RAISE_SLOTS.release()
+                threading.Thread(target=run, daemon=True).start()
+            else:
+                # عند السقف: بنخدم هنا من غير أي انتظار. السؤال العادي بيتجاوب،
+                # وطلب الرفع بيرد «queued» على طول - مش «raised» وهو مش مرفوع.
+                serve(connection, may_wait=False)
 
     threading.Thread(target=loop, daemon=True).start()
 
@@ -7106,6 +7127,119 @@ def _probe_lock(port, timeout=0.6, accept_unverified=False):
 OPEN_PATHS = queue.Queue()
 OPEN_REQUEST_PREFIX = "subflow open "
 OPEN_REQUEST_BYTES = 64 * 1024
+
+
+RAISE_REQUESTS = queue.Queue()
+# قد إيه خيط البورت بيستنى الواجهة ترفع فعلًا قبل ما يرد «queued» بدل «raised».
+# تكتيك الواجهة 300 مللي (Qt) و400 (Tk)، فالثانيتين دي بتدي ست محاولات تقريبًا.
+# الاسم مختلف عن RAISE_WAIT_SECONDS تحت (ست ثواني، استنى نافذة تظهر): الاتنين
+# انتظارين مختلفين لغرضين مختلفين، والاسم الواحد كان بيخلي واحد يلغي التاني.
+RAISE_REPLY_SECONDS = 2.0
+# الطالب لازم يستنى قد المستجيب أو أطول: طالب بيستنى 0.6 ثانية ومستجيب بيستنى
+# ثانيتين بياخد «فشل» على نافذة اترفعت بعد 1.0 ثانية.
+RAISE_ASK_TIMEOUT = RAISE_REPLY_SECONDS + 0.5
+# سقف خيوط الرد. فوقه الاتصال بيتخدم في الخيط اللي بيقبل - من غير أي انتظار -
+# فالسؤال العادي بيتجاوب برضه، وطلب الرفع بيرد «queued» على طول.
+RAISE_HANDLERS = 16
+_RAISE_SLOTS = threading.BoundedSemaphore(RAISE_HANDLERS)
+
+
+def take_raise_requests():
+    """طلبات رفع النافذة اللي وصلت: قايمة أحداث، الواجهة بتعملها set بعد الرفع.
+
+    الرد على الطلب بيقول «raised» بس لما الحدث يتعمل، فاللي بيرفع هو اللي
+    بيقول إنه رفع - مش الخيط اللي حط الطلب في الطابور.
+    """
+    pending = []
+    while True:
+        try:
+            pending.append(RAISE_REQUESTS.get_nowait())
+        except queue.Empty:
+            return pending
+
+
+def _is_raise_request(line):
+    try:
+        return line.decode("utf-8", "replace").strip().startswith(RAISE_REQUEST_PREFIX)
+    except Exception:
+        return False
+
+
+def _request_lease(line):
+    """بصمة المسار اللي الطالب بيقول إنها بتاعته، أو "" لو الطلب مش طلب رفع."""
+    text = line.decode("utf-8", "replace").strip()
+    if not text.startswith(RAISE_REQUEST_PREFIX):
+        return ""
+    parts = text[len(RAISE_REQUEST_PREFIX):].split()
+    return parts[0] if parts else ""
+
+
+def _answer_raise(line, pid, may_wait=True):
+    """رد على طلب رفع: بنرفع بس لو الطلب بيخص جلسة المسار بتاعنا.
+
+    البورت على الجهاز، وبصمة المسار حاجة أي عملية محلية تقدر تخمّنها. الرفض
+    قبل كده كان مقبول لأن أسوأ حالة فيه «فيه نسخة شغالة» وهي مش شغالة؛ الرفع
+    مش كده: بيجيب نافذة حد قدام حد تاني. فالطلب لازم يقول مسار الجلسة، والرد
+    بيقول «elsewhere» بدل ما يسكت.
+    """
+    lease = _request_lease(line)
+    if not lease or lease != _lease_id():
+        return "subflow %d elsewhere %s\n" % (pid, lease or "-")
+    raised = threading.Event()
+    RAISE_REQUESTS.put(raised)
+    if not may_wait or not raised.wait(RAISE_REPLY_SECONDS):
+        # الواجهة ما رفعتش في الوقت ده (خيط واجهة متجمّد، أو الطلب اتقرا بعد
+        # ما الوقت خلص): بنقول «queued» بصراحة بدل «raised»، والطالب بيعتبرها
+        # مش ناجحة - زي «elsewhere» بالظبط.
+        return "subflow %d queued %s\n" % (pid, lease)
+    return "subflow %d raised %s\n" % (pid, lease)
+
+
+def _ask_to_raise(lease=None, timeout=None, port=None):
+    """بنطلب من النسخة اللي ماسكة الجلسة ترفع نافذتها بنفسها. True لو قالت إنها رفعت.
+
+    تعداد النوافذ بيفلتر على IsWindowVisible، والنافذة اللي قاعدة في التراي مخفية -
+    يعني بالظبط اللي الفلتر بيرميها. اللي ماسك الجلسة عنده نافذته وعارف يرفعها،
+    وبيقول إنه رفع بس لو الطلب جه على مسار جلسته.
+    """
+    lease = lease or _lease_id()
+    timeout = RAISE_ASK_TIMEOUT if timeout is None else float(timeout)
+    if timeout <= 0:
+        return False
+    request = ("%s%s\n" % (RAISE_REQUEST_PREFIX, lease)).encode("ascii", "replace")
+    # البورت اللي رد على السؤال هو اللي بيتسأل. مستمع أخرس بيقبل الاتصال وما
+    # بيردش أبدًا: مش هيدينا pid ولا بصمة جلسة، فمفيش حاجة نسألها فيه - وكان
+    # كل بورت زي ده بياخد مهلة الطلب كاملة قبل ما نجرب اللي بعده.
+    #
+    # والمهلة دي للطلب كله، مش لكل بورت: الساعة واحدة، والبورت اللي بعديه
+    # بياخد اللي فضل. طلب بمهلة نص ثانية ما يصرفش نص ثانية على كل بورت.
+    deadline = time.time() + timeout
+    ports = [port] if port else [candidate for candidate in LOCK_PORTS if candidate]
+    for candidate in ports:
+        left = deadline - time.time()
+        if left <= 0:
+            break
+        try:
+            probe = socket.create_connection(("127.0.0.1", candidate), timeout=left)
+        except Exception:
+            continue
+        reply = ""
+        try:
+            probe.settimeout(max(0.05, deadline - time.time()))
+            probe.sendall(request)
+            reply = probe.recv(128).decode("ascii", "ignore").strip()
+        except Exception:
+            reply = ""
+        finally:
+            try:
+                probe.close()
+            except Exception:
+                diag.swallowed()
+        parts = reply.split()
+        if len(parts) >= 4 and parts[0] == "subflow" and parts[2] == "raised" \
+                and parts[3] == lease:
+            return True
+    return False
 
 
 def take_open_paths():
@@ -7441,12 +7575,31 @@ def session_taken_message(raised):
     return t("Another {product} is already running.")
 
 
-def raise_running_copy(pid=0, wait=None):
+def raise_running_copy(pid=0, wait=None, port=None):
     """نافذة النسخة اللي ماسكة الجلسة قدام المستخدم. True لو بقت في المقدمة فعلًا.
 
     النافذة مش موجودة أول ما العملية تبدأ (الواجهة لسه بتتبني)، فمحاولة واحدة
     بترجع False والنسخة حيّة. بنستنى لحد ما تظهر، وبعدين بنرفعها.
+
+    الطريق الأول هو إننا نطلب من صاحب الجلسة يرفع نافذته بنفسه على بورت القفل:
+    نافذة قاعدة في التراي مخفية، وتعداد النوافذ بيفلتر على IsWindowVisible -
+    يعني بيرمي بالظبط النافذة اللي الشخص مش لاقيها. التعداد بيفضل كخطة تانية
+    لنسخة قديمة ما بتردش على الطلب ده.
+
+    والميزانية واحدة للطريقين: `wait` هي كل اللي الشخص مستعد يستناه، والطلب
+    بياخد منها على الأكتر RAISE_ASK_TIMEOUT، والتعداد بياخد اللي فضل - ولو ما
+    فضلش حاجة ما بيستناش. من غير كده كان الطلب بيدفع مهلة كاملة على كل بورت
+    (2.5 ثانية لكل واحد) وبعدها التعداد يستنى 6 ثواني كمان.
+
+    أسوأ حالة لشخص واقف قدام الرفض: صاحب جلسة بيرد «queued» بعد ثانيتين، وبعدها
+    مفيش نافذة تتلاقى. بالميزانية الافتراضية (ست ثواني) ده ست ثواني: 2.5 للطلب
+    و3.5 للتعداد. والرفض بيتنادى بميزانية صغيرة في الاختبار اللي بيقيس الحد.
     """
+    budget = max(0.0, RAISE_WAIT_SECONDS if wait is None else float(wait))
+    started = time.time()
+    ask = min(RAISE_ASK_TIMEOUT, budget)
+    if ask > 0 and _ask_to_raise(timeout=ask, port=port or _ANSWERED_PORT[0] or None):
+        return True
     if not WINDOWS:
         return False
     try:
@@ -7455,9 +7608,8 @@ def raise_running_copy(pid=0, wait=None):
         return False
     if not pid:
         return False
-    wait = RAISE_WAIT_SECONDS if wait is None else float(wait)
     _allow_foreground(pid)
-    deadline = time.time() + max(0.0, wait)
+    deadline = started + budget
     while True:
         hwnd = _find_window_for_pid(pid)
         if hwnd and _raise_window(hwnd):
@@ -7495,6 +7647,9 @@ _SESSION_PATH = [""]
 # pid النسخة اللي رفضتنا، عشان الرفع بعد الرفض يمشي عليه بدل ما يدوّر على ملف
 # إحنا شايلينه في نفس الرفض.
 _DENIED_PID = [0]
+# البورت اللي رد على آخر سؤال: هو الوحيد اللي يتسأل عن الرفع. مستمع أخرس بيقبل
+# الاتصال وما بيردش، فمفيش داعي نصرف عليه مهلة كاملة عشان نعرف ده.
+_ANSWERED_PORT = [0]
 
 
 LOCK_FILE = os.path.join(APP_DATA, "session.lock")
@@ -7851,6 +8006,7 @@ def _live_subflow_pid():
     for port in LOCK_PORTS:
         info = _probe_lock(port)
         if info.get("alive") and info.get("pid"):
+            _ANSWERED_PORT[0] = int(port)
             return int(info["pid"])
     return 0
 
@@ -7868,6 +8024,7 @@ def _answering_pid():
         info = _probe_lock(port, accept_unverified=True)
         pid = info.get("pid")
         if info.get("alive") and pid and int(pid) != os.getpid() and _pid_alive(int(pid)):
+            _ANSWERED_PORT[0] = int(port)
             return int(pid)
     return 0
 
@@ -9242,6 +9399,17 @@ def main():
         app.open_from_explorer(handed)
 
     def take_handed_over():
+        # نسخة تانية طلبت إن النافذة دي تيجي قدام - نافذة في التراي مخفية،
+        # وتعداد النوافذ في النسخة التانية ما بيشوفهاش.
+        try:
+            pending = take_raise_requests()
+            if pending:
+                root.deiconify()
+                root.lift()
+                for request in pending:
+                    request.set()
+        except Exception:
+            diag.swallowed()
         try:
             paths = take_open_paths()
         except Exception:

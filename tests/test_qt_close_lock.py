@@ -621,6 +621,67 @@ class CloseTest(unittest.TestCase):
 
 
 @unittest.skipUnless(HAVE_QT, "needs PySide6")
+class RaiseRequestTest(unittest.TestCase):
+    """طلب رفع النافذة على نافذة حقيقية: النافذة المخفية بتبان.
+
+    النافذة اللي قاعدة في التراي مخفية، وتعداد النوافذ في النسخة التانية
+    بيفلتر على IsWindowVisible - فبيرمي بالظبط النافذة اللي الشخص مش لاقيها.
+    الحالة دي بتشغّل نفس الدالتين اللي النافذة بتستدعيهم على خيط الواجهة على
+    QWidget حقيقي، وبتقرا `isVisible` - يعني الدالة نفسها اتنفذت، مش إن فيه
+    طلب اتسحب. مش بتقول إن النافذة بقت قدام: الواجهة الأمامية مش مضمونة على
+    رَينَر، والحالة مش بتقيسها.
+    """
+
+    @classmethod
+    def setUpClass(cls):
+        if not HAVE_QT:
+            raise unittest.SkipTest("needs PySide6")
+        cls.app = QtWidgets.QApplication.instance() or QtWidgets.QApplication([])
+
+    class _Engine(object):
+        def __init__(self, pending):
+            # نفس الشكل اللي المحرك بيرجّعه: أحداث الواجهة بتعملها set بعد الرفع
+            self.pending = [threading.Event() for _ in range(pending)]
+            self.failures = []
+
+        def take_raise_requests(self):
+            return self.pending
+
+        def log_exception(self, message):
+            self.failures.append(message)
+
+    class _Window(QtWidgets.QWidget):
+        # الدالتين الحقيقيتين من نافذة المنتج، على QWidget عادي
+        _take_raise_requests = window_module.MainWindow._take_raise_requests
+        _bring_this_window_forward = window_module.MainWindow._bring_this_window_forward
+
+        def __init__(self, pending):
+            super().__init__()
+            self.engine = RaiseRequestTest._Engine(pending)
+
+    def test_a_raise_request_shows_a_hidden_window(self):
+        window = self._Window(pending=1)
+        self.addCleanup(window.deleteLater)
+        window.hide()
+        self.assertFalse(window.isVisible(), "the window started visible")
+        window._take_raise_requests()
+        self.assertEqual([], window.engine.failures,
+                         "the window raised itself and logged a failure: %r" % (window.engine.failures,))
+        self.assertTrue(window.isVisible(),
+                        "the raise request did not make the hidden window visible")
+        self.assertTrue(all(request.is_set() for request in window.engine.pending),
+                        "the window raised but never told the asking copy")
+
+    def test_no_request_leaves_the_window_hidden(self):
+        window = self._Window(pending=0)
+        self.addCleanup(window.deleteLater)
+        window.hide()
+        window._take_raise_requests()
+        self.assertFalse(window.isVisible(),
+                         "the window came forward with no request asking it to")
+
+
+@unittest.skipUnless(HAVE_QT, "needs PySide6")
 class SessionLossTest(unittest.TestCase):
     """النسخة اللي خدت الجلسة: الرسالة بتقول الحقيقة عن التعديلات."""
 

@@ -1026,7 +1026,45 @@ class MainWindow(QtWidgets.QMainWindow):
             self._drop_notice("  \u00b7  ".join(messages))
 
     # ---------- ملفات من كليك يمين في المستكشف ----------
+    def _bring_this_window_forward(self):
+        """بتطلّع النافذة دي: من مخفية (التراي) لظاهرة، وقدّام.
+
+        اللي بيستدعيها خيط الواجهة بس. فصلها عن سحب الطلبات بيخلي الحالة تقدر
+        تشغّلها على نافذة حقيقية وتشوف `isVisible` بعينها بدل ما تتأكد إن فيه
+        طلب اتسحب.
+        """
+        self.showNormal()
+        self.raise_()
+        self.activateWindow()
+
+    def _take_raise_requests(self):
+        """نسخة تانية طلبت إن النافذة دي تيجي قدام. الطلب جه على بورت القفل،
+        والتنفيذ هنا على خيط الواجهة - والنافذة اللي في التراي هي اللي محتاجة ده."""
+        take = getattr(self.engine, "take_raise_requests", None)
+        if not callable(take):
+            return
+        try:
+            pending = take()
+        except Exception:
+            self.engine.log_exception("take_raise_requests failed")
+            return
+        if not pending:
+            return
+        try:
+            self._bring_this_window_forward()
+        except Exception:
+            self.engine.log_exception("raising this window failed")
+            return
+        # الرد على النسخة التانية «raised» بيتكتب بعد السطر ده: اللي رفع هو اللي
+        # بيقول إنه رفع، مش الطلب اللي في الطابور.
+        for request in pending:
+            try:
+                request.set()
+            except Exception:
+                self.engine.log_exception("signalling a raise request failed")
+
     def _take_open_paths(self):
+        self._take_raise_requests()
         take = getattr(self.engine, "take_open_paths", None)
         if not callable(take):
             return

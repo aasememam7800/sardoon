@@ -69,6 +69,29 @@ print("CLAIM", video_clean.acquire_single_instance(), video_clean.LOCK_PORTS[0],
 time.sleep(float(os.environ.get("HOLD", "10")))
 """
 
+RAISER = """
+# نسخة ماسكة الجلسة وبتسحب طلبات رفع النافذة زي ما الواجهة بتعمل
+import sys, os, time
+import video_clean
+video_clean.LOCK_FILE = os.environ["LOCK_FILE"]
+video_clean.LOCK_PORTS = (0,)
+video_clean.LOCK_SOCKET = None
+video_clean.SESSION_HEARTBEAT = 30.0
+print("CLAIM", video_clean.acquire_single_instance(), video_clean.LOCK_PORTS[0], flush=True)
+log = os.environ["RAISE_LOG"]
+drain = os.environ.get("DRAIN", "1") == "1"
+deadline = time.time() + float(os.environ.get("HOLD", "8"))
+while time.time() < deadline:
+    if drain:
+        pending = video_clean.take_raise_requests()
+        if pending:
+            with open(log, "a", encoding="utf-8") as handle:
+                handle.write("RAISED\\n")
+            for request in pending:
+                request.set()
+    time.sleep(0.05)
+"""
+
 SLEEPER = """
 import time
 print("UP", flush=True)
@@ -93,6 +116,7 @@ class LockTest(unittest.TestCase):
         video_clean._SESSION_PATH[0] = ""
         video_clean._SESSION_LOST[0] = False
         video_clean._DENIED_PID[0] = 0
+        video_clean._ANSWERED_PORT[0] = 0
         self._old_beat = (video_clean.SESSION_HEARTBEAT, video_clean.SESSION_STALE_SECONDS)
         self.addCleanup(self._restore)
 
@@ -273,6 +297,184 @@ class LockTest(unittest.TestCase):
         self.assertFalse(os.path.exists(video_clean.LOCK_FILE),
                          "the copy that gave the session back left its file behind")
 
+    def _raiser(self, hold="8", drain=True):
+        """نسخة ماسكة الجلسة وبتسحب طلبات الرفع؛ بتكتب RAISED في ملف لما ترفع.
+
+        drain=False = خيط واجهة متجمّد: بياخد الطلبات ولا بيعمل حاجة - الحالة
+        اللي الواحد بيدوّر فيها على النافذة.
+        """
+        self.raise_log = os.path.join(self.home, "raise.log")
+        os.environ["RAISE_LOG"] = self.raise_log
+        os.environ["DRAIN"] = "1" if drain else "0"
+        self.addCleanup(lambda: os.environ.pop("RAISE_LOG", None))
+        self.addCleanup(lambda: os.environ.pop("DRAIN", None))
+        child, line = self._run(RAISER, hold=hold)
+        self.assertEqual(line, "CLAIM True", "the helper could not take the session")
+        return child
+
+    def _raised_lines(self):
+        try:
+            with open(self.raise_log, encoding="utf-8") as handle:
+                return [l for l in handle.read().split("\n") if l.strip()]
+        except FileNotFoundError:
+            return []
+
+    def test_the_newcomer_asks_the_holder_to_raise_its_window(self):
+        """النسخة الجديدة بتطلب من صاحب الجلسة يرفع نافذته بنفسه.
+
+        نافذة قاعدة في التراي مخفية، وتعداد النوافذ بيفلتر على IsWindowVisible -
+        فبيرمي بالظبط النافذة اللي الشخص مش لاقيها. اللي ماسك الجلسة عنده نافذته.
+        """
+        child = self._raiser()
+        asked = []
+        real = (video_clean.WINDOWS, video_clean._find_window_for_pid)
+        video_clean.WINDOWS = True
+        video_clean._find_window_for_pid = lambda pid: (asked.append(pid), 0)[1]
+
+        def restore():
+            video_clean.WINDOWS, video_clean._find_window_for_pid = real
+        self.addCleanup(restore)
+        self.assertTrue(video_clean.raise_running_copy(),
+                        "the newcomer could not get the holder to raise its own window")
+        deadline = time.time() + 3
+        while time.time() < deadline and not self._raised_lines():
+            time.sleep(0.05)
+        self.assertEqual(["RAISED"], self._raised_lines(),
+                         "the holder never took the raise request")
+        self.assertEqual([], asked, "the newcomer enumerated windows instead of asking")
+        self.assertTrue(child.poll() is None, "the holder exited on its own")
+
+    def test_a_holder_that_never_raises_is_not_reported_as_raised(self):
+        """خيط واجهة متجمّد: الرد «queued» مش «raised»، والنسخة التانية ما بتقولش
+        إن النافذة التانية قدامك.
+
+        الرد كان بيتكتب وقت ما الطلب يدخل الطابور، فالنسخة الجديدة كانت بترجّع
+        True والنافذة ما اترفعتش - نفس الغلط اللي الصف ده موجود عشانه، بس على
+        الطبقة اللي تحت.
+        """
+        child = self._raiser(drain=False)
+        self.assertFalse(video_clean._ask_to_raise(),
+                         "a request nobody served was reported as raised")
+        self.assertEqual([], self._raised_lines(), "the holder raised something")
+        self.assertNotEqual(video_clean.t("The other {product} window is open now."),
+                            video_clean.session_taken_message(False),
+                            "the message claims a window in front when none was raised")
+        self.assertTrue(child.poll() is None, "the holder exited on its own")
+
+    def test_a_pending_raise_does_not_stop_the_port_answering(self):
+        """طلب رفع مستني الواجهة ما يقفلش البورت: القفل لازم يفضل يرد.
+
+        خيط واحد بيخدم اتصال واحد كان بيخلي طلب الرفع يحجب أي سؤال تاني على
+        نفس البورت، والقفل يبقى أعمى وقت ما حد بيطلب رفع.
+        """
+        child = self._raiser(drain=False)
+        port = video_clean.LOCK_PORTS[0]
+        self.assertNotEqual(0, port, "the holder never took a lock port")
+        pending = []
+        asker = threading.Thread(
+            target=lambda: pending.append(video_clean._ask_to_raise()))
+        asker.start()
+        try:
+            time.sleep(0.2)                  # الطلب بقى مستني في الخيط
+            info = video_clean._probe_lock(port, accept_unverified=True)
+            self.assertTrue(info.get("alive"),
+                            "the port stopped answering while a raise was pending")
+            self.assertFalse(video_clean.acquire_single_instance(),
+                             "a second copy opened beside a live holder that was "
+                             "answering a raise request")
+        finally:
+            asker.join(10)
+        self.assertEqual([False], pending, "a request nobody served was reported as raised")
+        self.assertTrue(child.poll() is None, "the holder exited on its own")
+
+    def _mute_port(self):
+        """مستمع بيقبل الاتصال وما بيردش أبدًا - النسخة اللي مش هترد على أي سؤال."""
+        mute = socket.socket(socket.AF_INET, socket.SOCK_STREAM)
+        mute.bind(("127.0.0.1", 0))
+        mute.listen(5)
+        self.addCleanup(mute.close)
+        return mute
+
+    def test_a_mute_port_does_not_spend_the_whole_ask_timeout(self):
+        """مستمع أخرس ما بياخدش مهلة الطلب كاملة.
+
+        الاتصال بينجح و`recv` بيستنى - فقبل الإصلاح كل بورت أخرس كان بياخد
+        2.5 ثانية، والرفض اللي المفروض يسيب الشخص يستنى أقل من تلاتة ثواني
+        كان بيقف ستة. مستمع ما بيديش pid ولا بصمة جلسة، فمفيش حاجة نسألها فيه.
+        """
+        mute = self._mute_port()
+        video_clean.LOCK_PORTS = (mute.getsockname()[1],)
+        started = time.time()
+        self.assertFalse(video_clean.raise_running_copy(wait=0.3),
+                         "a mute port was reported as a raised window")
+        elapsed = time.time() - started
+        self.assertLess(elapsed, 1.5,
+                        "the ask spent %.2f s on a port that never answered" % elapsed)
+
+    def test_the_ask_goes_to_the_port_that_answered_and_no_other(self):
+        """الطلب بيروح للبورت اللي رد على السؤال، مش لكل بورت على الجهاز."""
+        child = self._raiser()
+        holder_port = video_clean.LOCK_PORTS[0]
+        mute = self._mute_port()
+        video_clean.LOCK_PORTS = (mute.getsockname()[1], holder_port)
+        video_clean._ANSWERED_PORT[0] = holder_port
+        started = time.time()
+        self.assertTrue(video_clean.raise_running_copy(),
+                        "the holder that answered was never asked")
+        elapsed = time.time() - started
+        self.assertLess(elapsed, 1.5,
+                        "the ask spent %.2f s before reaching the port that answered"
+                        % elapsed)
+        mute.settimeout(0.2)
+        self.assertRaises(socket.timeout, mute.accept)
+        self.assertTrue(child.poll() is None, "the holder exited on its own")
+
+    def test_the_ask_and_the_fallback_share_one_budget(self):
+        """ميزانية واحدة للطريقين: اللي الطلب خده مش بيرجع للتعداد.
+
+        صاحب جلسة بيرد «queued» بعد ثانيتين، والتعداد بعده. قبل الإصلاح كان
+        الطلب بياخد 2.5 والتعداد بياخد مهلة كاملة بعدها، فالرفض اللي وعد
+        بميزانية نص ثانية كان بياخد تلاتة.
+        """
+        child = self._raiser(drain=False)
+        real = (video_clean.WINDOWS, video_clean._find_window_for_pid,
+                video_clean._allow_foreground)
+        video_clean.WINDOWS = True
+        video_clean._find_window_for_pid = lambda pid: 0
+        video_clean._allow_foreground = lambda pid: None
+
+        def restore():
+            (video_clean.WINDOWS, video_clean._find_window_for_pid,
+             video_clean._allow_foreground) = real
+        self.addCleanup(restore)
+        video_clean._DENIED_PID[0] = child.pid
+        # الحد مشتق من الميزانية نفسها: مسار واحد بيسيب الميزانية مرة (حوالي
+        # 1.0)، ومسارين بيسيبوها مرتين (حوالي 2.0)، فالحد 1.5 بيقع بينهم.
+        # رقم ثابت زي 1.2 كان بيعدّي الاتنين، والفحص اللي بيفضل أخضر لما
+        # تصلحه مش فحص.
+        budget = 1.0
+        started = time.time()
+        self.assertFalse(video_clean.raise_running_copy(wait=budget),
+                         "a holder that never raised was reported as raised")
+        elapsed = time.time() - started
+        self.assertLess(elapsed, budget * 1.5,
+                        "the whole path took %.2f s on a %.1f s budget: the ask and "
+                        "the fallback are two waits, not one" % (elapsed, budget))
+
+    def test_a_raise_request_for_another_lease_does_not_raise(self):
+        """طلب رفع على مسار تاني ما بيرفعش، والنسخة التانية ما بتعتبرهوش نجاح.
+
+        البورت على الجهاز، وبصمة المسار حاجة تتخمّن. الرفض قبل كده كان مقبول لأن
+        أسوأ حالة «فيه نسخة شغالة»؛ الرفع بيجيب نافذة حد قدام حد تاني.
+        """
+        child = self._raiser()
+        self.assertFalse(video_clean._ask_to_raise(lease="0" * 16),
+                         "a request for another lease raised the window")
+        time.sleep(0.4)
+        self.assertEqual([], self._raised_lines(),
+                         "the holder raised its window on a request for another lease")
+        self.assertTrue(child.poll() is None, "the holder exited on its own")
+
     def test_a_copy_with_another_lease_is_not_denied_on_the_shared_port(self):
         """بورت القفل على الجهاز، وملف الجلسة لكل مجلد بيانات.
 
@@ -324,6 +526,11 @@ class LockTest(unittest.TestCase):
         self.assertFalse(video_clean.acquire_single_instance())
         self.assertEqual(holder.pid, video_clean._DENIED_PID[0],
                          "the refusal did not keep the pid that answered")
+        # الطلب على القناة بيتم الأول؛ الحالة دي بتقيس الخطة التانية: نسخة قديمة
+        # ما بتردش على طلب الرفع، فالرفع بيرجع لتعداد النوافذ بالـpid اللي معاه.
+        real_ask = video_clean._ask_to_raise
+        video_clean._ask_to_raise = lambda *args, **kwargs: False
+        self.addCleanup(lambda: setattr(video_clean, "_ask_to_raise", real_ask))
         self.assertEqual(0, video_clean._live_subflow_pid(),
                          "the file was not gone, so the raise would find the pid anyway")
         asked = []
