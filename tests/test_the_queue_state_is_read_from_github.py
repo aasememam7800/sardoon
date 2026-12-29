@@ -50,17 +50,33 @@ class TheStateComesFromThePullRequest(unittest.TestCase):
             "3. Uninstall it and check the shortcuts are gone.\n",
             self.refresh(text, {497: "MERGED #497"}))
 
+    def test_a_hash_number_is_a_reference_even_when_a_person_meant_an_ordinal(self):
+        """`#1` إشارة لبند: أرقام issues والـpull requests تسلسل واحد، فالسطر ده بند.
+
+        التكلفة مكتوبة هنا بدل ما تتخمّن: سطر في تشيك ليست فيه `#1` بمعنى الترتيب
+        بياخد حالة برضه. الاختيار إن الإشارة تتفهم بالشكل ده، مش إن السكربت يخمّن
+        النثر.
+        """
+        text = "2. Fix the #1 priority item.\n"
+        self.assertEqual("2. Fix the #1 priority item. **QUEUED**\n", self.refresh(text, {}))
+
     def test_the_real_files_checklist_is_untouched(self):
-        """سطور التشيك ليست في QUEUE.md نفسه: مفيش حالة بتتكتب عليها."""
+        """سطور التشيك ليست في QUEUE.md نفسه: القسم بيتقرا من عنوانه، مفيش حالة بتتكتب عليه."""
         import io, os
         root = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
         with io.open(os.path.join(root, "QUEUE.md"), encoding="utf-8") as handle:
             text = handle.read()
-        before = [line for line in text.split("\n") if line.startswith(tuple("%d. " % n for n in range(1, 8)))]
-        refreshed = queue_state.refresh(text, lambda number: "MERGED #%d" % number)
-        after = [line for line in refreshed.split("\n") if line.startswith(tuple("%d. " % n for n in range(1, 8)))]
+
+        def checklist(source):
+            lines = source.split("\n")
+            start = lines.index("## The trial checklist") + 1
+            end = next(i for i in range(start, len(lines)) if lines[i].startswith("## "))
+            return [line for line in lines[start:end] if line.strip()]
+
+        before = checklist(text)
         self.assertTrue(before)
-        self.assertEqual(before, after)
+        refreshed = queue_state.refresh(text, lambda number: "MERGED #%d" % number)
+        self.assertEqual(before, checklist(refreshed))
 
     def test_a_hand_written_red_is_left_alone(self):
         text = "9. A red one. **RED (the cancel test hangs on close)**\n"
