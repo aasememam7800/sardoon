@@ -56,14 +56,30 @@ def save(path, data):
 
 
 def _keep_copy(path):
-    """نسخة من الملف التالف جنبه، عشان أول حفظ جديد ما يكتبش فوق آخر دليل."""
+    """نسخة من الملف التالف جنبه، عشان أول حفظ جديد ما يكتبش فوق آخر دليل.
+
+    النسخة بتتكتب ذرّية زي أي كتابة تانية في البرنامج - temp في نفس الفولدر ثم
+    os.replace - فنسخة نصف مكتوبة ما تبقاش هي الدليل اللي بنحتفظ بيه.
+    """
     copy = str(path) + CORRUPT_SUFFIX
+    folder = os.path.dirname(os.path.abspath(copy))
     try:
         with open(path, "rb") as source:
-            with open(copy, "wb") as target:
-                shutil.copyfileobj(source, target)
-        return copy
-    except OSError:
+            handle, temp = tempfile.mkstemp(prefix="session-copy-", suffix=".tmp", dir=folder)
+            try:
+                with os.fdopen(handle, "wb") as target:
+                    shutil.copyfileobj(source, target)
+                    target.flush()
+                    os.fsync(target.fileno())
+                os.replace(temp, copy)
+                return copy
+            except Exception:
+                try:
+                    os.remove(temp)
+                except OSError:
+                    pass
+                raise
+    except Exception:
         return ""
 
 
