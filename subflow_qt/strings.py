@@ -409,6 +409,8 @@ _TABLE = {
     "report_failed": ("مقدرتش أكتب التقرير: %s", "Could not write the report: %s"),
     "editor_live_readonly": ("السطور بتظهر وهي بتتكتب. التعديل يفتح لما التفريغ يخلص.",
                               "Lines appear as they are written. Editing opens when the transcription finishes."),
+    "session_corrupt": ("ملف الجلسة اللي فات مكانش سليم، فالبرنامج فتح بطابور فاضي. نسخة من الملف اتحفظت جنبه.",
+                        "The last session file was not sound, so the program opened with an empty queue. A copy of it was kept next to it."),
     "session_not_restored": ("%d ملف من آخر مرة ما رجعش للطابور. السبب في السجل.",
                               "%d file(s) from the last session did not come back to the queue. The reason is in the log."),
     "already_open_manual": ("فيه نسخة {product} مفتوحة بس مقدرتش أجيب نافذتها. دوّر عليها في شريط المهام.",

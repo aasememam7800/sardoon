@@ -8,6 +8,8 @@
 كل محرك اختبار بياخد مجلد بيانات لوحده (logs جوه مجلد)، لأن ملف الجلسة بيتحط
 جنب logs: من غير العزل ده اختبار كان بيسترجع طابور اختبار تاني.
 """
+import io
+import json
 import os
 import sys
 import tempfile
@@ -112,6 +114,21 @@ class SessionRestoreTest(unittest.TestCase):
         _fresh, again = self.make(logs)
         self.assertEqual([], list(again.batch.files))
         self.assertTrue(os.path.exists(path), "the unreadable session file was deleted")
+
+    def test_a_session_with_a_broken_row_opens_empty_and_says_so(self):
+        """الصف اللي مش قاموس كان بيرمي قبل ما النافذة تظهر: البرنامج ما كانش بيفتح."""
+        _folder, logs = self.data_dir()
+        _fake, window = self.make(logs)
+        path = window.session_path()
+        with io.open(path, "w", encoding="utf-8") as handle:
+            handle.write(json.dumps({"version": 1, "files": [{"path": 5}]}))
+        _fresh, again = self.make(logs)
+        self.assertEqual([], list(again.batch.files))
+        said = again.statusBar().currentMessage().lower()
+        self.assertIn("empty queue", said,
+                      "the window opened empty without telling the person why: %r" % said)
+        self.assertTrue(os.path.exists(path + ".corrupt"),
+                        "the file that stopped the open was not kept for looking at")
 
     def test_a_file_that_is_gone_is_not_put_back(self):
         folder, logs = self.data_dir()

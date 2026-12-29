@@ -14,9 +14,13 @@
 """
 import json
 import os
+import shutil
 import tempfile
 
 VERSION = 1
+
+# نسخة الملف التالف بتتحفظ جنبه بهذا اللاحقة قبل ما أي حفظ جديد يكتب فوقه
+CORRUPT_SUFFIX = ".corrupt"
 
 
 def session_path(app_data):
@@ -46,22 +50,77 @@ def save(path, data):
         return False
 
 
+def _keep_copy(path):
+    """نسخة من الملف التالف جنبه، عشان أول حفظ جديد ما يكتبش فوق آخر دليل."""
+    copy = str(path) + CORRUPT_SUFFIX
+    try:
+        with open(path, "rb") as source:
+            with open(copy, "wb") as target:
+                shutil.copyfileobj(source, target)
+        return copy
+    except OSError:
+        return ""
+
+
+def _structure_problem(data):
+    """إيه في الملف ده يمنع `restore` من قراءته؟ فاضي لو الملف سليم.
+
+    `restore` بيعمل `row.get` و`list(cue)` و`int(...)` على اللي في الملف، فأي
+    شكل تاني كان بيرمي في نص الفتح - وده كان بيوقف البرنامج كله، مش الصف بس.
+    """
+    if not isinstance(data, dict):
+        return "unreadable"
+    try:
+        version = int(data.get("version") or 0)
+    except (TypeError, ValueError):
+        return "unreadable"
+    if version != VERSION:
+        return "version"
+    files = data.get("files")
+    if not isinstance(files, list):
+        return "unreadable"
+    try:
+        int(data.get("index") or 0)
+    except (TypeError, ValueError):
+        return "unreadable"
+    for row in files:
+        if not isinstance(row, dict):
+            return "unreadable"
+        if not isinstance(row.get("path"), str):
+            return "unreadable"
+        try:
+            int(row.get("rows") or 0)
+        except (TypeError, ValueError):
+            return "unreadable"
+        live = row.get("live")
+        if live is None:
+            continue
+        if not isinstance(live, list):
+            return "unreadable"
+        for cue in live:
+            if not isinstance(cue, (list, tuple)) or len(cue) < 2:
+                return "unreadable"
+    return ""
+
+
 def load(path):
-    """(البيانات، سبب الفشل). البيانات None لو الملف مش موجود أو مش مفهوم."""
+    """(البيانات، سبب الفشل). البيانات None لو الملف مش موجود أو مش مفهوم.
+
+    الملف يفضل مكانه، وبيتحفظ منه نسخة جنبه، قبل ما البرنامج يفتح فاضي: الفتح
+    الفاضي مش معناه إن اللي كان في الملف اتشال.
+    """
     try:
         with open(path, "r", encoding="utf-8") as handle:
             data = json.load(handle)
     except FileNotFoundError:
         return None, "missing"
     except Exception:
-        # الملف يفضل مكانه: القراءة الفاشلة دليل يتشاف، مش حاجة تتشال
+        _keep_copy(path)
         return None, "unreadable"
-    if not isinstance(data, dict):
-        return None, "unreadable"
-    if int(data.get("version") or 0) != VERSION:
-        return None, "version"
-    if not isinstance(data.get("files"), list):
-        return None, "unreadable"
+    problem = _structure_problem(data)
+    if problem:
+        _keep_copy(path)
+        return None, problem
     return data, ""
 
 

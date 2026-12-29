@@ -595,6 +595,8 @@ class MainWindow(QtWidgets.QMainWindow):
                 # الملف التالف بيفضل مكانه للفحص، والبرنامج بيفتح فاضي
                 self.engine.log("Session: %s was not readable (%s) - opening empty, "
                                 "the file is left as it is" % (path, why))
+                # وكلمة للمستخدم: نافذة فاضية من غير سبب بتبان كأن الشغل ضاع
+                self._drop_notice(tr("session_corrupt"))
             return 0
         entries, index, missing = session_store.restore(data)
         added = 0
