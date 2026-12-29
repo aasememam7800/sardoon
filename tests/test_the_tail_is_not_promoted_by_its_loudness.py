@@ -49,13 +49,19 @@ class TheTailIsNotPromotedByItsLoudness(unittest.TestCase):
                          % (result,))
         self.assertEqual(result["tail_speech_seconds"], 6.0)
 
-    def test_a_silent_tail_still_demotes_the_ratio_verdict(self):
-        """الاتجاه التاني لسه شغال: ذيل صامت على حكم بالنسبة المقطوع بينزّله."""
+    def test_a_silent_tail_does_not_move_the_ratio_verdict(self):
+        """عقد بيانات: الذيل الصامت بيان، والحكم بالنسبة ما بيتحركش بيه.
+
+        الاتجاهين اللي كانوا هنا - الترقية والتنزيل - اتشالوا، لأن قياس
+        الطاقة مش بيفرّق الكلام عن الضجة. اللي بيقرر بقى تفريغ الذيل عند اللي
+        نادى، واللي بيتأكد هنا إن الدالة ما بتقررش.
+        """
         result = self._verdict([(0.1, 0.4)], 10.0, tail_speech=0.0)
         self.assertEqual(result["ratio_verdict"], "truncated")
-        self.assertEqual(result["verdict"], "suspect",
-                         "a silent tail no longer demotes the ratio verdict: %r"
-                         % (result,))
+        self.assertEqual(result["verdict"], "truncated",
+                         "the function moved the verdict on its own: %r" % (result,))
+        self.assertEqual(result["tail_speech_seconds"], 0.0,
+                         "the tail measurement is not reported as data: %r" % (result,))
 
 
 class TheCompletenessSentenceIsInTheTable(unittest.TestCase):

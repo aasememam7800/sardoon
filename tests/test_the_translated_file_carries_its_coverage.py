@@ -121,16 +121,28 @@ class TheTranslatedFileCarriesItsCoverageTest(unittest.TestCase):
         self.assertTrue(name.endswith(".partial.srt"))
 
     def test_both_names_follow_the_one_decision(self):
-        """قرار واحد بيسمّي الملفين: اللي مش مقطوع ما بيتسمّاش `.partial`.
+        """قرار واحد بيسمّي الملفين: اللي ما اتوقفش ما بيتسمّاش `.partial`.
 
-        الذيل الصامت (أو اللي فيه كلام أقل من الأرضية) حكمه «مش مقطوع»، فالاسم
-        في الملفين عادي. والذيل اللي فيه كلام فوق الأرضية حكمه «مقطوع»، فالاسم
-        في الاتنين بيقول كده. الحالة دي بتتقاس على الحكم نفسه، مش على مسار
-        النداء - عشان لما الاسم يرجع يحسب النسبة من جديد تحمر.
+        الحالة اللي بتكمّل بقت حكم النسبة نفسه (ذيل طويل وتغطية عالية =
+        «مش متأكد»)، لأن صوت الذيل ما بقاش بيحرّك الحكم. واللي بيتأكد هنا إن
+        الاسمين - التفريغ والترجمة - بيقروا نفس القرار، مش إن حد فيهم بيعيد
+        الحساب بقاعدة تانية.
         """
         rows = [[0.1, 0.4]]
-        silent = {"seconds": [0.59]}
+        covering = qc.transcription_completeness([[0.0, 14.0]], 20.0)
         loud = {"seconds": [6.0]}
+
+        quiet_decision = covering
+        self.assertEqual("suspect", quiet_decision["verdict"],
+                         "the ratio no longer warns on a long tail with coverage: %r"
+                         % (quiet_decision,))
+        name, verdict, _coverage = video_clean.translated_output(
+            "hello", "ar", 0, [[0.0, 14.0]], 20.0, recorded=quiet_decision)
+        self.assertEqual("suspect", verdict)
+        self.assertEqual("hello_ar.srt", name,
+                         "a file the decision let continue was named %r" % (name,))
+        self.assertNotIn(quiet_decision["verdict"], ("truncated", "unknown"),
+                         "the transcription file would be named partial from this decision")
 
         def decide(plan):
             model = type("M", (), {"__call__": None})()
@@ -138,17 +150,6 @@ class TheTranslatedFileCarriesItsCoverageTest(unittest.TestCase):
             with mock.patch.object(qc, "model_speech_seconds",
                                    lambda *a, **k: answers.pop(0)):
                 return qc.transcription_completeness(rows, 10.0, audio="a.wav", model=model)
-
-        quiet_decision = decide(silent)
-        self.assertEqual("suspect", quiet_decision["verdict"],
-                         "the quiet tail is no longer the decision this case is about")
-        name, verdict, _coverage = video_clean.translated_output(
-            "hello", "ar", 0, rows, 10.0, recorded=quiet_decision)
-        self.assertEqual("suspect", verdict)
-        self.assertEqual("hello_ar.srt", name,
-                         "a file the decision let continue was named %r" % (name,))
-        self.assertNotIn(quiet_decision["verdict"], ("truncated", "unknown"),
-                         "the transcription file would be named partial from this decision")
 
         loud_decision = decide(loud)
         self.assertEqual("truncated", loud_decision["verdict"])
