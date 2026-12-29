@@ -2347,52 +2347,24 @@ def font_for_srt(path):
 
 
 def preview_burn(video, srt, job, on_status, style, top=False, seconds=30):
-    """بيحرق أول 30 ثانية بس. نفس أسلوب burn_subs بالظبط، بس بـ-t.
+    """أول 30 ثانية بس، من نفس التنفيذ اللي الحرق النهائي بيستخدمه.
 
-    الحرق الكامل في video_clean.burn_subs ومش بيتغيّر؛ ده مدخل زيادة للواجهة
-    عشان المستخدم يشوف الشكل قبل ما يستنى حرق الملف كله. والمعاينة بتقرا نفس
-    اللي الحرق الكامل بيقراه: السطور المحجوبة بتطلع فاضية فيها كمان.
+    المعاينة دي هي اللي النافذة في Qt بتنادي عليها، وكانت تنفيذ تاني للحرق:
+    أمر ffmpeg مكتوب هنا، بستايل احتياطي مكتوب في مكانه
+    (`FontName=Arial,FontSize=18`) بدل `DEFAULT_BURN_STYLE`، ومن غير بوابة
+    «Nothing to burn» - يعني ملف بلا نص كان بيطلع منه mp4 بلا كابشن من الطريق
+    اللي الشخص بيدوس عليه. التنفيذ الواحد في `video_clean._burn_subs`، والفرق
+    الوحيد اللي المفروض يشوفه الشخص هو اسم الملف وأول 30 ثانية، وده اللي
+    `preview=True` بيعمله هناك. الستايل الافتراضي واحد، والبوابة واحدة، على
+    المسارين.
     """
     source, temp, _reason = burn_source(srt)
     try:
-        return _preview_burn_source(video, source, job, on_status, style, top, seconds)
+        with _vc.burn_work_dir() as burn_dir:
+            return _vc._burn_subs(video, source, job, on_status, burn_dir, style,
+                                  top=bool(top), preview=True, seconds=seconds)
     finally:
         _discard(temp)
-
-
-def _preview_burn_source(video, srt, job, on_status, style, top, seconds):
-    import shutil
-    import tempfile
-    ffmpeg = _vc.tool_path("ffmpeg")
-    if not ffmpeg:
-        raise RuntimeError(_i18n.t("ffmpeg is not in PATH"))
-    if not _vc.has_video_stream(video):
-        raise RuntimeError(_i18n.t("Burning needs a file with a video track, and this file has none"))
-    os.makedirs(_vc.OUT_DIR, exist_ok=True)
-    # كل معاينة ليها فولدرها. الفولدر الثابت `WORK_DIR/burn` كان بيخلي معاينتين
-    # في نفس الوقت ياخدوا نفس المكان: واحدة بتشيل فولدر التانية وهي شغالة،
-    # والـsubtitles بتاعتها بتتبدّل تحت رجليها. نفس الغلطة اللي في #360، من
-    # الباب اللي جنبها.
-    os.makedirs(_vc.WORK_DIR, exist_ok=True)
-    burn_dir = tempfile.mkdtemp(prefix="burn-", dir=_vc.WORK_DIR)
-    _vc.write_burnable_srt(srt, os.path.join(burn_dir, "subs.srt"), top=bool(top))
-    name = _vc.fit_name(os.path.splitext(os.path.basename(video))[0])
-    target = _vc.unique_path(os.path.join(_vc.OUT_DIR, name + "_preview.mp4"))
-    if on_status:
-        on_status(_i18n.t("Burning the subtitles into the video (re-encode, takes time)"))
-    command = [ffmpeg, "-y", "-t", str(int(seconds)), "-i", video,
-               "-vf", "subtitles=subs.srt:force_style='%s'" % (style or "FontName=Arial,FontSize=18"),
-               "-c:v", "libx264", "-crf", "20", "-preset", "veryfast",
-               "-c:a", "aac", "-b:a", "160k", target]
-    try:
-        _vc.run_cmd(command, job, cwd=burn_dir)
-    except BaseException:
-        _vc._remove_quietly(target)
-        raise
-    finally:
-        shutil.rmtree(burn_dir, ignore_errors=True)
-    _vc.log("Preview burned: " + target)
-    return target
 
 
 def audio_peaks(path, buckets=220, should_stop=None, chunk_bytes=1 << 16):

@@ -55,6 +55,21 @@ class WorkspaceTest(WorkspaceFixture, unittest.TestCase):
         bar.last_run_btn.click()
         self.assertTrue(wait_until(self.app, lambda: ("file", burned) in engine.opened, timeout=10))
 
+    def test_pressing_preview_reaches_the_engine(self):
+        """الزرار نفسه: الضغط بيوصل لـpreview_burn، والطول الافتراضي 30."""
+        engine, window = self.make(behavior={}, lang="en")
+        path = make_srt(None, "clip.srt", lines=3)
+        window.add_paths([make_video(os.path.dirname(path), "clip.mp4")])
+        window.show_file(0)
+        window.lineset.load(path)
+        self.app.processEvents()
+        window.burn_preview()
+        self.assertTrue(wait_until(self.app, lambda: len(getattr(engine, "previews", [])) == 1,
+                                   timeout=15),
+                        "pressing preview never reached the engine's preview_burn")
+        self.assertEqual(30, engine.previews[0][2],
+                         "the preview the button asked for is not the default thirty seconds")
+
     def test_the_last_run_memory_survives_a_restart(self):
         engine, window = self.make(behavior={}, lang="en")
         path = make_srt(None, "clip.srt", lines=3)
