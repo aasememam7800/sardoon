@@ -71,7 +71,7 @@ class ACorruptSessionDoesNotStopTheAppTest(unittest.TestCase):
         for name, text in self.shapes().items():
             with self.subTest(shape=name):
                 self.write(text)
-                data, why = session_store.load(self.path)
+                data, why, copy = session_store.load(self.path)
                 self.assertIsNone(data, "%s was handed on as if it were a session" % name)
                 self.assertIn(why, REASONS, "%s came back with %r" % (name, why))
                 entries, index, missing = session_store.restore(data)
@@ -82,11 +82,13 @@ class ACorruptSessionDoesNotStopTheAppTest(unittest.TestCase):
         for name, text in self.shapes().items():
             with self.subTest(shape=name):
                 self.write(text)
-                session_store.load(self.path)
+                _data, _why, kept = session_store.load(self.path)
                 with io.open(self.path, encoding="utf-8") as handle:
                     self.assertEqual(text, handle.read(),
                                      "%s was rewritten by the load" % name)
                 copy = self.path + session_store.CORRUPT_SUFFIX
+                self.assertEqual(copy, kept,
+                                 "%s came back without the copy it made" % name)
                 self.assertTrue(os.path.exists(copy),
                                 "%s left nothing to look at after the empty open" % name)
                 with io.open(copy, encoding="utf-8") as handle:
@@ -98,7 +100,7 @@ class ACorruptSessionDoesNotStopTheAppTest(unittest.TestCase):
         self.write(json.dumps({"version": session_store.VERSION, "files": [
             {"path": self.video, "state": "waiting"},
             {"path": 5, "state": "waiting"}]}))
-        data, why = session_store.load(self.path)
+        data, why, copy = session_store.load(self.path)
         self.assertEqual("", why, "a numeric path made the whole session unsound")
         self.assertIsNotNone(data)
         entries, _index, missing = session_store.restore(data)
@@ -119,24 +121,36 @@ class ACorruptSessionDoesNotStopTheAppTest(unittest.TestCase):
                              "the copy kept is not the file that was there last")
 
     def test_a_copy_that_cannot_be_written_is_not_an_error(self):
-        """نسخة ما اتحفظتش ما تمنعش الفتح الفاضي: التحذير عن الملف، مش عن النسخة."""
+        """نسخة ما اتحفظتش: الفتح بيكمل، واللي بيقول للمستخدم يبقى عارف إنها ما اتحفظتش."""
         os.makedirs(self.path + session_store.CORRUPT_SUFFIX)
         self.write("{not json")
-        data, why = session_store.load(self.path)
+        data, why, copy = session_store.load(self.path)
         self.assertIsNone(data)
         self.assertEqual("unreadable", why)
+        self.assertEqual("", copy, "a copy that was not made came back as a path")
+        self.assertTrue(os.path.isdir(self.path + session_store.CORRUPT_SUFFIX),
+                        "the thing in the copy's place is not the one the test put there")
+
+    def test_a_version_from_another_release_is_its_own_reason(self):
+        """ملف نسخة تانية مش تلف: السبب مختلف، والنسخة بتتحفظ برضه."""
+        self.write('{"version": 99, "files": []}')
+        data, why, copy = session_store.load(self.path)
+        self.assertIsNone(data)
+        self.assertEqual("version", why, "a newer session was reported as unreadable")
+        self.assertEqual(self.path + session_store.CORRUPT_SUFFIX, copy)
 
     def test_a_missing_session_is_not_a_corrupt_one(self):
-        data, why = session_store.load(os.path.join(self.folder, "nothing.json"))
+        data, why, copy = session_store.load(os.path.join(self.folder, "nothing.json"))
         self.assertIsNone(data)
         self.assertEqual("missing", why)
+        self.assertEqual("", copy)
         self.assertFalse(os.path.exists(self.path + session_store.CORRUPT_SUFFIX),
                          "a missing file was reported as corrupt")
 
     def test_a_good_session_still_comes_back(self):
         self.write(json.dumps(self.row(state="waiting", live=[[0.0, 1.0, "hello"]],
                                       rows=1)))
-        data, why = session_store.load(self.path)
+        data, why, copy = session_store.load(self.path)
         self.assertEqual("", why)
         self.assertIsNotNone(data)
         entries, index, missing = session_store.restore(data)

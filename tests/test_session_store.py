@@ -40,7 +40,7 @@ class SessionStoreTest(unittest.TestCase):
                                                       [(0.0, 1.0, "one")])]
         data = session_store.snapshot(files, "transcribe", {"src": "auto"}, 1)
         self.assertTrue(session_store.save(self.path, data))
-        loaded, why = session_store.load(self.path)
+        loaded, why, _copy = session_store.load(self.path)
         self.assertEqual("", why)
         entries, index, missing = session_store.restore(loaded)
         self.assertEqual(1, index)
@@ -58,7 +58,7 @@ class SessionStoreTest(unittest.TestCase):
     def test_a_corrupt_file_loads_empty_and_stays_on_disk(self):
         with open(self.path, "w", encoding="utf-8") as handle:
             handle.write('{"version": 1, "files": [')
-        loaded, why = session_store.load(self.path)
+        loaded, why, _copy = session_store.load(self.path)
         self.assertIsNone(loaded)
         self.assertEqual("unreadable", why)
         self.assertTrue(os.path.exists(self.path), "the unreadable file was deleted")
@@ -77,7 +77,7 @@ class SessionStoreTest(unittest.TestCase):
     def test_a_different_version_is_not_restored(self):
         with open(self.path, "w", encoding="utf-8") as handle:
             json.dump({"version": 99, "files": []}, handle)
-        loaded, why = session_store.load(self.path)
+        loaded, why, _copy = session_store.load(self.path)
         self.assertIsNone(loaded)
         self.assertEqual("version", why)
 
@@ -89,7 +89,7 @@ class SessionStoreTest(unittest.TestCase):
         self.assertEqual([self.video("keep.mp4")], [item["path"] for item in entries])
 
     def test_no_file_is_not_an_error(self):
-        loaded, why = session_store.load(os.path.join(self.home, "nope.json"))
+        loaded, why, _copy = session_store.load(os.path.join(self.home, "nope.json"))
         self.assertIsNone(loaded)
         self.assertEqual("missing", why)
 

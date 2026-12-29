@@ -126,24 +126,26 @@ def _structure_problem(data):
 
 
 def load(path):
-    """(البيانات، سبب الفشل). البيانات None لو الملف مش موجود أو مش مفهوم.
+    """(البيانات، سبب الفشل، مسار النسخة). البيانات None لو الملف مش موجود أو مش مفهوم.
 
     الملف يفضل مكانه، وبيتحفظ منه نسخة جنبه، قبل ما البرنامج يفتح فاضي: الفتح
     الفاضي مش معناه إن اللي كان في الملف اتشال.
+
+    مسار النسخة بيرجع في الخانة التالتة (فاضي لو ما اتحفظتش)، عشان اللي بيقول
+    للمستخدم "اتحفظت نسخة" يعرف إنها اتحفظت فعلًا - الكلام من اللي حصل، مش من
+    نية الكود.
     """
     try:
         with open(path, "r", encoding="utf-8") as handle:
             data = json.load(handle)
     except FileNotFoundError:
-        return None, "missing"
+        return None, "missing", ""
     except Exception:
-        _keep_copy(path)
-        return None, "unreadable"
+        return None, "unreadable", _keep_copy(path)
     problem = _structure_problem(data)
     if problem:
-        _keep_copy(path)
-        return None, problem
-    return data, ""
+        return None, problem, _keep_copy(path)
+    return data, "", ""
 
 
 def snapshot(files, mode="", preset=None, index=0):

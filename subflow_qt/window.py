@@ -583,20 +583,34 @@ class MainWindow(QtWidgets.QMainWindow):
             return False
         return True
 
+    def _session_notice(self, why, copy):
+        """كلام المستخدم عن جلسة ما اتفتحتش، من السبب ومن النسخة اللي اتحفظت فعلًا.
+
+        قبل كده الرسالة كانت بتوعد بنسخة مهما حصل، والنسخة ممكن ما تتكتبش (فولدر
+        مش قابل للكتابة)، فالمستخدم يبطل يخاف على الملف وهو مش محمي.
+        """
+        if why == "version":
+            said = tr("session_other_version")
+        else:
+            said = tr("session_corrupt")
+        kept = tr("session_copy_kept") if copy else tr("session_copy_missing")
+        return said + " " + kept
+
     def restore_session(self):
         """بيرجّع الطابور والسطور من آخر مرة، من غير ما يبدأ أي شغل."""
         from . import session_store
         path = self.session_path()
         if not path:
             return 0
-        data, why = session_store.load(path)
+        data, why, copy = session_store.load(path)
         if data is None:
             if why not in ("", "missing"):
                 # الملف التالف بيفضل مكانه للفحص، والبرنامج بيفتح فاضي
                 self.engine.log("Session: %s was not readable (%s) - opening empty, "
                                 "the file is left as it is" % (path, why))
-                # وكلمة للمستخدم: نافذة فاضية من غير سبب بتبان كأن الشغل ضاع
-                self._drop_notice(tr("session_corrupt"))
+                # وكلمة للمستخدم: نافذة فاضية من غير سبب بتبان كأن الشغل ضاع.
+                # الكلام بيتقال من اللي حصل: السبب، وهل فيه نسخة اتحفظت ولا لأ.
+                self._drop_notice(self._session_notice(why, copy))
             return 0
         entries, index, missing = session_store.restore(data)
         added = 0
