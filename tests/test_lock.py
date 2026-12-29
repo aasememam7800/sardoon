@@ -85,6 +85,12 @@ class LockTest(unittest.TestCase):
         # يتخانقوا على نفس الرقم، واللي بيخسر بيبان كأنه عيب في القفل.
         video_clean.LOCK_PORTS = (0,)
         video_clean.LOCK_SOCKET = None
+        # حالة القفل بتعيش في العملية كلها، والاختبارات بتشغّل جلسات في نفس
+        # العملية: من غير التصفير ده خيط نبض من اختبار سابق بيكمل يشوف الجلسة
+        # بتاعتنا ويكتب على المسار اللي الجلسة الجديدة خدته.
+        video_clean._stop_heartbeat()
+        video_clean._SESSION_HELD[0] = False
+        video_clean._SESSION_PATH[0] = ""
         video_clean._SESSION_LOST[0] = False
         self._old_beat = (video_clean.SESSION_HEARTBEAT, video_clean.SESSION_STALE_SECONDS)
         self.addCleanup(self._restore)
@@ -412,6 +418,170 @@ class LockTest(unittest.TestCase):
         self.assertFalse(video_clean.acquire_single_instance())
         self.assertTrue(child.poll() is None, "the holder exited on its own")
 
+    def test_the_holder_puts_its_file_back_when_it_is_deleted(self):
+        """ملف القفل اتشال والصاحب شغال: بيرجع، مش نسيب نسخة شغالة بلا قفل."""
+        self._fast_beat(beat=0.05)
+        self.assertTrue(video_clean.acquire_single_instance())
+        self.addCleanup(video_clean._release_session)
+        os.remove(video_clean.LOCK_FILE)
+        deadline = time.time() + 5
+        while time.time() < deadline and not os.path.exists(video_clean.LOCK_FILE):
+            time.sleep(0.05)
+        self.assertTrue(os.path.exists(video_clean.LOCK_FILE),
+                        "the session file was deleted and the holder never put it back")
+        with open(video_clean.LOCK_FILE, encoding="utf-8") as handle:
+            self.assertEqual(os.getpid(), int(handle.read().split()[0]))
+
+    def test_a_slow_beat_does_not_put_the_file_back_after_a_clean_exit(self):
+        """جسم النبضة بيتأخر (قرص بطيء) والفك بيحصل في النص: الملف ما يرجعش.
+
+        `_release_session` بيوقف النبض بـjoin، ومهلة الإيقاف خمس ثواني. نبضة
+        جسمها أطول من كده كانت بتكمّل بعد ما الملف اتشال، فترجّعه - وقفل شبح
+        بيسيب البرنامج مقفول على المستخدم.
+        """
+        self._fast_beat(beat=0.05)
+        self.assertTrue(video_clean.acquire_single_instance())
+        real = video_clean._rewrite_session_file
+        entered = threading.Event()
+        finish = threading.Event()
+
+        def slow():
+            entered.set()
+            finish.wait(30)              # القرص بياخد وقته: مجلد على OneDrive
+            return real()
+
+        video_clean._rewrite_session_file = slow
+        self.addCleanup(lambda: setattr(video_clean, "_rewrite_session_file", real))
+        self.addCleanup(finish.set)
+        os.remove(video_clean.LOCK_FILE)
+        self.assertTrue(entered.wait(10), "the beat never entered the rewrite")
+        started = time.time()
+        video_clean._release_session()   # الفك بيرجع والجسم لسه جوّه
+        waited = time.time() - started
+        thread = video_clean._HEARTBEAT_THREAD[0]
+        self.assertIsNotNone(thread, "the release forgot the thread it had to wait for")
+        self.assertTrue(thread.is_alive(),
+                        "the release waited for the stalled beat - the case no longer "
+                        "measures the window")
+        self.assertGreaterEqual(waited, 4.0,
+                                "the release returned before the five-second finish "
+                                "timeout - the beat was not stalled inside the window")
+        self.assertLess(waited, 15.0,
+                        "the release took far longer than the finish timeout")
+        finish.set()
+        thread.join(10)
+        self.assertFalse(os.path.exists(video_clean.LOCK_FILE),
+                         "a beat that was still running put the file back after a clean exit")
+
+    def test_an_unreadable_file_is_left_alone(self):
+        """ملف مش مقروء ≠ ملف مش موجود: بايتاته وحالته ما يتغيّروش، والجلسة تفضل بتاعتنا."""
+        self._fast_beat(beat=0.05)
+        self.assertTrue(video_clean.acquire_single_instance())
+        self.addCleanup(video_clean._release_session)
+        with open(video_clean.LOCK_FILE, "rb") as handle:
+            before = handle.read()
+        mode = os.stat(video_clean.LOCK_FILE).st_mode
+        os.chmod(video_clean.LOCK_FILE, 0)
+        self.addCleanup(os.chmod, video_clean.LOCK_FILE, mode)
+        time.sleep(0.3)
+        os.chmod(video_clean.LOCK_FILE, mode)
+        with open(video_clean.LOCK_FILE, "rb") as handle:
+            self.assertEqual(before, handle.read(),
+                             "the holder rewrote a file it could not read")
+        self.assertFalse(video_clean._SESSION_LOST[0],
+                         "the holder stood down on an unreadable file")
+
+    def test_the_put_back_goes_to_the_path_the_session_was_taken_on(self):
+        """الجلسة بتملك مسار، مش LOCK_FILE: مسار بيتغيّر بعد الحجز ما يتلمسش.
+
+        النبض كان بيقرا LOCK_FILE كل نبضة، فلو المسار اتغيّر بعد الحجز بيعمل ملف
+        على المسار الجديد بمعلومات العملية الحية من غير ما يحجز عليه - نفس غلطة
+        الملكية بلبس تاني.
+        """
+        self._fast_beat(beat=0.05)
+        self.assertTrue(video_clean.acquire_single_instance())
+        self.addCleanup(video_clean._release_session)
+        taken = video_clean.LOCK_FILE
+        with open(taken, "rb") as handle:
+            before = handle.read()
+        other = os.path.join(self.home, "other.lock")
+        video_clean.LOCK_FILE = other
+        self.addCleanup(lambda: setattr(video_clean, "LOCK_FILE", taken))
+        time.sleep(0.3)                  # نبضتين
+        self.assertFalse(os.path.exists(other),
+                         "the heartbeat made a file at a path it never took")
+        with open(taken, "rb") as handle:
+            self.assertEqual(before, handle.read())
+        os.remove(taken)
+        time.sleep(0.3)                  # نبضتين: الملف اللي اتاخد هو اللي يرجع
+        self.assertTrue(os.path.exists(taken),
+                        "the holder did not put back the path it took")
+        self.assertFalse(os.path.exists(other),
+                         "the put-back landed on the changed path")
+        self.assertEqual(os.getpid(), video_clean._session_file_pid(taken))
+
+    def test_a_foreign_pid_at_the_changed_path_does_not_stand_the_holder_down(self):
+        """النبض بيقرأ ويلمس المسار اللي الجلسة اتاخدت عليه، مش LOCK_FILE.
+
+        لو المسار اتغيّر وفيه pid غريب، الصاحب كان بيقف على ملف ما خدوش أصلًا -
+        ويسيب الجلسة لصاحب الـpid الغريب اللي مالوش علاقة.
+        """
+        self._fast_beat(beat=0.05)
+        self.assertTrue(video_clean.acquire_single_instance())
+        self.addCleanup(video_clean._release_session)
+        taken = video_clean.LOCK_FILE
+        sleeper = self._sleeping_pid()
+        other = os.path.join(self.home, "other.lock")
+        with open(other, "w", encoding="utf-8") as handle:
+            handle.write(str(sleeper.pid))
+        video_clean.LOCK_FILE = other
+        self.addCleanup(lambda: setattr(video_clean, "LOCK_FILE", taken))
+        time.sleep(0.3)
+        self.assertFalse(video_clean._SESSION_LOST[0],
+                         "the holder stood down on a file it never took")
+        first = os.path.getmtime(taken)
+        time.sleep(0.3)
+        self.assertGreater(os.path.getmtime(taken), first,
+                           "the holder stopped touching the path it took")
+        self.assertEqual(os.getpid(), video_clean._session_file_pid(taken))
+
+    def test_the_rewrite_cannot_truncate_a_file_that_appeared_after_the_read(self):
+        """الملف ظهر بين القراءة والفتح: الإنشاء ما بيوقعش عليه. القراءة شافت المسار
+        فاضي، والملف بقى باسم نسخة تانية قبل الفتح - O_TRUNC كانت بتمسح سطرها."""
+        other = self._sleeping_pid()
+        with open(video_clean.LOCK_FILE, "w", encoding="utf-8") as handle:
+            handle.write(str(other.pid))
+        video_clean._SESSION_HELD[0] = True
+        self.addCleanup(lambda: video_clean._SESSION_HELD.__setitem__(0, False))
+        real_pid = video_clean._session_file_pid
+        video_clean._session_file_pid = lambda: 0
+        self.addCleanup(lambda: setattr(video_clean, "_session_file_pid", real_pid))
+        self.assertFalse(video_clean._rewrite_session_file(),
+                         "the holder wrote over a file that appeared after the read")
+        with open(video_clean.LOCK_FILE, encoding="utf-8") as handle:
+            self.assertEqual(other.pid, int(handle.read().split()[0]))
+
+    def test_the_rewrite_does_not_overwrite_a_copy_that_took_the_session(self):
+        """نسخة تانية خدت الملف في الشباك بين الشوفة والكتابة: ما بنكتبش فوقها."""
+        other = self._sleeping_pid()
+        with open(video_clean.LOCK_FILE, "w", encoding="utf-8") as handle:
+            handle.write(str(other.pid))
+        video_clean._SESSION_HELD[0] = True
+        self.addCleanup(lambda: video_clean._SESSION_HELD.__setitem__(0, False))
+        self.assertFalse(video_clean._rewrite_session_file(),
+                         "the holder wrote over a file that names another copy")
+        with open(video_clean.LOCK_FILE, encoding="utf-8") as handle:
+            self.assertEqual(other.pid, int(handle.read().split()[0]))
+
+    def test_a_released_session_is_not_put_back(self):
+        """بعد الفك الملف ما يرجعش: نبضة في النص ما تسيبش قفل شبح."""
+        self._fast_beat(beat=0.05)
+        self.assertTrue(video_clean.acquire_single_instance())
+        video_clean._release_session()
+        time.sleep(0.4)
+        self.assertFalse(os.path.exists(video_clean.LOCK_FILE),
+                         "a released session left its file behind")
+
     def test_no_termination_path_is_left(self):
         """مفيش مسار بيقفل نسخة تانية: الدالة القديمة اتشالت خلاص."""
         self.assertFalse(hasattr(video_clean, "_kill_pid"))
@@ -423,6 +593,17 @@ class LockTest(unittest.TestCase):
         self.assertTrue(video_clean.release_lock())
         self.assertFalse(os.path.exists(video_clean.LOCK_FILE),
                          "the lock file survived a release")
+
+    def test_release_lock_reports_on_the_path_the_session_was_taken_on(self):
+        """اللي بيفك هو اللي بيرد: نفس المسار، مش LOCK_FILE اللي ممكن يكون اتغيّر."""
+        self.assertTrue(video_clean.acquire_single_instance())
+        taken = video_clean.LOCK_FILE
+        other = os.path.join(self.home, "other.lock")
+        video_clean.LOCK_FILE = other
+        self.addCleanup(lambda: setattr(video_clean, "LOCK_FILE", taken))
+        self.assertTrue(video_clean.release_lock(),
+                        "the release acted on the taken path and reported on another")
+        self.assertFalse(os.path.exists(taken), "the lock file survived a release")
 
     def test_release_lock_leaves_another_copys_file_alone(self):
         sleeper = self._sleeping_pid()

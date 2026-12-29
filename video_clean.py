@@ -7445,23 +7445,31 @@ SESSION_HEARTBEAT = 30.0
 SESSION_STALE_SECONDS = 150.0
 _SESSION_LOST = [False]
 _STANDING_DOWN = [False]
+# لسه الجلسة بتاعتنا؟ بيتحط عند الحجز وبيتشال قبل إيقاف النبض عند الفك: النبضة
+# اللي جسمها بيطول (قرص بطيء، مجلد على OneDrive) كانت بترجّع الملف بعد خروج
+# نضيف، والقفل يرجع شبح.
+_SESSION_HELD = [False]
+# المسار اللي الجلسة اتاخدت عليه فعلًا. الجلسة بتملك مسار، مش global: لو
+# LOCK_FILE اتغيّر بعد الحجز، النبض كان بيعمل ملف على المسار الجديد بمعلومات
+# العملية الحية من غير ما يحجز عليه أصلًا.
+_SESSION_PATH = [""]
 
 
 LOCK_FILE = os.path.join(APP_DATA, "session.lock")
 
 
-def _session_file_text():
+def _session_file_text(path=None):
     """اللي مكتوب في ملف الجلسة: "pid marker" (أو pid لوحده في ملف قديم)."""
     try:
-        with open(LOCK_FILE, "r", encoding="utf-8") as handle:
+        with open(path or LOCK_FILE, "r", encoding="utf-8") as handle:
             return str(handle.read()).strip()
     except Exception:
         return ""
 
 
-def _session_file_pid():
+def _session_file_pid(path=None):
     """الـpid المكتوب في ملف الجلسة (0 لو الملف مش موجود أو مش مفهوم)."""
-    text = _session_file_text()
+    text = _session_file_text(path)
     if not text:
         return 0
     try:
@@ -7499,10 +7507,10 @@ def session_lost():
     return bool(_SESSION_LOST[0])
 
 
-def _session_owner():
+def _session_owner(path=None):
     """pid صاحب الجلسة، أو None لو الملف مش موجود أو مش مقروء أصلاً."""
     try:
-        with open(LOCK_FILE, "r", encoding="utf-8") as handle:
+        with open(path or LOCK_FILE, "r", encoding="utf-8") as handle:
             text = str(handle.read()).strip()
     except Exception:
         return None
@@ -7583,8 +7591,20 @@ def _heartbeat(stop):
         _HEARTBEAT_THREAD[2] = SESSION_HEARTBEAT
         if stop.wait(SESSION_HEARTBEAT):
             return
-        owner = _session_owner()
+        # كل قارئ وكاتب للقفل بيمشي على المسار اللي الجلسة اتاخدت عليه، مش على
+        # LOCK_FILE اللي ممكن يكون اتغيّر: النبض كان بيقرأ ويلمس الـglobal، فلو
+        # فيه pid غريب على المسار الجديد الصاحب كان بيقف على ملف ما خدوش أصلًا.
+        path = _SESSION_PATH[0] or LOCK_FILE
+        owner = _session_owner(path)
         if owner is None:
+            # الملف مش موجود ≠ الملف مش مقروء: اللي اتشال بيرجع، وده الفرق بين
+            # «قفل اتشال بالغلط» و«نسخة تانية خدت الجلسة». من غير الرجوع ده،
+            # مسح الملف بيسيب نسخة شغالة بلا قفل ونسخة تانية بتدخل مكانها.
+            if _SESSION_HELD[0] and not os.path.exists(path):
+                if _rewrite_session_file():
+                    log("Session: the session file was removed - put it back")
+                else:
+                    log("Session: the session file was removed and could not be put back")
             continue                    # مش مقروء: مش دليل، فبنكمل زي ما إحنا
         if owner != os.getpid():
             if not _SESSION_LOST[0]:
@@ -7592,7 +7612,7 @@ def _heartbeat(stop):
             _SESSION_LOST[0] = True
             return
         try:
-            os.utime(LOCK_FILE, None)      # لمسة رخيصة: نفس المحتوى، وقت جديد
+            os.utime(path, None)           # لمسة رخيصة: نفس المحتوى، وقت جديد
         except Exception:
             log("Session: could not touch the session file - continuing")
 
@@ -7644,19 +7664,55 @@ def _take_session_file():
     return True
 
 
-def _drop_session_file():
+def _rewrite_session_file():
+    """بيرجّع ملف الجلسة باسمنا (نفس المحتوى اللي الحجز بيكتبه). True لو اتكتب.
+
+    ما بيكتبش لو الجلسة اتفكّت في النص، ولا لو الملف موجود وباسم حد (اسمنا أو
+    اسم حد تاني: مفيش حاجة نرجّعها، أو مش بتاعتنا). وبيرجّع المسار اللي الجلسة
+    اتاخدت عليه بس، مش LOCK_FILE اللي ممكن يكون اتغيّر. والكتابة نفسها exclusive:
+    بين القراءة والكتابة نسخة تانية ممكن تعمل ملفها، وO_TRUNC كانت بتمسحه -
+    اللي كتب آخر كان بيكسب، مش اللي ماسك الجلسة. بـO_EXCL الإنشاء ما بيوقعش
+    على ملف حد تاني، ولو المسار اتاخد في النص بيرجع False.
+    """
+    if not _SESSION_HELD[0]:
+        return False
+    path = _SESSION_PATH[0]
+    if not path:
+        return False
+    if _session_file_pid(path):
+        return False
     try:
-        os.remove(LOCK_FILE)
+        os.makedirs(os.path.dirname(path) or ".", exist_ok=True)
+        handle = os.open(path, os.O_CREAT | os.O_EXCL | os.O_WRONLY, 0o600)
+    except Exception:
+        return False
+    try:
+        with os.fdopen(handle, "w", encoding="utf-8") as out:
+            out.write("%d %s %s" % (os.getpid(),
+                                    _process_start_marker(os.getpid()),
+                                    session_token()))
+    except Exception:
+        return False
+    return True
+
+
+def _drop_session_file(path=None):
+    try:
+        os.remove(path or LOCK_FILE)
     except Exception:
         diag.swallowed()
 
 
 def _release_session():
     """عند الخروج النضيف: بنشيل ملف الجلسة بتاعنا. قفل من غير صاحب = قفل ميت."""
+    # العلم بيتشال قبل إيقاف النبض: نبضة جسمها بيطول ممكن تكون لسه جوه الكتابة
+    # وقت الفك، وما ينفعش ترجّع الملف بعد ما الجلسة اتفكّت.
+    _SESSION_HELD[0] = False
     _stop_heartbeat()
-    if _session_file_pid() == os.getpid():
-        _drop_session_file()
+    if _session_file_pid(_SESSION_PATH[0] or LOCK_FILE) == os.getpid():
+        _drop_session_file(_SESSION_PATH[0] or LOCK_FILE)
         log("Lock: released the session")
+    _SESSION_PATH[0] = ""
 
 
 def shutdown():
@@ -7675,7 +7731,9 @@ def release_lock():
     قفل شبح يمنع الفتح بعد كده.
     """
     try:
-        ours = _session_file_pid() == os.getpid()
+        # اللي بنرد بيه لازم يكون نفس الملف اللي اتفك: الاتنين على المسار اللي
+        # الجلسة اتاخدت عليه، مش على LOCK_FILE اللي ممكن يكون اتغيّر.
+        ours = _session_file_pid(_SESSION_PATH[0] or LOCK_FILE) == os.getpid()
         _release_session()
         return ours
     except Exception:
@@ -7837,6 +7895,8 @@ def acquire_single_instance():
     except Exception:
         diag.swallowed()
     _SESSION_LOST[0] = False
+    _SESSION_HELD[0] = True
+    _SESSION_PATH[0] = LOCK_FILE
     _start_heartbeat()
     log("Lock: we own the session (pid %d)" % os.getpid())
     return True
