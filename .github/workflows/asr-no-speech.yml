@@ -20,7 +20,7 @@ jobs:
           - demucs: '0'
             cases: '10'
           - demucs: '1'
-            cases: '17'
+            cases: '18'
     env:
       QT_QPA_PLATFORM: offscreen
       OMP_NUM_THREADS: '2'

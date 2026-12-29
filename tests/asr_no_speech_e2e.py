@@ -239,6 +239,29 @@ class NoSpeechPipelineTests(unittest.TestCase):
                 if not self.demucs:
                     self.assertIn("retrying without denoise", log)
 
+    def test_the_guard_drop_rate_on_a_real_sintel_window(self):
+        """قياس مش حكم: كام كيو الحارس أسقطه في نافذة حقيقية من فيلم مفتوح.
+
+        الـfixtures المحلية بتقول إن الحارس بيسقط كيو في مزيج موسيقى. السؤال
+        اللي ماحدش قاسه: على ملف حقيقي بحوار ونت موسيقى، كام كيو بيتسقط
+        وفيه كلام فعلاً؟ الحكم على «كلام فعلاً» من الترجمة المنشورة للفيلم،
+        مش من إحساسنا. الحالة دي بتطبع كل سطر إسقاط والسطور اللي فضلت، وبس.
+        """
+        if not self.demucs:
+            self.skipTest("requires real Demucs; set SUBFLOW_ASR_DEMUCS=1")
+        sintel = self.sources / "sintel.webm"
+        window = self.inputs / "sintel-window.mp4"
+        subprocess.run([self.ffmpeg, "-hide_banner", "-loglevel", "error", "-y",
+                        "-ss", "100", "-i", str(sintel), "-t", "120",
+                        "-c:v", "libx264", "-c:a", "aac", str(window)], check=True)
+        srt, txt, extras, count, statuses, log = self._run("sintel-window.mp4")
+        print("PROBE sintel-window 100-220s kept=%d" % count, file=sys.stderr)
+        for line in log.splitlines():
+            if "No-speech guard: dropped" in line:
+                print("PROBE " + line.strip(), file=sys.stderr)
+        for row in (self.subtitles.read_subs(srt) if srt else []):
+            print("PROBE kept %.2f-%.2f %s" % (row[0], row[1], row[2]), file=sys.stderr)
+
     def test_demucs_does_not_rescue_speech_the_raw_vad_misses(self):
         """The separated cue is produced and then dropped, and that is what ships.
 
@@ -279,7 +302,8 @@ def main(argv):
     available = loader.getTestCaseNames(NoSpeechPipelineTests)
     if os.environ.get("SUBFLOW_ASR_DEMUCS") != "1":
         available = [name for name in available
-                     if name != "test_demucs_does_not_rescue_speech_the_raw_vad_misses"]
+                     if name not in ("test_demucs_does_not_rescue_speech_the_raw_vad_misses",
+                                     "test_the_guard_drop_rate_on_a_real_sintel_window")]
     if not os.environ.get("SUBFLOW_ASR_SENTINEL_FIXTURES"):
         available = [name for name in available if not name.startswith("test_acceptance_")]
     selected = argv or available
