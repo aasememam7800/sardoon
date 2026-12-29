@@ -2250,6 +2250,12 @@ class _SavingSegments(object):
         # والمخرج النهائي بيطلع ذيل، وفحص الاكتمال بيقيس عليه.
         self.saved_rows = [tuple(row) for row in (saved_rows or ())]
         self.saved_signals = list(saved_signals or ())
+        # الإشارات بتتحاذى مع السطور المحفوظة هنا، مرة واحدة، وبطول واحد: صف من
+        # غير إشارة بياخد None (ومعناه «محدش قاسه»)، وإشارة زيادة ما بتتنقلش
+        # لصف جديد. الحساب ده كان بعد الحلقة، والفرق بين العددين كان بيزحزح كل
+        # إشارة سطر لتحت.
+        aligned = self.saved_signals[:len(self.saved_rows)]
+        self.signals = aligned + [None] * (len(self.saved_rows) - len(aligned))
         self.rows = list(self.saved_rows)
         self.segments = []
         self.saved_at = len(self.saved_rows)
@@ -2271,13 +2277,18 @@ class _SavingSegments(object):
             raise
 
     def _signals_now(self):
-        """إشارات الصفوف اللي هتتكتب: إشارات المحاولة السابقة ثم دي."""
-        fresh = list(getattr(self, "signals", None) or ())
-        return self.saved_signals + fresh
+        """إشارات الصفوف اللي هتتكتب: واحدة لكل صف، بالترتيب اللي اتكتبوا بيه."""
+        return list(self.signals)
 
-    def keep(self, row):
-        """الحلقة بتقول إن الصف ده مقبول. مكان واحد بيقرر إيه هو الصف."""
+    def keep(self, row, signal=None):
+        """الحلقة بتقول إن الصف ده مقبول، ومعاه قياسه - الاتنين في خطوة واحدة.
+
+        قبل كده الحلقة كانت بتقول `keep(row)` وبعدها تضيف الإشارة، فالحفظ اللي
+        جوه `keep` بيكتب السطر الجديد من غير إشارته: النقطة بتطلع ٢٠ سطر و١٩
+        إشارة، والمحاولة اللي بعدها بتحط القياس على السطر اللي بعده.
+        """
         self.rows.append(row)
+        self.signals.append(signal)
         if len(self.rows) % CHECKPOINT_CUES == 0:
             # النقطة بتتكتب والسطر اللي بعده لسه ما اتفرّغش، فمحاولة بتقع
             # بعد كده بترجع من هنا مش من الأول
@@ -2977,10 +2988,9 @@ def _process_one(video, settings, job, on_status, on_progress, on_cue, work, bat
     rows = []
     word_clock = []
     decoded_rows = []
-    signals = []
     # السطور بتتحفظ مع الإشارات اللي اتقاست معاها، وإلا المحاولة المكمّلة
-    # بتفقد القياس وتقرير الثقة بيطلع عن سطور محدش قاسها.
-    saving.signals = signals
+    # بتفقد القياس وتقرير الثقة بيطلع عن سطور محدش قاسها. القايمة دي هي قايمة
+    # السجل نفسه (`saving.signals`)، مش قايمة تانية بتتحاذى معاه بعدين.
     row_languages = []
     first_decoded = last_decoded = None
     dropped_no_speech = 0
@@ -3008,8 +3018,7 @@ def _process_one(video, settings, job, on_status, on_progress, on_cue, work, bat
                    signal["no_speech_prob"], signal["avg_logprob"]))
         else:
             # الصف بيتقبل في مكان واحد: السجل هو اللي بيحفظ، والحلقة بتقرا منه
-            saving.keep(row)
-            signals.append(signal)
+            saving.keep(row, signal)
             for word in (getattr(segment, "words", None) or []):
                 word_clock.append((word.start, word.end, word.word))
             # لغة السطر من المقطع نفسه: الترجمة بعدين بتترجم كل سطر من لغته
@@ -3030,17 +3039,12 @@ def _process_one(video, settings, job, on_status, on_progress, on_cue, work, bat
                    msg("Finished %d%% of the audio", int(share * 100)))
 
     rows = saving.rows
+    # الإشارات هي قايمة السجل نفسها: سطر بسطر، من أول صف لآخره. مفيش لزق هنا،
+    # ومفيش تزويد None في الأول - ده اللي كان بيحط قياس المحاولة السابقة على
+    # السطور الجديدة.
+    signals = saving.signals
     if saved_rows:
-        # المحاولة المكمّلة: السطور اللي خلصت في المحاولة اللي قبلها موجودة في
-        # `saving.rows` من البداية، فمفيش حاجة تتلزق هنا. القوايم المتوازية
-        # بتتقدّم بنفس الطول عشان كل قراءة بالفهرس تفضل على نفس السطر.
-        rows = saving.rows
-        kept = _saved_signals(video, settings)
-        if len(kept) < len(saved_rows):
-            # علامة قديمة اتكتبت قبل ما الإشارات تتكتب: الصفوف دي محدش قاسها،
-            # وده اللي التقرير هيقوله بدل ما يعدّيها سليمة.
-            kept = [None] * (len(saved_rows) - len(kept)) + kept
-        signals = kept[:len(saved_rows)] + signals
+        # لغة السطر مش محفوظة في النقطة، فسطور المحاولة اللي قبلها بتاخد فاضي
         row_languages = [""] * len(saved_rows) + row_languages
     # التفريغ خلص (المولّد رجع لوحده): ده الوقت اللي يتكتب فيه الكاش. تفريغ
     # وقع بيرمي قبل السطر ده، فالكاش ما بيتكتبش لملف ما خلصش أبدًا.
