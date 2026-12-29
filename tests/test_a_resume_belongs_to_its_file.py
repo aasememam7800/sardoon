@@ -10,6 +10,7 @@
 import os
 import sys
 import tempfile
+import time
 import unittest
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
@@ -94,6 +95,26 @@ class AResumeBelongsToItsFileTest(unittest.TestCase):
         moved = video_clean.take_saved_work(other, self.first, changed)
         self.assertEqual([], moved,
                          "work extracted with other settings was handed over as a resume")
+
+    def age(self, path, seconds):
+        when = time.time() - seconds
+        os.utime(path, (when, when))
+
+    def test_a_slot_nobody_came_back_for_is_swept(self):
+        """المسح لسه بيلاقي الشغل المحفوظ بعد ما بقى فولدر لكل ملف، مش ملفات في الجذر."""
+        slot = video_clean.saved_work_slot(self.first, self.settings)
+        write(os.path.join(slot, "audio.wav"), "first audio")
+        self.age(slot, video_clean.STALE_RUN_SECONDS + 60)
+        video_clean.sweep_stale_runs()
+        self.assertFalse(os.path.exists(slot),
+                         "saved work nobody came back for stayed on the disk for good")
+
+    def test_a_fresh_slot_is_left_for_the_next_attempt(self):
+        slot = video_clean.saved_work_slot(self.first, self.settings)
+        write(os.path.join(slot, "audio.wav"), "first audio")
+        video_clean.sweep_stale_runs()
+        self.assertTrue(os.path.exists(os.path.join(slot, "audio.wav")),
+                        "the next attempt was not allowed to continue from its own work")
 
     def test_the_slots_live_under_the_work_folder(self):
         slot = video_clean.saved_work_slot(self.first, self.settings)
