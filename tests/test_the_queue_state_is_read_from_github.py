@@ -32,9 +32,35 @@ class TheStateComesFromThePullRequest(unittest.TestCase):
             "3. A closed item. **CLOSED #501**\n",
             self.refresh(text, table))
 
-    def test_a_line_with_no_number_reads_queued(self):
-        self.assertEqual("7. Nothing started yet. **QUEUED**\n",
-                         self.refresh("7. Nothing started yet.\n", {}))
+    def test_a_numbered_line_with_nothing_of_its_own_is_not_a_row(self):
+        """السطر المرقّم اللي مالهوش حالة ولا إشارة مش بند: بيتسيب زي ما هو."""
+        text = "7. Nothing started yet.\n"
+        self.assertEqual(text, self.refresh(text, {}))
+
+    def test_a_list_item_beside_a_row_in_the_same_section_is_left_alone(self):
+        """القرار على السطر، مش على القسم: بند فوق سطرين عاديين لا يلوّثهم."""
+        text = ("## NOW\n\n"
+                "1. A queue row. #497 **OPEN PR #497**\n"
+                "2. Install it on Windows.\n"
+                "3. Uninstall it and check the shortcuts are gone.\n")
+        self.assertEqual(
+            "## NOW\n\n"
+            "1. A queue row. #497 **MERGED #497**\n"
+            "2. Install it on Windows.\n"
+            "3. Uninstall it and check the shortcuts are gone.\n",
+            self.refresh(text, {497: "MERGED #497"}))
+
+    def test_the_real_files_checklist_is_untouched(self):
+        """سطور التشيك ليست في QUEUE.md نفسه: مفيش حالة بتتكتب عليها."""
+        import io, os
+        root = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+        with io.open(os.path.join(root, "QUEUE.md"), encoding="utf-8") as handle:
+            text = handle.read()
+        before = [line for line in text.split("\n") if line.startswith(tuple("%d. " % n for n in range(1, 8)))]
+        refreshed = queue_state.refresh(text, lambda number: "MERGED #%d" % number)
+        after = [line for line in refreshed.split("\n") if line.startswith(tuple("%d. " % n for n in range(1, 8)))]
+        self.assertTrue(before)
+        self.assertEqual(before, after)
 
     def test_a_hand_written_red_is_left_alone(self):
         text = "9. A red one. **RED (the cancel test hangs on close)**\n"
