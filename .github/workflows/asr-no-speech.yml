@@ -26,6 +26,8 @@ jobs:
       OMP_NUM_THREADS: '2'
       MKL_NUM_THREADS: '2'
       SUBFLOW_ASR_DEMUCS: ${{ matrix.demucs }}
+      # تشخيص مؤقت: بيطبع مسافة آخر سطر عن طول الصوت اللي الموديل اتداله.
+      SUBFLOW_TAIL_DIAGNOSTIC: '1'
       SUBFLOW_ASR_EXPECT_CASES: ${{ matrix.cases }}
     steps:
       - uses: actions/checkout@v4
