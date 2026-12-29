@@ -55,6 +55,11 @@ def alive(pid):
         return True
 
 
+# The number below is deliberately broad and is not a promise to anyone reading
+# it later: it is a bound on a stop that is itself slow, not on the idle policy
+# and not a performance target. What this case proves about behaviour is the
+# exception, the sentence and the kept list - never the clock.
+#
 # حد التعليق، واسع عمدًا ومش قياس للموعد: اللي بيثبت إن الموعد هو اللي أنهى
 # الأمر هو نوع الخطأ اللي وصل للطالب، مش الساعة.
 #
