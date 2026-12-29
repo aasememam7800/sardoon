@@ -3256,9 +3256,11 @@ def _process_one(video, settings, job, on_status, on_progress, on_cue, work, bat
         _remove_quietly(transcript_path)
         _save_checkpoint(video, settings, rows, signals=signals)
         raise RuntimeError(t(
-            "Transcription stopped early: last line ends at %.0f s of "
-            "%.0f s. The partial subtitle was saved; run the file again.")
-            % (completeness["last_end"] or 0, completeness["duration"]))
+            "The transcript covers %.0f s of a %.0f s file: no words were "
+            "produced for the last %.0f s. The partial subtitle was saved; "
+            "check the file, and run it again if it should have more.")
+            % (completeness["last_end"] or 0, completeness["duration"],
+               completeness["tail_gap"] or 0))
     if completeness["verdict"] == "suspect":
         on_status(msg("The transcript ends well before the end of the "
                       "file; check the tail before translating or burning"))

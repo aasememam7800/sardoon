@@ -374,8 +374,15 @@ class ProcessOneCompletenessTests(unittest.TestCase):
             self.vc.saved_work_file(self.video, self.used_settings, "cache.json")))
 
     def test_truncated_transcript_fails_but_keeps_partial_files(self):
-        with self.assertRaises(RuntimeError):
+        with self.assertRaises(RuntimeError) as caught:
             self._run(240.0)
+        # الرسالة بتقول اللي اتقاس - التغطية وطول الملف والذيل - ومش بتقول
+        # سبب مش مقاس. «التفريغ وقف بدري» حكم على نية المولّد، ومفيش حاجة في
+        # الخط بتشوفها: الموديل بيرجّع مدة الإدخال زي ما هي.
+        said = str(caught.exception)
+        self.assertIn("covers", said, "the message does not name the covered span: %r" % said)
+        self.assertNotIn("stopped early", said,
+                         "the message still claims the generator stopped early: %r" % said)
         # Partial SRT/TXT/confidence stay for inspection...
         # الاسم بيقول إنه جزء: الملف المبتور ما بياخدش اسم ناتج جاهز
         self.assertTrue(os.path.exists(
