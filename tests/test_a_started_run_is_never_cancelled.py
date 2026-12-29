@@ -109,6 +109,35 @@ class TheAcousticMatrixStartsOnItsOwn(unittest.TestCase):
     QUEUE.md بيفضل مفتوح بالنقطة دي.
     """
 
+    def test_nothing_in_the_matrix_excludes_a_pull_request(self):
+        """الـtrigger لوحده مش كفاية: شرط على الوظيفة بيمنعها من غير ما حد يشوف.
+
+        `if: github.event_name != 'pull_request'` على الوظيفة بيسيب نص الـtrigger
+        زي ما هو وكل مسار زي ما هو، والمصفوفة ما بتشتغلش على أي رأس - والحالة
+        اللي بتقرا النص فضلت خضرا وهي الشرط ده موجود. اللي بيتقاس هنا الحاجة
+        اللي بتفرق: الوظيفة نفسها، وخطواتها، ما فيهاش شرط بيستثني الـpull_request.
+        """
+        import yaml
+        with open(os.path.join(WORKFLOWS, "asr-no-speech.yml"), encoding="utf-8") as handle:
+            document = yaml.safe_load(handle)
+        triggers = document.get("on") or document.get(True) or {}
+        self.assertIn("pull_request", triggers,
+                      "the workflow has no pull_request trigger to gate")
+        jobs = document.get("jobs") or {}
+        self.assertTrue(jobs, "the workflow has no jobs")
+        offenders = []
+        for job_id, job in jobs.items():
+            condition = str((job or {}).get("if") or "")
+            if "event_name" in condition:
+                offenders.append("%s: if: %s" % (job_id, condition.strip()))
+            for index, step in enumerate((job or {}).get("steps") or []):
+                condition = str((step or {}).get("if") or "")
+                if "event_name" in condition:
+                    offenders.append("%s step %d: if: %s" % (job_id, index + 1, condition.strip()))
+        self.assertEqual([], offenders,
+                         "these conditions can stop the acoustic matrix from running on a pull "
+                         "request while the trigger still looks right:\n" + "\n".join(offenders))
+
     def test_a_head_that_touches_the_audio_path_starts_the_matrix(self):
         text = read("asr-no-speech.yml")
         self.assertIn("pull_request:", text,
