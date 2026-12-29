@@ -246,8 +246,11 @@ class A_RunGetsItsOwnWorkFolder(unittest.TestCase):
                 video_clean.process_one(video, self._settings(), job, stop, lambda *args: None)
 
         failing_run()
-        audio = os.path.join(video_clean.WORK_DIR, "audio.wav")
-        cache = os.path.join(video_clean.WORK_DIR, "cache.json")
+        # المكان اللي المحاولة الجاية بتدور فيه فعلاً: فولدر الملف ده تحت
+        # saved، مش جذر WORK_DIR المشترك اللي كان بيخلي ملف ياخد شغل ملف تاني
+        settings = self._settings()
+        audio = video_clean.saved_work_file(video, settings, "audio.wav")
+        cache = video_clean.saved_work_file(video, settings, "cache.json")
         self.assertTrue(os.path.exists(audio),
                         "a failed run left nothing for the next attempt to continue from")
         self.assertTrue(os.path.exists(cache), "a failed run left no cache")

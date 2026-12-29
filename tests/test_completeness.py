@@ -287,6 +287,10 @@ class ProcessOneCompletenessTests(unittest.TestCase):
             patcher.start()
             self.addCleanup(patcher.stop)
 
+    def _settings(self):
+        """الإعدادات اللي _run بيسلّمها للمحرك: مفتاح فولدر المحاولة السابقة منها."""
+        return {"quality": "tiny", "language": "en", "demucs": False}
+
     def _run(self, last_end, duration=1200.0, segments=None):
         if segments is None:
             segments = [_segment(0.0, 5.0, "hello"),
@@ -309,7 +313,8 @@ class ProcessOneCompletenessTests(unittest.TestCase):
 
         fake = types.ModuleType("faster_whisper")
         fake.WhisperModel = FakeWhisperModel
-        settings = {"quality": "tiny", "language": "en", "demucs": False}
+        settings = self._settings()
+        self.used_settings = settings
         job = {"cancel": threading.Event(), "proc": None}
         with mock.patch.dict(sys.modules, {"faster_whisper": fake}):
             return self.vc.process_one(
@@ -346,7 +351,7 @@ class ProcessOneCompletenessTests(unittest.TestCase):
         self.assertEqual(self._confidence()["completeness"]["verdict"], "ok")
         # Successful run clears its own work cache as before.
         self.assertFalse(os.path.exists(
-            os.path.join(self.vc.WORK_DIR, "cache.json")))
+            self.vc.saved_work_file(self.video, self.used_settings, "cache.json")))
 
     def test_truncated_transcript_fails_but_keeps_partial_files(self):
         with self.assertRaises(RuntimeError):
@@ -364,7 +369,7 @@ class ProcessOneCompletenessTests(unittest.TestCase):
         # so a retry does not re-extract the audio from scratch.
         self.assertNotIn(100, self.progress)
         self.assertTrue(os.path.exists(
-            os.path.join(self.vc.WORK_DIR, "cache.json")))
+            self.vc.saved_work_file(self.video, self.used_settings, "cache.json")))
 
     def test_suspect_tail_warns_and_still_returns(self):
         srt_path, txt_path, extras, count = self._run(1000.0)

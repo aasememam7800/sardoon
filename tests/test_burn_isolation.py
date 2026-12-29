@@ -53,9 +53,11 @@ class BurnIsolation(unittest.TestCase):
         video_clean.APP_DATA, video_clean.WORK_DIR, video_clean.OUT_DIR = self.old
 
     def test_a_burn_keeps_the_transcription_files(self):
-        audio = os.path.join(video_clean.WORK_DIR, "audio.wav")
-        speech = os.path.join(video_clean.WORK_DIR, "speech_clean.wav")
-        sep = os.path.join(video_clean.WORK_DIR, "sep")
+        video = self._video()
+        settings = video_clean.load_settings()
+        audio = video_clean.saved_work_file(video, settings, "audio.wav")
+        speech = video_clean.saved_work_file(video, settings, "speech_clean.wav")
+        sep = os.path.join(video_clean.saved_work_slot(video, settings), "sep")
         os.makedirs(sep, exist_ok=True)
         for path in (audio, speech, os.path.join(sep, "vocals.wav")):
             with open(path, "wb") as handle:
@@ -64,7 +66,7 @@ class BurnIsolation(unittest.TestCase):
         with io.open(srt, "w", encoding="utf-8") as handle:
             handle.write("1\n00:00:00,000 --> 00:00:02,000\nhello\n")
         job = {"cancel": threading.Event(), "proc": None}
-        made = video_clean.burn_subs(self._video(), srt, job, lambda text: None)
+        made = video_clean.burn_subs(video, srt, job, lambda text: None)
         self.assertTrue(os.path.exists(made))
         self.assertTrue(os.path.exists(audio), "the burn deleted the transcription's audio.wav")
         self.assertTrue(os.path.exists(speech), "the burn deleted speech_clean.wav")
@@ -148,7 +150,6 @@ class BurnIsolation(unittest.TestCase):
             self.skipTest("needs ffprobe")
         video = self._video()
         work = video_clean.WORK_DIR
-        vocals = os.path.join(work, "sep", "htdemucs", "audio", "vocals.wav")
 
         def copy_stem(args):
             # Stand in for the optional model only. Extraction, filtering, and
@@ -171,6 +172,8 @@ class BurnIsolation(unittest.TestCase):
                 shutil.rmtree(video_clean.OUT_DIR, ignore_errors=True)
                 settings = video_clean.load_settings()
                 settings.update(denoise=True, demucs=separate, clean_video=True)
+                slot = video_clean.saved_work_slot(video, settings)
+                vocals = os.path.join(slot, "sep", "htdemucs", "audio", "vocals.wav")
                 job = {"cancel": threading.Event(), "proc": None}
                 with mock.patch.object(video_clean, "demucs_available", return_value=True), \
                         mock.patch.object(video_clean, "demucs_command", side_effect=copy_stem):
@@ -179,7 +182,7 @@ class BurnIsolation(unittest.TestCase):
                                                 stop_before_transcription, lambda *args: None)
                 # A fallback to unfiltered extraction also exports stereo, so
                 # confirm that the filter produced a file.
-                denoised = os.path.join(work, "speech_clean.wav")
+                denoised = video_clean.saved_work_file(video, settings, "speech_clean.wav")
                 self.assertGreater(os.path.getsize(denoised), 1000)
                 if separate:
                     self.assertTrue(os.path.isfile(vocals))
@@ -290,9 +293,8 @@ class BurnIsolation(unittest.TestCase):
 
         real_available = video_clean.demucs_available
         real_command = video_clean.demucs_command
-        # الكاش بيرجع للمسار الثابت بعد المحاولة الفاشلة (عشان اللي بعدها تكمّل
-        # منه)، فالسؤال هنا هو: الفصل الناجح بيكتب العلم فين؟
-        cache_file = os.path.join(video_clean.WORK_DIR, "cache.json")
+        # الكاش بيرجع لفولدر الملف ده بعد المحاولة الفاشلة (عشان اللي بعدها
+        # تكمّل منه)، فالسؤال هنا هو: الفصل الناجح بيكتب العلم فين؟
 
         def fake_demucs(fail):
             def command(args):
@@ -325,6 +327,7 @@ class BurnIsolation(unittest.TestCase):
                     "clean_video": False, "audio_only": False, "denoise": False,
                     "word_times": False}
         video = self._video()
+        cache_file = video_clean.saved_work_file(video, settings, "cache.json")
 
         # فشل بعد ما كتب نص الملف: العلم ما يتكتبش
         video_clean.demucs_command = fake_demucs(True)

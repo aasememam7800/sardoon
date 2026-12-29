@@ -1697,6 +1697,15 @@ def saved_work_slot(video, settings):
     return os.path.join(WORK_DIR, SAVED_DIR_NAME, digest)
 
 
+def saved_work_file(video, settings, name):
+    """اسم واحد من اللي محاولة سابقة سيبته، في الفولدر اللي المحاولة الجاية بتدور فيه.
+
+    النقل والاستخدام والاختبارات بيسألوا الدالة دي، عشان المسار ما يتكتبش في
+    مكانين ويختلفوا بعد كده.
+    """
+    return os.path.join(saved_work_slot(video, settings), name)
+
+
 def take_saved_work(work, video, settings):
     """بينقل اللي محاولة سابقة سيبته لده الملف لفولدر التشغيل ده.
 
@@ -1706,7 +1715,7 @@ def take_saved_work(work, video, settings):
     moved = []
     slot = saved_work_slot(video, settings)
     for name in SAVED_WORK_NAMES:
-        source = os.path.join(slot, name)
+        source = saved_work_file(video, settings, name)
         if not os.path.exists(source):
             continue
         try:
@@ -1730,7 +1739,7 @@ def keep_work_for_retry(work, video, settings):
         source = os.path.join(work, name)
         if not os.path.exists(source):
             continue
-        target = os.path.join(slot, name)
+        target = saved_work_file(video, settings, name)
         try:
             if os.path.isdir(target):
                 shutil.rmtree(target, ignore_errors=True)
