@@ -86,6 +86,8 @@ class ATruncatedTranscriptIsNamedPartial(_ChainFixture, unittest.TestCase):
         self._model = model
         module = sys.modules.get("faster_whisper")
         if module is not None:
+            previous = getattr(module, "WhisperModel", None)
+            self.addCleanup(setattr, module, "WhisperModel", previous)
             module.WhisperModel = model
 
     def test_a_tail_that_still_has_words_stops_the_file(self):
@@ -139,6 +141,17 @@ class ATruncatedTranscriptIsNamedPartial(_ChainFixture, unittest.TestCase):
         if module is not None:
             module.WhisperModel = model
         self.run_it()
+
+    def test_a_quiet_tail_does_not_let_the_file_through(self):
+        """الذيل الصامت مش دليل إن التفريغ خلص: الملف بيقف لما الذيل فيه كلام.
+
+        القياس الوحيد اللي كان بيحرّك الحكم هو صوت الذيل، وده اللي بيتظاهر هنا
+        إنه صامت. اللي بيقرر بقى تفريغ الذيل نفسه، واللي بيشوفه الشخص إن الملف
+        بيقف - مش إن حقل الحكم بقى كذا.
+        """
+        self._use(self._model_whose_tail_says("words the decode never reached"))
+        with mock.patch.object(vc.qc, "model_speech_seconds", lambda *a, **k: 0.0):
+            self.run_it()
 
     def test_the_partial_does_not_take_the_final_name(self):
         self.run_it()
@@ -261,11 +274,15 @@ class TheNameFollowsTheDecision(unittest.TestCase):
         import qc
         from unittest import mock
 
-        rows = [[0.1, 0.4]]
-        for tail_speech, expected in ((0.59, "suspect"), (9.0, "truncated")):
-            with mock.patch.object(qc, "model_speech_seconds", lambda *a, **k: tail_speech):
-                decided = qc.transcription_completeness(rows, 10.0, audio="a.wav", model=object())
-            self.assertEqual(expected, decided["verdict"])
+        # الحكم بالنسبة بيتقال مرة واحدة، وصوت الذيل ما بيحرّكهوش في أي اتجاه:
+        # القرار اللي بيوقف الملف بقى في اللي نادى، بعد ما يفرّغ الذيل.
+        cases = (([[0.1, 0.4]], 10.0, "truncated"),
+                 ([[0.0, 14.0]], 20.0, "suspect"))
+        for rows, duration, expected in cases:
+            for tail_speech in (0.0, 9.0):
+                with mock.patch.object(qc, "model_speech_seconds", lambda *a, **k: tail_speech):
+                    decided = qc.transcription_completeness(rows, duration, audio="a.wav", model=object())
+                self.assertEqual(expected, decided["verdict"])
             transcribed = vc.transcribed_output_name("hello", decided["verdict"])
             translated, verdict, _coverage = vc.translated_output(
                 "hello", "ar", 0, rows, 10.0, recorded=decided)
