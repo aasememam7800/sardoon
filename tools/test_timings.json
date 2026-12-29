@@ -39,6 +39,7 @@
     "tests/test_a_second_interruption_keeps_its_signals.py",
     "tests/test_a_skipped_stage_says_why.py",
     "tests/test_a_start_is_refused_while_a_run_is_going.py",
+    "tests/test_a_started_run_is_never_cancelled.py",
     "tests/test_a_stop_keeps_what_it_finished.py",
     "tests/test_a_strangers_block_cannot_stop_a_merge.py",
     "tests/test_a_translated_cue_is_checked.py",
