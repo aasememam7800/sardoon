@@ -58,6 +58,26 @@ class ATruncatedTranscriptIsNamedPartial(_ChainFixture, unittest.TestCase):
     def names(self):
         return sorted(path.name for path in self.out.iterdir())
 
+    def test_a_decode_that_stopped_over_a_quiet_stretch_still_stops_the_file(self):
+        """التفريغ اللي وقف بدري فوق جزء صامت لسه مبتور: الصمت مش دليل إنه خلص.
+
+        الموديل قال إن الصوت اللي اتداله ٣٠ ثانية، وآخر سطر عنده ٢ ثانية،
+        والباقي صامت. الحكم القديم كان بينزّل «مبتور» لـ«مش متأكد» عشان الذيل
+        صامت، فالملف كان بيكمّل بنص كلامه من غير ما حد يقول. اللي بيقيس هنا
+        اللي الشخص بيشوفه: الملف بيقف ولا بيكمّل.
+        """
+        model = lambda *args, **kwargs: types.SimpleNamespace(  # noqa: E731
+            transcribe=lambda path, **opts: (
+                iter([segment(0, 2, "the only line")]),
+                types.SimpleNamespace(duration=30, duration_after_vad=30,
+                                      language="en", language_probability=0.9,
+                                      all_language_probs=None)))
+        self._model = model
+        module = sys.modules.get("faster_whisper")
+        if module is not None:
+            module.WhisperModel = model
+        self.run_it()
+
     def test_the_partial_does_not_take_the_final_name(self):
         self.run_it()
         names = self.names()

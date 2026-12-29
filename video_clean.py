@@ -2580,6 +2580,10 @@ COMPLETENESS_TAIL_MANY = (
     "The transcript covers %.0f s of a %.0f s file: the last %.0f s produced no "
     "words. The partial subtitle was saved; check the file, and run it again if it "
     "should have more.")
+# المسافة المسموحة بين آخر سطر وطول الصوت اللي الموديل اتداله، عشان «التفريغ
+# وصل لآخر الصوت» ما يبقاش مقارنة تساوي بالضبط. الرقم بيتقاس من تفريغات
+# خلصت فعلًا (تشخيص المصفوفة) وبيتكتب هنا مع الملفات اللي جاء منها.
+TAIL_END_TOLERANCE = 0.0  # NOT MEASURED YET - the matrix diagnostic sets this
 COMPLETENESS_TAIL_ONE = (
     "The transcript covers %.0f s of a %.0f s file: the last second produced no "
     "words. The partial subtitle was saved; check the file, and run it again if it "
@@ -3120,9 +3124,19 @@ def _process_one(video, settings, job, on_status, on_progress, on_cue, work, bat
     # المحاولة المكمّلة بتفرّغ الذيل بس، فالحكم على `decoded_rows` لوحده
     # معناه إن نص الملف ما اتقاسش. السطور المحفوظة من المحاولة اللي قبلها
     # بتتحسب مع الجديدة، والحكم بيبقى على الملف.
+    # هل التفريغ وصل لآخر الصوت اللي الموديل اتداله؟ اللي بيفرّغ هو اللي يعرف،
+    # فالمقارنة بتتعمل هنا وبتتمرّر كحقيقة - الحكم ما يستنتجهاش من الصفوف والمدة،
+    # لأن الصفوف اللي وقفت بدري فوق جزء صامت مش ناقصها صوت تسمعه.
+    decoded_for_verdict = completeness_rows(saving.saved_rows, decoded_rows)
+    given_seconds = getattr(info, "duration_after_vad", None)
+    decode_reached_end = None
+    if given_seconds:
+        last_decoded = max((float(row[1]) for row in decoded_for_verdict), default=0.0)
+        decode_reached_end = last_decoded >= float(given_seconds) - TAIL_END_TOLERANCE
     completeness = qc.transcription_completeness(
-        completeness_rows(saving.saved_rows, decoded_rows),
-        duration or total_seconds, audio=asr_track, model=model)
+        decoded_for_verdict,
+        duration or total_seconds, audio=asr_track, model=model,
+        decode_reached_end=decode_reached_end)
 
     if settings.get("skip_silence"):
         kept_rows, dropped = subtitles.drop_repetitions(rows)
