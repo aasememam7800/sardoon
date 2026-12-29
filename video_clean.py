@@ -7449,23 +7449,27 @@ _STANDING_DOWN = [False]
 # اللي جسمها بيطول (قرص بطيء، مجلد على OneDrive) كانت بترجّع الملف بعد خروج
 # نضيف، والقفل يرجع شبح.
 _SESSION_HELD = [False]
+# المسار اللي الجلسة اتاخدت عليه فعلًا. الجلسة بتملك مسار، مش global: لو
+# LOCK_FILE اتغيّر بعد الحجز، النبض كان بيعمل ملف على المسار الجديد بمعلومات
+# العملية الحية من غير ما يحجز عليه أصلًا.
+_SESSION_PATH = [""]
 
 
 LOCK_FILE = os.path.join(APP_DATA, "session.lock")
 
 
-def _session_file_text():
+def _session_file_text(path=None):
     """اللي مكتوب في ملف الجلسة: "pid marker" (أو pid لوحده في ملف قديم)."""
     try:
-        with open(LOCK_FILE, "r", encoding="utf-8") as handle:
+        with open(path or LOCK_FILE, "r", encoding="utf-8") as handle:
             return str(handle.read()).strip()
     except Exception:
         return ""
 
 
-def _session_file_pid():
+def _session_file_pid(path=None):
     """الـpid المكتوب في ملف الجلسة (0 لو الملف مش موجود أو مش مفهوم)."""
-    text = _session_file_text()
+    text = _session_file_text(path)
     if not text:
         return 0
     try:
@@ -7660,18 +7664,22 @@ def _rewrite_session_file():
     """بيرجّع ملف الجلسة باسمنا (نفس المحتوى اللي الحجز بيكتبه). True لو اتكتب.
 
     ما بيكتبش لو الجلسة اتفكّت في النص، ولا لو الملف موجود وباسم حد (اسمنا أو
-    اسم حد تاني: مفيش حاجة نرجّعها، أو مش بتاعتنا). والكتابة نفسها exclusive:
+    اسم حد تاني: مفيش حاجة نرجّعها، أو مش بتاعتنا). وبيرجّع المسار اللي الجلسة
+    اتاخدت عليه بس، مش LOCK_FILE اللي ممكن يكون اتغيّر. والكتابة نفسها exclusive:
     بين القراءة والكتابة نسخة تانية ممكن تعمل ملفها، وO_TRUNC كانت بتمسحه -
     اللي كتب آخر كان بيكسب، مش اللي ماسك الجلسة. بـO_EXCL الإنشاء ما بيوقعش
     على ملف حد تاني، ولو المسار اتاخد في النص بيرجع False.
     """
     if not _SESSION_HELD[0]:
         return False
-    if _session_file_pid():
+    path = _SESSION_PATH[0]
+    if not path:
+        return False
+    if _session_file_pid(path):
         return False
     try:
-        os.makedirs(APP_DATA, exist_ok=True)
-        handle = os.open(LOCK_FILE, os.O_CREAT | os.O_EXCL | os.O_WRONLY, 0o600)
+        os.makedirs(os.path.dirname(path) or ".", exist_ok=True)
+        handle = os.open(path, os.O_CREAT | os.O_EXCL | os.O_WRONLY, 0o600)
     except Exception:
         return False
     try:
@@ -7684,9 +7692,9 @@ def _rewrite_session_file():
     return True
 
 
-def _drop_session_file():
+def _drop_session_file(path=None):
     try:
-        os.remove(LOCK_FILE)
+        os.remove(path or LOCK_FILE)
     except Exception:
         diag.swallowed()
 
@@ -7697,9 +7705,10 @@ def _release_session():
     # وقت الفك، وما ينفعش ترجّع الملف بعد ما الجلسة اتفكّت.
     _SESSION_HELD[0] = False
     _stop_heartbeat()
-    if _session_file_pid() == os.getpid():
-        _drop_session_file()
+    if _session_file_pid(_SESSION_PATH[0] or LOCK_FILE) == os.getpid():
+        _drop_session_file(_SESSION_PATH[0] or LOCK_FILE)
         log("Lock: released the session")
+    _SESSION_PATH[0] = ""
 
 
 def shutdown():
@@ -7881,6 +7890,7 @@ def acquire_single_instance():
         diag.swallowed()
     _SESSION_LOST[0] = False
     _SESSION_HELD[0] = True
+    _SESSION_PATH[0] = LOCK_FILE
     _start_heartbeat()
     log("Lock: we own the session (pid %d)" % os.getpid())
     return True

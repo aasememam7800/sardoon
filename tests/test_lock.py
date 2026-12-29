@@ -475,6 +475,35 @@ class LockTest(unittest.TestCase):
         self.assertFalse(video_clean._SESSION_LOST[0],
                          "the holder stood down on an unreadable file")
 
+    def test_the_put_back_goes_to_the_path_the_session_was_taken_on(self):
+        """الجلسة بتملك مسار، مش LOCK_FILE: مسار بيتغيّر بعد الحجز ما يتلمسش.
+
+        النبض كان بيقرا LOCK_FILE كل نبضة، فلو المسار اتغيّر بعد الحجز بيعمل ملف
+        على المسار الجديد بمعلومات العملية الحية من غير ما يحجز عليه - نفس غلطة
+        الملكية بلبس تاني.
+        """
+        self._fast_beat(beat=0.05)
+        self.assertTrue(video_clean.acquire_single_instance())
+        self.addCleanup(video_clean._release_session)
+        taken = video_clean.LOCK_FILE
+        with open(taken, "rb") as handle:
+            before = handle.read()
+        other = os.path.join(self.home, "other.lock")
+        video_clean.LOCK_FILE = other
+        self.addCleanup(lambda: setattr(video_clean, "LOCK_FILE", taken))
+        time.sleep(0.3)                  # نبضتين
+        self.assertFalse(os.path.exists(other),
+                         "the heartbeat made a file at a path it never took")
+        with open(taken, "rb") as handle:
+            self.assertEqual(before, handle.read())
+        os.remove(taken)
+        time.sleep(0.3)                  # نبضتين: الملف اللي اتاخد هو اللي يرجع
+        self.assertTrue(os.path.exists(taken),
+                        "the holder did not put back the path it took")
+        self.assertFalse(os.path.exists(other),
+                         "the put-back landed on the changed path")
+        self.assertEqual(os.getpid(), video_clean._session_file_pid(taken))
+
     def test_the_rewrite_cannot_truncate_a_file_that_appeared_after_the_read(self):
         """الملف ظهر بين القراءة والفتح: الإنشاء ما بيوقعش عليه. القراءة شافت المسار
         فاضي، والملف بقى باسم نسخة تانية قبل الفتح - O_TRUNC كانت بتمسح سطرها."""
