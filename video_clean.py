@@ -1772,14 +1772,20 @@ def keep_work_for_retry(work, video, settings):
             diag.swallowed()
 
 
-def translated_output(name, target, offenders, rows, duration):
-    """اسم ملف الترجمة والحكم اللي اتقال عليه، من نفس الصفوف.
+def translated_output(name, target, offenders, rows, duration, recorded=None):
+    """اسم ملف الترجمة والحكم اللي اتقال عليه.
 
     الحكم والاسم في دالة واحدة عن قصد: لما الاتنين كانوا في مكانين، مسار
     الترجمة كان بيسأل الحكم ويرميه ويكتب الاسم من غيره - والاختبارات كانت
     هتفضل خضر لأنها بتشوف الاتنين لوحدهم.
+
+    و`recorded` هو التقرير اللي التفريغ كتبه جنب الملف: هو الحكم اللي اتحسب
+    على الصوت، والذيل فيه اتقاس بالكلام اللي بعده. من غيره الدالة بتحسب الحكم
+    بالنسبة من الصفوف والمدة بس - والحكم بالنسبة بيسأل «الذيل طويل؟» مش «الذيل
+    مقطوع؟»، فملف اتحكم عليه «مش مقطوع» كان بيتسمّى `.partial` من إعادة حساب
+    بالنسبة. الاسم لازم يقول نفس اللي القرار قاله.
     """
-    judged = qc.transcription_completeness(rows, duration or 0)
+    judged = dict(recorded) if recorded else qc.transcription_completeness(rows, duration or 0)
     verdict = str(judged.get("verdict") or "")
     return (translated_output_name(name, target, offenders, verdict=verdict), verdict,
             float(judged.get("coverage") or 0.0))
@@ -5152,7 +5158,8 @@ class App:
                     # «تمام»، بس برضه مش «قصير»: السجل بيقول أنهي واحد.
                     media_duration = tail.get("duration")
                     translated_name, translated_verdict, coverage = translated_output(
-                        name, target, len(unfillable), result, media_duration)
+                        name, target, len(unfillable), result, media_duration,
+                        recorded=tail)
                     if translated_verdict in ("truncated", "unknown"):
                         if not media_duration:
                             log("Translated file: no media duration was recorded beside the "

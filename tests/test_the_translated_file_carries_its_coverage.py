@@ -93,6 +93,49 @@ class TheTranslatedFileCarriesItsCoverageTest(unittest.TestCase):
         self.assertEqual("unknown", verdict)
         self.assertTrue(name.endswith(".partial.srt"))
 
+    def test_the_name_reads_the_verdict_the_run_recorded(self):
+        """الحكم اللي القرار قاله هو اللي بيسمّي الملف، مش إعادة حساب بالنسبة.
+
+        نفس الصفوف اللي بتحكم على الملف لوحدها بتطلع «مقطوع» بالنسبة، والحكم
+        اللي اتحسب على الصوت قال «مش مقطوع» - والاسم لازم يقول التاني.
+        """
+        rows = [[0.0, 5.0, u"نص"]]
+        recomputed = qc.transcription_completeness(rows, 60.0)
+        self.assertEqual("truncated", recomputed["verdict"],
+                         "the fixture no longer reproduces the ratio-only answer")
+        name, verdict, coverage = video_clean.translated_output(
+            "clip", "ar", 0, rows, 60.0,
+            recorded={"verdict": "suspect", "coverage": 0.08})
+        self.assertEqual("suspect", verdict)
+        self.assertEqual("clip_ar.srt", name,
+                         "a file the decision let continue was named %r, which reads as partial"
+                         % (name,))
+        self.assertAlmostEqual(0.08, coverage, places=3)
+
+    def test_a_recorded_truncated_still_names_the_file_partial(self):
+        name, verdict, _coverage = video_clean.translated_output(
+            "clip", "ar", 0, [[0.0, 5.0, u"نص"]], 60.0,
+            recorded={"verdict": "truncated", "coverage": 0.08})
+        self.assertEqual("truncated", verdict)
+        self.assertTrue(name.endswith(".partial.srt"))
+
+    def test_the_call_site_hands_over_the_recorded_verdict(self):
+        """المسار بيسلّم التقرير اللي جنب التفريغ، مش بيسأل من جديد."""
+        tree = ast.parse(SOURCE)
+        passed = []
+        for node in ast.walk(tree):
+            if not isinstance(node, ast.Call):
+                continue
+            name = getattr(node.func, "id", None) or getattr(node.func, "attr", None)
+            if name != "translated_output":
+                continue
+            passed.append([kw.arg for kw in node.keywords])
+        self.assertTrue(passed, "no call site of translated_output was found")
+        for keywords in passed:
+            self.assertIn("recorded", keywords,
+                          "a call site builds the translated name without the recorded verdict, "
+                          "so it recomputes the ratio and names a continuing file partial")
+
     def test_no_path_builds_the_name_without_the_verdict(self):
         """مافيش مكان بيسمّي ملف الترجمة من غير ما يسأل الحكم.
 

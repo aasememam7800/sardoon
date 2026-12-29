@@ -100,6 +100,18 @@ EXPLICIT_SKIPS = {
     "AQuietCommandThatIsWorkingIsNotAHang.test_the_reading_moves_with_real_work":
         "POSIX /proc only; the Windows sampler is proved by this file on the "
         "Windows job",
+    # The interpreter test hides python3 by building a PATH out of POSIX shell
+    # wrappers that exec the real git, sh and dirname. On Windows the interpreter
+    # is a python.exe found through PATHEXT and the wrappers are not how a
+    # Windows PATH is searched, so the same construction would not hide it and
+    # the case would pass for the wrong reason. The sentence it asserts - no
+    # interpreter is not the same as the check refusing - is checked on POSIX,
+    # and the refusal it sits beside is checked on both.
+    "tests/test_the_push_entry_point_refuses_before_it_pushes.py::"
+    "ThePushEntryPointRefusesBeforeItPushes."
+    "test_a_machine_without_python3_says_that_and_not_that_the_check_refused":
+        "builds a POSIX PATH of shell wrappers to hide the interpreter; Windows "
+        "finds python.exe through PATHEXT, so the wrappers would not hide it",
     "tests/test_layout_fit_the_controls.py::LayoutFitTest.test_the_opening_size_fits_the_screen":
         "the offscreen screen is a virtual 800x800, not a product screen; the fit "
         "is checked on the real-display job, which runs the same file",
