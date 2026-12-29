@@ -13,6 +13,7 @@
 العكس - أساس سليم ما بيترفضش - عشان الحارس ما يبقاش رفض لكل حاجة.
 """
 import os
+import shutil
 import subprocess
 import sys
 import tempfile
@@ -31,6 +32,12 @@ class AThing(unittest.TestCase):
     def test_one(self):
         pass
 """
+
+
+def stage_tools(repo):
+    """ينقل مجلد `tools/` الحقيقي كله، مش قائمة أسماء مكتوبة بإيد."""
+    shutil.copytree(os.path.join(ROOT, "tools"), os.path.join(repo, "tools"),
+                    ignore=shutil.ignore_patterns("__pycache__"), dirs_exist_ok=True)
 
 
 def git(cwd, *args):
@@ -131,7 +138,7 @@ class ThePushCheckAsksWhatCIAsks(unittest.TestCase):
         self.repo = self._dir.name
         git(self.repo, "init", "-q")
         os.makedirs(os.path.join(self.repo, "tests"))
-        os.makedirs(os.path.join(self.repo, "tools"))
+        stage_tools(self.repo)
         with open(os.path.join(self.repo, "tools", "test_removals.json"), "w",
                   encoding="utf-8") as handle:
             handle.write("{}")
@@ -158,7 +165,12 @@ class ThePushCheckAsksWhatCIAsks(unittest.TestCase):
         git(self.repo, "commit", "-q", "-m", "two renames")
 
     def test_only_the_files_the_runner_collects_can_lose_a_name(self):
-        result = subprocess.run([sys.executable, SCRIPT, self.base, self.repo],
+        # من النسخة اللي في الشجرة المستنسخة، زي ما `push.sh` بينفّذها:
+        # `python3 "$work/tools/prepush_check.py" "$base" "$work"`. تشغيل
+        # السكربت من الشجرة الحقيقية بيخلّي استيراداته تنجح هناك، فالنسخة
+        # اللي بتتدفع ما بتتقاسش.
+        staged = os.path.join(self.repo, "tools", "prepush_check.py")
+        result = subprocess.run([sys.executable, staged, self.base, self.repo],
                                 capture_output=True, text=True)
         said = result.stdout + result.stderr
         self.assertIn("tests/test_a.py::AThing.test_one", said,

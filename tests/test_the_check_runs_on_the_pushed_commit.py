@@ -43,6 +43,19 @@ REMOVAL = ('{"tests/test_a.py::AThing.test_one": "the case was removed on purpos
           'in the fixture, so the comparison has an entry for it"}\n')
 
 
+def stage_tools(repo):
+    """ينقل مجلد `tools/` الحقيقي كله، مش قائمة أسماء مكتوبة بإيد.
+
+    العيب اللي ده بيمنعه: الـfixture كان بينسخ `prepush_check.py` و`push.sh`
+    وبيعمل stub لاتنين، فلما `prepush_check.py` بقى بيستورد `run_tests`
+    الاستيراد مات في الشجرة المستنسخة، و`push.sh` قرا الـtraceback كرفض.
+    قائمة أسماء بتنقل بعض الملفات بتتأخر عن السكريبت اللي بتحاكيه أول ما
+    السكريبت يستورد حاجة جديدة - فبتنقل الشجرة كلها.
+    """
+    shutil.copytree(os.path.join(ROOT, "tools"), os.path.join(repo, "tools"),
+                    ignore=shutil.ignore_patterns("__pycache__"), dirs_exist_ok=True)
+
+
 def git(cwd, *args):
     return subprocess.run(
         ["git", "-c", "user.name=push", "-c", "user.email=push@example.invalid"]
@@ -62,10 +75,9 @@ class TheCheckRunsOnThePushedCommit(unittest.TestCase):
         os.makedirs(self.repo)
         git(self.repo, "init", "-q")
         os.makedirs(os.path.join(self.repo, "tests"))
-        os.makedirs(os.path.join(self.repo, "tools"))
-        for name in ("prepush_check.py", "push.sh"):
-            shutil.copyfile(os.path.join(ROOT, "tools", name),
-                            os.path.join(self.repo, "tools", name))
+        stage_tools(self.repo)
+        # الفحصين اللي مش موضوع الحالة بيتستبدلوا بـstub عشان الحالة تفشل
+        # للسبب اللي اتسمّت عشانه، مش لملف ناقص في شجرة مش حقيقية.
         for name, line in (("rule_coverage.py", "rule coverage"),
                            ("shard_plan.py", "shard plan")):
             self.write("tools/" + name, STUB % line)
