@@ -13,6 +13,17 @@ import unittest
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 sys.path.insert(0, ROOT)
+sys.path.insert(0, os.path.join(ROOT, "tools"))
+
+# video_clean بيربط tkinter وقت الاستيراد، وصندوق من غير python3-tk مش عنده
+# tkinter خالص. الـstub بتاع الشجرة بيتحط هنا لما الحقيقي مش موجود، عشان الملف
+# يشتغل على صندوق فاضي مش بس على اللي CI بيثبّت عليه.
+try:  # pragma: no cover - الفرع بيعتمد على الصندوق
+    import tkinter  # noqa: F401
+except Exception:  # noqa: BLE001
+    import tkstub
+
+    tkstub.install()
 
 import qc  # noqa: E402
 
@@ -45,6 +56,36 @@ class TheTailIsNotPromotedByItsLoudness(unittest.TestCase):
         self.assertEqual(result["verdict"], "suspect",
                          "a silent tail no longer demotes the ratio verdict: %r"
                          % (result,))
+
+
+class TheCompletenessSentenceIsInTheTable(unittest.TestCase):
+    """الجملة مفتاح في lang.json بالعربي والإنجليزي، والواحدة صيغة تانية.
+
+    السطر اللي بيوصل للشخص بيتبني من مفتاح، ومفتاح مش موجود بيرجع إنجليزي على
+    قارئ عربي من غير أي خطأ - فالحالة دي بتسأل الجدول نفسه.
+    """
+
+    def setUp(self):
+        import json
+        with open(os.path.join(ROOT, "lang.json"), encoding="utf-8") as handle:
+            self.table = json.load(handle)
+        import video_clean
+        self.vc = video_clean
+
+    def test_both_forms_resolve_in_both_locales(self):
+        for key in (self.vc.COMPLETENESS_TAIL_MANY, self.vc.COMPLETENESS_TAIL_ONE):
+            for locale in ("ar", "en"):
+                self.assertIn(key, self.table[locale],
+                              "the completeness sentence is missing from %r: %r"
+                              % (locale, key[:60]))
+        arabic = self.table["ar"][self.vc.COMPLETENESS_TAIL_MANY]
+        self.assertNotEqual(arabic, self.table["en"][self.vc.COMPLETENESS_TAIL_MANY],
+                            "the Arabic entry is the English sentence")
+        self.assertIn("%.0f", arabic)
+
+    def test_the_second_form_is_the_one_that_reads_with_a_count_of_one(self):
+        self.assertIn("the last second", self.vc.COMPLETENESS_TAIL_ONE)
+        self.assertIn("%.0f", self.vc.COMPLETENESS_TAIL_MANY)
 
 
 if __name__ == "__main__":

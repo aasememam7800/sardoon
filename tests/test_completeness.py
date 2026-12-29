@@ -381,6 +381,8 @@ class ProcessOneCompletenessTests(unittest.TestCase):
         # الخط بتشوفها: الموديل بيرجّع مدة الإدخال زي ما هي.
         said = str(caught.exception)
         self.assertIn("covers", said, "the message does not name the covered span: %r" % said)
+        self.assertIn("s of a", said,
+                      "the message does not name the file's length: %r" % said)
         self.assertNotIn("stopped early", said,
                          "the message still claims the generator stopped early: %r" % said)
         # Partial SRT/TXT/confidence stay for inspection...
