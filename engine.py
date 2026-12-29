@@ -419,6 +419,15 @@ def describe_argv(argv):
     return _vc.describe_argv(argv)
 
 
+def take_raise_requests():
+    """طلبات رفع نافذة النسخة الشغالة اللي وصلت على بورت القفل."""
+    try:
+        return int(_vc.take_raise_requests() or 0)
+    except Exception:
+        log_exception("take_raise_requests failed")
+        return 0
+
+
 def take_open_paths():
     """الملفات اللي اتسلّمت للنسخة دي من كليك يمين. بتتنادى من خيط الواجهة."""
     try:

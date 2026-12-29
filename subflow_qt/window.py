@@ -1026,7 +1026,27 @@ class MainWindow(QtWidgets.QMainWindow):
             self._drop_notice("  \u00b7  ".join(messages))
 
     # ---------- ملفات من كليك يمين في المستكشف ----------
+    def _take_raise_requests(self):
+        """نسخة تانية طلبت إن النافذة دي تيجي قدام. الطلب جه على بورت القفل،
+        والتنفيذ هنا على خيط الواجهة - والنافذة اللي في التراي هي اللي محتاجة ده."""
+        take = getattr(self.engine, "take_raise_requests", None)
+        if not callable(take):
+            return
+        try:
+            if not take():
+                return
+        except Exception:
+            self.engine.log_exception("take_raise_requests failed")
+            return
+        try:
+            self.showNormal()
+            self.raise_()
+            self.activateWindow()
+        except Exception:
+            self.engine.log_exception("raising this window failed")
+
     def _take_open_paths(self):
+        self._take_raise_requests()
         take = getattr(self.engine, "take_open_paths", None)
         if not callable(take):
             return

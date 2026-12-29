@@ -69,6 +69,24 @@ print("CLAIM", video_clean.acquire_single_instance(), video_clean.LOCK_PORTS[0],
 time.sleep(float(os.environ.get("HOLD", "10")))
 """
 
+RAISER = """
+# نسخة ماسكة الجلسة وبتسحب طلبات رفع النافذة زي ما الواجهة بتعمل
+import sys, os, time
+import video_clean
+video_clean.LOCK_FILE = os.environ["LOCK_FILE"]
+video_clean.LOCK_PORTS = (0,)
+video_clean.LOCK_SOCKET = None
+video_clean.SESSION_HEARTBEAT = 30.0
+print("CLAIM", video_clean.acquire_single_instance(), video_clean.LOCK_PORTS[0], flush=True)
+log = os.environ["RAISE_LOG"]
+deadline = time.time() + float(os.environ.get("HOLD", "8"))
+while time.time() < deadline:
+    if video_clean.take_raise_requests():
+        with open(log, "a", encoding="utf-8") as handle:
+            handle.write("RAISED\\n")
+    time.sleep(0.05)
+"""
+
 SLEEPER = """
 import time
 print("UP", flush=True)
@@ -273,6 +291,61 @@ class LockTest(unittest.TestCase):
         self.assertFalse(os.path.exists(video_clean.LOCK_FILE),
                          "the copy that gave the session back left its file behind")
 
+    def _raiser(self, hold="8"):
+        """نسخة ماسكة الجلسة وبتسحب طلبات الرفع؛ بتكتب RAISED في ملف لما ترفع."""
+        self.raise_log = os.path.join(self.home, "raise.log")
+        os.environ["RAISE_LOG"] = self.raise_log
+        self.addCleanup(lambda: os.environ.pop("RAISE_LOG", None))
+        child, line = self._run(RAISER, hold=hold)
+        self.assertEqual(line, "CLAIM True", "the helper could not take the session")
+        return child
+
+    def _raised_lines(self):
+        try:
+            with open(self.raise_log, encoding="utf-8") as handle:
+                return [l for l in handle.read().split("\n") if l.strip()]
+        except FileNotFoundError:
+            return []
+
+    def test_the_newcomer_asks_the_holder_to_raise_its_window(self):
+        """النسخة الجديدة بتطلب من صاحب الجلسة يرفع نافذته بنفسه.
+
+        نافذة قاعدة في التراي مخفية، وتعداد النوافذ بيفلتر على IsWindowVisible -
+        فبيرمي بالظبط النافذة اللي الشخص مش لاقيها. اللي ماسك الجلسة عنده نافذته.
+        """
+        child = self._raiser()
+        asked = []
+        real = (video_clean.WINDOWS, video_clean._find_window_for_pid)
+        video_clean.WINDOWS = True
+        video_clean._find_window_for_pid = lambda pid: (asked.append(pid), 0)[1]
+
+        def restore():
+            video_clean.WINDOWS, video_clean._find_window_for_pid = real
+        self.addCleanup(restore)
+        self.assertTrue(video_clean.raise_running_copy(),
+                        "the newcomer could not get the holder to raise its own window")
+        deadline = time.time() + 3
+        while time.time() < deadline and not self._raised_lines():
+            time.sleep(0.05)
+        self.assertEqual(["RAISED"], self._raised_lines(),
+                         "the holder never took the raise request")
+        self.assertEqual([], asked, "the newcomer enumerated windows instead of asking")
+        self.assertTrue(child.poll() is None, "the holder exited on its own")
+
+    def test_a_raise_request_for_another_lease_does_not_raise(self):
+        """طلب رفع على مسار تاني ما بيرفعش، والنسخة التانية ما بتعتبرهوش نجاح.
+
+        البورت على الجهاز، وبصمة المسار حاجة تتخمّن. الرفض قبل كده كان مقبول لأن
+        أسوأ حالة «فيه نسخة شغالة»؛ الرفع بيجيب نافذة حد قدام حد تاني.
+        """
+        child = self._raiser()
+        self.assertFalse(video_clean._ask_to_raise(lease="0" * 16),
+                         "a request for another lease raised the window")
+        time.sleep(0.4)
+        self.assertEqual([], self._raised_lines(),
+                         "the holder raised its window on a request for another lease")
+        self.assertTrue(child.poll() is None, "the holder exited on its own")
+
     def test_a_copy_with_another_lease_is_not_denied_on_the_shared_port(self):
         """بورت القفل على الجهاز، وملف الجلسة لكل مجلد بيانات.
 
@@ -324,6 +397,11 @@ class LockTest(unittest.TestCase):
         self.assertFalse(video_clean.acquire_single_instance())
         self.assertEqual(holder.pid, video_clean._DENIED_PID[0],
                          "the refusal did not keep the pid that answered")
+        # الطلب على القناة بيتم الأول؛ الحالة دي بتقيس الخطة التانية: نسخة قديمة
+        # ما بتردش على طلب الرفع، فالرفع بيرجع لتعداد النوافذ بالـpid اللي معاه.
+        real_ask = video_clean._ask_to_raise
+        video_clean._ask_to_raise = lambda *args, **kwargs: False
+        self.addCleanup(lambda: setattr(video_clean, "_ask_to_raise", real_ask))
         self.assertEqual(0, video_clean._live_subflow_pid(),
                          "the file was not gone, so the raise would find the pid anyway")
         asked = []

@@ -6935,6 +6935,9 @@ LOCK_PORTS = (50573, 50574, 50575)
 # خروج النسخة كان بيبقى توكن ممكن يتنقل من ملف جلسة قديم.
 _SESSION_TOKEN = [""]
 PROBE_REQUEST_PREFIX = "subflow? "
+# طلب رفع النافذة: بيتبعت على نفس بورت القفل. الفرق عن السؤال إن ده بيطلب فعل،
+# عشان كده بيخص مسار الجلسة بالاسم ومابيتنفذش لمسار تاني.
+RAISE_REQUEST_PREFIX = "subflow! "
 
 
 def session_token():
@@ -7004,7 +7007,9 @@ def _answer_probes(sock):
                 line = _read_open_request(connection)
                 nonce = _request_nonce(line)
                 paths, refused = _open_paths_from_request(line, token)
-                if paths:
+                if _is_raise_request(line):
+                    reply = _answer_raise(line, pid)
+                elif paths:
                     OPEN_PATHS.put(paths)
                     reply = "subflow %d took %d %s\n" % (
                         pid, len(paths),
@@ -7106,6 +7111,86 @@ def _probe_lock(port, timeout=0.6, accept_unverified=False):
 OPEN_PATHS = queue.Queue()
 OPEN_REQUEST_PREFIX = "subflow open "
 OPEN_REQUEST_BYTES = 64 * 1024
+
+
+RAISE_REQUESTS = queue.Queue()
+
+
+def take_raise_requests():
+    """عدد طلبات رفع النافذة اللي وصلت. بتتنادى من خيط الواجهة."""
+    count = 0
+    while True:
+        try:
+            RAISE_REQUESTS.get_nowait()
+            count += 1
+        except queue.Empty:
+            return count
+
+
+def _is_raise_request(line):
+    try:
+        return line.decode("utf-8", "replace").strip().startswith(RAISE_REQUEST_PREFIX)
+    except Exception:
+        return False
+
+
+def _request_lease(line):
+    """بصمة المسار اللي الطالب بيقول إنها بتاعته، أو "" لو الطلب مش طلب رفع."""
+    text = line.decode("utf-8", "replace").strip()
+    if not text.startswith(RAISE_REQUEST_PREFIX):
+        return ""
+    parts = text[len(RAISE_REQUEST_PREFIX):].split()
+    return parts[0] if parts else ""
+
+
+def _answer_raise(line, pid):
+    """رد على طلب رفع: بنرفع بس لو الطلب بيخص جلسة المسار بتاعنا.
+
+    البورت على الجهاز، وبصمة المسار حاجة أي عملية محلية تقدر تخمّنها. الرفض
+    قبل كده كان مقبول لأن أسوأ حالة فيه «فيه نسخة شغالة» وهي مش شغالة؛ الرفع
+    مش كده: بيجيب نافذة حد قدام حد تاني. فالطلب لازم يقول مسار الجلسة، والرد
+    بيقول «elsewhere» بدل ما يسكت.
+    """
+    lease = _request_lease(line)
+    if not lease or lease != _lease_id():
+        return "subflow %d elsewhere %s\n" % (pid, lease or "-")
+    RAISE_REQUESTS.put(1)
+    return "subflow %d raised %s\n" % (pid, lease)
+
+
+def _ask_to_raise(lease=None, timeout=0.6):
+    """بنطلب من النسخة اللي ماسكة الجلسة ترفع نافذتها بنفسها. True لو قالت إنها رفعت.
+
+    تعداد النوافذ بيفلتر على IsWindowVisible، والنافذة اللي قاعدة في التراي مخفية -
+    يعني بالظبط اللي الفلتر بيرميها. اللي ماسك الجلسة عنده نافذته وعارف يرفعها،
+    وبيقول إنه رفع بس لو الطلب جه على مسار جلسته.
+    """
+    lease = lease or _lease_id()
+    request = ("%s%s\n" % (RAISE_REQUEST_PREFIX, lease)).encode("ascii", "replace")
+    for port in LOCK_PORTS:
+        if not port:
+            continue
+        try:
+            probe = socket.create_connection(("127.0.0.1", port), timeout=timeout)
+        except Exception:
+            continue
+        reply = ""
+        try:
+            probe.settimeout(timeout)
+            probe.sendall(request)
+            reply = probe.recv(128).decode("ascii", "ignore").strip()
+        except Exception:
+            reply = ""
+        finally:
+            try:
+                probe.close()
+            except Exception:
+                diag.swallowed()
+        parts = reply.split()
+        if len(parts) >= 4 and parts[0] == "subflow" and parts[2] == "raised" \
+                and parts[3] == lease:
+            return True
+    return False
 
 
 def take_open_paths():
@@ -7446,7 +7531,14 @@ def raise_running_copy(pid=0, wait=None):
 
     النافذة مش موجودة أول ما العملية تبدأ (الواجهة لسه بتتبني)، فمحاولة واحدة
     بترجع False والنسخة حيّة. بنستنى لحد ما تظهر، وبعدين بنرفعها.
+
+    الطريق الأول هو إننا نطلب من صاحب الجلسة يرفع نافذته بنفسه على بورت القفل:
+    نافذة قاعدة في التراي مخفية، وتعداد النوافذ بيفلتر على IsWindowVisible -
+    يعني بيرمي بالظبط النافذة اللي الشخص مش لاقيها. التعداد بيفضل كخطة تانية
+    لنسخة قديمة ما بتردش على الطلب ده.
     """
+    if _ask_to_raise():
+        return True
     if not WINDOWS:
         return False
     try:
@@ -9242,6 +9334,14 @@ def main():
         app.open_from_explorer(handed)
 
     def take_handed_over():
+        # نسخة تانية طلبت إن النافذة دي تيجي قدام - نافذة في التراي مخفية،
+        # وتعداد النوافذ في النسخة التانية ما بيشوفهاش.
+        try:
+            if take_raise_requests():
+                root.deiconify()
+                root.lift()
+        except Exception:
+            diag.swallowed()
         try:
             paths = take_open_paths()
         except Exception:
