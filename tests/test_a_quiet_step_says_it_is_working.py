@@ -56,8 +56,10 @@ class AQuietStepSaysItIsWorking(unittest.TestCase):
 
     def test_the_still_working_note_reaches_the_status_line(self):
         seen = []
+        # مهلة كاملة (2.0) مش 2.5: الحالة دي بتقيس إن النص بيقول مدة السكوت،
+        # والتقريب عند النص ليه حالاته هو.
         video_clean.run_cmd(self._child(BUSY_CHILD), self.job, cwd=self.home,
-                            idle_timeout=2.5, on_status=seen.append)
+                            idle_timeout=2.0, on_status=seen.append)
         self.assertTrue(seen, "a quiet step that kept working said nothing on screen")
         text = video_clean.render(seen[0])
         self.assertIn("Still working", text,
@@ -106,6 +108,36 @@ class AQuietStepSaysItIsWorking(unittest.TestCase):
                       "a half-second wait is not reported in tenths: %r" % message)
         self.assertNotIn("0 seconds", message,
                          "the sentence says the command was never quiet: %r" % message)
+
+    def test_the_still_working_note_says_a_sub_second_wait(self):
+        """النص التاني في الزوج: لسه شغال، والمهلة نص ثانية.
+
+        `%d` في الجملة دي كان بيقول «0 ثانية» لنفس السبب: الرقم بيتقرب قبل ما
+        يتكتب، فالشخص بيقرا إن الأمر ماسكتش خالص وهو ماسك.
+        """
+        seen = []
+        video_clean.run_cmd(self._child(BUSY_CHILD), self.job, cwd=self.home,
+                            idle_timeout=0.5, on_status=seen.append)
+        self.assertTrue(seen, "a quiet step that kept working said nothing")
+        text = video_clean.render(seen[0])
+        self.assertIn("0.5 seconds", text,
+                      "the still-working note rounds a half-second wait to zero: %r" % text)
+        self.assertNotIn("0 seconds", text,
+                         "the note says the command was never quiet: %r" % text)
+
+    def test_a_wait_of_one_is_singular(self):
+        """«1 seconds» مش إنجليزي."""
+        self.assertEqual("1 second", video_clean.quiet_wait_words(1))
+        self.assertEqual("1 second", video_clean.quiet_wait_words(1.0))
+
+    def test_a_tie_rounds_up(self):
+        """2.5 بتقرب لفوق، مش للزوجي زي `round`."""
+        self.assertEqual("3 seconds", video_clean.quiet_wait_words(2.5))
+        self.assertEqual("4 seconds", video_clean.quiet_wait_words(3.5))
+
+    def test_a_value_above_the_half_rounds_up(self):
+        self.assertEqual("4 seconds", video_clean.quiet_wait_words(3.7))
+        self.assertEqual("3 seconds", video_clean.quiet_wait_words(2.6))
 
     def test_a_whole_second_wait_keeps_a_whole_number(self):
         """والثانية الكاملة بتفضل صحيحة: الإصلاح مش «كل حاجة بالعُشر»."""
