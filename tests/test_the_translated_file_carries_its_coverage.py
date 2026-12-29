@@ -13,6 +13,7 @@ import ast
 import os
 import sys
 import unittest
+from unittest import mock
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 sys.path.insert(0, ROOT)
@@ -92,6 +93,89 @@ class TheTranslatedFileCarriesItsCoverageTest(unittest.TestCase):
             "clip", "ar", 0, [[0.0, 5.0, u"نص"]], None)
         self.assertEqual("unknown", verdict)
         self.assertTrue(name.endswith(".partial.srt"))
+
+    def test_the_name_reads_the_verdict_the_run_recorded(self):
+        """الحكم اللي القرار قاله هو اللي بيسمّي الملف، مش إعادة حساب بالنسبة.
+
+        نفس الصفوف اللي بتحكم على الملف لوحدها بتطلع «مقطوع» بالنسبة، والحكم
+        اللي اتحسب على الصوت قال «مش مقطوع» - والاسم لازم يقول التاني.
+        """
+        rows = [[0.0, 5.0, u"نص"]]
+        recomputed = qc.transcription_completeness(rows, 60.0)
+        self.assertEqual("truncated", recomputed["verdict"],
+                         "the fixture no longer reproduces the ratio-only answer")
+        name, verdict, coverage = video_clean.translated_output(
+            "clip", "ar", 0, rows, 60.0,
+            recorded={"verdict": "suspect", "coverage": 0.08})
+        self.assertEqual("suspect", verdict)
+        self.assertEqual("clip_ar.srt", name,
+                         "a file the decision let continue was named %r, which reads as partial"
+                         % (name,))
+        self.assertAlmostEqual(0.08, coverage, places=3)
+
+    def test_a_recorded_truncated_still_names_the_file_partial(self):
+        name, verdict, _coverage = video_clean.translated_output(
+            "clip", "ar", 0, [[0.0, 5.0, u"نص"]], 60.0,
+            recorded={"verdict": "truncated", "coverage": 0.08})
+        self.assertEqual("truncated", verdict)
+        self.assertTrue(name.endswith(".partial.srt"))
+
+    def test_both_names_follow_the_one_decision(self):
+        """قرار واحد بيسمّي الملفين: اللي مش مقطوع ما بيتسمّاش `.partial`.
+
+        الذيل الصامت (أو اللي فيه كلام أقل من الأرضية) حكمه «مش مقطوع»، فالاسم
+        في الملفين عادي. والذيل اللي فيه كلام فوق الأرضية حكمه «مقطوع»، فالاسم
+        في الاتنين بيقول كده. الحالة دي بتتقاس على الحكم نفسه، مش على مسار
+        النداء - عشان لما الاسم يرجع يحسب النسبة من جديد تحمر.
+        """
+        rows = [[0.1, 0.4]]
+        silent = {"seconds": [0.59]}
+        loud = {"seconds": [6.0]}
+
+        def decide(plan):
+            model = type("M", (), {"__call__": None})()
+            answers = list(plan["seconds"])
+            with mock.patch.object(qc, "model_speech_seconds",
+                                   lambda *a, **k: answers.pop(0)):
+                return qc.transcription_completeness(rows, 10.0, audio="a.wav", model=model)
+
+        quiet_decision = decide(silent)
+        self.assertEqual("suspect", quiet_decision["verdict"],
+                         "the quiet tail is no longer the decision this case is about")
+        name, verdict, _coverage = video_clean.translated_output(
+            "hello", "ar", 0, rows, 10.0, recorded=quiet_decision)
+        self.assertEqual("suspect", verdict)
+        self.assertEqual("hello_ar.srt", name,
+                         "a file the decision let continue was named %r" % (name,))
+        self.assertNotIn(quiet_decision["verdict"], ("truncated", "unknown"),
+                         "the transcription file would be named partial from this decision")
+
+        loud_decision = decide(loud)
+        self.assertEqual("truncated", loud_decision["verdict"])
+        name, verdict, _coverage = video_clean.translated_output(
+            "hello", "ar", 0, rows, 10.0, recorded=loud_decision)
+        self.assertEqual("truncated", verdict)
+        self.assertTrue(name.endswith(".partial.srt"),
+                        "a file the decision stopped kept a finished name: %r" % (name,))
+        self.assertIn(loud_decision["verdict"], ("truncated", "unknown"),
+                      "the transcription file would keep a finished name from this decision")
+
+    def test_the_call_site_hands_over_the_recorded_verdict(self):
+        """المسار بيسلّم التقرير اللي جنب التفريغ، مش بيسأل من جديد."""
+        tree = ast.parse(SOURCE)
+        passed = []
+        for node in ast.walk(tree):
+            if not isinstance(node, ast.Call):
+                continue
+            name = getattr(node.func, "id", None) or getattr(node.func, "attr", None)
+            if name != "translated_output":
+                continue
+            passed.append([kw.arg for kw in node.keywords])
+        self.assertTrue(passed, "no call site of translated_output was found")
+        for keywords in passed:
+            self.assertIn("recorded", keywords,
+                          "a call site builds the translated name without the recorded verdict, "
+                          "so it recomputes the ratio and names a continuing file partial")
 
     def test_no_path_builds_the_name_without_the_verdict(self):
         """مافيش مكان بيسمّي ملف الترجمة من غير ما يسأل الحكم.

@@ -74,13 +74,13 @@ class TheVerdictItselfChanges(unittest.TestCase):
             qc.model_speech_seconds = original
         return result, asked
 
-    def test_a_hole_before_the_tail_makes_the_verdict_truncated(self):
+    def test_a_hole_before_the_tail_is_named_and_the_file_continues(self):
         total = 40.0
         saved = [(0.0, 4.0, "opening")]
         tail = [(35.5, 39.5, "closing")]
         whole, asked = self.judge(video_clean.completeness_rows(saved, tail), total, 30.0)
-        self.assertEqual("truncated", whole["verdict"],
-                         "a file with 31 seconds of speech missing from the middle is not complete")
+        self.assertNotEqual("truncated", whole["verdict"],
+                            "a hole in the middle stopped the file instead of warning about it")
         self.assertEqual({"start": 4.0, "end": 35.5},
                          {"start": whole["speech_gap"]["start"], "end": whole["speech_gap"]["end"]},
                          "the verdict must name the gap it found")
@@ -96,7 +96,9 @@ class TheVerdictItselfChanges(unittest.TestCase):
         """
         tail = [(35.5, 39.5, "closing")]
         alone, asked = self.judge(tail, 40.0, 30.0)
-        self.assertEqual("truncated", alone["verdict"],
+        self.assertNotEqual("truncated", alone["verdict"],
+                            "the gap before the first row stopped the file")
+        self.assertEqual(0.0, alone["gaps_with_speech"][0]["start"],
                          "the speech before the first line was not counted")
         self.assertEqual([(0.0, 35.5)], asked,
                          "the gap before the first line was not probed")

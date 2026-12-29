@@ -159,3 +159,38 @@ class ATruncatedTranscriptIsNamedPartial(_ChainFixture, unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+class TheNameFollowsTheDecision(unittest.TestCase):
+    """اسم ملف التفريغ بيتقال من الحكم، والقرار بيسمّي الملفين بنفس الحكم."""
+
+    def test_a_decision_that_lets_the_file_continue_keeps_the_plain_name(self):
+        name = vc.transcribed_output_name("hello", "suspect")
+        self.assertEqual("hello.srt", name,
+                         "a file the decision let continue was named %r" % (name,))
+
+    def test_a_stopped_file_is_named_partial(self):
+        self.assertEqual("hello.partial.srt", vc.transcribed_output_name("hello", "truncated"))
+
+    def test_an_unknown_verdict_is_not_called_complete(self):
+        self.assertEqual("hello.partial.srt", vc.transcribed_output_name("hello", "unknown"))
+
+    def test_both_names_come_from_the_one_decision(self):
+        """قرار واحد بيسمّي التفريغ والترجمة، وما بيتقالش مرتين بقاعدتين."""
+        import qc
+        from unittest import mock
+
+        rows = [[0.1, 0.4]]
+        for tail_speech, expected in ((0.59, "suspect"), (9.0, "truncated")):
+            with mock.patch.object(qc, "model_speech_seconds", lambda *a, **k: tail_speech):
+                decided = qc.transcription_completeness(rows, 10.0, audio="a.wav", model=object())
+            self.assertEqual(expected, decided["verdict"])
+            transcribed = vc.transcribed_output_name("hello", decided["verdict"])
+            translated, verdict, _coverage = vc.translated_output(
+                "hello", "ar", 0, rows, 10.0, recorded=decided)
+            self.assertEqual(expected, verdict)
+            self.assertEqual(transcribed.endswith(".partial.srt"),
+                             translated.endswith(".partial.srt"),
+                             "the two files disagree about one decision: %r and %r"
+                             % (transcribed, translated))
+            self.assertEqual(expected == "truncated", transcribed.endswith(".partial.srt"))
+

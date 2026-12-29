@@ -1772,17 +1772,33 @@ def keep_work_for_retry(work, video, settings):
             diag.swallowed()
 
 
-def translated_output(name, target, offenders, rows, duration):
-    """اسم ملف الترجمة والحكم اللي اتقال عليه، من نفس الصفوف.
+def translated_output(name, target, offenders, rows, duration, recorded=None):
+    """اسم ملف الترجمة والحكم اللي اتقال عليه.
 
     الحكم والاسم في دالة واحدة عن قصد: لما الاتنين كانوا في مكانين، مسار
     الترجمة كان بيسأل الحكم ويرميه ويكتب الاسم من غيره - والاختبارات كانت
     هتفضل خضر لأنها بتشوف الاتنين لوحدهم.
+
+    و`recorded` هو التقرير اللي التفريغ كتبه جنب الملف: هو الحكم اللي اتحسب
+    على الصوت، والذيل فيه اتقاس بالكلام اللي بعده. من غيره الدالة بتحسب الحكم
+    بالنسبة من الصفوف والمدة بس - والحكم بالنسبة بيسأل «الذيل طويل؟» مش «الذيل
+    مقطوع؟»، فملف اتحكم عليه «مش مقطوع» كان بيتسمّى `.partial` من إعادة حساب
+    بالنسبة. الاسم لازم يقول نفس اللي القرار قاله.
     """
-    judged = qc.transcription_completeness(rows, duration or 0)
+    judged = dict(recorded) if recorded else qc.transcription_completeness(rows, duration or 0)
     verdict = str(judged.get("verdict") or "")
     return (translated_output_name(name, target, offenders, verdict=verdict), verdict,
             float(judged.get("coverage") or 0.0))
+
+
+def transcribed_output_name(name, verdict):
+    """اسم ملف التفريغ: `.partial` لما الحكم يقول إن الملف ما اكتملش.
+
+    الاسم هو اللي بيقراه الشخص في الفولدر، فالحكم لازم يوصله من غير إعادة
+    حساب: نفس القاعدة اللي في اسم الترجمة، على نفس الحكم اللي القرار قاله.
+    """
+    partial = ".partial" if str(verdict or "") in ("truncated", "unknown") else ""
+    return "%s%s.srt" % (name, partial)
 
 
 def translated_output_name(name, target, offenders=0, verdict=""):
@@ -3113,11 +3129,27 @@ def _process_one(video, settings, job, on_status, on_progress, on_cue, work, bat
         report(100, None, note)
         return "", "", extras, 0
 
-    log("Transcription completeness: %s (last cue %.2f s of %.2f s, "
-        "tail %.2f s)" % (completeness["verdict"],
-                          completeness["last_end"] or 0,
-                          completeness["duration"],
-                          completeness["tail_gap"] or 0))
+    # الحكم وبعده الأرقام اللي بيقوم عليها: آخر سطر، والذيل، وقد إيه من الفراغات
+    # اتفحص وقد إيه لأ. الملف اللي كلامه في فراغات أقصر من الأرضية مش «سليم»
+    # لمجرد إن الحكم مش مقطوع - التقرير لازم يقول إن فيه وقت ما اتفحصش.
+    log("Transcription completeness: %s (last cue %.2f s of %.2f s, tail %.2f s, "
+        "gaps examined %.2f s of %.2f s)" % (completeness["verdict"],
+                                             completeness["last_end"] or 0,
+                                             completeness["duration"],
+                                             completeness["tail_gap"] or 0,
+                                             completeness.get("gap_seconds_examined") or 0.0,
+                                             (completeness.get("gap_seconds_examined") or 0.0)
+                                             + (completeness.get("gap_seconds_not_examined") or 0.0)))
+    # فراغ في النص أو قبل أول سطر فيه كلام: بينبّه وبيكمّل، ومش بيمنع الترجمة
+    # ولا الحرق. السطور نفسها في التقرير، والجملة دي بتقول للشخص اللي بيتفرج
+    # إن الملف مش ناقص - بس فيه حتة ما اتفرغتش.
+    gap_warnings = completeness.get("gaps_with_speech") or []
+    if gap_warnings:
+        log("Gaps with speech, not transcribed: %s" % ", ".join(
+            "%.2f-%.2f s (%.2f s of speech)" % (item["start"], item["end"], item["seconds"])
+            for item in gap_warnings))
+        on_status(msg("Some speech between the lines was not transcribed; "
+                      "the file continues"))
 
     fingerprint(rows, settings, duration)
     _save_checkpoint(video, settings, rows, signals=signals)
@@ -3152,9 +3184,9 @@ def _process_one(video, settings, job, on_status, on_progress, on_cue, work, bat
     # يقول كده. من غير العلامة دي، المحاولة اللي بعدها بتلاقي الاسم محجوز
     # فتكتب `name_2` بسطر واحد زي الأول، والملف يبان ناتج جاهز.
     # «مش معروف» مش «كامل»: الحكم اللي ما اتقررش ما بيديش الاسم النهائي.
-    partial = completeness["verdict"] in ("truncated", "unknown")
-    srt_path = os.path.join(OUT_DIR, name + (".partial" if partial else "") + ".srt")
-    txt_path = os.path.join(OUT_DIR, name + (".partial" if partial else "") + ".txt")
+    srt_name = transcribed_output_name(name, completeness["verdict"])
+    srt_path = os.path.join(OUT_DIR, srt_name)
+    txt_path = os.path.join(OUT_DIR, os.path.splitext(srt_name)[0] + ".txt")
     with atomic_write(srt_path, encoding="utf-8") as handle:
         handle.write(build_srt(fixed_rows))
     # النص بيطلع من نفس الكاتب اللي التصدير بيكتب بيه: تعريف واحد للنص، فملف
@@ -5136,7 +5168,8 @@ class App:
                     # «تمام»، بس برضه مش «قصير»: السجل بيقول أنهي واحد.
                     media_duration = tail.get("duration")
                     translated_name, translated_verdict, coverage = translated_output(
-                        name, target, len(unfillable), result, media_duration)
+                        name, target, len(unfillable), result, media_duration,
+                        recorded=tail)
                     if translated_verdict in ("truncated", "unknown"):
                         if not media_duration:
                             log("Translated file: no media duration was recorded beside the "

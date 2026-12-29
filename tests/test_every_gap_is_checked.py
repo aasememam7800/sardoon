@@ -34,29 +34,30 @@ class EveryGapIsChecked(unittest.TestCase):
             return 0.0
         return fake
 
-    def test_a_small_gap_with_speech_is_not_hidden_by_a_bigger_silent_one(self):
-        """فراغ ١٠..٢٠ ساكت و٣٠..٤٠ فيه ٨ ثواني كلام: الملف مبتور."""
+    def test_a_small_gap_with_speech_is_reported_beside_a_bigger_silent_one(self):
+        """فراغ ١٠..٢٠ ساكت و٣٠..٤٠ فيه ٨ ثواني كلام: الكلام بيتبلّغ عنه."""
         plan = {(10.0, 20.0): 0.0, (30.0, 40.0): 8.0, (50.0, 60.0): 0.0, (0.0, 60.0): 20.0}
         with mock.patch.object(qc, "model_speech_seconds", self.measure(plan)):
             result = qc.transcription_completeness(
                 rows((0.0, 10.0), (20.0, 30.0), (40.0, 50.0)), 60.0,
                 audio="clip.wav", model=object())
-        self.assertEqual("truncated", result["verdict"],
-                         "a gap with speech was passed because a bigger gap was silent")
+        self.assertNotEqual("truncated", result["verdict"],
+                            "an interior gap stopped the file because it was the only one")
         self.assertEqual(1, len(result["gaps_with_speech"]))
         self.assertEqual(30.0, result["gaps_with_speech"][0]["start"])
 
     def test_the_lead_before_the_first_line_is_a_gap_too(self):
-        """السطور بتبدأ عند ٣٠ ثانية، والكلام قبلهم مش مغطى: الملف مبتور."""
+        """السطور بتبدأ عند ٣٠ ثانية، والكلام قبلهم مش مغطى: بيتبلّغ عنه."""
         plan = {(0.0, 30.0): 25.0, (30.0, 60.0): 0.0}
         with mock.patch.object(qc, "model_speech_seconds", self.measure(plan)):
             result = qc.transcription_completeness(
                 rows((30.0, 35.0), (35.0, 40.0), (40.0, 45.0), (45.0, 50.0),
                      (50.0, 55.0), (55.0, 58.0)), 60.0,
                 audio="clip.wav", model=object())
-        self.assertEqual("truncated", result["verdict"],
+        self.assertNotEqual("truncated", result["verdict"],
+                            "the gap before the first cue stopped the file")
+        self.assertEqual(0.0, result["gaps_with_speech"][0]["start"],
                          "the speech before the first line was never probed")
-        self.assertEqual(0.0, result["gaps_with_speech"][0]["start"])
 
     def test_the_coverage_is_speech_coverage_not_the_last_line(self):
         """نفس آخر سطر، وكلام في الفراغات: التغطية بتنزل تحت ١٠٠%."""
@@ -69,7 +70,8 @@ class EveryGapIsChecked(unittest.TestCase):
         self.assertLess(result["speech_coverage"], 1.0,
                         "the report says the file's speech was covered")
         self.assertAlmostEqual(40.0 / 58.0, result["speech_coverage"], places=3)
-        self.assertEqual("truncated", result["verdict"])
+        self.assertNotEqual("truncated", result["verdict"],
+                            "a file whose speech sat in interior gaps was stopped")
 
     def test_a_silent_tail_is_still_only_a_warning(self):
         """ذيل ساكت (credits أو موسيقى) ما بيتحوّلش لرفض: الفراغات كلها ساكتة."""

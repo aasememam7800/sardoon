@@ -948,6 +948,13 @@ def transcription_completeness(rows, duration, audio="", min_speech=3.0,
     - suspect: ذيل أطول من max(5ث، 15% من المدة): يُحذَّر ولا يُفشَل.
     - unknown: لا مدة معروفة أو لا سطور؛ لا حكم مخترع.
 
+    **ونسبة الذيل وحدها مش كفاية (قرار 29 ديسمبر):** الذيل الطويل نسبةً مش
+    معناه إن آخر الملف مش موجود. الفرق بين «طويل» و«مقطوع» هو الصوت اللي بعد
+    آخر سطر: لو فيه كلام فوق نفس أرضية الـ3.0 ثانية اللي الفراغات الداخلية
+    بتتقاس بيها، الملف مقطوع وبيتوقف؛ ولو صامت، بينبّه وبيكمّل. الفراغ اللي في
+    النص والفراغ اللي قبل أول سطر **بينبّهوا وبيكمّلوا** دايمًا - ملف ناقصه
+    سطرين مش زي ملف مقطوع من آخره.
+
     العتبات كانت أرقامًا مطلقة (120ث و60ث و45ث)، وعلى ملف 40 ثانية ما كانتش
     تتحقق أبدًا: كليب 39.5 ثانية اتفرّغ منه سطر واحد عند 2.19 ثانية وطلع
     «سليم». الأرضية 5 ثواني هي اللي بتمنع ذيل صامت أو موسيقى من الإنذار.
@@ -971,11 +978,22 @@ def transcription_completeness(rows, duration, audio="", min_speech=3.0,
         verdict = "suspect"
     else:
         verdict = "ok"
-    # كل فراغ، مش أكبرها بس: الحكم بيتغيّر لو أي فراغ فيه كلام مسموع، مهما
-    # كان طوله بالنسبة لغيره. الفراغ الصغير اللي فيه كلام مش أقل خطورة من
-    # الكبير اللي فيه موسيقى، والقياس على واحد منهم كان بيعدّي التاني.
+    # الذيل بيتقاس على الصوت اللي بعده، والفراغات الداخلية بتنبّه بس. الحكم
+    # اللي طالع من النسبة محفوظ في `ratio_verdict` عشان يبان الفرق بين «الذيل
+    # طويل» و«الذيل مقطوع» في التقرير، ولأن الحكم بالنسبة هو اللي بيفضل لما
+    # مفيش صوت يتقاس (VAD مش موجود، أو الذيل أقصر من الأرضية).
+    ratio_verdict = verdict
+    tail = (last_end, total) if total > last_end else None
     gaps_with_speech = []
     speech_in_gaps = 0.0
+    tail_speech = None
+    gap_seconds_examined = 0.0
+    gap_seconds_not_examined = 0.0
+    # اللي أقصر من الأرضية ما بيتقاسش أبدًا - لا دلوقتي ولا في أي وقت تاني -
+    # فالوقت اللي فيه بيتحسب «ما اتفحصش» حتى لو مفيش صوت هنا.
+    for start, end in _gaps(rows, total):
+        if end - start < min_speech:
+            gap_seconds_not_examined += end - start
     if audio:
         # VAD الموديل لما يكون موجود: كشف الطاقة بيحسب الموسيقى والنغمة كلام،
         # فلو الموديل مش قادر يشتغل بنسيب حكم النسبة زي ما هو بدل ما نلفّق
@@ -988,18 +1006,31 @@ def transcription_completeness(rows, duration, audio="", min_speech=3.0,
                 return speech_seconds(audio, start, end)
         for start, end in _gaps(rows, total):
             # الفراغات الأقصر من min_speech مش بتتقاس: مش ممكن يكون فيها سطر
-            # كامل، وقياس كل فراغ صغير في ملف طويل معناه فحص VAD لكل سطر
+            # كامل، وقياس كل فراغ صغير في ملف طويل معناه فحص VAD لكل سطر.
+            # الوقت اللي فيها اتعدّ فوق، في «ما اتفحصش».
             if end - start < min_speech:
                 continue
             spoken = measure(start, end)
             if spoken is None:
+                # سؤال اتسأل وما اتجاوبش: الوقت ده ما اتفحصش، ومش دليل على حاجة.
+                gap_seconds_not_examined += end - start
                 continue
             spoken = max(0.0, float(spoken))
+            gap_seconds_examined += end - start
             speech_in_gaps += spoken
-            if spoken >= min_speech:
+            if tail is not None and abs(start - tail[0]) < 1e-6 and abs(end - tail[1]) < 1e-6:
+                tail_speech = spoken
+            elif spoken >= min_speech:
+                # فراغ في النص أو قبل أول سطر: بينبّه وبيكمّل. الاسم في
+                # التقرير بيقول إنه مش الذيل، عشان اللي بيقرا يعرف إن الملف
+                # ما اتوقفش بسببه.
                 gaps_with_speech.append((start, end, spoken))
-    if gaps_with_speech:
-        verdict = "truncated"
+    # القرار على الذيل: كلام فوق الأرضية = مقطوع، صامت = بينبّه وبيكمّل.
+    if tail_speech is not None:
+        if tail_speech >= min_speech:
+            verdict = "truncated"
+        elif verdict == "truncated":
+            verdict = "suspect"
     # تغطية الكلام: الكلام اللي السطور بتقول إنها غطّته، مقابل الكلام اللي
     # لقيناه في الفراغات. الرقم القديم كان آخر سطر على المدة، فملف نص كلامه
     # مش متفرّغ كان بيطلع 100%. مفيش قياس للملف كله هنا: مدة السطور هي الكلام
@@ -1012,7 +1043,15 @@ def transcription_completeness(rows, duration, audio="", min_speech=3.0,
               "first_start": round(first_start, 3),
               "last_end": round(last_end, 3),
               "tail_gap": round(tail_gap, 3),
-              "coverage": round(coverage, 4)}
+              "coverage": round(coverage, 4),
+              # الحكم بالنسبة محفوظ جنب الحكم النهائي: الفرق بينهم هو اللي
+              # بيقول إن الذيل اتقاس على الصوت مش على النسبة.
+              "ratio_verdict": ratio_verdict,
+              "gap_floor_seconds": round(float(min_speech), 3),
+              "gap_seconds_examined": round(gap_seconds_examined, 3),
+              "gap_seconds_not_examined": round(gap_seconds_not_examined, 3),
+              "tail_speech_seconds": (None if tail_speech is None
+                                      else round(tail_speech, 3))}
     if speech_coverage is not None:
         result["speech_coverage"] = round(speech_coverage, 4)
     if gaps_with_speech:
