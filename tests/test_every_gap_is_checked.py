@@ -46,6 +46,18 @@ class EveryGapIsChecked(unittest.TestCase):
         self.assertEqual(1, len(result["gaps_with_speech"]))
         self.assertEqual(30.0, result["gaps_with_speech"][0]["start"])
 
+    def test_the_lead_before_the_first_line_is_a_gap_too(self):
+        """السطور بتبدأ عند ٣٠ ثانية، والكلام قبلهم مش مغطى: الملف مبتور."""
+        plan = {(0.0, 30.0): 25.0, (30.0, 60.0): 0.0}
+        with mock.patch.object(qc, "model_speech_seconds", self.measure(plan)):
+            result = qc.transcription_completeness(
+                rows((30.0, 35.0), (35.0, 40.0), (40.0, 45.0), (45.0, 50.0),
+                     (50.0, 55.0), (55.0, 58.0)), 60.0,
+                audio="clip.wav", model=object())
+        self.assertEqual("truncated", result["verdict"],
+                         "the speech before the first line was never probed")
+        self.assertEqual(0.0, result["gaps_with_speech"][0]["start"])
+
     def test_the_coverage_is_speech_coverage_not_the_last_line(self):
         """نفس آخر سطر، وكلام في الفراغات: التغطية بتنزل تحت ١٠٠%."""
         plan = {(10.0, 20.0): 9.0, (30.0, 40.0): 9.0, (50.0, 60.0): 0.0, (0.0, 60.0): 20.0}

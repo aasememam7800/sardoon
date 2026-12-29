@@ -720,9 +720,15 @@ def spans_its_text_cannot_fill(rows, family=None, word_spans=None):
 
 
 def _gaps(rows, total):
-    """الفراغات: بين كل سطر واللي بعده، وبعد آخر سطر لحد آخر الملف."""
+    """الفراغات: قبل أول سطر، وبين كل سطر واللي بعده، وبعد آخر سطر.
+
+    الأول كان بيبدأ من أول سطر، فملف سطوره بتبدأ عند ٣٠ ثانية وكلامه قبلهم
+    مكانش بيتقاس خالص: الحكم بيطلع «سليم» والتغطية بتتكلم عن الذيل بس.
+    """
     spans = []
     ordered = sorted([[float(r[0]), float(r[1])] for r in rows])
+    if ordered and ordered[0][0] > 0:
+        spans.append((0.0, ordered[0][0]))
     for index in range(len(ordered) - 1):
         gap = ordered[index + 1][0] - ordered[index][1]
         if gap > 0:
