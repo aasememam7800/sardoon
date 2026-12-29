@@ -116,6 +116,7 @@ class LockTest(unittest.TestCase):
         video_clean._SESSION_PATH[0] = ""
         video_clean._SESSION_LOST[0] = False
         video_clean._DENIED_PID[0] = 0
+        video_clean._ANSWERED_PORT[0] = 0
         self._old_beat = (video_clean.SESSION_HEARTBEAT, video_clean.SESSION_STALE_SECONDS)
         self.addCleanup(self._restore)
 
@@ -385,6 +386,75 @@ class LockTest(unittest.TestCase):
             asker.join(10)
         self.assertEqual([False], pending, "a request nobody served was reported as raised")
         self.assertTrue(child.poll() is None, "the holder exited on its own")
+
+    def _mute_port(self):
+        """مستمع بيقبل الاتصال وما بيردش أبدًا - النسخة اللي مش هترد على أي سؤال."""
+        mute = socket.socket(socket.AF_INET, socket.SOCK_STREAM)
+        mute.bind(("127.0.0.1", 0))
+        mute.listen(5)
+        self.addCleanup(mute.close)
+        return mute
+
+    def test_a_mute_port_does_not_spend_the_whole_ask_timeout(self):
+        """مستمع أخرس ما بياخدش مهلة الطلب كاملة.
+
+        الاتصال بينجح و`recv` بيستنى - فقبل الإصلاح كل بورت أخرس كان بياخد
+        2.5 ثانية، والرفض اللي المفروض يسيب الشخص يستنى أقل من تلاتة ثواني
+        كان بيقف ستة. مستمع ما بيديش pid ولا بصمة جلسة، فمفيش حاجة نسألها فيه.
+        """
+        mute = self._mute_port()
+        video_clean.LOCK_PORTS = (mute.getsockname()[1],)
+        started = time.time()
+        self.assertFalse(video_clean.raise_running_copy(wait=0.3),
+                         "a mute port was reported as a raised window")
+        elapsed = time.time() - started
+        self.assertLess(elapsed, 1.5,
+                        "the ask spent %.2f s on a port that never answered" % elapsed)
+
+    def test_the_ask_goes_to_the_port_that_answered_and_no_other(self):
+        """الطلب بيروح للبورت اللي رد على السؤال، مش لكل بورت على الجهاز."""
+        child = self._raiser()
+        holder_port = video_clean.LOCK_PORTS[0]
+        mute = self._mute_port()
+        video_clean.LOCK_PORTS = (mute.getsockname()[1], holder_port)
+        video_clean._ANSWERED_PORT[0] = holder_port
+        started = time.time()
+        self.assertTrue(video_clean.raise_running_copy(),
+                        "the holder that answered was never asked")
+        elapsed = time.time() - started
+        self.assertLess(elapsed, 1.5,
+                        "the ask spent %.2f s before reaching the port that answered"
+                        % elapsed)
+        mute.settimeout(0.2)
+        self.assertRaises(socket.timeout, mute.accept)
+        self.assertTrue(child.poll() is None, "the holder exited on its own")
+
+    def test_the_ask_and_the_fallback_share_one_budget(self):
+        """ميزانية واحدة للطريقين: اللي الطلب خده مش بيرجع للتعداد.
+
+        صاحب جلسة بيرد «queued» بعد ثانيتين، والتعداد بعده. قبل الإصلاح كان
+        الطلب بياخد 2.5 والتعداد بياخد مهلة كاملة بعدها، فالرفض اللي وعد
+        بميزانية نص ثانية كان بياخد تلاتة.
+        """
+        child = self._raiser(drain=False)
+        real = (video_clean.WINDOWS, video_clean._find_window_for_pid,
+                video_clean._allow_foreground)
+        video_clean.WINDOWS = True
+        video_clean._find_window_for_pid = lambda pid: 0
+        video_clean._allow_foreground = lambda pid: None
+
+        def restore():
+            (video_clean.WINDOWS, video_clean._find_window_for_pid,
+             video_clean._allow_foreground) = real
+        self.addCleanup(restore)
+        video_clean._DENIED_PID[0] = child.pid
+        started = time.time()
+        self.assertFalse(video_clean.raise_running_copy(wait=0.5),
+                         "a holder that never raised was reported as raised")
+        elapsed = time.time() - started
+        self.assertLess(elapsed, 1.2,
+                        "the whole path took %.2f s on a half-second budget: the ask "
+                        "and the fallback are two waits, not one" % elapsed)
 
     def test_a_raise_request_for_another_lease_does_not_raise(self):
         """طلب رفع على مسار تاني ما بيرفعش، والنسخة التانية ما بتعتبرهوش نجاح.

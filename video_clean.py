@@ -7195,7 +7195,7 @@ def _answer_raise(line, pid, may_wait=True):
     return "subflow %d raised %s\n" % (pid, lease)
 
 
-def _ask_to_raise(lease=None, timeout=None):
+def _ask_to_raise(lease=None, timeout=None, port=None):
     """بنطلب من النسخة اللي ماسكة الجلسة ترفع نافذتها بنفسها. True لو قالت إنها رفعت.
 
     تعداد النوافذ بيفلتر على IsWindowVisible، والنافذة اللي قاعدة في التراي مخفية -
@@ -7204,17 +7204,28 @@ def _ask_to_raise(lease=None, timeout=None):
     """
     lease = lease or _lease_id()
     timeout = RAISE_ASK_TIMEOUT if timeout is None else float(timeout)
+    if timeout <= 0:
+        return False
     request = ("%s%s\n" % (RAISE_REQUEST_PREFIX, lease)).encode("ascii", "replace")
-    for port in LOCK_PORTS:
-        if not port:
-            continue
+    # البورت اللي رد على السؤال هو اللي بيتسأل. مستمع أخرس بيقبل الاتصال وما
+    # بيردش أبدًا: مش هيدينا pid ولا بصمة جلسة، فمفيش حاجة نسألها فيه - وكان
+    # كل بورت زي ده بياخد مهلة الطلب كاملة قبل ما نجرب اللي بعده.
+    #
+    # والمهلة دي للطلب كله، مش لكل بورت: الساعة واحدة، والبورت اللي بعديه
+    # بياخد اللي فضل. طلب بمهلة نص ثانية ما يصرفش نص ثانية على كل بورت.
+    deadline = time.time() + timeout
+    ports = [port] if port else [candidate for candidate in LOCK_PORTS if candidate]
+    for candidate in ports:
+        left = deadline - time.time()
+        if left <= 0:
+            break
         try:
-            probe = socket.create_connection(("127.0.0.1", port), timeout=timeout)
+            probe = socket.create_connection(("127.0.0.1", candidate), timeout=left)
         except Exception:
             continue
         reply = ""
         try:
-            probe.settimeout(timeout)
+            probe.settimeout(max(0.05, deadline - time.time()))
             probe.sendall(request)
             reply = probe.recv(128).decode("ascii", "ignore").strip()
         except Exception:
@@ -7564,7 +7575,7 @@ def session_taken_message(raised):
     return t("Another {product} is already running.")
 
 
-def raise_running_copy(pid=0, wait=None):
+def raise_running_copy(pid=0, wait=None, port=None):
     """نافذة النسخة اللي ماسكة الجلسة قدام المستخدم. True لو بقت في المقدمة فعلًا.
 
     النافذة مش موجودة أول ما العملية تبدأ (الواجهة لسه بتتبني)، فمحاولة واحدة
@@ -7574,8 +7585,20 @@ def raise_running_copy(pid=0, wait=None):
     نافذة قاعدة في التراي مخفية، وتعداد النوافذ بيفلتر على IsWindowVisible -
     يعني بيرمي بالظبط النافذة اللي الشخص مش لاقيها. التعداد بيفضل كخطة تانية
     لنسخة قديمة ما بتردش على الطلب ده.
+
+    والميزانية واحدة للطريقين: `wait` هي كل اللي الشخص مستعد يستناه، والطلب
+    بياخد منها على الأكتر RAISE_ASK_TIMEOUT، والتعداد بياخد اللي فضل - ولو ما
+    فضلش حاجة ما بيستناش. من غير كده كان الطلب بيدفع مهلة كاملة على كل بورت
+    (2.5 ثانية لكل واحد) وبعدها التعداد يستنى 6 ثواني كمان.
+
+    أسوأ حالة لشخص واقف قدام الرفض: صاحب جلسة بيرد «queued» بعد ثانيتين، وبعدها
+    مفيش نافذة تتلاقى. بالميزانية الافتراضية (ست ثواني) ده ست ثواني: 2.5 للطلب
+    و3.5 للتعداد. والرفض بيتنادى بميزانية صغيرة في الاختبار اللي بيقيس الحد.
     """
-    if _ask_to_raise():
+    budget = max(0.0, RAISE_WAIT_SECONDS if wait is None else float(wait))
+    started = time.time()
+    ask = min(RAISE_ASK_TIMEOUT, budget)
+    if ask > 0 and _ask_to_raise(timeout=ask, port=port or _ANSWERED_PORT[0] or None):
         return True
     if not WINDOWS:
         return False
@@ -7585,9 +7608,8 @@ def raise_running_copy(pid=0, wait=None):
         return False
     if not pid:
         return False
-    wait = RAISE_WAIT_SECONDS if wait is None else float(wait)
     _allow_foreground(pid)
-    deadline = time.time() + max(0.0, wait)
+    deadline = started + budget
     while True:
         hwnd = _find_window_for_pid(pid)
         if hwnd and _raise_window(hwnd):
@@ -7625,6 +7647,9 @@ _SESSION_PATH = [""]
 # pid النسخة اللي رفضتنا، عشان الرفع بعد الرفض يمشي عليه بدل ما يدوّر على ملف
 # إحنا شايلينه في نفس الرفض.
 _DENIED_PID = [0]
+# البورت اللي رد على آخر سؤال: هو الوحيد اللي يتسأل عن الرفع. مستمع أخرس بيقبل
+# الاتصال وما بيردش، فمفيش داعي نصرف عليه مهلة كاملة عشان نعرف ده.
+_ANSWERED_PORT = [0]
 
 
 LOCK_FILE = os.path.join(APP_DATA, "session.lock")
@@ -7981,6 +8006,7 @@ def _live_subflow_pid():
     for port in LOCK_PORTS:
         info = _probe_lock(port)
         if info.get("alive") and info.get("pid"):
+            _ANSWERED_PORT[0] = int(port)
             return int(info["pid"])
     return 0
 
@@ -7998,6 +8024,7 @@ def _answering_pid():
         info = _probe_lock(port, accept_unverified=True)
         pid = info.get("pid")
         if info.get("alive") and pid and int(pid) != os.getpid() and _pid_alive(int(pid)):
+            _ANSWERED_PORT[0] = int(port)
             return int(pid)
     return 0
 
