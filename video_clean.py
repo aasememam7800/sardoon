@@ -2576,10 +2576,10 @@ def process_one(video, settings, job, on_status, on_progress, on_cue=None, batch
 
 # جملة الاكتمال: المفتاح هو النص الإنجليزي اللي في lang.json، والصيغة
 # الواحدة منفصلة لأن «آخر 1 ثانية» مش عربي ولا إنجليزي.
-COMPLETENESS_TAIL_MANY = (
-    "The transcript covers %.0f s of a %.0f s file: the last %.0f s produced no "
-    "words. The partial subtitle was saved; check the file, and run it again if it "
-    "should have more.")
+COMPLETENESS_TAIL_WORDS_LEFT = (
+    "The transcript covers %.1f s of a %.1f s file, and there are words after the "
+    "last line that were not transcribed. The partial subtitle was saved; check the "
+    "file, and run it again if it should have more.")
 # نقطة القطع اللي الذيل بيتقاس بيها: بتتظاهر في الاختبار عشان الخطوة دي
 # لوحدها هي اللي الـharness مش قادر يعملها، والباقي كود البرنامج.
 _slice_for_tail = qc.slice_audio
@@ -2633,13 +2633,10 @@ COMPLETENESS_TAIL_ACTIVITY = (
     "There is audio after the last line that was not transcribed. Check it before "
     "translating or burning.")
 COMPLETENESS_TAIL_UNCHECKED = (
-    "The transcript covers %.0f s of a %.0f s file: the last %.0f s could not be "
-    "checked for words. The partial subtitle was saved; check the file, and run "
+    "The transcript covers %.1f s of a %.1f s file, and the last %.1f s could not "
+    "be checked for words. The partial subtitle was saved; check the file, and run "
     "it again if it should have more.")
-COMPLETENESS_TAIL_ONE = (
-    "The transcript covers %.0f s of a %.0f s file: the last second produced no "
-    "words. The partial subtitle was saved; check the file, and run it again if it "
-    "should have more.")
+
 
 
 def _process_one(video, settings, job, on_status, on_progress, on_cue, work, batch=None):
@@ -3346,12 +3343,16 @@ def _process_one(video, settings, job, on_status, on_progress, on_cue, work, bat
             # الفحص ما اشتغلش: الحكم «مبتور» زي ما هو، لكن الجملة اللي بيقراها
             # الشخص بتقول إن الذيل ما اتفحصش بدل ما تدّعي إن ما فيهوش كلام.
             message = COMPLETENESS_TAIL_UNCHECKED
-        elif round(tail_seconds) == 1:
-            message = COMPLETENESS_TAIL_ONE
+            arguments = (completeness["last_end"] or 0, completeness["duration"],
+                         tail_seconds)
         else:
-            message = COMPLETENESS_TAIL_MANY
-        raise RuntimeError(t(message) % (completeness["last_end"] or 0,
-                                         completeness["duration"], tail_seconds))
+            # الفحص اشتغل ولقى كلام: الجملة بتقول اللي اتلقى. الجملة القديمة
+            # كانت بتقول «ما طلعش كلام»، ودي مش بتتنشر غير لما الكلام يتلقى -
+            # يعني كانت بتوصف عكس اللي حصل، والقارئ مكنش قادر يفرّق ملفًا بلا
+            # نص عن ملف فيه سطر واحد لأن النسبة كانت بتتقري بالتقريب.
+            message = COMPLETENESS_TAIL_WORDS_LEFT
+            arguments = (completeness["last_end"] or 0, completeness["duration"])
+        raise RuntimeError(t(message) % arguments)
     if completeness["verdict"] == "suspect":
         if completeness.get("tail_activity"):
             # التفريغ وصل لآخر الصوت، فالسطر اللي وقف بدري مش دليل على قطع:

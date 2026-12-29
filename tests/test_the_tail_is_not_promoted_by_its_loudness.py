@@ -78,20 +78,23 @@ class TheCompletenessSentenceIsInTheTable(unittest.TestCase):
         import video_clean
         self.vc = video_clean
 
-    def test_both_forms_resolve_in_both_locales(self):
-        for key in (self.vc.COMPLETENESS_TAIL_MANY, self.vc.COMPLETENESS_TAIL_ONE):
-            for locale in ("ar", "en"):
-                self.assertIn(key, self.table[locale],
-                              "the completeness sentence is missing from %r: %r"
-                              % (locale, key[:60]))
-        arabic = self.table["ar"][self.vc.COMPLETENESS_TAIL_MANY]
-        self.assertNotEqual(arabic, self.table["en"][self.vc.COMPLETENESS_TAIL_MANY],
-                            "the Arabic entry is the English sentence")
-        self.assertIn("%.0f", arabic)
+    def test_the_refusal_resolves_in_both_locales(self):
+        """جملة الرفض مفتاح واحد، ومسجّل في اللغتين، وبيقول اللي اتلقى.
 
-    def test_the_second_form_is_the_one_that_reads_with_a_count_of_one(self):
-        self.assertIn("the last second", self.vc.COMPLETENESS_TAIL_ONE)
-        self.assertIn("%.0f", self.vc.COMPLETENESS_TAIL_MANY)
+        الصيغة الواحدة اتشالت مع الصيغة اللي كانت بتقول «ما طلعش كلام»: الجملة
+        الجديدة مبتقولش رقمًا في نصها، فما بقاش فيه سبب لصيغة تانية، واللي
+        بيتقاس هنا إنها مسجّلة في الاتنين ومش إنجليزي متكرر في العربي.
+        """
+        key = self.vc.COMPLETENESS_TAIL_WORDS_LEFT
+        for locale in ("ar", "en"):
+            self.assertIn(key, self.table[locale],
+                          "the refusal sentence is missing from %r: %r"
+                          % (locale, key[:60]))
+        self.assertNotEqual(self.table["ar"][key], self.table["en"][key],
+                            "the Arabic entry is the English sentence")
+        self.assertIn("%.1f", self.table["ar"][key])
+        self.assertIn("words after the last line", key)
+        self.assertNotIn("produced no words", key)
 
 
 if __name__ == "__main__":

@@ -317,10 +317,42 @@ class ATruncatedTranscriptIsNamedPartial(_ChainFixture, unittest.TestCase):
                 vc.process_one(str(self.video), self.settings, job,
                                said.append, lambda *args, **kwargs: None)
         message = str(raised.exception)
-        self.assertIn("produced no words", message,
-                      "the refusal does not carry the measured sentence: %r" % (message,))
+        self.assertIn("words after the last line", message,
+                      "the refusal does not say words were found in the tail: %r" % (message,))
+        self.assertNotIn("produced no words", message,
+                         "the refusal claims the tail produced no words when it produced some: %r" % (message,))
         self.assertNotIn("could not be checked for words", message,
                          "the refusal says the tail was not checked when it was: %r" % (message,))
+
+    def test_the_refusal_tells_a_file_with_one_line_from_a_file_with_none(self):
+        """ملف فيه سطر واحد وملف مافيهوش نص ما بيتقراوش بنفس الجملة.
+
+        آخر سطر 0.4 ثانية كان بيتطبع «0 s» بالتقريب، فالجملة كانت بتقول إن
+        التفريغ بيغطي صفر من ملف - نفس اللي بتقوله لملف ما اتدفرغش خالص. الحالة
+        دي بتثبّت الرقم اللي بيفرّقهم.
+        """
+        quiet = self._quiet_tail_file()
+        model = lambda *args, **kwargs: types.SimpleNamespace(  # noqa: E731
+            transcribe=lambda path, **opts: (
+                iter([segment(0, 0.4, "hello")]),
+                types.SimpleNamespace(duration=10, duration_after_vad=10,
+                                      language="en", language_probability=0.9,
+                                      all_language_probs=None)))
+        self._use(model)
+        said = []
+        job = {"cancel": threading.Event(), "proc": None}
+        with mock.patch.object(vc, "_slice_for_tail",
+                               return_value=(os.path.dirname(quiet), quiet), create=True):
+            with mock.patch.object(vc, "_tail_words_left",
+                                   lambda *a, **k: ("hello", True), create=True):
+                with self.assertRaises(RuntimeError) as raised:
+                    vc.process_one(str(self.video), self.settings, job,
+                                   said.append, lambda *args, **kwargs: None)
+        message = str(raised.exception)
+        self.assertIn("0.4 s", message,
+                      "the refusal rounds the last line away: %r" % (message,))
+        self.assertNotIn("covers 0 s", message,
+                         "the refusal cannot tell one line from no text: %r" % (message,))
 
     def test_the_unchecked_sentence_is_registered_in_both_tables(self):
         """جملة «الفحص ما اشتغلش» مسجّلة في الجدول بالعربي والإنجليزي.

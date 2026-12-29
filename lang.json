@@ -574,10 +574,9 @@
     "%s · %s": "%s · %s",
     "%.1f seconds": "%.1f ثانية",
     "1 second": "ثانية واحدة",
-    "The transcript covers %.0f s of a %.0f s file: the last %.0f s produced no words. The partial subtitle was saved; check the file, and run it again if it should have more.": "التفريغ بيغطي %.0f ثانية من ملف %.0f ثانية: آخر %.0f ثانية ما طلعش فيها كلام. الترجمة الجزئية اتحفظت؛ راجع الملف، وشغّله تاني لو المفروض يبقى فيه كلام أكتر.",
-    "The transcript covers %.0f s of a %.0f s file: the last second produced no words. The partial subtitle was saved; check the file, and run it again if it should have more.": "التفريغ بيغطي %.0f ثانية من ملف %.0f ثانية: الثانية الأخيرة ما طلعش فيها كلام. الترجمة الجزئية اتحفظت؛ راجع الملف، وشغّله تاني لو المفروض يبقى فيه كلام أكتر.",
     "There is audio after the last line that was not transcribed. Check it before translating or burning.": "فيه صوت بعد آخر سطر ما اتفرّغش. راجعه قبل الترجمة أو الحرق.",
-    "The transcript covers %.0f s of a %.0f s file: the last %.0f s could not be checked for words. The partial subtitle was saved; check the file, and run it again if it should have more.": "التفريغ بيغطي %.0f ثانية من ملف %.0f ثانية: آخر %.0f ثانية ما اتفحصتش لو فيها كلام. الترجمة الجزئية اتحفظت؛ راجع الملف وشغّله تاني لو المفروض يكون فيه كلام أكتر."
+    "The transcript covers %.1f s of a %.1f s file, and there are words after the last line that were not transcribed. The partial subtitle was saved; check the file, and run it again if it should have more.": "التفريغ بيغطي %.1f ثانية من ملف %.1f ثانية، وفيه كلام بعد آخر سطر ما اتفرّغش. الترجمة الجزئية اتحفظت؛ راجع الملف وشغّله تاني لو المفروض يكون فيه كلام أكتر.",
+    "The transcript covers %.1f s of a %.1f s file, and the last %.1f s could not be checked for words. The partial subtitle was saved; check the file, and run it again if it should have more.": "التفريغ بيغطي %.1f ثانية من ملف %.1f ثانية، وآخر %.1f ثانية ما اتفحصتش لو فيها كلام. الترجمة الجزئية اتحفظت؛ راجع الملف وشغّله تاني لو المفروض يكون فيه كلام أكتر."
   },
   "en": {
     "Could not tell whether the transcript covers the whole file: the media duration could not be measured. The partial subtitle was saved; run the file again.": "Could not tell whether the transcript covers the whole file: the media duration could not be measured. The partial subtitle was saved; run the file again.",
@@ -1154,9 +1153,8 @@
     "%s · %s": "%s · %s",
     "%.1f seconds": "%.1f seconds",
     "1 second": "1 second",
-    "The transcript covers %.0f s of a %.0f s file: the last %.0f s produced no words. The partial subtitle was saved; check the file, and run it again if it should have more.": "The transcript covers %.0f s of a %.0f s file: the last %.0f s produced no words. The partial subtitle was saved; check the file, and run it again if it should have more.",
-    "The transcript covers %.0f s of a %.0f s file: the last second produced no words. The partial subtitle was saved; check the file, and run it again if it should have more.": "The transcript covers %.0f s of a %.0f s file: the last second produced no words. The partial subtitle was saved; check the file, and run it again if it should have more.",
     "There is audio after the last line that was not transcribed. Check it before translating or burning.": "There is audio after the last line that was not transcribed. Check it before translating or burning.",
-    "The transcript covers %.0f s of a %.0f s file: the last %.0f s could not be checked for words. The partial subtitle was saved; check the file, and run it again if it should have more.": "The transcript covers %.0f s of a %.0f s file: the last %.0f s could not be checked for words. The partial subtitle was saved; check the file, and run it again if it should have more."
+    "The transcript covers %.1f s of a %.1f s file, and there are words after the last line that were not transcribed. The partial subtitle was saved; check the file, and run it again if it should have more.": "The transcript covers %.1f s of a %.1f s file, and there are words after the last line that were not transcribed. The partial subtitle was saved; check the file, and run it again if it should have more.",
+    "The transcript covers %.1f s of a %.1f s file, and the last %.1f s could not be checked for words. The partial subtitle was saved; check the file, and run it again if it should have more.": "The transcript covers %.1f s of a %.1f s file, and the last %.1f s could not be checked for words. The partial subtitle was saved; check the file, and run it again if it should have more."
   }
 }
