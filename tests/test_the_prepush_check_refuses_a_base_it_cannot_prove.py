@@ -13,6 +13,7 @@
 العكس - أساس سليم ما بيترفضش - عشان الحارس ما يبقاش رفض لكل حاجة.
 """
 import os
+import shutil
 import subprocess
 import sys
 import tempfile
@@ -31,6 +32,12 @@ class AThing(unittest.TestCase):
     def test_one(self):
         pass
 """
+
+
+def stage_tools(repo):
+    """ينقل مجلد `tools/` الحقيقي كله، مش قائمة أسماء مكتوبة بإيد."""
+    shutil.copytree(os.path.join(ROOT, "tools"), os.path.join(repo, "tools"),
+                    ignore=shutil.ignore_patterns("__pycache__"), dirs_exist_ok=True)
 
 
 def git(cwd, *args):
@@ -111,3 +118,69 @@ class ABaseTheCheckCannotProveIsRefused(unittest.TestCase):
         self.assertNotIn(NOT_ANCESTOR, result.stderr)
         self.assertIn("base: %s" % self.base, result.stdout,
                       "the check refused a base the head is built on:\n%s" % (result.stderr,))
+
+
+class ThePushCheckAsksWhatCIAsks(unittest.TestCase):
+    """الجرد المحلي بيسأل نفس سؤال CI: الملف ده من ملفات الاختبار؟
+
+    الفحص كان بيمشي على كل `.py` تحت `tests/`، والبوّابة في CI بتمشي على
+    `is_test_file` - يعني `tests/**/test_*.py` بس. فسكربت زي
+    `tests/asr_no_speech_e2e.py`، اللي بيتشغّل من وركفلو مجدول ومش من
+    الشظايا، كان اسمه بيتعدّ «ضايع» محليًا وبيتطلب سطر في
+    `tools/test_removals.json`، ونفس السطر بيترفض في CI لأنه بيسجّل شيل
+    اختبار ما كانش في الجرد أصلًا. النتيجتين مش خلاف على واقعة: خلاف على
+    المجموعة. الاختبار بيقيس المجموعة.
+    """
+
+    def setUp(self):
+        self._dir = tempfile.TemporaryDirectory()
+        self.addCleanup(self._dir.cleanup)
+        self.repo = self._dir.name
+        git(self.repo, "init", "-q")
+        os.makedirs(os.path.join(self.repo, "tests"))
+        stage_tools(self.repo)
+        with open(os.path.join(self.repo, "tools", "test_removals.json"), "w",
+                  encoding="utf-8") as handle:
+            handle.write("{}")
+        with open(os.path.join(self.repo, "tests", "test_a.py"), "w",
+                  encoding="utf-8") as handle:
+            handle.write(TEST_FILE)
+        with open(os.path.join(self.repo, "tests", "asr_like.py"), "w",
+                  encoding="utf-8") as handle:
+            handle.write(TEST_FILE)
+        git(self.repo, "add", "-A")
+        git(self.repo, "commit", "-q", "-m", "the base")
+        self.base = git(self.repo, "rev-parse", "HEAD").stdout.strip()
+
+        # نفس الحالتين في رأس واحد: اسم اتغيّر في ملف اختبار حقيقي، واسم
+        # اتغيّر في سكربت الشجرة بتناديه ومش من ملفات الاختبار.
+        for name, case in (("test_a.py", "test_renamed"),
+                           ("asr_like.py", "test_renamed_too")):
+            path = os.path.join(self.repo, "tests", name)
+            with open(path, encoding="utf-8") as handle:
+                text = handle.read()
+            with open(path, "w", encoding="utf-8") as handle:
+                handle.write(text.replace("def test_one", "def %s" % case))
+        git(self.repo, "add", "-A")
+        git(self.repo, "commit", "-q", "-m", "two renames")
+
+    def test_only_the_files_the_runner_collects_can_lose_a_name(self):
+        # من النسخة اللي في الشجرة المستنسخة، زي ما `push.sh` بينفّذها:
+        # `python3 "$work/tools/prepush_check.py" "$base" "$work"`. تشغيل
+        # السكربت من الشجرة الحقيقية بيخلّي استيراداته تنجح هناك، فالنسخة
+        # اللي بتتدفع ما بتتقاسش.
+        staged = os.path.join(self.repo, "tools", "prepush_check.py")
+        # ومحيط زي اللي `push.sh` بيديه للابن: `run_tests.py` بيبني بيئة الطفل
+        # من `os.environ` (سطر 1103)، وإدخال جذر المستودع في `sys.path` (سطور
+        # 1383-1386) في عملية الاختبار نفسها، مش في الطفل. فاللي لازم يتشال هو
+        # `PYTHONPATH` بس، والمجلد الحالي برّه الشجرة. `-I` كان هيزوّد شرط مش
+        # عند المنتج: بيمنع `PYTHONPATH` ومجلد الـsite، فيرفض دفعة كانت هتعدي.
+        env = {name: value for name, value in os.environ.items() if name != "PYTHONPATH"}
+        result = subprocess.run([sys.executable, staged, self.base, self.repo],
+                                capture_output=True, text=True, env=env, cwd=self._dir.name)
+        said = result.stdout + result.stderr
+        self.assertIn("tests/test_a.py::AThing.test_one", said,
+                      "a renamed case in a collected test file was not reported:\n%s" % said)
+        self.assertNotIn("asr_like.py", said,
+                         "a file the runner does not collect was reported as a lost "
+                         "name, which is the set CI refuses to record:\n%s" % said)

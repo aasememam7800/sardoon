@@ -30,6 +30,12 @@ class AThing(unittest.TestCase):
 STUB = 'print("%s (stub): ok")\n'
 
 
+def stage_tools(repo):
+    """ينقل مجلد `tools/` الحقيقي كله، مش قائمة أسماء مكتوبة بإيد."""
+    shutil.copytree(os.path.join(ROOT, "tools"), os.path.join(repo, "tools"),
+                    ignore=shutil.ignore_patterns("__pycache__"), dirs_exist_ok=True)
+
+
 def git(cwd, *args):
     return subprocess.run(
         ["git", "-c", "user.name=push", "-c", "user.email=push@example.invalid"]
@@ -49,10 +55,7 @@ class ThePushEntryPointRefusesBeforeItPushes(unittest.TestCase):
         os.makedirs(self.repo)
         git(self.repo, "init", "-q")
         os.makedirs(os.path.join(self.repo, "tests"))
-        os.makedirs(os.path.join(self.repo, "tools"))
-        for name in ("prepush_check.py", "push.sh"):
-            shutil.copyfile(os.path.join(ROOT, "tools", name),
-                            os.path.join(self.repo, "tools", name))
+        stage_tools(self.repo)
         with open(os.path.join(self.repo, "tools", "test_removals.json"), "w",
                   encoding="utf-8") as handle:
             handle.write("{}")
