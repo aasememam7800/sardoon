@@ -292,6 +292,24 @@ class LockTest(unittest.TestCase):
                          "a copy with another lease was denied on the shared port")
         self.assertTrue(holder.poll() is None, "the first copy exited on its own")
 
+    def test_the_qt_path_knows_the_pid_the_refusal_kept(self):
+        """مسار Qt بياخد رقم النسخة التانية من الرفض، مش من ملف الرفض شايله.
+
+        engine.other_window_pid() هو اللي مسار Qt بيستخدمه عشان يرفع النافذة،
+        وكان بيقرا ملف الجلسة - والرفض بيشيله - فبيرجع 0 وما بيحاولش يرفع.
+        """
+        import engine
+        os.environ["BEAT"] = "30"
+        self.addCleanup(lambda: os.environ.pop("BEAT", None))
+        holder, line = self._run(HOLDER_BEAT, hold="8")
+        self.assertEqual(line, "CLAIM True", "the helper could not take the session")
+        os.remove(video_clean.LOCK_FILE)
+        self.assertFalse(video_clean.acquire_single_instance())
+        self.assertEqual(0, video_clean._live_subflow_pid(),
+                         "the file was not gone, so the old path would have found the pid")
+        self.assertEqual(holder.pid, engine.other_window_pid(),
+                         "the Qt path has no pid to raise after a refusal")
+
     def test_the_refusal_brings_the_other_window_forward(self):
         """الرفض عنده الـpid اللي رد عليه، وبيستخدمه في رفع نافذة النسخة التانية.
 
