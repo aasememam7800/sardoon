@@ -7114,17 +7114,23 @@ OPEN_REQUEST_BYTES = 64 * 1024
 
 
 RAISE_REQUESTS = queue.Queue()
+# قد إيه خيط البورت بيستنى الواجهة ترفع فعلًا قبل ما يرد «اتعمل طلب» مش «اترفعت».
+# تكتيك الواجهة 300 مللي (Qt) و400 (Tk)، فالثانيتين دي بتدي ست محاولات تقريبًا.
+RAISE_WAIT_SECONDS = 2.0
 
 
 def take_raise_requests():
-    """عدد طلبات رفع النافذة اللي وصلت. بتتنادى من خيط الواجهة."""
-    count = 0
+    """طلبات رفع النافذة اللي وصلت: قايمة أحداث، الواجهة بتعملها set بعد الرفع.
+
+    الرد على الطلب بيقول «raised» بس لما الحدث يتعمل، فاللي بيرفع هو اللي
+    بيقول إنه رفع - مش الخيط اللي حط الطلب في الطابور.
+    """
+    pending = []
     while True:
         try:
-            RAISE_REQUESTS.get_nowait()
-            count += 1
+            pending.append(RAISE_REQUESTS.get_nowait())
         except queue.Empty:
-            return count
+            return pending
 
 
 def _is_raise_request(line):
@@ -7154,7 +7160,13 @@ def _answer_raise(line, pid):
     lease = _request_lease(line)
     if not lease or lease != _lease_id():
         return "subflow %d elsewhere %s\n" % (pid, lease or "-")
-    RAISE_REQUESTS.put(1)
+    raised = threading.Event()
+    RAISE_REQUESTS.put(raised)
+    if not raised.wait(RAISE_WAIT_SECONDS):
+        # الواجهة ما رفعتش في الوقت ده (خيط واجهة متجمّد، أو الطلب اتقرا بعد
+        # ما الوقت خلص): بنقول «queued» بصراحة بدل «raised»، والطالب بيعتبرها
+        # مش ناجحة - زي «elsewhere» بالظبط.
+        return "subflow %d queued %s\n" % (pid, lease)
     return "subflow %d raised %s\n" % (pid, lease)
 
 
@@ -9337,9 +9349,12 @@ def main():
         # نسخة تانية طلبت إن النافذة دي تيجي قدام - نافذة في التراي مخفية،
         # وتعداد النوافذ في النسخة التانية ما بيشوفهاش.
         try:
-            if take_raise_requests():
+            pending = take_raise_requests()
+            if pending:
                 root.deiconify()
                 root.lift()
+                for request in pending:
+                    request.set()
         except Exception:
             diag.swallowed()
         try:

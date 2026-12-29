@@ -420,12 +420,12 @@ def describe_argv(argv):
 
 
 def take_raise_requests():
-    """طلبات رفع نافذة النسخة الشغالة اللي وصلت على بورت القفل."""
+    """طلبات رفع نافذة النسخة الشغالة اللي وصلت: قايمة أحداث الواجهة بتعملها set."""
     try:
-        return int(_vc.take_raise_requests() or 0)
+        return list(_vc.take_raise_requests() or [])
     except Exception:
         log_exception("take_raise_requests failed")
-        return 0
+        return []
 
 
 def take_open_paths():

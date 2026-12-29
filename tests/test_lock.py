@@ -79,11 +79,16 @@ video_clean.LOCK_SOCKET = None
 video_clean.SESSION_HEARTBEAT = 30.0
 print("CLAIM", video_clean.acquire_single_instance(), video_clean.LOCK_PORTS[0], flush=True)
 log = os.environ["RAISE_LOG"]
+drain = os.environ.get("DRAIN", "1") == "1"
 deadline = time.time() + float(os.environ.get("HOLD", "8"))
 while time.time() < deadline:
-    if video_clean.take_raise_requests():
-        with open(log, "a", encoding="utf-8") as handle:
-            handle.write("RAISED\\n")
+    if drain:
+        pending = video_clean.take_raise_requests()
+        if pending:
+            with open(log, "a", encoding="utf-8") as handle:
+                handle.write("RAISED\\n")
+            for request in pending:
+                request.set()
     time.sleep(0.05)
 """
 
@@ -291,11 +296,17 @@ class LockTest(unittest.TestCase):
         self.assertFalse(os.path.exists(video_clean.LOCK_FILE),
                          "the copy that gave the session back left its file behind")
 
-    def _raiser(self, hold="8"):
-        """نسخة ماسكة الجلسة وبتسحب طلبات الرفع؛ بتكتب RAISED في ملف لما ترفع."""
+    def _raiser(self, hold="8", drain=True):
+        """نسخة ماسكة الجلسة وبتسحب طلبات الرفع؛ بتكتب RAISED في ملف لما ترفع.
+
+        drain=False = خيط واجهة متجمّد: بياخد الطلبات ولا بيعمل حاجة - الحالة
+        اللي الواحد بيدوّر فيها على النافذة.
+        """
         self.raise_log = os.path.join(self.home, "raise.log")
         os.environ["RAISE_LOG"] = self.raise_log
+        os.environ["DRAIN"] = "1" if drain else "0"
         self.addCleanup(lambda: os.environ.pop("RAISE_LOG", None))
+        self.addCleanup(lambda: os.environ.pop("DRAIN", None))
         child, line = self._run(RAISER, hold=hold)
         self.assertEqual(line, "CLAIM True", "the helper could not take the session")
         return child
@@ -330,6 +341,23 @@ class LockTest(unittest.TestCase):
         self.assertEqual(["RAISED"], self._raised_lines(),
                          "the holder never took the raise request")
         self.assertEqual([], asked, "the newcomer enumerated windows instead of asking")
+        self.assertTrue(child.poll() is None, "the holder exited on its own")
+
+    def test_a_holder_that_never_raises_is_not_reported_as_raised(self):
+        """خيط واجهة متجمّد: الرد «queued» مش «raised»، والنسخة التانية ما بتقولش
+        إن النافذة التانية قدامك.
+
+        الرد كان بيتكتب وقت ما الطلب يدخل الطابور، فالنسخة الجديدة كانت بترجّع
+        True والنافذة ما اترفعتش - نفس الغلط اللي الصف ده موجود عشانه، بس على
+        الطبقة اللي تحت.
+        """
+        child = self._raiser(drain=False)
+        self.assertFalse(video_clean._ask_to_raise(),
+                         "a request nobody served was reported as raised")
+        self.assertEqual([], self._raised_lines(), "the holder raised something")
+        self.assertNotEqual(video_clean.t("The other {product} window is open now."),
+                            video_clean.session_taken_message(False),
+                            "the message claims a window in front when none was raised")
         self.assertTrue(child.poll() is None, "the holder exited on its own")
 
     def test_a_raise_request_for_another_lease_does_not_raise(self):
