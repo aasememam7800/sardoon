@@ -261,6 +261,18 @@ file somewhere else in the same paragraph, so the written pair is what decides,
 and a name that is not written with any file is attributed to the nearest file
 named above it in the paragraph.
 
+A test file the shard runner never collects is still a real test when the tree
+runs it another way. `tests/asr_no_speech_e2e.py` is a script the scheduled
+`Real-audio no-speech regression` workflow runs, so the shards never collect it,
+and before this rule a document that named one of its cases could not resolve:
+the queue lines written on 29 December had to describe a failure by its file, its
+run and its message instead of by the case's name. The gate now resolves a name
+against a file the tree invokes: the file is in the tree, and a workflow or a
+script in `tools/` names its path, so `test_short_greeting_with_long_silent_tail_survives`
+resolves as a case that really runs. The invocation is what counts, not the
+folder: a file nothing names stays out, so the gate is not a way through, and two
+cases hold both sides.
+
 A document that is deliberately about something deleted says so with a marker:
 
 ```text

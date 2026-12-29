@@ -83,6 +83,38 @@ class DocsReferenceTests(unittest.TestCase):
               "`tests/test_live.py` is another file\n")
         self.assertEqual(quiet_report(docs_refs.report, self.folder), 0)
 
+    def test_a_test_a_workflow_runs_resolves_without_the_shard_runner(self):
+        """ملف الـrunner مش بيجمعه، لكن الشجرة بتناديه: الاسم اختبار بيتشغّل.
+
+        `tests/asr_no_speech_e2e.py` مش `test_*.py`، فالشظايا مش بتجمعه،
+        والـworkflow المجدول بيشغّله كسكربت. قبل الإصلاح كان أي سطر في
+        `QUEUE.md` بيسمّي حالة جواه إحالة ميتة، فالسطر كان بيوصف الحالة
+        بالملف والرسالة بدل باسمها.
+        """
+        write(self.folder, "tests/asr_script.py",
+              "import unittest\n\n\nclass T(unittest.TestCase):\n"
+              "    def test_scheduled(self):\n        pass\n")
+        write(self.folder, "docs/guide.md",
+              "see `tests/asr_script.py::test_scheduled`\n")
+        # الملف موجود ومحدش بيناديه: البوّابة بترفض، فالإصلاح مش ممر
+        self.assertEqual(quiet_report(docs_refs.report, self.folder), 1)
+        write(self.folder, ".github/workflows/asr.yml",
+              "jobs:\n  asr:\n    steps:\n"
+              "      - run: python tests/asr_script.py\n")
+        self.assertEqual(quiet_report(docs_refs.report, self.folder), 0)
+        # والاسم وحده، بلا مسار مكتوب معاه، بيحل برضه من نفس الملف
+        write(self.folder, "docs/guide.md", "see `test_scheduled`\n")
+        self.assertEqual(quiet_report(docs_refs.report, self.folder), 0)
+
+    def test_a_script_nothing_runs_still_refuses(self):
+        """ملف برّه مجموعة الـrunner ومحدش بيناديه: الإحالة لسه ميتة."""
+        write(self.folder, "tests/asr_script.py",
+              "import unittest\n\n\nclass T(unittest.TestCase):\n"
+              "    def test_scheduled(self):\n        pass\n")
+        write(self.folder, "docs/guide.md",
+              "see `tests/asr_script.py::test_scheduled`\n")
+        self.assertEqual(quiet_report(docs_refs.report, self.folder), 1)
+
     def test_a_marker_with_one_name_back_is_stale(self):
         """علامة بتسمّي أكتر من إحالة وواحدة منهم رجعت: العلامة قديمة."""
         write(self.folder, "docs/guide.md",

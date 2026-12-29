@@ -13,6 +13,9 @@
   (فيها reason: بس).
 - كل مسار ملف اختبار (tests/... أو test_x.py) مذكور لازم يكون موجود.
 - كل اسم اختبار (test_x) لازم يكون دالة test_* في الشجرة أو اسم ملف اختبار.
+- الاختبار اللي بيتشغّل من برّه مجموعة الـrunner (ملف مش tests/**/test_*.py
+  بيناديه workflow أو سكربت في الشجرة) أسماؤه اختبارات حقيقية، وإحالة الوثائق
+  عليها مش ميتة. القاعدة هي الاستدعاء مش المجلد.
 - الوثيقة اللي بتحكي تاريخ (ملف اتشال، اختبار اتمسح) لازم تقول كده بعلامة
   صريحة: `<!-- not-in-tree: السبب -->` في markdown، أو `# not-in-tree: السبب`
   في ملفات الـallowlist. والعلامة نفسها بتتفحص: لو الحاجة اللي marked اتوجدت
@@ -55,6 +58,13 @@ def walk(root):
             yield os.path.join(base, name)
 
 
+# الملفات اللي ممكن تنادي اختبار برّه مجموعة الـrunner: workflows الشجرة
+# وسكربتات tools. الاتنين بيشغّلوا حاجة فعلًا؛ الوثائق مش منهم.
+INVOCATION_DIRS = (".github/workflows", "tools")
+INVOCATION_SUFFIXES = (".yml", ".yaml", ".py", ".sh")
+INVOCATION_PATH_RE = re.compile(r"(?<![\w/.-])(tests/[A-Za-z0-9_./-]+\.py)")
+
+
 def collected_by_runner(root, path):
     """هل الـrunner بيقرا الملف ده أصلًا؟ tests/**/test_*.py بس."""
     relative = os.path.relpath(path, root).replace(os.sep, "/")
@@ -65,17 +75,61 @@ def collected_by_runner(root, path):
     return name.startswith("test_") and name.endswith(".py")
 
 
-def inventory(root):
+def invocation_sources(root):
+    """الملفات اللي بتشغّل حاجة في الشجرة: workflows وسكربتات tools."""
+    found = []
+    for folder in INVOCATION_DIRS:
+        base = os.path.join(root, folder)
+        if not os.path.isdir(base):
+            continue
+        for name in sorted(os.listdir(base)):
+            path = os.path.join(base, name)
+            if name.endswith(INVOCATION_SUFFIXES) and os.path.isfile(path):
+                found.append(path)
+    return found
+
+
+def invoked_files(root):
+    """ملفات اختبار الـrunner مش بيجمعها، لكن الشجرة بتناديها بمسارها.
+
+    الـrunner بيجمع tests/**/test_*.py بس، فملف زي `tests/asr_no_speech_e2e.py`
+    بيتشغّل كسكربت من workflow مجدول، وأسماء الاختبارات جواه اختبارات بتشتغل
+    فعلًا. القاعدة هي الاستدعاء مش المجلد: الملف لازم يكون في الشجرة، وفيه
+    workflow أو سكربت في الشجرة بينادي مساره ده. ملف موجود ومحدش بيناديه
+    بيفضل برّه، فالبوّابة مش بتبقى ممر.
+    """
+    named = set()
+    for source in invocation_sources(root):
+        try:
+            with open(source, "r", encoding="utf-8", errors="replace") as handle:
+                named.update(INVOCATION_PATH_RE.findall(handle.read()))
+        except OSError:
+            continue
+    return {relative for relative in named
+            if os.path.isfile(os.path.join(root, relative))}
+
+
+def runs_tests(root, path, invoked):
+    """الملف ده مصدر أسماء اختبارات: الـrunner بيجمعه، أو الشجرة بتناديه."""
+    if collected_by_runner(root, path):
+        return True
+    return os.path.relpath(path, root).replace(os.sep, "/") in invoked
+
+
+def inventory(root, invoked=None):
     """أسماء الاختبارات وملفات الاختبار اللي في الشجرة، مرة واحدة."""
+    invoked = invoked_files(root) if invoked is None else invoked
     methods = set()
     modules = set()
     for path in walk(root):
         # الـrunner بيجمع tests/**/test_*.py بس. دالة helper اسمها test_*
-        # في ملف برّه المجلد ده مش اختبار، ومش بتصلّح إحالة في الوثائق.
-        if not collected_by_runner(root, path):
+        # في ملف برّه المجلد ده مش اختبار، ومش بتصلّح إحالة في الوثائق --
+        # إلا ملف الشجرة بتناديه، فاسمه اختبار بيتشغّل من برّه الشظايا.
+        relative = os.path.relpath(path, root).replace(os.sep, "/")
+        if not runs_tests(root, path, invoked):
             continue
         name = os.path.basename(path)
-        if name.startswith("test_") and os.sep + "tests" + os.sep in path + os.sep:
+        if name.endswith(".py") and relative.startswith("tests/"):
             # الاسم بالامتداد وبلا امتداد: الوثائق بتحيل على الاتنين
             # (`tests/test_qt.py` كمسار، و`test_editor_rows` كاسم ملف).
             modules.add(name)
@@ -279,7 +333,8 @@ def blocks(lines):
         yield block
 
 
-def block_problems(relative, block, root, methods, modules, pairs=()):
+def block_problems(relative, block, root, methods, modules, pairs=(),
+                   invoked=frozenset()):
     """مشاكل بلوك واحد: إحالة ميتة، أو اسم اختبار منسوب لملف مش فيه.
 
     pairs هي الأزواج المكتوبة صريح `path::test_name`: دي بتتفحص كأزواج، والملف
@@ -290,13 +345,15 @@ def block_problems(relative, block, root, methods, modules, pairs=()):
         full = os.path.join(root, path)
         if not os.path.isfile(full):
             continue
-        if not collected_by_runner(root, full):
-            # ملف برّه tests/**/test_*.py: الـrunner مش بيقراه، فالإحالة عليه
+        if not runs_tests(root, full, invoked):
+            # ملف الـrunner مش بيجمعه ومفيش حاجة في الشجرة بتناديه: الإحالة
             # ميتة حتى لو الاسم موجود في اختبار حقيقي في مكان تاني.
             paired.add(name)
             block.append((number, "test",
-                          "%s is written with %s, which the test runner never "
-                          "collects (tests/**/test_*.py)" % (name, path), False))
+                          "%s is written with %s, which nothing in the tree "
+                          "runs (the runner collects tests/**/test_*.py, and no "
+                          "workflow or script names the file)" % (name, path),
+                          False))
             continue
         paired.add(name)
         if name in definitions(os.path.join(root, path)):
@@ -368,7 +425,8 @@ def block_problems(relative, block, root, methods, modules, pairs=()):
 
 def scan(root="."):
     """(dead, exempt, stale, files, checked) — الحساب كله في دالة واحدة تتختبر."""
-    methods, modules = inventory(root)
+    invoked = invoked_files(root)
+    methods, modules = inventory(root, invoked)
     dead = []
     exempt = []
     stale = []
@@ -400,7 +458,7 @@ def scan(root="."):
                 continue
             checked += len(found)
             problems = block_problems(relative, found, root, methods, modules,
-                                      pairs)
+                                      pairs, invoked)
             flat = [(kind, token, exists) for _number, kind, token, exists in found]
             if reason is not None:
                 tokens, why = reason
@@ -618,6 +676,26 @@ def self_test():
                '"""Example:\n\ndef test_ghost():\n    pass\n"""\n')
         _write(scratch, "docs/guide.md", "see `test_ghost`\n")
 
+    def add_script_a_workflow_runs(scratch):
+        # ملف الـrunner مش بيجمعه (اسمه مش test_*.py)، لكن workflow بينادي
+        # مساره: الاسم جواه اختبار بيتشغّل، فالإحالة عليه صح.
+        _write(scratch, "tests/asr_script.py",
+               "import unittest\n\n\nclass T(unittest.TestCase):\n"
+               "    def test_scheduled(self):\n        pass\n")
+        _write(scratch, ".github/workflows/asr.yml",
+               "jobs:\n  asr:\n    steps:\n"
+               "      - run: python tests/asr_script.py\n")
+        _write(scratch, "docs/guide.md",
+               "see `tests/asr_script.py::test_scheduled`\n")
+
+    def add_script_nothing_runs(scratch):
+        # نفس الملف موجود، ومفيش workflow ولا سكربت بيناديه: الإحالة ميتة.
+        _write(scratch, "tests/asr_script.py",
+               "import unittest\n\n\nclass T(unittest.TestCase):\n"
+               "    def test_scheduled(self):\n        pass\n")
+        _write(scratch, "docs/guide.md",
+               "see `tests/asr_script.py::test_scheduled`\n")
+
     def add_stale_marker(scratch):
         _write(scratch, "docs/guide.md",
                "`tests/test_live.py` exists <!-- not-in-tree: tests/test_live.py "
@@ -665,6 +743,8 @@ def self_test():
         ("a written pair that is right, with another file named", add_right_pair, 0),
         ("a right pair followed by a name that lives elsewhere",
          add_pair_plus_foreign_name, 0),
+        ("a test in a script a workflow runs", add_script_a_workflow_runs, 0),
+        ("a test in a script nothing runs", add_script_nothing_runs, 1),
         ("a dead reference marked as history", add_marked, 0),
         ("a marker on something that exists", add_stale_marker, 1),
         ("a marker with no reason", add_marked_without_reason, 1),
