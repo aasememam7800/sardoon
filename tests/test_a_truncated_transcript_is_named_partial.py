@@ -14,8 +14,10 @@ continuing a partial rather than reading a result.
 import io
 import os
 import sys
+import threading
 import types
 import unittest
+from unittest import mock
 
 os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
@@ -57,6 +59,154 @@ class ATruncatedTranscriptIsNamedPartial(_ChainFixture, unittest.TestCase):
 
     def names(self):
         return sorted(path.name for path in self.out.iterdir())
+
+    def _model_whose_tail_says(self, tail_text):
+        """موديل بيرجّع سطر واحد في أول ٢ ثانية، وبعدين اللي يقوله الذيل.
+
+        السؤال اللي القرار بيتوقف عليه هو «فيه كلام في الذيل؟»، وده بيتسأل
+        للموديل نفسه على الذيل لوحده - فالموديل هو اللي بيتظاهر، مش الحكم.
+        """
+        calls = {"n": 0}
+
+        def transcribe(path, **opts):
+            calls["n"] += 1
+            if calls["n"] == 1:
+                return (iter([segment(0, 2, "the only line")]),
+                        types.SimpleNamespace(duration=30, duration_after_vad=30,
+                                              language="en", language_probability=0.9,
+                                              all_language_probs=None))
+            rows = [segment(2, 8, tail_text)] if tail_text else []
+            return (iter(rows),
+                    types.SimpleNamespace(duration=28, duration_after_vad=28,
+                                          language="en", language_probability=0.9,
+                                          all_language_probs=None))
+
+        return lambda *args, **kwargs: types.SimpleNamespace(transcribe=transcribe)
+
+    def _use(self, model):
+        self._model = model
+        module = sys.modules.get("faster_whisper")
+        if module is not None:
+            previous = getattr(module, "WhisperModel", None)
+            self.addCleanup(setattr, module, "WhisperModel", previous)
+            module.WhisperModel = model
+
+    def test_a_tail_that_still_has_words_stops_the_file(self):
+        """الكلام اللي في الذيل ما اتفرّغش: الملف بيقف، مش بيكمّل بنص كلامه."""
+        self._use(self._model_whose_tail_says("words the decode never reached"))
+        self.run_it()
+
+    def _quiet_tail_file(self):
+        """WAV فيه ثانيتين نغمة و٢٨ ثانية صمت رقمي، بيتولّد وقت التشغيل."""
+        import wave, struct, math
+        path = self.root / "quiet_tail.wav"
+        rate = 8000
+        frames = bytearray()
+        for index in range(int(rate * 2.0)):
+            frames += struct.pack("<h", int(12000 * math.sin(2 * math.pi * 440.0 * index / rate)))
+        frames += b"\x00\x00" * int(rate * 28.0)
+        with wave.open(str(path), "wb") as handle:
+            handle.setnchannels(1); handle.setsampwidth(2); handle.setframerate(rate)
+            handle.writeframes(bytes(frames))
+        return str(path)
+
+    def test_a_tail_with_no_words_continues_with_the_measured_warning(self):
+        """الذيل ما فيهوش كلام: الملف بيكمّل، والرسالة بتقول اللي اتقاس.
+
+        القطع (slice_audio) هو الخطوة الوحيدة اللي الـharness مش قادر يعملها،
+        فبيديها الملف اللي اتولّد؛ اللي بعده - تفريغ الذيل، الحكم، الرسالة -
+        كود البرنامج نفسه.
+        """
+        quiet = self._quiet_tail_file()
+        self._use(self._model_whose_tail_says(""))
+        with mock.patch.object(vc, "_slice_for_tail", return_value=quiet, create=True):
+            self.transcribe()
+        self.assertIn("input.srt", self.names())
+
+    def test_a_decode_that_stopped_over_a_quiet_stretch_still_stops_the_file(self):
+        """التفريغ اللي وقف بدري فوق جزء صامت لسه مبتور: الصمت مش دليل إنه خلص.
+
+        الموديل قال إن الصوت اللي اتداله ٣٠ ثانية، وآخر سطر عنده ٢ ثانية،
+        والباقي صامت. الحكم القديم كان بينزّل «مبتور» لـ«مش متأكد» عشان الذيل
+        صامت، فالملف كان بيكمّل بنص كلامه من غير ما حد يقول. اللي بيقيس هنا
+        اللي الشخص بيشوفه: الملف بيقف ولا بيكمّل.
+        """
+        model = lambda *args, **kwargs: types.SimpleNamespace(  # noqa: E731
+            transcribe=lambda path, **opts: (
+                iter([segment(0, 2, "the only line")]),
+                types.SimpleNamespace(duration=30, duration_after_vad=30,
+                                      language="en", language_probability=0.9,
+                                      all_language_probs=None)))
+        self._model = model
+        module = sys.modules.get("faster_whisper")
+        if module is not None:
+            module.WhisperModel = model
+        self.run_it()
+
+    def test_a_quiet_tail_does_not_let_the_file_through(self):
+        """الذيل الصامت مش دليل إن التفريغ خلص: الملف بيقف لما الذيل فيه كلام.
+
+        القياس الوحيد اللي كان بيحرّك الحكم هو صوت الذيل، وده اللي بيتظاهر هنا
+        إنه صامت. اللي بيقرر بقى تفريغ الذيل نفسه، واللي بيشوفه الشخص إن الملف
+        بيقف - مش إن حقل الحكم بقى كذا.
+        """
+        self._use(self._model_whose_tail_says("words the decode never reached"))
+        with mock.patch.object(vc.qc, "model_speech_seconds", lambda *a, **k: 0.0):
+            self.run_it()
+
+    def test_the_completed_decode_says_what_was_measured(self):
+        """الجملة اللي بيقراها الشخص على التفريغ اللي كمّل: اللي اتقاس، مش ادّعاء.
+
+        مثال على اللي القايمة الممنوعة ما بتمسكهوش: جملة بتحافظ على العبارة
+        المطلوبة، وبتتجنب الكلمات الممنوعة، وبرضه بتقول للشخص إن المفرّغ استسلم
+        عند آخر سطر وماوصلش للباقي. اللي بيمسكها هو إن الجملة المسجّلة نفسها
+        مفتاح في lang.json - إعادة الصياغة بتبان في جدول ترجمة بيتراجع.
+
+        التفريغ وصل لآخر الصوت والذيل مافيهوش كلام، فالملف بيكمّل - والجملة
+        الوحيدة اللي بيشوفها لازم تقول إن فيه صوت بعد آخر سطر ما اتفرّغش. الحالة
+        بتحمر تلات طرق: لو الجملة اتشالت، لو ادّعت إن التفريغ وقف بدري، ولو
+        سمّت اللي في الذيل كلامًا متأكدًا.
+        """
+        quiet = self._quiet_tail_file()
+        self._use(self._model_whose_tail_says(""))
+        said = []
+        job = {"cancel": threading.Event(), "proc": None}
+        with mock.patch.object(vc, "_slice_for_tail", return_value=quiet, create=True):
+            vc.process_one(str(self.video), self.settings, job,
+                           said.append, lambda *args, **kwargs: None)
+        text = " ".join(str(item) for item in said)
+        # الجملة المسجّلة هي الجملة كلها، مش عبارة جواها: القائمة الممنوعة
+        # بتقفل بابها والمفردات الجاية هي اللي محدش كتبها. اتقاس ده: جملة
+        # بتشيل العبارة المطلوبة، وبتتجنب الكلمتين الممنوعتين، وبرضه بتقول
+        # للشخص إن المفرّغ استسلم عند آخر سطر وماوصلش للباقي - عدّت الحالة
+        # القديمة. فالمقاس بقى إن نص الاكتمال هو الجملة المسجّلة ومافيش حاجة
+        # بعدها.
+        registered = vc.COMPLETENESS_TAIL_ACTIVITY
+        self.assertEqual(text.count(registered), 1,
+                         "the registered sentence is not in the message exactly once: %r"
+                         % (text,))
+        # الحماية الحقيقية هي الجدول: الجملة المسجّلة لازم تكون مفتاحًا في
+        # lang.json بالعربي والإنجليزي، فأي إعادة صياغة بتبان في الترجمة
+        # وبتتراجع من شخص - مش سطر في video_clean.py بيغيّر طرفي الحالة.
+        import json as _json
+        table_path = os.path.join(os.path.dirname(os.path.abspath(vc.__file__)), "lang.json")
+        with open(table_path, encoding="utf-8") as handle:
+            table = _json.load(handle)
+        self.assertIn(registered, table["en"],
+                      "the registered sentence is not a key in the English table")
+        self.assertIn(registered, table["ar"],
+                      "the registered sentence is not a key in the Arabic table")
+        # وحاجز على المفردات: مش إثبات - الصياغة الجاية هتستخدم كلمة محدش
+        # كتبها - لكنه بيحمّر كل نكسة اتكتبت لحد دلوقتي.
+        for banned in ("gave up", "stopped", "never reached", "ended early",
+                       "failed", "speech"):
+            self.assertNotIn(banned, registered.lower(),
+                             "the sentence uses a word that claims a cause: %r" % (banned,))
+        carrier = [item for item in said if registered in str(item)]
+        self.assertEqual(len(carrier), 1, "more than one message carries it: %r" % (said,))
+        self.assertTrue(str(carrier[0]).rstrip().endswith(registered),
+                        "the message carries the sentence and then says something else: %r"
+                        % (carrier[0],))
 
     def test_the_partial_does_not_take_the_final_name(self):
         self.run_it()
@@ -179,11 +329,15 @@ class TheNameFollowsTheDecision(unittest.TestCase):
         import qc
         from unittest import mock
 
-        rows = [[0.1, 0.4]]
-        for tail_speech, expected in ((0.59, "suspect"), (9.0, "truncated")):
-            with mock.patch.object(qc, "model_speech_seconds", lambda *a, **k: tail_speech):
-                decided = qc.transcription_completeness(rows, 10.0, audio="a.wav", model=object())
-            self.assertEqual(expected, decided["verdict"])
+        # الحكم بالنسبة بيتقال مرة واحدة، وصوت الذيل ما بيحرّكهوش في أي اتجاه:
+        # القرار اللي بيوقف الملف بقى في اللي نادى، بعد ما يفرّغ الذيل.
+        cases = (([[0.1, 0.4]], 10.0, "truncated"),
+                 ([[0.0, 14.0]], 20.0, "suspect"))
+        for rows, duration, expected in cases:
+            for tail_speech in (0.0, 9.0):
+                with mock.patch.object(qc, "model_speech_seconds", lambda *a, **k: tail_speech):
+                    decided = qc.transcription_completeness(rows, duration, audio="a.wav", model=object())
+                self.assertEqual(expected, decided["verdict"])
             transcribed = vc.transcribed_output_name("hello", decided["verdict"])
             translated, verdict, _coverage = vc.translated_output(
                 "hello", "ar", 0, rows, 10.0, recorded=decided)

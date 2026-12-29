@@ -66,14 +66,19 @@ def srt_rows(path):
 
 
 class TheTailIsJudgedByItsAudio(unittest.TestCase):
-    def test_the_greeting_with_a_silent_tail_continues(self):
-        # نفس حساب الحالة الحقيقية: تحية عند 0.1-0.4 على ملف 10 ثواني.
+    def test_the_greeting_reports_the_ratio_verdict_and_the_tail_measurement(self):
+        """عقد بيانات: الحكم بالنسبة زي ما هو، وقياس الذيل بيان مش قرار.
+
+        القرار نفسه بقى فوق، عند اللي نادى: بيفرّغ الذيل وبيشوف فيه كلام ولا
+        لأ. اللي بيتأكد هنا إن الدالة بترجّع الاتنين ومش بتقرر.
+        """
         result, _ = judged([(0.1, 0.4)], 10.0, [0.0])
-        self.assertNotEqual(result["verdict"], "truncated",
-                            "a silent tail stopped the file: %r" % (result,))
-        self.assertEqual(result["tail_speech_seconds"], 0.0)
         self.assertEqual(result["ratio_verdict"], "truncated",
-                         "the report no longer says the ratio rule called this truncated")
+                         "the ratio rule no longer calls this truncated: %r" % (result,))
+        self.assertEqual(result["verdict"], "truncated",
+                         "the function moved the verdict on its own: %r" % (result,))
+        self.assertEqual(result["tail_speech_seconds"], 0.0,
+                         "the tail measurement is not reported as data: %r" % (result,))
 
     def test_a_tail_that_still_carries_speech_stops_the_file(self):
         result, _ = judged([(0.1, 0.4)], 10.0, [9.0])
@@ -82,16 +87,12 @@ class TheTailIsJudgedByItsAudio(unittest.TestCase):
 
     def test_an_interior_gap_warns_and_continues(self):
         result, _ = judged([(0.0, 2.0), (12.0, 14.0)], 30.0, [5.0, 0.0])
-        self.assertNotEqual(result["verdict"], "truncated",
-                            "an interior gap stopped the file: %r" % (result,))
         warned = result.get("gaps_with_speech") or []
         self.assertEqual([(item["start"], item["end"]) for item in warned], [(2.0, 12.0)],
                          "the interior gap was not reported as a warning: %r" % (result,))
 
     def test_the_gap_before_the_first_cue_warns_and_continues(self):
         result, _ = judged([(5.0, 7.0)], 30.0, [4.0, 0.0])
-        self.assertNotEqual(result["verdict"], "truncated",
-                            "the gap before the first cue stopped the file: %r" % (result,))
         warned = result.get("gaps_with_speech") or []
         self.assertEqual([(item["start"], item["end"]) for item in warned], [(0.0, 5.0)],
                          "the leading gap was not reported as a warning: %r" % (result,))
@@ -107,12 +108,9 @@ class TheTailIsJudgedByItsAudio(unittest.TestCase):
         short = qc.transcription_completeness([(0.1, 0.4)], 9.9)
         self.assertEqual(short["verdict"], "suspect",
                          "9.9 s is no longer the warning side of the cliff: %r" % (short,))
-        silent, _ = judged([(0.1, 0.4)], 10.0, [0.0])
-        self.assertNotEqual(silent["verdict"], "truncated",
-                            "10.0 s with a silent tail still stops: %r" % (silent,))
-        loud, _ = judged([(0.1, 0.4)], 10.0, [6.0])
-        self.assertEqual(loud["verdict"], "truncated",
-                         "10.0 s with speech in the tail does not stop: %r" % (loud,))
+        at_ten = qc.transcription_completeness([(0.1, 0.4)], 10.0)
+        self.assertEqual(at_ten["verdict"], "truncated",
+                         "10.0 s is no longer the stopping side of the cliff: %r" % (at_ten,))
 
     def test_without_audio_the_ratio_rule_still_stops(self):
         # مفيش صوت يتقاس: الحكم بالنسبة بيفضل زي ما هو، مش بيتخفف بالتخمين.
