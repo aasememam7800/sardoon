@@ -23,9 +23,13 @@
 """
 import ast
 import json
+import os
 import re
 import subprocess
 import sys
+
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+import run_tests
 
 
 def _git(root, *args):
@@ -56,7 +60,13 @@ def _lost_names(root, base, removals):
     lost = []
     discovery = []
     for name in files:
-        if not name.endswith(".py"):
+        # نفس السؤال اللي CI بيسأله: الملف ده من ملفات الاختبار اللي الـrunner
+        # بيجمعها؟ الملف اللي برّه المجموعة دي - سكربت زي
+        # `tests/asr_no_speech_e2e.py` بيتشغّل من وركفلو مجدول - مش في جرد
+        # الـbaseline أصلًا، فاسمه «ضايع» هنا معناه إن الفحص بيحسب مجموعة
+        # تانية غير اللي البوّابة بتحسبها. الفحصين لازم يسألوا نفس السؤال،
+        # وإلا واحد بيطلب سطر في `test_removals.json` والتاني بيرفضه.
+        if not run_tests.is_test_file(name):
             continue
         try:
             before = _names(subprocess.run(
