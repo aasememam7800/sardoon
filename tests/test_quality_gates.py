@@ -59,6 +59,37 @@ class DocsReferenceTests(unittest.TestCase):
         write(self.folder, "docs/guide.md", "see `tests/test_live.py`\n")
         self.assertEqual(quiet_report(docs_refs.report, self.folder), 0)
 
+    def test_a_path_named_as_data_is_not_a_file_the_runner_executes(self):
+        """مسار مكتوب كبيانات مش استدعاء: الاختبارات اللي جواه مش بتشتغل.
+
+        `curl --exclude tests/helper_script.py` بيسلّم المسار كوسيط، والفحص
+        كان بيعدّه «الشجرة بتنفّذ الملف ده»، فالاختبارات اللي جواه تتعدّ محميّة
+        وهي ما اشتغلتش ولا مرة.
+        """
+        write(self.folder, "tests/helper_script.py",
+              "import unittest\n\n\nclass T(unittest.TestCase):\n"
+              "    def test_a_method(self):\n        pass\n")
+        write(self.folder, ".github/workflows/x.yml",
+              "jobs:\n  a:\n    steps:\n      - run: |\n"
+              "          curl --output out.txt --exclude tests/helper_script.py "
+              "https://example.invalid/x\n")
+        self.assertEqual(set(), docs_refs.invoked_files(self.folder),
+                         "a path handed to curl as an argument was counted as a file the tree runs")
+
+    def test_a_path_the_command_runs_is_still_an_invocation(self):
+        """والعكس: الأمر اللي بيشغّل الملف فعلًا لازم يتعدّ استدعاء."""
+        write(self.folder, "tests/helper_script.py",
+              "import unittest\n\n\nclass T(unittest.TestCase):\n"
+              "    def test_a_method(self):\n        pass\n")
+        for command in ("python tests/helper_script.py",
+                        "python3 -u tests/helper_script.py",
+                        "sh -c \"python tests/helper_script.py --flag\""):
+            with self.subTest(command=command):
+                write(self.folder, ".github/workflows/x.yml",
+                      "jobs:\n  a:\n    steps:\n      - run: %s\n" % command)
+                self.assertIn("tests/helper_script.py", docs_refs.invoked_files(self.folder),
+                              "the command %r runs the file and was not counted" % command)
+
     def test_a_history_line_is_exempt_and_the_marker_is_checked(self):
         write(self.folder, "docs/guide.md",
               "`tests/test_gone.py` went away\n"

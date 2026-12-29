@@ -221,6 +221,40 @@ def commands_in(path):
     return shell_lines(text)
 
 
+INTERPRETERS = {"python", "python3", "py", "sh", "bash", "node", "perl", "ruby", "pytest"}
+SEPARATORS = {"&&", "||", ";", "|", "&", "("}
+
+
+def executed_paths(command):
+    """المسارات اللي الأمر بينفّذها، مش اللي مكتوبة فيه كبيانات.
+
+    `curl -o tests/x.py URL` بيسمّي ملف، و`--exclude tests/y.py` بيستبعده:
+    الاتنين بيانات، والاتنين كانوا بيتعدّوا «الملف ده بيتشغّل»، فمسار مذكور في
+    أمر كان بيكفي عشان الاختبارات اللي جواه تتعدّ محميّة وهي مش بتشتغل أصلًا.
+    الاستدعاء هو البرنامج: أول كلمة في الأمر، أو أول كلمة بعد مُفسِّر
+    (`python tests/x.py`)، ومش أي كلمة بعده.
+    """
+    found = []
+    for line in command.splitlines():
+        expect_program = True
+        for token in line.replace(";", " ; ").split():
+            stripped = token.strip("'\"")
+            if stripped in SEPARATORS:
+                expect_program = True
+                continue
+            if not expect_program:
+                continue
+            if stripped.startswith("-"):
+                # خيار للمُفسِّر، مش البرنامج
+                continue
+            if os.path.basename(stripped) in INTERPRETERS:
+                # المُفسِّر نفسه: الكلمة اللي بعده هي البرنامج
+                continue
+            found.append(stripped)
+            expect_program = False
+    return found
+
+
 def invoked_files(root):
     """ملفات اختبار الـrunner مش بيجمعها، لكن الشجرة بتنفّذها بمسارها.
 
@@ -234,7 +268,8 @@ def invoked_files(root):
     named = set()
     for source in invocation_sources(root):
         for command in commands_in(source):
-            named.update(INVOCATION_PATH_RE.findall(command))
+            for executed in executed_paths(command):
+                named.update(INVOCATION_PATH_RE.findall(executed))
     return {relative for relative in named
             if os.path.isfile(os.path.join(root, relative))}
 
