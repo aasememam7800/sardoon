@@ -261,6 +261,22 @@ file somewhere else in the same paragraph, so the written pair is what decides,
 and a name that is not written with any file is attributed to the nearest file
 named above it in the paragraph.
 
+A test file the shard runner never collects is still a real test when the tree
+runs it another way. `tests/asr_no_speech_e2e.py` is a script the scheduled
+`Real-audio no-speech regression` workflow runs, so the shards never collect it,
+and before this rule a document that named one of its cases could not resolve:
+the queue lines written on 29 December had to describe a failure by its file, its
+run and its message instead of by the case's name. The gate now resolves a name
+against a file the tree runs: the file is in the tree, and something runs it -
+a `run:` value in a workflow, a `subprocess` or `os` call in a Python script, or a
+shell line in a script at the root or in `tools/`. So
+`test_short_greeting_with_long_silent_tail_survives` resolves as a case that
+really runs. The command is what counts, not the folder and not the mention: a
+path written in a comment, a step name or a docstring is not an invocation, and
+a file nothing runs stays out, so the gate is not a way through. Two cases hold
+both sides, and two more hold the root scripts: a `setup.bat` or a root Python
+script that runs a test file counts the same as a workflow.
+
 A document that is deliberately about something deleted says so with a marker:
 
 ```text
