@@ -35,6 +35,7 @@
     "tests/test_a_reviewer_record_is_not_displaced_by_time.py",
     "tests/test_a_run_gets_its_own_work_folder.py",
     "tests/test_a_run_keeps_the_transcription.py",
+    "tests/test_a_second_interruption_keeps_its_signals.py",
     "tests/test_a_skipped_stage_says_why.py",
     "tests/test_a_start_is_refused_while_a_run_is_going.py",
     "tests/test_a_stop_keeps_what_it_finished.py",
