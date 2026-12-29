@@ -20,6 +20,15 @@ sys.path.insert(0, os.path.join(ROOT, "stubs"))
 
 import video_clean
 
+# الـstub اللي بيخلي الطفل يستورد video_clean على صندوق مفيش فيه tkinter
+CHILD_BOOTSTRAP = """
+import sys
+sys.path.insert(0, %r)
+sys.path.insert(0, %r)
+import tkstub
+tkstub.install()
+"""
+
 HOLDER = """
 import sys, time, os
 sys.path.insert(0, %r)
@@ -92,6 +101,12 @@ class LockTest(unittest.TestCase):
     def _run(self, source, hold="10"):
         script = os.path.join(tempfile.mkdtemp(), "child.py")
         with open(script, "w", encoding="utf-8") as handle:
+            # الطفل بيستورد video_clean، وvideo_clean بيسحب tkinter: على صندوق
+            # لينكس مفيش tkinter، فالطفل كان بيقف على «Sardoon could not load
+            # its own files» قبل سطر CLAIM - والأربع حالات اللي بتشغّل طفل
+            # كانت بتفشل لسبب مش بتاع القفل، أو تعدّي من غير ما تقيس حاجة.
+            # المشغّل بيعمل الـstub ده للعملية الأم، فالطفل بيعمله بنفسه.
+            handle.write(CHILD_BOOTSTRAP % (ROOT, os.path.join(ROOT, "tools")))
             handle.write(source % ROOT if "%r" in source else source)
         env = dict(os.environ)
         env.update({"LOCK_FILE": video_clean.LOCK_FILE,

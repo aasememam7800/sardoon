@@ -406,6 +406,16 @@ class InstallersAgree(unittest.TestCase):
         self.assertNotIn("shell\\SubFlow", text)
 
 
+# نفس الـstub اللي المشغّل بيحطه للعملية الأم: الطفل بيستورد video_clean،
+# وvideo_clean بيسحب tkinter، وعلى صندوق مفيش فيه tkinter كان بيقف قبل سطر CLAIM
+CHILD_BOOTSTRAP = """
+import sys
+sys.path.insert(0, %r)
+sys.path.insert(0, %r)
+import tkstub
+tkstub.install()
+"""
+
 CHILD = """
 import json, os, sys, time
 sys.path.insert(0, %r)
@@ -461,6 +471,7 @@ class Handover(unittest.TestCase):
     def _holder(self, hold="10"):
         script = os.path.join(tempfile.mkdtemp(), "holder.py")
         with open(script, "w", encoding="utf-8") as handle:
+            handle.write(CHILD_BOOTSTRAP % (ROOT, os.path.join(ROOT, "tools")))
             handle.write(CHILD % ROOT)
         env = dict(os.environ)
         # البورت صفر: صاحب الجلسة بياخد بورت من النظام ويقول اللي خده. قبل كده
