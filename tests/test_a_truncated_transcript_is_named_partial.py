@@ -170,12 +170,21 @@ class ATruncatedTranscriptIsNamedPartial(_ChainFixture, unittest.TestCase):
             vc.process_one(str(self.video), self.settings, job,
                            said.append, lambda *args, **kwargs: None)
         text = " ".join(str(item) for item in said)
-        self.assertIn("There is audio after the last line that was not transcribed", text,
-                      "the measured sentence never reached the person: %r" % (text,))
-        self.assertNotIn("stopped early", text,
-                         "the sentence claims the transcription stopped: %r" % (text,))
-        self.assertNotIn("speech", text.lower(),
-                         "the sentence calls the tail activity confirmed speech: %r" % (text,))
+        # الجملة المسجّلة هي الجملة كلها، مش عبارة جواها: القائمة الممنوعة
+        # بتقفل بابها والمفردات الجاية هي اللي محدش كتبها. اتقاس ده: جملة
+        # بتشيل العبارة المطلوبة، وبتتجنب الكلمتين الممنوعتين، وبرضه بتقول
+        # للشخص إن المفرّغ استسلم عند آخر سطر وماوصلش للباقي - عدّت الحالة
+        # القديمة. فالمقاس بقى إن نص الاكتمال هو الجملة المسجّلة ومافيش حاجة
+        # بعدها.
+        registered = vc.COMPLETENESS_TAIL_ACTIVITY
+        self.assertEqual(text.count(registered), 1,
+                         "the registered sentence is not in the message exactly once: %r"
+                         % (text,))
+        carrier = [item for item in said if registered in str(item)]
+        self.assertEqual(len(carrier), 1, "more than one message carries it: %r" % (said,))
+        self.assertTrue(str(carrier[0]).rstrip().endswith(registered),
+                        "the message carries the sentence and then says something else: %r"
+                        % (carrier[0],))
 
     def test_the_partial_does_not_take_the_final_name(self):
         self.run_it()
