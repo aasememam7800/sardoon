@@ -16,6 +16,7 @@ import os
 import sys
 import types
 import unittest
+from unittest import mock
 
 os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
@@ -57,6 +58,67 @@ class ATruncatedTranscriptIsNamedPartial(_ChainFixture, unittest.TestCase):
 
     def names(self):
         return sorted(path.name for path in self.out.iterdir())
+
+    def _model_whose_tail_says(self, tail_text):
+        """موديل بيرجّع سطر واحد في أول ٢ ثانية، وبعدين اللي يقوله الذيل.
+
+        السؤال اللي القرار بيتوقف عليه هو «فيه كلام في الذيل؟»، وده بيتسأل
+        للموديل نفسه على الذيل لوحده - فالموديل هو اللي بيتظاهر، مش الحكم.
+        """
+        calls = {"n": 0}
+
+        def transcribe(path, **opts):
+            calls["n"] += 1
+            if calls["n"] == 1:
+                return (iter([segment(0, 2, "the only line")]),
+                        types.SimpleNamespace(duration=30, duration_after_vad=30,
+                                              language="en", language_probability=0.9,
+                                              all_language_probs=None))
+            rows = [segment(2, 8, tail_text)] if tail_text else []
+            return (iter(rows),
+                    types.SimpleNamespace(duration=28, duration_after_vad=28,
+                                          language="en", language_probability=0.9,
+                                          all_language_probs=None))
+
+        return lambda *args, **kwargs: types.SimpleNamespace(transcribe=transcribe)
+
+    def _use(self, model):
+        self._model = model
+        module = sys.modules.get("faster_whisper")
+        if module is not None:
+            module.WhisperModel = model
+
+    def test_a_tail_that_still_has_words_stops_the_file(self):
+        """الكلام اللي في الذيل ما اتفرّغش: الملف بيقف، مش بيكمّل بنص كلامه."""
+        self._use(self._model_whose_tail_says("words the decode never reached"))
+        self.run_it()
+
+    def _quiet_tail_file(self):
+        """WAV فيه ثانيتين نغمة و٢٨ ثانية صمت رقمي، بيتولّد وقت التشغيل."""
+        import wave, struct, math
+        path = self.root / "quiet_tail.wav"
+        rate = 8000
+        frames = bytearray()
+        for index in range(int(rate * 2.0)):
+            frames += struct.pack("<h", int(12000 * math.sin(2 * math.pi * 440.0 * index / rate)))
+        frames += b"\x00\x00" * int(rate * 28.0)
+        with wave.open(str(path), "wb") as handle:
+            handle.setnchannels(1); handle.setsampwidth(2); handle.setframerate(rate)
+            handle.writeframes(bytes(frames))
+        return str(path)
+
+    def test_a_tail_with_no_words_continues_with_the_measured_warning(self):
+        """الذيل ما فيهوش كلام: الملف بيكمّل، والرسالة بتقول اللي اتقاس.
+
+        القطع (slice_audio) هو الخطوة الوحيدة اللي الـharness مش قادر يعملها،
+        فبيديها الملف اللي اتولّد؛ اللي بعده - تفريغ الذيل، الحكم، الرسالة -
+        كود البرنامج نفسه.
+        """
+        quiet = self._quiet_tail_file()
+        self._use(self._model_whose_tail_says(""))
+        with mock.patch.object(vc, "_slice_for_tail", return_value=quiet, create=True):
+            self.transcribe()
+        self.assertIn("input.srt", self.names())
 
     def test_a_decode_that_stopped_over_a_quiet_stretch_still_stops_the_file(self):
         """التفريغ اللي وقف بدري فوق جزء صامت لسه مبتور: الصمت مش دليل إنه خلص.

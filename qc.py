@@ -938,7 +938,7 @@ def output_fallbacks_for(srt_path):
 
 
 def transcription_completeness(rows, duration, audio="", min_speech=3.0,
-                               model=None, decode_reached_end=None):
+                               model=None):
     """هل التفريغ غطّى الملف، أم توقف المولّد مبكرًا دون خطأ؟
 
     مقارنة آخر cue بمدة الوسائط وحدها لا تكفي للحكم القاطع: ذيل صامت أو
@@ -1030,18 +1030,7 @@ def transcription_completeness(rows, duration, audio="", min_speech=3.0,
     # الحقيقية - أرضية الطاقة في تسجيل سوق سمّت ذيل صامت 6.0 من 6.0 كلام،
     # والملف اترفض. أما «مفيش كلام في الذيل = مش مقطوع» فده اللي بيخلي ملف
     # كلامه خلص قبل آخره يكمّل، وبيفضل واقف على قياس الصوت.
-    # السؤال اللي الحكم محتاجه مش «الصوت اللي بعد آخر سطر عالي؟» بل «التفريغ وصل
-    # لآخر الصوت اللي الموديل اتداله؟». الإجابة بتيجي من اللي بيفرّغ، مش من الصفوف
-    # والمدة: التفريغ اللي وقف بدري فوق جزء صامت مش ناقصه صوت يسمعه، فالصمت مش
-    # دليل إنه خلص. و`None` معناها إن اللي نادى ما يعرفش، فبيفضل الحكم القديم.
-    tail_verdict = verdict
-    if decode_reached_end is True:
-        # وصل لآخر الصوت: خلص. مفيش «مبتور»، والذيل بيتقال للقارئ ومش بيحرّك الحكم.
-        verdict = "suspect" if ratio_verdict == "truncated" else ratio_verdict
-    elif decode_reached_end is False:
-        # ما وصلش: مبتور مهما كان صوت الذيل. الصمت مش دليل على إنه خلص.
-        verdict = "truncated"
-    elif tail_speech is not None and verdict == "truncated" and tail_speech < min_speech:
+    if tail_speech is not None and verdict == "truncated" and tail_speech < min_speech:
         verdict = "suspect"
     # تغطية الكلام: الكلام اللي السطور بتقول إنها غطّته، مقابل الكلام اللي
     # لقيناه في الفراغات. الرقم القديم كان آخر سطر على المدة، فملف نص كلامه
@@ -1052,10 +1041,6 @@ def transcription_completeness(rows, duration, audio="", min_speech=3.0,
     if covered_seconds > 0 and speech_in_gaps > 0:
         speech_coverage = max(0.0, min(1.0, covered_seconds / (covered_seconds + speech_in_gaps)))
     result = {"verdict": verdict, "duration": round(total, 3),
-              # الحكم اللي طلع من قياس صوت الذيل لوحده، للقراءة مش للقرار،
-              # والحقيقة اللي الحكم اتبنى عليها لما اللي نادى يعرفها.
-              "tail_verdict": tail_verdict,
-              "decode_reached_end": decode_reached_end,
               "first_start": round(first_start, 3),
               "last_end": round(last_end, 3),
               "tail_gap": round(tail_gap, 3),

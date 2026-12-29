@@ -2580,10 +2580,39 @@ COMPLETENESS_TAIL_MANY = (
     "The transcript covers %.0f s of a %.0f s file: the last %.0f s produced no "
     "words. The partial subtitle was saved; check the file, and run it again if it "
     "should have more.")
-# المسافة المسموحة بين آخر سطر وطول الصوت اللي الموديل اتداله، عشان «التفريغ
-# وصل لآخر الصوت» ما يبقاش مقارنة تساوي بالضبط. الرقم بيتقاس من تفريغات
-# خلصت فعلًا (تشخيص المصفوفة) وبيتكتب هنا مع الملفات اللي جاء منها.
-TAIL_END_TOLERANCE = 0.0  # NOT MEASURED YET - the matrix diagnostic sets this
+# نقطة القطع اللي الذيل بيتقاس بيها: بتتظاهر في الاختبار عشان الخطوة دي
+# لوحدها هي اللي الـharness مش قادر يعملها، والباقي كود البرنامج.
+_slice_for_tail = qc.slice_audio
+
+
+def _tail_words_left(model, audio, last_end, duration):
+    """الكلام اللي في الذيل وما اتفرّغش: نص، أو "" لو مفيش، أو None لو ما قدرناش نسأل.
+
+    ده السؤال اللي القرار بيتوقف عليه، ومش بيتسأل غير لما حكم النسبة يقول
+    «مبتور» - فالملف السليم ما بيدفعش حاجة. اللي بيرجع None معناه إن السؤال
+    ما اتسألش (مفيش موديل، أو الذيل ما اتقطعش، أو التفريغ وقع)، وصاحب القرار
+    بيتعامل معاه كإن الملف مبتور.
+    """
+    try:
+        if model is None or not audio:
+            return None
+        if float(duration or 0.0) <= float(last_end or 0.0):
+            return None
+        ffmpeg = tool_path("ffmpeg")
+        if not ffmpeg:
+            return None
+        tail = _slice_for_tail(audio, float(last_end), float(duration), ffmpeg=ffmpeg)
+        if not tail:
+            return None
+        segments, _info = model.transcribe(tail, vad_filter=False)
+        text = " ".join(((getattr(segment, "text", "") or "").strip())
+                        for segment in segments).strip()
+        return text
+    except Exception:
+        diag.swallowed()
+        return None
+
+
 # الصوت اللي بعد آخر سطر وما اتفرّغش: خبر عن اللي اتقاس، من غير ادّعاء إنه
 # كلام ومن غير ادّعاء إن التفريغ وقف. المفتاح هو نفس النص في lang.json.
 COMPLETENESS_TAIL_ACTIVITY = (
@@ -3129,19 +3158,23 @@ def _process_one(video, settings, job, on_status, on_progress, on_cue, work, bat
     # المحاولة المكمّلة بتفرّغ الذيل بس، فالحكم على `decoded_rows` لوحده
     # معناه إن نص الملف ما اتقاسش. السطور المحفوظة من المحاولة اللي قبلها
     # بتتحسب مع الجديدة، والحكم بيبقى على الملف.
-    # هل التفريغ وصل لآخر الصوت اللي الموديل اتداله؟ اللي بيفرّغ هو اللي يعرف،
-    # فالمقارنة بتتعمل هنا وبتتمرّر كحقيقة - الحكم ما يستنتجهاش من الصفوف والمدة،
-    # لأن الصفوف اللي وقفت بدري فوق جزء صامت مش ناقصها صوت تسمعه.
-    decoded_for_verdict = completeness_rows(saving.saved_rows, decoded_rows)
-    given_seconds = getattr(info, "duration_after_vad", None)
-    decode_reached_end = None
-    if given_seconds:
-        last_decoded = max((float(row[1]) for row in decoded_for_verdict), default=0.0)
-        decode_reached_end = last_decoded >= float(given_seconds) - TAIL_END_TOLERANCE
     completeness = qc.transcription_completeness(
-        decoded_for_verdict,
-        duration or total_seconds, audio=asr_track, model=model,
-        decode_reached_end=decode_reached_end)
+        completeness_rows(saving.saved_rows, decoded_rows),
+        duration or total_seconds, audio=asr_track, model=model)
+    # الحكم قال «مبتور» بالنسبة. قبل ما نوقف الملف، بنسأل السؤال اللي القرار
+    # بيتوقف عليه فعلًا: فيه كلام في الذيل ما اتفرّغش؟ بنفرّغ الذيل لوحده -
+    # نفس الموديل على مدى أقصر، ثواني - لأن ده اللي بيفرّق الكلام عن الضجة.
+    # لو طلع كلام، الكلام اتساب والملف بيقف. لو ما طلعش، المولّد ما كانش عنده
+    # حاجة تانية يقولها والملف بيكمّل بتحذير. ولو التفريغ نفسه وقع، الملف بيقف:
+    # الفشل ناحية إن الشخص يحتفظ بشغله الناقص، مش ناحية إننا نكمل في صمت.
+    if completeness["verdict"] == "truncated":
+        tail_words = _tail_words_left(model, asr_track,
+                                      completeness.get("last_end") or 0.0,
+                                      completeness.get("duration") or 0.0)
+        completeness["tail_words"] = tail_words
+        if tail_words == "":
+            completeness["verdict"] = "suspect"
+            completeness["tail_activity"] = True
 
     if settings.get("skip_silence"):
         kept_rows, dropped = subtitles.drop_repetitions(rows)
@@ -3294,7 +3327,7 @@ def _process_one(video, settings, job, on_status, on_progress, on_cue, work, bat
         raise RuntimeError(t(message) % (completeness["last_end"] or 0,
                                          completeness["duration"], tail_seconds))
     if completeness["verdict"] == "suspect":
-        if completeness.get("decode_reached_end") is True:
+        if completeness.get("tail_activity"):
             # التفريغ وصل لآخر الصوت، فالسطر اللي وقف بدري مش دليل على قطع:
             # اللي اتقاس إن فيه صوت بعد آخر سطر ما اتفرّغش، وده اللي بيتقال.
             on_status(t(COMPLETENESS_TAIL_ACTIVITY))
