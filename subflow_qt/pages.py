@@ -886,7 +886,7 @@ class TranscribePage(QtWidgets.QWidget):
         return sum(1 for video in self.queue
                    if filestate.is_review(self._states.get(video, filestate.DONE)))
 
-    def _on_all_done(self, cancelled, failures, successes, partials=0):
+    def _on_all_done(self, cancelled, failures, successes, partials):
         watched = self._watched_path
         if watched and not self._watch_reported and not self._watch_waiting:
             self.watchedOutcome.emit(watched, "cancelled" if cancelled else filestate.FAILED,

@@ -50,8 +50,8 @@ class APartialFileIsNotACountedSuccess(_OneFileFixture):
     def test_a_file_whose_chain_broke_mid_way_is_partial_not_a_success(self):
         """السلسلة وقعت في النص: التفريغ موجود، فالحالة ناقصة مش فاشلة.
 
-        ده مسار تاني بيوصل لنفس العدّاد - الاستثناء اللي بيتلقط جوه الحلقة -
-        ولو العدّاد ما اتغيّرش فيه، الملف ده كان هيفضل «تم» برضه.
+        مش عدّاد تاني: العدّاد واحد، والاستثناء اللي بيتلقط جوه الحلقة بيحط
+        الحالة بس، والعدّاد الوحيد هو اللي بيقراها.
         """
         done, _failed, totals = self.run_worker({"side_effect": RuntimeError("the chain broke")})
         self.assertEqual(len(totals), 1, "the batch never reported a total")
