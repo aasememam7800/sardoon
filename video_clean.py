@@ -93,6 +93,7 @@ import importlib.util
 import hashlib
 import hmac
 import json
+import math
 import types
 import secrets
 import os
@@ -1072,29 +1073,34 @@ def kept_parts(folder):
 
 
 def quiet_wait_words(seconds):
-    """الانتظار في الجملة: أقل من ثانية بالعُشر، وأكتر منها بالثانية الكاملة.
+    """الانتظار بالكلام: عُشر تحت الثانية، وصحيح فوقها، ومفرد عند الواحدة.
 
-    «0 ثانية» جملة مالهاش معنى: الموعد اللي بيتوقف عليه الأمر ممكن يكون نص
-    ثانية، والشخص بيقرا إن الأمر ماسكتش خالص. والثانية الكاملة بتفضل رقم صحيح
-    عشان الجملة ما تبقاش «3.0 ثانية» في الحالة العادية.
+    «0 ثانية» جملة مالهاش معنى، و«1 seconds» غلط، و`round` بتقرّب للزوجي فبتخلي
+    2.5 تبقى 2 و3.7 تبقى 4 من غير قاعدة مكتوبة. القاعدة هنا: تحت الثانية
+    بالعُشر، وفوقها التقريب لفوق عند النص (2.5 تبقى 3، و3.7 تبقى 4)، والواحدة
+    مفرد. والجملة نفسها بتحط الكلام ده في مكانها، فالشخص بيقرا «0.5 seconds»
+    أو «1 second» أو «3 seconds».
     """
     try:
         value = float(seconds)
     except (TypeError, ValueError):
-        return "0"
+        value = 0.0
     if value < 1:
-        return "%.1f" % value
-    return "%d" % int(round(value))
+        return render(msg("%.1f seconds", value))
+    whole = int(math.floor(value + 0.5))
+    if whole == 1:
+        return render(msg("1 second"))
+    return render(msg("%d seconds", whole))
 
 
 def stopped_note(seconds, command, kept):
     """جملة التوقف: إنه اتوقف، وبعدها إيه اللي فضل - أو إن مفيش حاجة فضلت."""
     wait = quiet_wait_words(seconds)
     if kept:
-        return msg("The command stopped responding (no output for %s seconds) and was "
+        return msg("The command stopped responding (no output for %s) and was "
                    "stopped: %s. What it had already finished is kept: %s",
                    wait, command, ", ".join(kept))
-    return msg("The command stopped responding (no output for %s seconds) and was "
+    return msg("The command stopped responding (no output for %s) and was "
                "stopped: %s. It had written nothing yet, so nothing was kept.",
                wait, command)
 
@@ -1191,8 +1197,8 @@ def _run_cmd(cmd, job, cwd, on_line, tick, tick_every, timeout, env, holder, idl
             # بيمدّ المهلة - مش رقم أكبر مخمّن.
             if _still_working(proc):
                 alive["last"] = time.time()
-                note = msg("Still working, no output for %d seconds: %s",
-                           int(idle_timeout), LAST_COMMAND)
+                note = msg("Still working, no output for %s: %s",
+                           quiet_wait_words(idle_timeout), LAST_COMMAND)
                 log(render(note))
                 _say(on_status, note)
             else:
