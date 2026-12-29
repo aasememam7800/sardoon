@@ -56,8 +56,14 @@ jobs:
           set -euo pipefail
           mkdir -p "$SUBFLOW_ASR_FIXTURES"
           cd "$SUBFLOW_ASR_FIXTURES"
+          # التحميل اللي بيقف عند ١٨٠ ثانية بيسيب اليوم بلا قياس: ٧٣ ميجا نزلت
+          # ٤٠ منها وcurl خرج بـ28، فالمصفوفة ما وصلتش ولا تفريغ. الملف الناقص
+          # بيتحفظ والطلب بيكمّل منه بدل ما يبدأ، والمهلة اتوسّعت، والأخطاء
+          # المؤقتة (منها المهلة نفسها) بتتعاد.
           fetch() {
-            curl --fail --silent --show-error --location --retry 3 --max-time 180 \
+            curl --fail --silent --show-error --location \
+              --retry 5 --retry-all-errors --retry-delay 5 \
+              --continue-at - --max-time 900 \
               --user-agent 'SubFlow acoustic regression (https://github.com/aasememam7800/sardoon)' \
               --output "$1" "$2"
             test -s "$1"

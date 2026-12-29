@@ -3120,6 +3120,14 @@ def _process_one(video, settings, job, on_status, on_progress, on_cue, work, bat
     # المحاولة المكمّلة بتفرّغ الذيل بس، فالحكم على `decoded_rows` لوحده
     # معناه إن نص الملف ما اتقاسش. السطور المحفوظة من المحاولة اللي قبلها
     # بتتحسب مع الجديدة، والحكم بيبقى على الملف.
+    # تشخيص مؤقت: المسافة بين آخر سطر وطول الصوت اللي الموديل اتداله،
+    # لكل ملف بيفرّغه. مفيش تأكيد هنا ومفيش حكم بيتغيّر - الرقم بس.
+    if os.environ.get("SUBFLOW_TAIL_DIAGNOSTIC") == "1":
+        _diag = completeness_rows(saving.saved_rows, decoded_rows)
+        _last = max((float(_row[1]) for _row in _diag), default=0.0)
+        print("tail-diagnostic file=%s last_end=%.3f duration_after_vad=%s duration=%s"
+              % (os.path.basename(str(video)), _last,
+                 getattr(info, "duration_after_vad", None), duration))
     completeness = qc.transcription_completeness(
         completeness_rows(saving.saved_rows, decoded_rows),
         duration or total_seconds, audio=asr_track, model=model)
