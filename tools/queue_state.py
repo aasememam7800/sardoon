@@ -6,6 +6,12 @@
 بيوعد بحاجة مش بيعملها. السكربت ده بيقفل الفرق: بياخد رقم الـPR من السطر،
 بيسأل GitHub عنه، وبيكتب الكلمة.
 
+**رقم البند هو اللي السطر بيعلنه، مش أول رقم فيه.** الإعلان حاجتين بس: الرقم
+المكتوب جوه حالته (`**MERGED #498**`)، أو رقم مكتوب لوحده في آخر السطر
+(`... #498`). أي رقم تاني في جملة مرجع لبند تاني - سطر بيقول إنه بيغيّر اللي
+بند تاني بيعمله مش سطر بيقول إنه هو البند ده - فالحالة اللي بتتكتب عليه من
+إعلانه، والمراجع بتتسيب في مكانها.
+
 اللي بيعرفه: مفتوح، متدمج، مقفول. اللي مايعرفهوش: RED - سبب الفشل مش حالة
 الـpull request، فالسطر الأحمر بيتكتب بالإيد مرة واحدة والسكربت بيسيبه.
 """
@@ -18,7 +24,25 @@ import urllib.request
 
 ITEM = re.compile(r"^(?P<number>\d+)\. (?P<text>.*)$")
 STATE = re.compile(r"\s*\*\*(?:QUEUED|OPEN PR #\d+|MERGED #\d+|CLOSED #\d+|RED \([^)]*\))\*\*\s*$")
-NUMBER = re.compile(r"#(\d+)")
+# الرقم جوه الحالة: السطر اللي اتكتب بالإيد بيعلن رقمه كده.
+STATE_NUMBER = re.compile(r"\*\*(?:OPEN PR|MERGED|CLOSED) #(\d+)\*\*\s*$")
+# ورقم لوحده في آخر السطر: الشكل اللي السطر بيعلن بيه رقمه قبل ما الحالة تتكتب.
+OWN_NUMBER = re.compile(r"(?:^|\s)#(\d+)\s*$")
+
+
+def own_number(body):
+    """رقم البند اللي السطر بيعلنه، أو None لو السطر مبيعلنش رقم.
+
+    رقم في نص الجملة مرجع مش إعلان: `Waiting for #498 before landing #505`
+    سطر مالوش رقم خاص، وحالته QUEUED لحد ما يعلن رقمه.
+    """
+    declared = STATE_NUMBER.search(body)
+    if declared:
+        return int(declared.group(1))
+    match = OWN_NUMBER.search(STATE.sub("", body).rstrip())
+    if match:
+        return int(match.group(1))
+    return None
 
 
 def refresh(text, lookup):
@@ -39,14 +63,9 @@ def refresh(text, lookup):
             continue
         # الرقم بيتقري قبل ما الحالة تتشال: سطر مكتوب عليه حالة بالإيد بيحمل
         # الرقم جوه الحالة، ولو شيلناها الأول الرقم يضيع ويبقى QUEUED.
-        numbers = sorted(set(NUMBER.findall(body)))
-        if len(numbers) > 1:
-            raise ValueError("item %s names %d pull requests (%s); a line carries one, "
-                             "so the state it gets is not a guess"
-                             % (match.group("number"), len(numbers),
-                                ", ".join("#" + n for n in numbers)))
+        number = own_number(body)
         body = STATE.sub("", body).rstrip()
-        state = "QUEUED" if not numbers else lookup(int(numbers[0]))
+        state = "QUEUED" if number is None else lookup(number)
         out.append("%s. %s **%s**" % (match.group("number"), body, state))
     return "\n".join(out)
 

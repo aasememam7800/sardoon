@@ -65,16 +65,53 @@ class TheStateComesFromThePullRequest(unittest.TestCase):
         queue_state.refresh("1. One. #497\n2. Two. #505\n3. Three.\n", lookup)
         self.assertEqual([497, 505], asked)
 
-    def test_two_numbers_on_one_line_are_refused(self):
-        """سطر فيه رقمين مش سطر: الحالة اللي هتتكتب عليه مش معروفة."""
-        with self.assertRaises(ValueError) as caught:
-            self.refresh("3. Wait for #498 before landing #505.\n", {498: "MERGED #498"})
-        self.assertIn("#498", str(caught.exception))
-        self.assertIn("#505", str(caught.exception))
+    def test_a_number_inside_a_sentence_is_a_reference(self):
+        """رقم في نص الجملة مرجع: السطر بيغيّر اللي بند تاني بيعمله، مش هو البند.
 
-    def test_one_number_anywhere_on_the_line_is_the_item_s(self):
-        self.assertEqual("4. Landing #506 next. **OPEN PR #506**\n",
-                         self.refresh("4. Landing #506 next.\n", {506: "OPEN PR #506"}))
+        القاعدة القديمة كانت بتاخد أول رقم في السطر، فسطر بيقول إنه بيغيّر
+        بند تاني كان بيتكتب عليه حالة البند التاني - والحالة اللي بتتكتب
+        كانت عن حاجة السطر مش بيعملها.
+        """
+        asked = []
+
+        def lookup(number):
+            asked.append(number)
+            return "MERGED #%d" % number
+
+        self.assertEqual("3. Wait for #498 before landing #505. **QUEUED**\n",
+                         queue_state.refresh(
+                             "3. Wait for #498 before landing #505.\n", lookup))
+        self.assertEqual([], asked)
+
+    def test_a_number_written_as_its_own_is_the_item_s(self):
+        self.assertEqual("4. Landing #506 next #506 **OPEN PR #506**\n",
+                         self.refresh("4. Landing #506 next #506\n", {506: "OPEN PR #506"}))
+
+    def test_a_row_that_cites_a_merged_pull_request_stays_queued(self):
+        """بند لسه ما اتعملوش: بيسمّي الـPR اللي بيغيّر شغله، ومش بيبقى هو."""
+        asked = []
+
+        def lookup(number):
+            asked.append(number)
+            return "MERGED #%d" % number
+
+        text = "37. It changes what the completeness change does, #498.\n"
+        self.assertEqual("37. It changes what the completeness change does, #498. "
+                         "**QUEUED**\n", queue_state.refresh(text, lookup))
+        self.assertEqual([], asked)
+
+    def test_a_row_that_cites_an_issue_still_refreshes(self):
+        """المرجع لـissue بيتسيب في مكانه، والسطر بيتحدّث من إعلانه هو."""
+        asked = []
+
+        def lookup(number):
+            asked.append(number)
+            return "OPEN PR #%d" % number
+
+        text = "44. The red is #765 and the work is #770\n"
+        self.assertEqual("44. The red is #765 and the work is #770 **OPEN PR #770**\n",
+                         queue_state.refresh(text, lookup))
+        self.assertEqual([770], asked)
 
     def test_the_rest_of_the_file_is_untouched(self):
         text = "# The queue\n\nSome prose about the order.\n\n## NOW\n\n1. An item. #497\n"
