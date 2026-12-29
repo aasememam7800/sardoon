@@ -21,7 +21,18 @@ import unittest
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 sys.path.insert(0, ROOT)
-sys.path.insert(0, os.path.join(ROOT, "stubs"))
+sys.path.insert(0, os.path.join(ROOT, "tools"))
+
+# video_clean imports tkinter at module level, and a box without python3-tk has
+# no tkinter at all. CI installs it, so a file that only runs there passes for
+# the wrong reason; the tree's own stub is installed here when the real one is
+# missing, so this module imports and runs on a bare box too.
+try:  # pragma: no cover - which branch runs depends on the box
+    import tkinter  # noqa: F401
+except Exception:  # noqa: BLE001 - any failure to import tkinter means no tkinter
+    import tkstub
+
+    tkstub.install()
 
 import video_clean  # noqa: E402
 
