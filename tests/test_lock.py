@@ -448,13 +448,18 @@ class LockTest(unittest.TestCase):
              video_clean._allow_foreground) = real
         self.addCleanup(restore)
         video_clean._DENIED_PID[0] = child.pid
+        # الحد مشتق من الميزانية نفسها: مسار واحد بيسيب الميزانية مرة (حوالي
+        # 1.0)، ومسارين بيسيبوها مرتين (حوالي 2.0)، فالحد 1.5 بيقع بينهم.
+        # رقم ثابت زي 1.2 كان بيعدّي الاتنين، والفحص اللي بيفضل أخضر لما
+        # تصلحه مش فحص.
+        budget = 1.0
         started = time.time()
-        self.assertFalse(video_clean.raise_running_copy(wait=0.5),
+        self.assertFalse(video_clean.raise_running_copy(wait=budget),
                          "a holder that never raised was reported as raised")
         elapsed = time.time() - started
-        self.assertLess(elapsed, 1.2,
-                        "the whole path took %.2f s on a half-second budget: the ask "
-                        "and the fallback are two waits, not one" % elapsed)
+        self.assertLess(elapsed, budget * 1.5,
+                        "the whole path took %.2f s on a %.1f s budget: the ask and "
+                        "the fallback are two waits, not one" % (elapsed, budget))
 
     def test_a_raise_request_for_another_lease_does_not_raise(self):
         """طلب رفع على مسار تاني ما بيرفعش، والنسخة التانية ما بتعتبرهوش نجاح.
