@@ -97,13 +97,17 @@ class CompletenessVerdictTests(unittest.TestCase):
         subprocess.run(command, check=True)
         return path
 
-    def test_speech_in_the_gap_means_truncated_even_with_full_coverage(self):
-        # سطر مهلوس في الآخر: التغطية 100%، والفراغ اللي في النص فيه كلام
+    def test_speech_in_an_interior_gap_warns_and_continues(self):
+        # سطر مهلوس في الآخر: التغطية 100%، والفراغ اللي في النص فيه كلام.
+        # الفراغ في النص بينبّه وبيكمّل - ملف ناقصه سطرين مش ملف مقطوع من آخره.
         audio = self._wav(12, tone=True)
         rows = [[0.0, 1.0, "a"], [11.0, 12.0, "b"]]
         result = qc.transcription_completeness(rows, 12.0, audio=audio)
-        self.assertEqual(result["verdict"], "truncated")
+        self.assertNotEqual(result["verdict"], "truncated",
+                            "an interior gap stopped the file: %r" % (result,))
         self.assertIn("speech_gap", result)
+        self.assertEqual((1.0, 11.0),
+                         (result["speech_gap"]["start"], result["speech_gap"]["end"]))
 
     def slice(self):
         """بديل slice_audio: مجلد الاختبار بيعمله ويمسحه، مش /tmp.
@@ -197,7 +201,10 @@ class CompletenessVerdictTests(unittest.TestCase):
             result = qc.transcription_completeness(rows, 60.0, audio="a.wav",
                                                    model=model)
         self.assertEqual(result["verdict"], "truncated")
-        self.assertGreaterEqual(result["speech_gap"]["seconds"], 3.0)
+        # الذيل هو اللي بيوقف الملف، والتقرير بيقول كلامه المقاس في الحقل اللي
+        # بيخصه - مش في `speech_gap` اللي بقى للفراغات الداخلية.
+        self.assertGreaterEqual(result["tail_speech_seconds"], 3.0)
+        self.assertNotIn("speech_gap", result)
         self.assertEqual(model.calls[0]["without_timestamps"], True)
 
     def test_the_model_vad_hearing_nothing_in_a_music_tail_stays_suspect(self):
@@ -209,14 +216,19 @@ class CompletenessVerdictTests(unittest.TestCase):
         self.assertEqual(result["verdict"], "suspect")
         self.assertNotIn("speech_gap", result)
 
-    def test_a_hallucinated_last_cue_does_not_hide_the_gap_before_it(self):
-        """سطر مهلوس في آخر الملف: التغطية 100% والكلام اللي في النص ضايع."""
+    def test_a_hallucinated_last_cue_does_not_hide_the_warning(self):
+        """سطر مهلوس في آخر الملف: التغطية 100% والكلام اللي في النص ضايع.
+
+        الفراغ في النص بينبّه وبيكمّل، والانتباه المطلوب إن الكلام ده ما اتنقلش
+        - مش إن الملف يتوقف.
+        """
         rows = [[0.0, 3.0, "a"], [57.0, 60.0, "b"]]
         model = _fake_model(40.0)
         with self.slice():
             result = qc.transcription_completeness(rows, 60.0, audio="a.wav",
                                                    model=model)
-        self.assertEqual(result["verdict"], "truncated")
+        self.assertNotEqual(result["verdict"], "truncated",
+                            "an interior gap stopped the file: %r" % (result,))
         self.assertEqual(result["speech_gap"]["start"], 3.0)
         self.assertEqual(result["speech_gap"]["end"], 57.0)
 
@@ -230,10 +242,13 @@ class CompletenessVerdictTests(unittest.TestCase):
         self.assertEqual(result["verdict"], "ok")
 
     def test_without_a_model_the_energy_scan_still_answers(self):
+        # كشف الطاقة بيرد على نفس السؤال: فيه صوت في الفراغ ده ولا لأ. اللي
+        # اتغيّر إن الإجابة بقت إنذار في الفراغ الداخلي مش وقف للملف.
         audio = self._wav(12, tone=True)
         rows = [[0.0, 1.0, "a"], [11.0, 12.0, "b"]]
         result = qc.transcription_completeness(rows, 12.0, audio=audio)
-        self.assertEqual(result["verdict"], "truncated")
+        self.assertNotEqual(result["verdict"], "truncated")
+        self.assertIn("speech_gap", result)
 
     def test_without_audio_the_fraction_rule_still_applies(self):
         rows = rows_ending_at(10.0)

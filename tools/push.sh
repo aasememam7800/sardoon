@@ -26,8 +26,18 @@ commit="$(git -C "$root" rev-parse --verify "$source_ref^{commit}")" || {
 work="$(dirname "$root")/prepush-check.$$"
 trap 'git -C "$root" worktree remove --force "$work" >/dev/null 2>&1 || true; rm -rf "$work"' EXIT INT TERM
 git -C "$root" worktree add --detach "$work" "$commit" >/dev/null
-python3 "$work/tools/prepush_check.py" "$base" "$work" || {
-  echo "tools/push.sh: the check refused, so the push did not happen" >&2
+
+# آلة مالهاش python3 مش زي فحص رفض: الأولى معناها إن الفحص ما اشتغلش خالص،
+# والتانية معناها إنه اشتغل وقال لأ. الجملة اللي بتوصل للشخص لازم تفرّق بينهم،
+# وإلا «الفحص رفض» بتبقى كذبة على آلة ناقصة أداة.
+if ! command -v python3 >/dev/null 2>&1; then
+  echo "tools/push.sh: there is no python3 on PATH here, so the check could not run at all - the push did not happen. Install python3, or run the check by hand." >&2
   exit 1
-}
+fi
+status=0
+python3 "$work/tools/prepush_check.py" "$base" "$work" || status=$?
+if [ "$status" -ne 0 ]; then
+  echo "tools/push.sh: the check refused (exit $status), so the push did not happen" >&2
+  exit 1
+fi
 git push "$remote" "$refspec"

@@ -96,6 +96,33 @@ class ThePushEntryPointRefusesBeforeItPushes(unittest.TestCase):
         self.assertNotEqual(self.remote_ref("refused").returncode, 0,
                             "the branch reached the remote although the check refused")
 
+    @unittest.skipIf(os.name == "nt",
+                     "the PATH without an interpreter is built with shell wrappers, measured on POSIX only")
+    def test_a_machine_without_python3_says_that_and_not_that_the_check_refused(self):
+        # آلة مالهاش python3 مش زي فحص رفض: الفحص ما اشتغلش خالص. الجملة لازم
+        # تقول كده، وإلا اللي بيقرا يدوّر في الفحص وهو مش موجود.
+        bin_dir = os.path.join(self._dir.name, "onlygit")
+        os.makedirs(bin_dir, exist_ok=True)
+        for name in ("git", "sh", "dirname"):
+            real = shutil.which(name)
+            if not real:
+                self.skipTest("%s is not on PATH" % name)
+            path = os.path.join(bin_dir, name)
+            with open(path, "w", encoding="utf-8") as handle:
+                handle.write("#!/bin/sh\nexec %s \"$@\"\n" % real)
+            os.chmod(path, 0o755)
+        result = subprocess.run(
+            ["sh", os.path.join(self.repo, "tools", "push.sh"), self.base, "origin",
+             "HEAD:refs/heads/no-interpreter"],
+            cwd=self.repo, capture_output=True, text=True,
+            env={"PATH": bin_dir, "HOME": os.environ.get("HOME", "")})
+        self.assertNotEqual(result.returncode, 0, "a push went ahead without the check running")
+        self.assertIn("no python3", result.stderr,
+                      "a machine without the interpreter did not say so:\n%s" % (result.stderr,))
+        self.assertNotIn("the check refused", result.stderr,
+                         "a missing interpreter was reported as the check refusing:\n%s"
+                         % (result.stderr,))
+
     def test_a_base_the_check_accepts_pushes_the_head(self):
         result = self.run_push(self.base, "landed")
         self.assertEqual(result.returncode, 0,

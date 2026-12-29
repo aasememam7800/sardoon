@@ -3113,11 +3113,27 @@ def _process_one(video, settings, job, on_status, on_progress, on_cue, work, bat
         report(100, None, note)
         return "", "", extras, 0
 
-    log("Transcription completeness: %s (last cue %.2f s of %.2f s, "
-        "tail %.2f s)" % (completeness["verdict"],
-                          completeness["last_end"] or 0,
-                          completeness["duration"],
-                          completeness["tail_gap"] or 0))
+    # الحكم وبعده الأرقام اللي بيقوم عليها: آخر سطر، والذيل، وقد إيه من الفراغات
+    # اتفحص وقد إيه لأ. الملف اللي كلامه في فراغات أقصر من الأرضية مش «سليم»
+    # لمجرد إن الحكم مش مقطوع - التقرير لازم يقول إن فيه وقت ما اتفحصش.
+    log("Transcription completeness: %s (last cue %.2f s of %.2f s, tail %.2f s, "
+        "gaps examined %.2f s of %.2f s)" % (completeness["verdict"],
+                                             completeness["last_end"] or 0,
+                                             completeness["duration"],
+                                             completeness["tail_gap"] or 0,
+                                             completeness.get("gap_seconds_examined") or 0.0,
+                                             (completeness.get("gap_seconds_examined") or 0.0)
+                                             + (completeness.get("gap_seconds_not_examined") or 0.0)))
+    # فراغ في النص أو قبل أول سطر فيه كلام: بينبّه وبيكمّل، ومش بيمنع الترجمة
+    # ولا الحرق. السطور نفسها في التقرير، والجملة دي بتقول للشخص اللي بيتفرج
+    # إن الملف مش ناقص - بس فيه حتة ما اتفرغتش.
+    gap_warnings = completeness.get("gaps_with_speech") or []
+    if gap_warnings:
+        log("Gaps with speech, not transcribed: %s" % ", ".join(
+            "%.2f-%.2f s (%.2f s of speech)" % (item["start"], item["end"], item["seconds"])
+            for item in gap_warnings))
+        on_status(msg("Some speech between the lines was not transcribed; "
+                      "the file continues"))
 
     fingerprint(rows, settings, duration)
     _save_checkpoint(video, settings, rows, signals=signals)

@@ -29,12 +29,13 @@ ALLOWED = {
     # المالك نفسه: المكان الوحيد اللي الطفل بيتولد فيه للتطبيق.
     ("childproc.py", "spawn"): (1, "the owner itself: the one place an app child is created"),
     ("tools/release_independence.py", "_api"): (1, "a gh api read of the comments on a release's pull request, awaited with a 60s timeout; it never starts an app child"),
-    # أدوات الشجرة: جيت وأوامر فحص بتتنفذ وتستنى نتيجتها. `tools/` مش في التركيب،
-    # فمفيش طفل منها بيولد في البرنامج اللي بيتسلّم.
-    ("tools/prepush_check.py", "_git"): (1, "a git command the pre-push check runs and waits for; tools/ is not in the installer payload, so the shipped program never starts it"),
-    ("tools/prepush_check.py", "_lost_names"): (2, "the two git reads the lost-name comparison makes, awaited; tools/ is not in the installer payload"),
-    ("tools/prepush_check.py", "_rule_coverage"): (1, "the rule-coverage check run from the pre-push check, awaited; tools/ is not in the installer payload"),
-    ("tools/prepush_check.py", "_shard_plan"): (1, "the shard-plan check run from the pre-push check, awaited; tools/ is not in the installer payload"),
+    # أدوات الشجرة: جيت وأوامر فحص بتتنفذ وتستنى نتيجتها. مجلد `tools/` بتاع
+    # المستودع مش هو اللي بيتسلّم: اللي بيتسلّم فيه مجلد اسمه `tools` جوّاه
+    # ffmpeg وffprobe ورخصتهم، وده حاجة تانية خالص.
+    ("tools/prepush_check.py", "_git"): (1, "a git command the pre-push check runs and waits for; the repository's tools/ does not ship - the payload's tools folder holds ffmpeg and ffprobe, not this file - so the shipped program never starts it"),
+    ("tools/prepush_check.py", "_lost_names"): (2, "the two git reads the lost-name comparison makes, awaited; the repository's tools/ does not ship"),
+    ("tools/prepush_check.py", "_rule_coverage"): (1, "the rule-coverage check run from the pre-push check, awaited; the repository's tools/ does not ship"),
+    ("tools/prepush_check.py", "_shard_plan"): (1, "the shard-plan check run from the pre-push check, awaited; the repository's tools/ does not ship"),
     # أوامر بتتنفذ وتستنى نتيجتها، ومفيش إلغاء بيمشي عليها وهي شغالة.
     ("bootstrap.py", "run"): (1, "the bootstrap's single command, awaited with its output captured"),
     ("check_release.py", "rule_selftest"): (1, "a release check running one script and waiting for its exit"),
