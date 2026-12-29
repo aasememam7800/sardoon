@@ -2586,31 +2586,45 @@ _slice_for_tail = qc.slice_audio
 
 
 def _tail_words_left(model, audio, last_end, duration):
-    """الكلام اللي في الذيل وما اتفرّغش: نص، أو "" لو مفيش، أو None لو ما قدرناش نسأل.
+    """الكلام اللي في الذيل وما اتفرّغش: (نص، اتفحص؟).
 
-    ده السؤال اللي القرار بيتوقف عليه، ومش بيتسأل غير لما حكم النسبة يقول
-    «مبتور» - فالملف السليم ما بيدفعش حاجة. اللي بيرجع None معناه إن السؤال
-    ما اتسألش (مفيش موديل، أو الذيل ما اتقطعش، أو التفريغ وقع)، وصاحب القرار
-    بيتعامل معاه كإن الملف مبتور.
+    النص "" معناه إن الذيل اتفحص ومطلعش كلام، والتاني None معناه إن السؤال
+    ما اتسألش. `checked` بتقول أي واحد فيهم حصل، لأن الاتنين كانوا بيرجعوا
+    None وده اللي خلّى الفشل يبان زي الصمت: الموديل كان بياخد (مجلد، ملف) بدل
+    مسار، بيرمي TypeError، والاستثناء بيتبلع فبيرجع None، والحكم بيفضل «مبتور»
+    والملف بيقف من غير ما حد يعرف إن الفحص ما اشتغلش أصلًا.
+
+    القص بيرجّع (المجلد، الملف) والملكية معاه: المجلد بيتمسح هنا في finally على
+    كل مسار، زي ما `qc.model_speech_seconds` بيعمل، والموديل بياخد مسار الملف
+    نفسه - مش الزوج.
     """
+    folder = None
     try:
         if model is None or not audio:
-            return None
+            return None, False
         if float(duration or 0.0) <= float(last_end or 0.0):
-            return None
+            return None, False
         ffmpeg = tool_path("ffmpeg")
         if not ffmpeg:
-            return None
-        tail = _slice_for_tail(audio, float(last_end), float(duration), ffmpeg=ffmpeg)
-        if not tail:
-            return None
-        segments, _info = model.transcribe(tail, vad_filter=False)
+            return None, False
+        made = _slice_for_tail(audio, float(last_end), float(duration), ffmpeg=ffmpeg)
+        if not made:
+            return None, False
+        folder, clip = made
+        segments, _info = model.transcribe(clip, vad_filter=False)
         text = " ".join(((getattr(segment, "text", "") or "").strip())
                         for segment in segments).strip()
-        return text
+        return text, True
     except Exception:
         diag.swallowed()
-        return None
+        return None, False
+    finally:
+        if folder:
+            # المجلد اللي القص رجّعه، مش أبو الملف اللي شافه في المسار.
+            try:
+                qc.remove_slice_folder(folder)
+            except Exception:
+                diag.swallowed()
 
 
 # الصوت اللي بعد آخر سطر وما اتفرّغش: خبر عن اللي اتقاس، من غير ادّعاء إنه
@@ -2618,6 +2632,10 @@ def _tail_words_left(model, audio, last_end, duration):
 COMPLETENESS_TAIL_ACTIVITY = (
     "There is audio after the last line that was not transcribed. Check it before "
     "translating or burning.")
+COMPLETENESS_TAIL_UNCHECKED = (
+    "The transcript covers %.0f s of a %.0f s file: the last %.0f s could not be "
+    "checked for words. The partial subtitle was saved; check the file, and run "
+    "it again if it should have more.")
 COMPLETENESS_TAIL_ONE = (
     "The transcript covers %.0f s of a %.0f s file: the last second produced no "
     "words. The partial subtitle was saved; check the file, and run it again if it "
@@ -3168,11 +3186,13 @@ def _process_one(video, settings, job, on_status, on_progress, on_cue, work, bat
     # حاجة تانية يقولها والملف بيكمّل بتحذير. ولو التفريغ نفسه وقع، الملف بيقف:
     # الفشل ناحية إن الشخص يحتفظ بشغله الناقص، مش ناحية إننا نكمل في صمت.
     if completeness["verdict"] == "truncated":
-        tail_words = _tail_words_left(model, asr_track,
-                                      completeness.get("last_end") or 0.0,
-                                      completeness.get("duration") or 0.0)
+        tail_words, tail_checked = _tail_words_left(
+            model, asr_track,
+            completeness.get("last_end") or 0.0,
+            completeness.get("duration") or 0.0)
         completeness["tail_words"] = tail_words
-        if tail_words == "":
+        completeness["tail_checked"] = tail_checked
+        if tail_checked and tail_words == "":
             completeness["verdict"] = "suspect"
             completeness["tail_activity"] = True
 
@@ -3322,8 +3342,14 @@ def _process_one(video, settings, job, on_status, on_progress, on_cue, work, bat
         # السطر نفسه هو المفتاح في lang.json، وصيغته بتتغيّر مع العدّ: «آخر 1
         # ثانية» جملة غلط في اللغتين، فالثانية الواحدة ليها مفتاحها.
         tail_seconds = completeness["tail_gap"] or 0
-        message = (COMPLETENESS_TAIL_ONE if round(tail_seconds) == 1
-                   else COMPLETENESS_TAIL_MANY)
+        if completeness.get("tail_checked") is False:
+            # الفحص ما اشتغلش: الحكم «مبتور» زي ما هو، لكن الجملة اللي بيقراها
+            # الشخص بتقول إن الذيل ما اتفحصش بدل ما تدّعي إن ما فيهوش كلام.
+            message = COMPLETENESS_TAIL_UNCHECKED
+        elif round(tail_seconds) == 1:
+            message = COMPLETENESS_TAIL_ONE
+        else:
+            message = COMPLETENESS_TAIL_MANY
         raise RuntimeError(t(message) % (completeness["last_end"] or 0,
                                          completeness["duration"], tail_seconds))
     if completeness["verdict"] == "suspect":
