@@ -21,13 +21,15 @@ class TheStateComesFromThePullRequest(unittest.TestCase):
     def refresh(self, text, table):
         return queue_state.refresh(text, lambda number: table[number])
 
-    def test_a_line_with_a_number_takes_the_state_github_gives(self):
-        text = "1. A merged item. #497\n2. An open item. #505\n3. A closed item. #501\n"
+    def test_a_line_whose_state_carries_a_number_takes_the_state_github_gives(self):
+        text = ("1. A merged item. **MERGED #497**\n"
+                "2. An open item. **OPEN PR #505**\n"
+                "3. A closed item. **CLOSED #501**\n")
         table = {497: "MERGED #497", 505: "OPEN PR #505", 501: "CLOSED #501"}
         self.assertEqual(
-            "1. A merged item. #497 **MERGED #497**\n"
-            "2. An open item. #505 **OPEN PR #505**\n"
-            "3. A closed item. #501 **CLOSED #501**\n",
+            "1. A merged item. **MERGED #497**\n"
+            "2. An open item. **OPEN PR #505**\n"
+            "3. A closed item. **CLOSED #501**\n",
             self.refresh(text, table))
 
     def test_a_line_with_no_number_reads_queued(self):
@@ -39,7 +41,7 @@ class TheStateComesFromThePullRequest(unittest.TestCase):
         self.assertEqual(text, self.refresh(text, {}))
 
     def test_a_stale_state_is_replaced_and_running_twice_changes_nothing(self):
-        once = self.refresh("4. A stale line. #499\n", {499: "MERGED #499"})
+        once = self.refresh("4. A stale line. #499 **OPEN PR #499**\n", {499: "MERGED #499"})
         self.assertEqual("4. A stale line. #499 **MERGED #499**\n", once)
         self.assertEqual(once, self.refresh(once, {499: "MERGED #499"}))
 
@@ -55,14 +57,15 @@ class TheStateComesFromThePullRequest(unittest.TestCase):
                          queue_state.refresh("5. Typed by hand. **MERGED #499**\n", lookup))
         self.assertEqual([499], asked)
 
-    def test_it_asks_about_the_number_on_the_line(self):
+    def test_it_asks_about_the_number_the_state_declares(self):
         asked = []
 
         def lookup(number):
             asked.append(number)
             return "OPEN PR #%d" % number
 
-        queue_state.refresh("1. One. #497\n2. Two. #505\n3. Three.\n", lookup)
+        queue_state.refresh(
+            "1. One. **OPEN PR #497**\n2. Two. **MERGED #505**\n3. Three.\n", lookup)
         self.assertEqual([497, 505], asked)
 
     def test_a_number_inside_a_sentence_is_a_reference(self):
@@ -83,9 +86,36 @@ class TheStateComesFromThePullRequest(unittest.TestCase):
                              "3. Wait for #498 before landing #505.\n", lookup))
         self.assertEqual([], asked)
 
-    def test_a_number_written_as_its_own_is_the_item_s(self):
-        self.assertEqual("4. Landing #506 next #506 **OPEN PR #506**\n",
-                         self.refresh("4. Landing #506 next #506\n", {506: "OPEN PR #506"}))
+    def test_a_number_outside_the_state_declares_nothing(self):
+        """رقم في آخر السطر مش إعلان: الإعلان هو الحالة اللي بتحمل الرقم."""
+        asked = []
+
+        def lookup(number):
+            asked.append(number)
+            return "OPEN PR #%d" % number
+
+        self.assertEqual("4. Landing #506 next #506 **QUEUED**\n",
+                         queue_state.refresh("4. Landing #506 next #506\n", lookup))
+        self.assertEqual([], asked)
+
+    def test_a_citation_at_the_end_of_the_line_without_a_full_stop(self):
+        """الفرق بين الاستدعاء والإعلان مش علامة ترقيم: السطر ده مالوش رقم."""
+        asked = []
+
+        def lookup(number):
+            asked.append(number)
+            return "MERGED #%d" % number
+
+        self.assertEqual("5. Waiting for #498 before landing #505 **QUEUED**\n",
+                         queue_state.refresh(
+                             "5. Waiting for #498 before landing #505\n", lookup))
+        self.assertEqual([], asked)
+
+    def test_a_numbered_list_that_carries_no_state_is_left_alone(self):
+        """التشيك ليست بيتكتب فيها `1.` زي البنود، ومش بنود: تتسيب زي ما هي."""
+        text = ("## NOW\n\n1. A row. **QUEUED**\n\n## The trial checklist\n\n"
+                "1. Install it on Windows.\n2. Uninstall it.\n")
+        self.assertEqual(text, self.refresh(text, {}))
 
     def test_a_row_that_cites_a_merged_pull_request_stays_queued(self):
         """بند لسه ما اتعملوش: بيسمّي الـPR اللي بيغيّر شغله، ومش بيبقى هو."""
@@ -108,13 +138,14 @@ class TheStateComesFromThePullRequest(unittest.TestCase):
             asked.append(number)
             return "OPEN PR #%d" % number
 
-        text = "44. The red is #765 and the work is #770\n"
-        self.assertEqual("44. The red is #765 and the work is #770 **OPEN PR #770**\n",
+        text = "44. The red is #765 **MERGED #770**\n"
+        self.assertEqual("44. The red is #765 **OPEN PR #770**\n",
                          queue_state.refresh(text, lookup))
         self.assertEqual([770], asked)
 
     def test_the_rest_of_the_file_is_untouched(self):
-        text = "# The queue\n\nSome prose about the order.\n\n## NOW\n\n1. An item. #497\n"
+        text = ("# The queue\n\nSome prose about the order.\n\n## NOW\n\n"
+                "1. An item. #497 **OPEN PR #497**\n")
         self.assertEqual("# The queue\n\nSome prose about the order.\n\n## NOW\n\n"
                          "1. An item. #497 **MERGED #497**\n",
                          self.refresh(text, {497: "MERGED #497"}))

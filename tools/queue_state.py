@@ -6,11 +6,16 @@
 بيوعد بحاجة مش بيعملها. السكربت ده بيقفل الفرق: بياخد رقم الـPR من السطر،
 بيسأل GitHub عنه، وبيكتب الكلمة.
 
-**رقم البند هو اللي السطر بيعلنه، مش أول رقم فيه.** الإعلان حاجتين بس: الرقم
-المكتوب جوه حالته (`**MERGED #498**`)، أو رقم مكتوب لوحده في آخر السطر
-(`... #498`). أي رقم تاني في جملة مرجع لبند تاني - سطر بيقول إنه بيغيّر اللي
-بند تاني بيعمله مش سطر بيقول إنه هو البند ده - فالحالة اللي بتتكتب عليه من
-إعلانه، والمراجع بتتسيب في مكانها.
+**رقم البند هو اللي السطر بيعلنه جوه حالته، مش أي رقم فيه.** الإعلان هو
+`**OPEN PR #770**` أو `**MERGED #770**` أو `**CLOSED #770**`. رقم في نص
+الجملة - حتى في آخرها - مرجع لبند تاني: `Waiting for #498 before landing #505`
+سطر مالوش رقم خاص وحالته QUEUED، والفرق بين الاستدعاء والإعلان مش علامة ترقيم.
+السطر اللي ليه رقم بيتكتب بحالته مرة واحدة (`**OPEN PR #<n>**`)، والسكربت
+بيحافظ عليها من ساعتها.
+
+**والبنود بس هي اللي بتاخد حالة.** القسم اللي فيه سطر بحالة هو قايمة بنود؛ قسم
+زي التشيك ليست اللي بيتكتب فيه `1.` و`2.` من غير حالة بيتسيب زي ما هو - وإلا
+`--write` كان هيلزق QUEUED على خطوات مش بنود.
 
 اللي بيعرفه: مفتوح، متدمج، مقفول. اللي مايعرفهوش: RED - سبب الفشل مش حالة
 الـpull request، فالسطر الأحمر بيتكتب بالإيد مرة واحدة والسكربت بيسيبه.
@@ -26,23 +31,35 @@ ITEM = re.compile(r"^(?P<number>\d+)\. (?P<text>.*)$")
 STATE = re.compile(r"\s*\*\*(?:QUEUED|OPEN PR #\d+|MERGED #\d+|CLOSED #\d+|RED \([^)]*\))\*\*\s*$")
 # الرقم جوه الحالة: السطر اللي اتكتب بالإيد بيعلن رقمه كده.
 STATE_NUMBER = re.compile(r"\*\*(?:OPEN PR|MERGED|CLOSED) #(\d+)\*\*\s*$")
-# ورقم لوحده في آخر السطر: الشكل اللي السطر بيعلن بيه رقمه قبل ما الحالة تتكتب.
-OWN_NUMBER = re.compile(r"(?:^|\s)#(\d+)\s*$")
-
-
 def own_number(body):
-    """رقم البند اللي السطر بيعلنه، أو None لو السطر مبيعلنش رقم.
+    """رقم البند من إعلانه: الرقم اللي جوه حالته، ومش أي رقم تاني في السطر.
 
-    رقم في نص الجملة مرجع مش إعلان: `Waiting for #498 before landing #505`
-    سطر مالوش رقم خاص، وحالته QUEUED لحد ما يعلن رقمه.
+    مفيش تراجع لرقم في آخر السطر: `Waiting for #498 before landing #505`
+    مبيعلنش رقم، وحالته QUEUED. الحالة اللي بتحمل الرقم هي الإعلان الوحيد،
+    وده اللي بيمنع استدعاء بند تاني إنه يبقى إعلان.
     """
     declared = STATE_NUMBER.search(body)
-    if declared:
-        return int(declared.group(1))
-    match = OWN_NUMBER.search(STATE.sub("", body).rstrip())
-    if match:
-        return int(match.group(1))
-    return None
+    return int(declared.group(1)) if declared else None
+
+
+def sections_with_rows(lines):
+    """أرقام السطور اللي بتبدأ أقسام فيها بنود: قسم فيه سطر بحالة.
+
+    التشيك ليست بيتكتب فيها `1.` و`2.` زي البنود، والفرق بينهم إن مفيش سطر
+    فيها بيحمل حالة. من غير الفرق ده، `--write` بيلزق QUEUED على خطوات
+    التشيك ليست.
+    """
+    # الكلام اللي قبل أول عنوان قايمة بنود زي ما هو: الملف اللي مالوش عناوين
+    # (زي نص بيتختبر لوحده) كله قايمة، والقسم اللي ليه عنوان لازم يبان فيه
+    # سطر بحالة عشان يبقى قايمة بنود.
+    rows = {-1}
+    section = -1
+    for index, line in enumerate(lines):
+        if line.startswith("## "):
+            section = index
+        if ITEM.match(line) and STATE.search(line):
+            rows.add(section)
+    return rows
 
 
 def refresh(text, lookup):
@@ -52,9 +69,18 @@ def refresh(text, lookup):
     لو الرقم مش pull request. السطر اللي فيه RED بيتسيب زي ما هو.
     """
     out = []
-    for line in text.split("\n"):
+    lines = text.split("\n")
+    rows = sections_with_rows(lines)
+    section = -1
+    for index, line in enumerate(lines):
+        if line.startswith("## "):
+            section = index
         match = ITEM.match(line)
         if not match:
+            out.append(line)
+            continue
+        if section not in rows and not STATE.search(line):
+            # سطر مرقّم في قسم مش قايمة بنود (التشيك ليست): بيتسيب زي ما هو.
             out.append(line)
             continue
         body = match.group("text")
