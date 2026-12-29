@@ -1,0 +1,113 @@
+# -*- coding: utf-8 -*-
+"""الفحص اللي بيسبق الدفع بيرفض أساسًا ما يقدرش يثبته.
+
+العيب اللي الاختبار ده بيمسكه: `prepush_check.py` كان بيقارن الشجرة بالأساس
+اللي بياخده، وعمره ما سأل إذا كان الأساس ده موجود في النسخة اللي بندفع منها،
+ولا إذا كان سلف للـHEAD اللي بندفع. أساس مش موجود معناها إن `git ls-tree`
+بيرجع فاضي، فالفحص بيقول «صفر أسماء ضايعة» وهو ما قراش حاجة خالص - وده اللي
+حصل في 29 ديسمبر على شجرة الـclone ما كانش فيها الـtip. وأساس مش سلف معناه إن
+الـhead مبني على شجرة تانية، فالفرق اللي بيتقاس مش فرق التغيير.
+
+الحالتين بيتقاسوا على مستودع مؤقت حقيقي، والرفض بيتقاس بالكلام اللي بيوصل
+لللي بيدفع: رسالة بتسمّي الأساس وبتقول هو ناقص ليه. والاختبار التالت بيحرس
+العكس - أساس سليم ما بيترفضش - عشان الحارس ما يبقاش رفض لكل حاجة.
+"""
+import os
+import subprocess
+import sys
+import tempfile
+import unittest
+
+ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+SCRIPT = os.path.join(ROOT, "tools", "prepush_check.py")
+
+MISSING = "does not have the base"
+NOT_ANCESTOR = "is not an ancestor of HEAD"
+
+TEST_FILE = """import unittest
+
+
+class AThing(unittest.TestCase):
+    def test_one(self):
+        pass
+"""
+
+
+def git(cwd, *args):
+    return subprocess.run(
+        ["git", "-c", "user.name=prepush", "-c", "user.email=prepush@example.invalid"]
+        + list(args),
+        cwd=cwd, capture_output=True, text=True)
+
+
+class ABaseTheCheckCannotProveIsRefused(unittest.TestCase):
+    """مستودع فيه أساس حقيقي، ورأس مبني عليه، وفرع تاني مش سلف."""
+
+    def setUp(self):
+        self._dir = tempfile.TemporaryDirectory()
+        self.addCleanup(self._dir.cleanup)
+        self.repo = self._dir.name
+        git(self.repo, "init", "-q")
+        os.makedirs(os.path.join(self.repo, "tests"))
+        os.makedirs(os.path.join(self.repo, "tools"))
+        with open(os.path.join(self.repo, "tools", "test_removals.json"), "w",
+                  encoding="utf-8") as handle:
+            handle.write("{}")
+        with open(os.path.join(self.repo, "tests", "test_a.py"), "w",
+                  encoding="utf-8") as handle:
+            handle.write(TEST_FILE)
+        git(self.repo, "add", "-A")
+        git(self.repo, "commit", "-q", "-m", "the base")
+        self.base = git(self.repo, "rev-parse", "HEAD").stdout.strip()
+        self.branch = git(self.repo, "rev-parse", "--abbrev-ref", "HEAD").stdout.strip()
+
+        with open(os.path.join(self.repo, "tests", "test_b.py"), "w",
+                  encoding="utf-8") as handle:
+            handle.write(TEST_FILE)
+        git(self.repo, "add", "-A")
+        git(self.repo, "commit", "-q", "-m", "the head")
+
+        # فرع تاني مالوش علاقة بالـHEAD: الأساس موجود في النسخة، بس مش سلف.
+        git(self.repo, "checkout", "-q", "--orphan", "side")
+        with open(os.path.join(self.repo, "tests", "test_side.py"), "w",
+                  encoding="utf-8") as handle:
+            handle.write(TEST_FILE)
+        git(self.repo, "add", "-A")
+        git(self.repo, "commit", "-q", "-m", "a tree of its own")
+        self.side = git(self.repo, "rev-parse", "HEAD").stdout.strip()
+        git(self.repo, "checkout", "-q", self.branch)
+
+    def run_check(self, base):
+        return subprocess.run([sys.executable, SCRIPT, base, self.repo],
+                              capture_output=True, text=True)
+
+    def test_a_base_the_clone_does_not_have_is_refused(self):
+        absent = "0" * 40
+        result = self.run_check(absent)
+        self.assertNotEqual(result.returncode, 0,
+                            "a base this clone does not have passed the check:\n%s"
+                            % (result.stdout,))
+        self.assertIn(MISSING, result.stderr,
+                      "the refusal did not say the base is missing:\n%s" % (result.stderr,))
+        self.assertIn(absent, result.stderr,
+                      "the refusal did not name the base it refused:\n%s" % (result.stderr,))
+
+    def test_a_base_that_is_not_an_ancestor_is_refused(self):
+        result = self.run_check(self.side)
+        self.assertNotEqual(result.returncode, 0,
+                            "a base that is not behind this head passed the check:\n%s"
+                            % (result.stdout,))
+        self.assertIn(NOT_ANCESTOR, result.stderr,
+                      "the refusal did not say the head is not built on that tree:\n%s"
+                      % (result.stderr,))
+        self.assertIn(self.side, result.stderr,
+                      "the refusal did not name the base it refused:\n%s" % (result.stderr,))
+
+    def test_a_base_that_is_behind_the_head_is_not_refused(self):
+        # المستودع المؤقت مالوش `tools/rule_coverage.py`، فالفحص هيفشل في آخر
+        # خطوة - اللي بيتقاس هنا إنه عدّى الحارس وسمّى الأساس، مش نتيجة الفحص.
+        result = self.run_check(self.base)
+        self.assertNotIn(MISSING, result.stderr)
+        self.assertNotIn(NOT_ANCESTOR, result.stderr)
+        self.assertIn("base: %s" % self.base, result.stdout,
+                      "the check refused a base the head is built on:\n%s" % (result.stderr,))
