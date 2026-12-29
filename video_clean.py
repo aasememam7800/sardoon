@@ -1071,15 +1071,32 @@ def kept_parts(folder):
     return out
 
 
+def quiet_wait_words(seconds):
+    """الانتظار في الجملة: أقل من ثانية بالعُشر، وأكتر منها بالثانية الكاملة.
+
+    «0 ثانية» جملة مالهاش معنى: الموعد اللي بيتوقف عليه الأمر ممكن يكون نص
+    ثانية، والشخص بيقرا إن الأمر ماسكتش خالص. والثانية الكاملة بتفضل رقم صحيح
+    عشان الجملة ما تبقاش «3.0 ثانية» في الحالة العادية.
+    """
+    try:
+        value = float(seconds)
+    except (TypeError, ValueError):
+        return "0"
+    if value < 1:
+        return "%.1f" % value
+    return "%d" % int(round(value))
+
+
 def stopped_note(seconds, command, kept):
     """جملة التوقف: إنه اتوقف، وبعدها إيه اللي فضل - أو إن مفيش حاجة فضلت."""
+    wait = quiet_wait_words(seconds)
     if kept:
-        return msg("The command stopped responding (no output for %d seconds) and was "
+        return msg("The command stopped responding (no output for %s seconds) and was "
                    "stopped: %s. What it had already finished is kept: %s",
-                   int(seconds), command, ", ".join(kept))
-    return msg("The command stopped responding (no output for %d seconds) and was "
+                   wait, command, ", ".join(kept))
+    return msg("The command stopped responding (no output for %s seconds) and was "
                "stopped: %s. It had written nothing yet, so nothing was kept.",
-               int(seconds), command)
+               wait, command)
 
 
 def _say(on_status, note):
