@@ -23,7 +23,9 @@ on:
 
 concurrency:
   group: capability-parity-${{ github.event.pull_request.number || github.event.merge_group.head_sha || github.sha }}
-  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+  # الرن اللي بدأ ما بيتلغيش: الشيكات اللي كتبها بتفضل حمرا في رن أحدث،
+  # وأخضر بعده ما بيمسحهاش. اللي مستني بيتستبدل قبل ما يبدأ ومكتوبش حاجة.
+  cancel-in-progress: false
 
 jobs:
   parity:

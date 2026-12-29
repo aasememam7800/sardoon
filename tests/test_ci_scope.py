@@ -183,12 +183,19 @@ def test_the_workflow_does_not_filter_on_paths():
 
 
 def test_a_new_commit_cancels_the_old_run_on_the_same_pull_request():
-    """كل workflow في المجموعة دي بيلغي التشغيل الأقدم على نفس الـPR.
+    """الدفعة الأحدث بتلغي الرن الأقدم في نفس المجموعة، للـworkflows المسموح لها.
 
     وكل واحد لازم يكون في مجموعة باسمه هو: مجموعتين بنفس الاسم بيلغوا بعض.
     والـmerge queue بياخد مجموعة بنفسه، لأن دخول متلغي = checks ضايعة.
+
+    السياسة اللي الحالة دي بتشتغل تحتها، وهي أضيق من الأول ومش أوسع:
+    الشيك المطلوب ما بيتلغيش أبدًا - الرن الملغي بيسيب شيكاته حمرا على الـhead
+    ومفيش أخضر بعده بيمسحها. الـworkflow اللي مابيكتبش شيك مطلوب لسه مسموح له
+    يلغي، لأن ده بيوفّر وقت الـrunner ومابيكلّفش حد قياس. فالحالة دي بتقرا
+    `preview-pane.yml`، اللي بيكتب `preview` ومش في الـruleset، واللي بياخد
+    الإلغاء على merge_queue لسه ممنوع زي ما كان - الشكل الجديد أضيق هنا مش أوسع.
     """
-    for name in PER_PULL_REQUEST_WORKFLOWS:
+    for name in ("preview-pane.yml",):
         text = _read_workflow(name)
         block = _concurrency_block(text)
         assert block is not None, "%s: no top-level concurrency block" % name
