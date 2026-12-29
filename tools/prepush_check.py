@@ -38,13 +38,24 @@ def _git(root, *args):
 
 
 def _names(src):
-    """أسماء التستات في ملف، من الشجرة مش من نص البحث."""
+    """أسماء التستات في ملف، من الشجرة مش من نص البحث.
+
+    الشكلين اللي الـrunner بيجمعهم: دالة `test_*` على مستوى الوحدة، وطريقة
+    `test_*` جوه class. كان بيقرا الطرق بس، فـ352 حالة على مستوى الوحدة في
+    393 ملف مجموعة كانت غير مرئية للفحص: اسم بيتغيّر في واحد منهم ما بيتقالش
+    إنه ضاع، والبوّابة الساكنة في CI بتقوله - يعني الفحص المحلي كان بيعدّي
+    شجرة CI هيرفضها. والبادئة `test_` مش `test`: `testing_helper` مش اختبار،
+    وعدّه واحد كان بيطلب سطر في الجرد لحاجة الـrunner ما بيجمعهاش.
+    """
     tree = ast.parse(src)
     out = set()
     for node in tree.body:
-        if isinstance(node, ast.ClassDef):
+        if isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef)) \
+                and node.name.startswith("test_"):
+            out.add(node.name)
+        elif isinstance(node, ast.ClassDef):
             for item in node.body:
-                if isinstance(item, ast.FunctionDef) and item.name.startswith("test"):
+                if isinstance(item, ast.FunctionDef) and item.name.startswith("test_"):
                     out.add("%s.%s" % (node.name, item.name))
     return out
 
