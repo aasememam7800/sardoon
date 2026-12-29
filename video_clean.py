@@ -7507,10 +7507,10 @@ def session_lost():
     return bool(_SESSION_LOST[0])
 
 
-def _session_owner():
+def _session_owner(path=None):
     """pid صاحب الجلسة، أو None لو الملف مش موجود أو مش مقروء أصلاً."""
     try:
-        with open(LOCK_FILE, "r", encoding="utf-8") as handle:
+        with open(path or LOCK_FILE, "r", encoding="utf-8") as handle:
             text = str(handle.read()).strip()
     except Exception:
         return None
@@ -7591,12 +7591,16 @@ def _heartbeat(stop):
         _HEARTBEAT_THREAD[2] = SESSION_HEARTBEAT
         if stop.wait(SESSION_HEARTBEAT):
             return
-        owner = _session_owner()
+        # كل قارئ وكاتب للقفل بيمشي على المسار اللي الجلسة اتاخدت عليه، مش على
+        # LOCK_FILE اللي ممكن يكون اتغيّر: النبض كان بيقرأ ويلمس الـglobal، فلو
+        # فيه pid غريب على المسار الجديد الصاحب كان بيقف على ملف ما خدوش أصلًا.
+        path = _SESSION_PATH[0] or LOCK_FILE
+        owner = _session_owner(path)
         if owner is None:
             # الملف مش موجود ≠ الملف مش مقروء: اللي اتشال بيرجع، وده الفرق بين
             # «قفل اتشال بالغلط» و«نسخة تانية خدت الجلسة». من غير الرجوع ده،
             # مسح الملف بيسيب نسخة شغالة بلا قفل ونسخة تانية بتدخل مكانها.
-            if _SESSION_HELD[0] and not os.path.exists(LOCK_FILE):
+            if _SESSION_HELD[0] and not os.path.exists(path):
                 if _rewrite_session_file():
                     log("Session: the session file was removed - put it back")
                 else:
@@ -7608,7 +7612,7 @@ def _heartbeat(stop):
             _SESSION_LOST[0] = True
             return
         try:
-            os.utime(LOCK_FILE, None)      # لمسة رخيصة: نفس المحتوى، وقت جديد
+            os.utime(path, None)           # لمسة رخيصة: نفس المحتوى، وقت جديد
         except Exception:
             log("Session: could not touch the session file - continuing")
 

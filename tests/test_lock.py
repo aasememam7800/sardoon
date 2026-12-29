@@ -504,6 +504,31 @@ class LockTest(unittest.TestCase):
                          "the put-back landed on the changed path")
         self.assertEqual(os.getpid(), video_clean._session_file_pid(taken))
 
+    def test_a_foreign_pid_at_the_changed_path_does_not_stand_the_holder_down(self):
+        """النبض بيقرأ ويلمس المسار اللي الجلسة اتاخدت عليه، مش LOCK_FILE.
+
+        لو المسار اتغيّر وفيه pid غريب، الصاحب كان بيقف على ملف ما خدوش أصلًا -
+        ويسيب الجلسة لصاحب الـpid الغريب اللي مالوش علاقة.
+        """
+        self._fast_beat(beat=0.05)
+        self.assertTrue(video_clean.acquire_single_instance())
+        self.addCleanup(video_clean._release_session)
+        taken = video_clean.LOCK_FILE
+        sleeper = self._sleeping_pid()
+        other = os.path.join(self.home, "other.lock")
+        with open(other, "w", encoding="utf-8") as handle:
+            handle.write(str(sleeper.pid))
+        video_clean.LOCK_FILE = other
+        self.addCleanup(lambda: setattr(video_clean, "LOCK_FILE", taken))
+        time.sleep(0.3)
+        self.assertFalse(video_clean._SESSION_LOST[0],
+                         "the holder stood down on a file it never took")
+        first = os.path.getmtime(taken)
+        time.sleep(0.3)
+        self.assertGreater(os.path.getmtime(taken), first,
+                           "the holder stopped touching the path it took")
+        self.assertEqual(os.getpid(), video_clean._session_file_pid(taken))
+
     def test_the_rewrite_cannot_truncate_a_file_that_appeared_after_the_read(self):
         """الملف ظهر بين القراءة والفتح: الإنشاء ما بيوقعش عليه. القراءة شافت المسار
         فاضي، والملف بقى باسم نسخة تانية قبل الفتح - O_TRUNC كانت بتمسح سطرها."""
