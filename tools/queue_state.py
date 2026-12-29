@@ -13,9 +13,11 @@
 السطر اللي ليه رقم بيتكتب بحالته مرة واحدة (`**OPEN PR #<n>**`)، والسكربت
 بيحافظ عليها من ساعتها.
 
-**والبنود بس هي اللي بتاخد حالة.** القسم اللي فيه سطر بحالة هو قايمة بنود؛ قسم
-زي التشيك ليست اللي بيتكتب فيه `1.` و`2.` من غير حالة بيتسيب زي ما هو - وإلا
-`--write` كان هيلزق QUEUED على خطوات مش بنود.
+**والبنود بس هي اللي بتاخد حالة، والقرار على السطر نفسه.** السطر المرقّم بند
+لما يحمل حاجة بتاعته: حالة، أو إشارة لبند تاني (`#524`، أو رابط issue، أو رابط
+pull request). سطر زي `1. ثبّته على ويندوز` مالهوش حالة ولا إشارة، فهو خطوة في
+تشيك ليست مش بند، ومهما كان فوقه بند أو عنوان قسم. من غير الفرق ده، `--write`
+كان هيلزق QUEUED على خطوات مش بنود.
 
 اللي بيعرفه: مفتوح، متدمج، مقفول. اللي مايعرفهوش: RED - سبب الفشل مش حالة
 الـpull request، فالسطر الأحمر بيتكتب بالإيد مرة واحدة والسكربت بيسيبه.
@@ -42,24 +44,20 @@ def own_number(body):
     return int(declared.group(1)) if declared else None
 
 
-def sections_with_rows(lines):
-    """أرقام السطور اللي بتبدأ أقسام فيها بنود: قسم فيه سطر بحالة.
+# إشارة لبند تاني: `#524` أو رابط issue أو pull request. السطر اللي بيحمل
+# واحدة منها بند، مش سطر في قايمة عادية.
+NAMED = re.compile(r"(?:#\d+|/issues/\d+|/pulls?/\d+)")
 
-    التشيك ليست بيتكتب فيها `1.` و`2.` زي البنود، والفرق بينهم إن مفيش سطر
-    فيها بيحمل حالة. من غير الفرق ده، `--write` بيلزق QUEUED على خطوات
-    التشيك ليست.
+
+def is_row(body):
+    """هل السطر بند في الطابور؟
+
+    السطر المرقّم بند لما يحمل حاجة بتاعته: حالة، أو إشارة لبند تاني. حاجة
+    زي `1. ثبّته على ويندوز` مالهاش حالة ولا إشارة، فهي خطوة في تشيك ليست
+    مش بند - والقرار على السطر نفسه، مش على القسم اللي حواليه. القاعدة اللي
+    كانت على القسم كانت بتخلي أي سطر مرقّم جنب بند ياخد حالة.
     """
-    # الكلام اللي قبل أول عنوان قايمة بنود زي ما هو: الملف اللي مالوش عناوين
-    # (زي نص بيتختبر لوحده) كله قايمة، والقسم اللي ليه عنوان لازم يبان فيه
-    # سطر بحالة عشان يبقى قايمة بنود.
-    rows = {-1}
-    section = -1
-    for index, line in enumerate(lines):
-        if line.startswith("## "):
-            section = index
-        if ITEM.match(line) and STATE.search(line):
-            rows.add(section)
-    return rows
+    return bool(STATE.search(body) or NAMED.search(body))
 
 
 def refresh(text, lookup):
@@ -69,21 +67,16 @@ def refresh(text, lookup):
     لو الرقم مش pull request. السطر اللي فيه RED بيتسيب زي ما هو.
     """
     out = []
-    lines = text.split("\n")
-    rows = sections_with_rows(lines)
-    section = -1
-    for index, line in enumerate(lines):
-        if line.startswith("## "):
-            section = index
+    for line in text.split("\n"):
         match = ITEM.match(line)
         if not match:
             out.append(line)
             continue
-        if section not in rows and not STATE.search(line):
-            # سطر مرقّم في قسم مش قايمة بنود (التشيك ليست): بيتسيب زي ما هو.
+        body = match.group("text")
+        if not is_row(body):
+            # سطر مرقّم مش بند (تشيك ليست): بيتسيب زي ما هو.
             out.append(line)
             continue
-        body = match.group("text")
         if "**RED (" in body:
             out.append(line)
             continue
