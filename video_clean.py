@@ -7713,6 +7713,32 @@ def _drop_session_file(path=None):
         diag.swallowed()
 
 
+def _close_lock_socket():
+    """بيقفل بورت القفل، فالخيط اللي بيرد عليه بيخرج.
+
+    من غير القفل ده، النسخة اللي فكت الجلسة بتفضل ترد «فيه نسخة هنا» على
+    البورت بعد ما سلّمت الجلسة، فأي نسخة جديدة بتسمع الرد وترجّع الجلسة لصاحب
+    مش موجود. في البرنامج ده شباك بين release_lock في مقبض الإغلاق وموت
+    العملية، وإعادة الفتح السريعة بتوقع فيه.
+    """
+    global LOCK_SOCKET
+    sock = LOCK_SOCKET
+    LOCK_SOCKET = None
+    if sock is None:
+        return
+    # shutdown قبل close: close لوحدها بتسيب البورت بيرد، لأن الخيط الواقف في
+    # accept شايل مرجع للسوكت. القياس على لينكس: بعد close الاتصال بيفضل ينجح
+    # والرد بيوصل، وبعد shutdown الاتصال بيترفض.
+    try:
+        sock.shutdown(socket.SHUT_RDWR)
+    except Exception:
+        diag.swallowed()
+    try:
+        sock.close()
+    except Exception:
+        diag.swallowed()
+
+
 def _release_session():
     """عند الخروج النضيف: بنشيل ملف الجلسة بتاعنا. قفل من غير صاحب = قفل ميت."""
     # العلم بيتشال قبل إيقاف النبض: نبضة جسمها بيطول ممكن تكون لسه جوه الكتابة
@@ -7723,6 +7749,7 @@ def _release_session():
         _drop_session_file(_SESSION_PATH[0] or LOCK_FILE)
         log("Lock: released the session")
     _SESSION_PATH[0] = ""
+    _close_lock_socket()
 
 
 def shutdown():

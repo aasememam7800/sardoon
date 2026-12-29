@@ -104,7 +104,7 @@ class LockTest(unittest.TestCase):
                 pass
         video_clean.LOCK_FILE, video_clean.LOCK_PORTS, video_clean.LOCK_SOCKET = self.old
 
-    def _run(self, source, hold="10"):
+    def _run(self, source, hold="10", ports="0"):
         script = os.path.join(tempfile.mkdtemp(), "child.py")
         with open(script, "w", encoding="utf-8") as handle:
             # الطفل بيستورد video_clean، وvideo_clean بيسحب tkinter: على صندوق
@@ -116,7 +116,7 @@ class LockTest(unittest.TestCase):
             handle.write(source % ROOT if "%r" in source else source)
         env = dict(os.environ)
         env.update({"LOCK_FILE": video_clean.LOCK_FILE,
-                    "LOCK_PORTS": "0",
+                    "LOCK_PORTS": ports,
                     "HOLD": hold,
                     "BEAT": os.environ.get("BEAT", "0.1")})
         child = subprocess.Popen([sys.executable, script], env=env,
@@ -271,6 +271,23 @@ class LockTest(unittest.TestCase):
         self.assertTrue(child.poll() is None, "the live holder exited on its own")
         self.assertFalse(os.path.exists(video_clean.LOCK_FILE),
                          "the copy that gave the session back left its file behind")
+
+    def test_a_released_copy_does_not_answer_for_the_session(self):
+        """نسخة فكت الجلسة ولسه عايشة ما تفضلش ترد على بورت القفل.
+
+        الرد بعد الفك بيخلي النسخة اللي بعدها ترجّع الجلسة لصاحب مش موجود. في
+        البرنامج ده شباك بين release_lock في مقبض الإغلاق وموت العملية، وإعادة
+        الفتح السريعة بتوقع فيه. نسختين حقيقيتين، من غير أي بديل مزوّر.
+        """
+        self.assertTrue(video_clean.acquire_single_instance())
+        port = video_clean.LOCK_PORTS[0]
+        self.assertNotEqual(0, port, "the copy never took a lock port")
+        self.assertTrue(video_clean.release_lock())
+        child, line = self._run(HOLDER, hold="2", ports=str(port))
+        self.assertEqual(line, "CLAIM True",
+                         "a released copy still denied the copy that came after it")
+        self.assertIsNone(video_clean.LOCK_SOCKET,
+                          "the released copy kept its lock port open")
 
     def test_a_session_taken_by_another_copy_is_refused(self):
         """بعد الحجز بنقرا الملف تاني: لو بقى مش بتاعنا، بننسحب."""
