@@ -149,7 +149,11 @@ class NoSpeechPipelineTests(unittest.TestCase):
             worker.run()
         auto.assert_not_called()
         self.assertEqual(failed, [])
-        self.assertEqual(summary, [(False, 0, 0)])
+        # الإشارة بقت أربعة قيم لما الدفعة بقت بتفرّق الناقص عن الناجح:
+        # (cancelled, failures, successes, partials). ملف مالوش كلام مش
+        # نجاح ومش ناقص، فالتوقع أربعة أصفار - والقيمة الرابعة بتتقاس،
+        # مش بتتساب برّه المقارنة.
+        self.assertEqual(summary, [(False, 0, 0, 0)])
         self.assertEqual([r[:4] for r in done], [(str(name), "", "", 0) for name in media])
         self.assertTrue(all(r[4]["state"] == "no_speech" for r in done))
         self.assertEqual(status.count("No speech found in this file"), len(media))
