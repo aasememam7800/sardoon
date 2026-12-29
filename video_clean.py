@@ -7731,7 +7731,9 @@ def release_lock():
     قفل شبح يمنع الفتح بعد كده.
     """
     try:
-        ours = _session_file_pid() == os.getpid()
+        # اللي بنرد بيه لازم يكون نفس الملف اللي اتفك: الاتنين على المسار اللي
+        # الجلسة اتاخدت عليه، مش على LOCK_FILE اللي ممكن يكون اتغيّر.
+        ours = _session_file_pid(_SESSION_PATH[0] or LOCK_FILE) == os.getpid()
         _release_session()
         return ours
     except Exception:

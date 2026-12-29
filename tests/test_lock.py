@@ -85,6 +85,12 @@ class LockTest(unittest.TestCase):
         # يتخانقوا على نفس الرقم، واللي بيخسر بيبان كأنه عيب في القفل.
         video_clean.LOCK_PORTS = (0,)
         video_clean.LOCK_SOCKET = None
+        # حالة القفل بتعيش في العملية كلها، والاختبارات بتشغّل جلسات في نفس
+        # العملية: من غير التصفير ده خيط نبض من اختبار سابق بيكمل يشوف الجلسة
+        # بتاعتنا ويكتب على المسار اللي الجلسة الجديدة خدته.
+        video_clean._stop_heartbeat()
+        video_clean._SESSION_HELD[0] = False
+        video_clean._SESSION_PATH[0] = ""
         video_clean._SESSION_LOST[0] = False
         self._old_beat = (video_clean.SESSION_HEARTBEAT, video_clean.SESSION_STALE_SECONDS)
         self.addCleanup(self._restore)
@@ -449,11 +455,21 @@ class LockTest(unittest.TestCase):
         self.addCleanup(finish.set)
         os.remove(video_clean.LOCK_FILE)
         self.assertTrue(entered.wait(10), "the beat never entered the rewrite")
+        started = time.time()
         video_clean._release_session()   # الفك بيرجع والجسم لسه جوّه
-        finish.set()
+        waited = time.time() - started
         thread = video_clean._HEARTBEAT_THREAD[0]
-        if thread is not None:
-            thread.join(10)
+        self.assertIsNotNone(thread, "the release forgot the thread it had to wait for")
+        self.assertTrue(thread.is_alive(),
+                        "the release waited for the stalled beat - the case no longer "
+                        "measures the window")
+        self.assertGreaterEqual(waited, 4.0,
+                                "the release returned before the five-second finish "
+                                "timeout - the beat was not stalled inside the window")
+        self.assertLess(waited, 15.0,
+                        "the release took far longer than the finish timeout")
+        finish.set()
+        thread.join(10)
         self.assertFalse(os.path.exists(video_clean.LOCK_FILE),
                          "a beat that was still running put the file back after a clean exit")
 
@@ -577,6 +593,17 @@ class LockTest(unittest.TestCase):
         self.assertTrue(video_clean.release_lock())
         self.assertFalse(os.path.exists(video_clean.LOCK_FILE),
                          "the lock file survived a release")
+
+    def test_release_lock_reports_on_the_path_the_session_was_taken_on(self):
+        """اللي بيفك هو اللي بيرد: نفس المسار، مش LOCK_FILE اللي ممكن يكون اتغيّر."""
+        self.assertTrue(video_clean.acquire_single_instance())
+        taken = video_clean.LOCK_FILE
+        other = os.path.join(self.home, "other.lock")
+        video_clean.LOCK_FILE = other
+        self.addCleanup(lambda: setattr(video_clean, "LOCK_FILE", taken))
+        self.assertTrue(video_clean.release_lock(),
+                        "the release acted on the taken path and reported on another")
+        self.assertFalse(os.path.exists(taken), "the lock file survived a release")
 
     def test_release_lock_leaves_another_copys_file_alone(self):
         sleeper = self._sleeping_pid()
