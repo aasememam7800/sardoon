@@ -7445,6 +7445,10 @@ SESSION_HEARTBEAT = 30.0
 SESSION_STALE_SECONDS = 150.0
 _SESSION_LOST = [False]
 _STANDING_DOWN = [False]
+# لسه الجلسة بتاعتنا؟ بيتحط عند الحجز وبيتشال قبل إيقاف النبض عند الفك: النبضة
+# اللي جسمها بيطول (قرص بطيء، مجلد على OneDrive) كانت بترجّع الملف بعد خروج
+# نضيف، والقفل يرجع شبح.
+_SESSION_HELD = [False]
 
 
 LOCK_FILE = os.path.join(APP_DATA, "session.lock")
@@ -7588,7 +7592,7 @@ def _heartbeat(stop):
             # الملف مش موجود ≠ الملف مش مقروء: اللي اتشال بيرجع، وده الفرق بين
             # «قفل اتشال بالغلط» و«نسخة تانية خدت الجلسة». من غير الرجوع ده،
             # مسح الملف بيسيب نسخة شغالة بلا قفل ونسخة تانية بتدخل مكانها.
-            if not os.path.exists(LOCK_FILE):
+            if _SESSION_HELD[0] and not os.path.exists(LOCK_FILE):
                 if _rewrite_session_file():
                     log("Session: the session file was removed - put it back")
                 else:
@@ -7653,7 +7657,17 @@ def _take_session_file():
 
 
 def _rewrite_session_file():
-    """بيرجّع ملف الجلسة باسمنا (نفس المحتوى اللي الحجز بيكتبه). True لو اتكتب."""
+    """بيرجّع ملف الجلسة باسمنا (نفس المحتوى اللي الحجز بيكتبه). True لو اتكتب.
+
+    ما بيكتبش لو الجلسة اتفكّت في النص، ولا لو الملف بقى باسم حد تاني: بين
+    الشوفة والكتابة ممكن نسخة تانية تكون خدت الجلسة، والكتابة فوقها كانت بتخلي
+    اللي كتب آخر هو اللي يكسب - مش اللي ماسك الجلسة.
+    """
+    if not _SESSION_HELD[0]:
+        return False
+    other = _session_file_pid()
+    if other and other != os.getpid():
+        return False
     try:
         os.makedirs(APP_DATA, exist_ok=True)
         handle = os.open(LOCK_FILE, os.O_CREAT | os.O_TRUNC | os.O_WRONLY, 0o600)
@@ -7675,6 +7689,9 @@ def _drop_session_file():
 
 def _release_session():
     """عند الخروج النضيف: بنشيل ملف الجلسة بتاعنا. قفل من غير صاحب = قفل ميت."""
+    # العلم بيتشال قبل إيقاف النبض: نبضة جسمها بيطول ممكن تكون لسه جوه الكتابة
+    # وقت الفك، وما ينفعش ترجّع الملف بعد ما الجلسة اتفكّت.
+    _SESSION_HELD[0] = False
     _stop_heartbeat()
     if _session_file_pid() == os.getpid():
         _drop_session_file()
@@ -7859,6 +7876,7 @@ def acquire_single_instance():
     except Exception:
         diag.swallowed()
     _SESSION_LOST[0] = False
+    _SESSION_HELD[0] = True
     _start_heartbeat()
     log("Lock: we own the session (pid %d)" % os.getpid())
     return True

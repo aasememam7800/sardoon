@@ -426,6 +426,60 @@ class LockTest(unittest.TestCase):
         with open(video_clean.LOCK_FILE, encoding="utf-8") as handle:
             self.assertEqual(os.getpid(), int(handle.read().split()[0]))
 
+    def test_a_slow_beat_does_not_put_the_file_back_after_a_clean_exit(self):
+        """جسم النبضة بيتأخر (قرص بطيء) والفك بيحصل في النص: الملف ما يرجعش.
+
+        `_release_session` بيوقف النبض بـjoin، ومهلة الإيقاف خمس ثواني. نبضة
+        جسمها أطول من كده كانت بتكمّل بعد ما الملف اتشال، فترجّعه - وقفل شبح
+        بيسيب البرنامج مقفول على المستخدم.
+        """
+        self._fast_beat(beat=0.05)
+        self.assertTrue(video_clean.acquire_single_instance())
+        real = video_clean._rewrite_session_file
+
+        def slow():
+            time.sleep(6.0)              # القرص بياخد وقته: مجلد على OneDrive
+            return real()
+
+        video_clean._rewrite_session_file = slow
+        self.addCleanup(lambda: setattr(video_clean, "_rewrite_session_file", real))
+        os.remove(video_clean.LOCK_FILE)
+        time.sleep(0.3)                  # نبضة دخلت الجسم البطيء
+        video_clean._release_session()
+        time.sleep(6.5)                  # الجسم البطيء خلص بعد الفك
+        self.assertFalse(os.path.exists(video_clean.LOCK_FILE),
+                         "a beat that was still running put the file back after a clean exit")
+
+    def test_an_unreadable_file_is_left_alone(self):
+        """ملف مش مقروء ≠ ملف مش موجود: بايتاته وحالته ما يتغيّروش، والجلسة تفضل بتاعتنا."""
+        self._fast_beat(beat=0.05)
+        self.assertTrue(video_clean.acquire_single_instance())
+        self.addCleanup(video_clean._release_session)
+        with open(video_clean.LOCK_FILE, "rb") as handle:
+            before = handle.read()
+        mode = os.stat(video_clean.LOCK_FILE).st_mode
+        os.chmod(video_clean.LOCK_FILE, 0)
+        self.addCleanup(os.chmod, video_clean.LOCK_FILE, mode)
+        time.sleep(0.3)
+        os.chmod(video_clean.LOCK_FILE, mode)
+        with open(video_clean.LOCK_FILE, "rb") as handle:
+            self.assertEqual(before, handle.read(),
+                             "the holder rewrote a file it could not read")
+        self.assertFalse(video_clean._SESSION_LOST[0],
+                         "the holder stood down on an unreadable file")
+
+    def test_the_rewrite_does_not_overwrite_a_copy_that_took_the_session(self):
+        """نسخة تانية خدت الملف في الشباك بين الشوفة والكتابة: ما بنكتبش فوقها."""
+        other = self._sleeping_pid()
+        with open(video_clean.LOCK_FILE, "w", encoding="utf-8") as handle:
+            handle.write(str(other.pid))
+        video_clean._SESSION_HELD[0] = True
+        self.addCleanup(lambda: video_clean._SESSION_HELD.__setitem__(0, False))
+        self.assertFalse(video_clean._rewrite_session_file(),
+                         "the holder wrote over a file that names another copy")
+        with open(video_clean.LOCK_FILE, encoding="utf-8") as handle:
+            self.assertEqual(other.pid, int(handle.read().split()[0]))
+
     def test_a_released_session_is_not_put_back(self):
         """بعد الفك الملف ما يرجعش: نبضة في النص ما تسيبش قفل شبح."""
         self._fast_beat(beat=0.05)
