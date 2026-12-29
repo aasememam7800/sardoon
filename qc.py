@@ -644,6 +644,36 @@ def slice_audio(path, start, end, ffmpeg=None):
     return folder, clip
 
 
+# أرضية الكلام اللي الحكم بيستخدمها في الفراغات. الرقم ده هو نفسه الافتراضي
+# في `transcription_completeness`، وقياس الذيل بيستخدمه هو كمان: كلام الموديل
+# على ذيل أقصر من الأرضية مش دليل على كلام اتساب.
+MIN_GAP_SPEECH_SECONDS = 3.0
+
+
+def speech_seconds_in_clip(model, clip):
+    """ثواني الكلام في مقطع جاهز، بحكم الـVAD بتاع الموديل نفسه.
+
+    None معناها «ما اتقاسش»: مفيش موديل، أو الموديل فشل، أو الناتج مش أرقام.
+    الصفر حقيقي: المقطع اتقاس ومفيهوش كلام.
+    """
+    if model is None or not clip:
+        return None
+    try:
+        segments, _info = model.transcribe(
+            clip, vad_filter=True, without_timestamps=True,
+            condition_on_previous_text=False)
+    except Exception:
+        return None
+    total = 0.0
+    for segment in segments or []:
+        try:
+            total += max(0.0, float(segment.end) - float(segment.start))
+        except (AttributeError, TypeError, ValueError):
+            # سطر من غير وقت: القياس ناقص، فمش بنقول رقم.
+            return None
+    return total
+
+
 def model_speech_seconds(model, path, start, end, ffmpeg=None):
     """ثواني الكلام في نطاق زمني بحكم VAD الموديل نفسه، مش بكشف طاقة.
 
@@ -937,7 +967,8 @@ def output_fallbacks_for(srt_path):
     return [str(item.get("step") or "") for item in items if isinstance(item, dict)]
 
 
-def transcription_completeness(rows, duration, audio="", min_speech=3.0,
+def transcription_completeness(rows, duration, audio="",
+                               min_speech=MIN_GAP_SPEECH_SECONDS,
                                model=None):
     """هل التفريغ غطّى الملف، أم توقف المولّد مبكرًا دون خطأ؟
 

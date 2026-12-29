@@ -124,6 +124,127 @@ class ATruncatedTranscriptIsNamedPartial(_ChainFixture, unittest.TestCase):
             self.transcribe()
         self.assertIn("input.srt", self.names())
 
+    def _model_with_a_measured_tail(self, words, activity):
+        """موديل: سطر واحد في أول ٢ ثانية، والذيل بيرجّع كلام، والقياس رقم.
+
+        التلات نداءات بتتفرّق بالشكل مش بالترتيب: القياس هو الوحيد اللي بيتسأل
+        بـwithout_timestamps، وتفريغ الذيل بيمشي على المقطع اللي رجّعه القص،
+        وأي مسار تاني هو التفريغ الأساسي. `activity` = None معناها إن الموديل
+        فشل في القياس نفسه.
+        """
+        quiet = os.path.realpath(self._quiet_tail_file())
+
+        def transcribe(path, **opts):
+            if opts.get("without_timestamps"):
+                if activity is None:
+                    raise TypeError("the model could not measure the tail")
+                rows = [segment(0, float(activity), "tail")] if activity else []
+                return (iter(rows),
+                        types.SimpleNamespace(duration=28, duration_after_vad=28,
+                                              language="en", language_probability=0.9))
+            if os.path.realpath(str(path)) == quiet:
+                rows = [segment(2, 8, words)] if words else []
+                return (iter(rows),
+                        types.SimpleNamespace(duration=28, duration_after_vad=28,
+                                              language="en", language_probability=0.9))
+            return (iter([segment(0, 2, "the only line")]),
+                    types.SimpleNamespace(duration=30, duration_after_vad=30,
+                                          language="en", language_probability=0.9,
+                                          all_language_probs=None))
+
+        return lambda *args, **kwargs: types.SimpleNamespace(transcribe=transcribe)
+
+    def _run_a_tail_that_says(self, words, activity):
+        """الملف الحقيقي على ذيل فيه كلام، بقياس محدد: (اللي اتقال، رفض؟)."""
+        quiet = self._quiet_tail_file()
+        self._use(self._model_with_a_measured_tail(words, activity))
+        said = []
+        job = {"cancel": threading.Event(), "proc": None}
+        raised = None
+        with mock.patch.object(vc, "_slice_for_tail",
+                               return_value=(os.path.dirname(quiet), quiet), create=True):
+            try:
+                vc.process_one(str(self.video), self.settings, job,
+                               said.append, lambda *args, **kwargs: None)
+            except RuntimeError as error:
+                raised = str(error)
+        return said, raised
+
+    def test_a_tail_with_no_words_is_not_decoded_twice(self):
+        """الذيل اللي مطلعش كلام ما بيتقاسش: القرار اتاخد، والنداء التاني تكلفة.
+
+        القياس نداء تاني على نفس المقطع، فالذيل الصامت - وهو الحالة الشائعة -
+        كان هيدفع تمن تفريغه مرتين من غير سؤال مستحق: مفيش كلام يعني الملف
+        بيكمّل، والرقم ما بيفرّقش في القرار. الحالة دي بتقيس عدد النداءات على
+        المقطع، والرقم اللي بيرجع معاها.
+        """
+        quiet = self._quiet_tail_file()
+        asked = []
+
+        class Counting(object):
+            def transcribe(self, path, **opts):
+                asked.append("measure" if opts.get("without_timestamps") else "read")
+                return iter([]), types.SimpleNamespace()
+
+        words, checked, activity = vc._tail_words_left(Counting(), quiet, 2.0, 30.0)
+        self.assertEqual(asked, ["read"],
+                         "a silent tail was decoded more than once: %r" % (asked,))
+        self.assertEqual(words, "")
+        self.assertTrue(checked, "the check reported it did not run")
+        self.assertIsNone(activity,
+                          "a tail with no words reported a measurement: %r" % (activity,))
+
+    def test_words_in_the_tail_below_the_speech_floor_do_not_stop_the_file(self):
+        """كلام الموديل على ذيل أقصر من أرضية الكلام مش دليل: الملف بيكمّل.
+
+        الموديل بيكتب جملة واثقة على ذيل صامت، فالكلام لوحده ما بيمنعش الملف.
+        القرار: الكلام دليل على كلام اتساب لما الكلام المقاس في الذيل يوصل
+        الأرضية. تحت الأرضية، الملف بيكمّل بالتحذير المقاس - مش بالرفض.
+        """
+        said, raised = self._run_a_tail_that_says("words the decode never reached", 0.8)
+        self.assertIsNone(raised, "the file stopped below the speech floor: %r" % (raised,))
+        self.assertIn("input.srt", self.names(), "the file did not finish")
+        self.assertTrue(any(vc.COMPLETENESS_TAIL_ACTIVITY in str(item) for item in said),
+                        "the measured warning was not said: %r" % (said,))
+
+    def test_words_in_the_tail_at_exactly_the_floor_stop_the_file(self):
+        """الحد بالظبط: قياس يساوي أرضية الكلام بيتحسب كلام.
+
+        القرار في الكود القديم نفسه: `spoken >= min_speech` هو اللي بيعدّ
+        الكلام كلامًا، فالقيمة اللي بتساوي الأرضية مش تحتها. الحالة دي بتثبّت
+        اتجاه الحد عشان ما يتقلبش في صمت.
+        """
+        said, raised = self._run_a_tail_that_says(
+            "words the decode never reached", vc.qc.MIN_GAP_SPEECH_SECONDS)
+        self.assertIsNotNone(raised, "words at the floor did not stop the file")
+        self.assertIn("words after the last line", raised,
+                      "the refusal does not say words were found: %r" % (raised,))
+        self.assertNotIn("could not be checked for words", raised,
+                         "the refusal says the tail was not checked when it was: %r" % (raised,))
+
+    def test_words_in_the_tail_above_the_floor_stop_the_file(self):
+        """فوق الأرضية: الكلام والقياس مع بعض، فالملف بيقف بالرفض المقاس."""
+        said, raised = self._run_a_tail_that_says(
+            "words the decode never reached", vc.qc.MIN_GAP_SPEECH_SECONDS + 1.2)
+        self.assertIsNotNone(raised, "words above the floor did not stop the file")
+        self.assertIn("words after the last line", raised,
+                      "the refusal does not say words were found: %r" % (raised,))
+
+    def test_a_tail_whose_activity_could_not_be_measured_keeps_the_unchecked_sentence(self):
+        """القياس اللي ما اشتغلش مش صفر: الذيل بيرجع لمسار «ما اتفحصش».
+
+        لو الموديل فشل في القياس والكود اعتبره صفر، كان الذيل هيتحوّل لصمت
+        مزعوم؛ ولو اعتبره فوق الأرضية، كان هيتحوّل لدليل مش مقاس. الاتنين
+        ادّعاء. الجملة اللي بيقراها الشخص لازم تقول إن الفحص ما اشتغلش.
+        """
+        said, raised = self._run_a_tail_that_says("words the decode never reached", None)
+        self.assertIsNotNone(raised, "an unmeasured tail did not stop the file")
+        self.assertIn("could not be checked for words", raised,
+                      "the refusal does not say the tail could not be checked: %r" % (raised,))
+        self.assertNotIn("words after the last line", raised,
+                         "the refusal claims words were found from an unmeasured tail: %r"
+                         % (raised,))
+
     def test_a_decode_that_stopped_over_a_quiet_stretch_still_stops_the_file(self):
         """التفريغ اللي وقف بدري فوق جزء صامت لسه مبتور: الصمت مش دليل إنه خلص.
 
@@ -234,16 +355,25 @@ class ATruncatedTranscriptIsNamedPartial(_ChainFixture, unittest.TestCase):
                 # أول حاجة faster-whisper بيعملها: بيفتح اللي اتداله.
                 with open(audio, "rb") as handle:
                     handle.read(4)
-                return iter([]), types.SimpleNamespace()
+                if opts.get("without_timestamps"):
+                    return iter([segment(0, 4.5, "tail")]), types.SimpleNamespace()
+                return iter([segment(0, 1.0, "words in the tail")]), types.SimpleNamespace()
 
-        words, checked = vc._tail_words_left(Recording(), wav, 2.0, 30.0)
-        self.assertEqual(seen and len(seen), 1, "the model was not asked once: %r" % (seen,))
+        words, checked, activity = vc._tail_words_left(Recording(), wav, 2.0, 30.0)
+        # النداء بقى مرتين على نفس المقطع: مرة بتقرا الكلام، ومرة بتقيس الكلام
+        # بحكم الـVAD - الكلام لوحده مش دليل، والقياس هو اللي بيديله معنى.
+        self.assertEqual(seen and len(seen), 2,
+                         "the model was not asked to read and to measure: %r" % (seen,))
+        self.assertEqual(seen[0], seen[1],
+                         "the measurement ran on a different clip: %r" % (seen,))
         self.assertIsInstance(seen[0], str,
                               "what reached the model is not a path: %r" % (seen[0],))
-        self.assertTrue(existed[0],
-                        "the path handed to the model did not exist at the time: %r" % (seen[0],))
+        self.assertTrue(existed[0] and existed[1],
+                        "the path handed to the model did not exist at the time: %r" % (seen,))
         self.assertTrue(checked, "the check reported it did not run")
-        self.assertEqual(words, "")
+        self.assertEqual(words, "words in the tail")
+        self.assertEqual(activity, 4.5,
+                         "the measurement did not read the tail's speech: %r" % (activity,))
         self.assertFalse(os.path.exists(os.path.dirname(seen[0])),
                          "the slice folder is still there: %r" % (os.path.dirname(seen[0]),))
 
@@ -260,7 +390,7 @@ class ATruncatedTranscriptIsNamedPartial(_ChainFixture, unittest.TestCase):
         # الجملة اللي بيقراها الشخص. النداء نفسه بيتقاس في الحالة اللي فوق،
         # والاتنين بيعملوا مع بعض السلسلة كاملة.
         with mock.patch.object(vc, "_tail_words_left",
-                               lambda *a, **k: (None, False), create=True):
+                               lambda *a, **k: (None, False, None), create=True):
             with self.assertRaises(RuntimeError) as raised:
                 vc.process_one(str(self.video), self.settings, job,
                                said.append, lambda *args, **kwargs: None)
@@ -291,8 +421,9 @@ class ATruncatedTranscriptIsNamedPartial(_ChainFixture, unittest.TestCase):
                 seen.append(audio)
                 raise TypeError("the model was handed something it cannot open")
 
-        words, checked = vc._tail_words_left(Failing(), wav, 2.0, 30.0)
+        words, checked, activity = vc._tail_words_left(Failing(), wav, 2.0, 30.0)
         self.assertIsNone(words, "a failed check reported words: %r" % (words,))
+        self.assertIsNone(activity, "a failed check reported an activity: %r" % (activity,))
         self.assertFalse(checked, "a failed check reported that it ran")
         self.assertEqual(len(seen), 1, "the model was not asked: %r" % (seen,))
         self.assertFalse(os.path.exists(os.path.dirname(seen[0])),
@@ -344,7 +475,7 @@ class ATruncatedTranscriptIsNamedPartial(_ChainFixture, unittest.TestCase):
         with mock.patch.object(vc, "_slice_for_tail",
                                return_value=(os.path.dirname(quiet), quiet), create=True):
             with mock.patch.object(vc, "_tail_words_left",
-                                   lambda *a, **k: ("hello", True), create=True):
+                                   lambda *a, **k: ("hello", True, 4.0), create=True):
                 with self.assertRaises(RuntimeError) as raised:
                     vc.process_one(str(self.video), self.settings, job,
                                    said.append, lambda *args, **kwargs: None)
