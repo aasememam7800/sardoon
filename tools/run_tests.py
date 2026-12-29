@@ -385,6 +385,29 @@ def _decoded(completed, what):
             "this runner can read" % what)
 
 
+# المعرّفات في git نوعين: sha1 (٤٠ حرف) وsha256 (٦٤). المستودع ده sha1،
+# بس فحص بيرفض معرّف sha256 صحيح هو فحص غلط - فالاتنين مقبولين.
+_SHA_SHAPE = re.compile(r"\A(?:[0-9a-f]{40}|[0-9a-f]{64})\Z")
+
+
+def _sha_or_refuse(value, what):
+    """A commit id, or a refusal that names the value and what was expected.
+
+    The value comes from a subprocess and goes on to be compared with another
+    commit id and then passed to another subprocess. A value that is not forty
+    or sixty-four hexadecimal characters is not a commit id, and it refuses
+    here rather than reaching either.
+    """
+    if not _SHA_SHAPE.match(value or ""):
+        raise BaseUnavailable(
+            "the %s is not a forty or sixty-four character hexadecimal commit "
+            "id (%r), so there is no base to compare against"
+            % (what, (value or "")[:80]))
+    return value
+
+
+
+
 def is_test_file(rel):
     """True for the files the runner discovers: tests/**/test_*.py."""
     parts = rel.split("/")
@@ -405,18 +428,28 @@ def resolve_base(explicit=""):
     A base that is this checkout is refused rather than used: a tree compared
     with itself can only match, and a check that cannot fail is worse than none.
     """
+    if "\x00" in (explicit or ""):
+        # قيمة فيها NUL مش revision: git ما يقبلهاش، وsubprocess بيرمي ValueError
+        # على الوسيط نفسه. الدالة دي بتوعد بنوع رفض واحد، فبترفض هي قبل أي نداء.
+        raise BaseUnavailable(
+            "--base %r has a NUL byte, which no revision can contain; it is "
+            "refused here rather than reaching git" % (explicit or "")[:80])
     head = _git("rev-parse", "--verify", "HEAD")
     if head.returncode != 0:
         raise BaseUnavailable(
             "this checkout has no git commit (git rev-parse HEAD: %s)"
             % head.stderr.decode("utf-8", "replace").strip())
-    head_sha = _decoded(head, "head commit id")
+    head_sha = _sha_or_refuse(_decoded(head, "head commit id"), "head commit id")
 
     def commit_of(rev):
-        wanted = _git("rev-parse", "--verify", rev + "^{commit}")
+        # `--end-of-options` بيخلّي git يقرا القيمة كـrev حتى لو بتبدأ بـ`-`،
+        # فما فيش داعي لرفض اسم ref حقيقي زي `refs/heads/-dash`.
+        wanted = _git("rev-parse", "--verify", "--end-of-options",
+                      rev + "^{commit}")
         if wanted.returncode != 0:
             return None
-        found = _decoded(wanted, "commit id for %r" % rev)
+        found = _sha_or_refuse(_decoded(wanted, "commit id for %r" % rev),
+                               "commit id for %r" % rev)
         return found if found and found != head_sha else None
 
     if explicit:
@@ -439,7 +472,8 @@ def resolve_base(explicit=""):
             " and pass --base if the base is a different ref")
     fork = _git("merge-base", "HEAD", "origin/main")
     if fork.returncode == 0:
-        rev = _decoded(fork, "merge-base commit id")
+        rev = _sha_or_refuse(_decoded(fork, "merge-base commit id"),
+                             "merge-base commit id")
         if rev and rev != head_sha:
             return rev
     rev = commit_of("HEAD^")
@@ -475,7 +509,17 @@ def base_sources(rev):
             handle = tar.extractfile(member)
             if handle is None:
                 continue
-            sources[member.name] = handle.read().decode("utf-8", "replace")
+            # الملف اللي مش UTF-8 في الـbase ما بيتقريش بـreplace: الجرد اللي
+            # بيتقارن بيه الشجرة لازم يبقى جرد الملف اللي في الـbase فعلًا، وملف
+            # اتغيّرت بايتاته بيبقى ملف تاني - فبيترفض بالاسم، زي ما الشجرة
+            # بترفضه (وهي بتسجّله «ما اتنفذش» وبتفشل الرن).
+            try:
+                sources[member.name] = handle.read().decode("utf-8")
+            except UnicodeDecodeError:
+                raise BaseUnavailable(
+                    "the test file %s in the base commit %s is not UTF-8, so the "
+                    "inventory of it cannot be read; decoding it with replacement "
+                    "would compare a different file" % (member.name, rev[:12]))
     if not sources:
         raise BaseUnavailable(
             "the base commit %s has tests/ but no test file in it: an empty "
