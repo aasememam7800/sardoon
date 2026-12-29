@@ -55,6 +55,26 @@ def alive(pid):
         return True
 
 
+# The number below is deliberately broad and is not a promise to anyone reading
+# it later: it is a bound on a stop that is itself slow, not on the idle policy
+# and not a performance target. What this case proves about behaviour is the
+# exception, the sentence and the kept list - never the clock.
+#
+# حد التعليق، واسع عمدًا ومش قياس للموعد: اللي بيثبت إن الموعد هو اللي أنهى
+# الأمر هو نوع الخطأ اللي وصل للطالب، مش الساعة.
+#
+# من فين الستة: عشرة تشغيلات للـfixture ده على لينكس في 29 ديسمبر، و`_still_working`
+# و`_end_process` ملفوفين بعدّاد، والحدود هي mtime ملف الـpid، ودخول وخروج
+# `_still_working`، وخروج `_end_process`، ولحظة رفع الخطأ. الحد الأقصى للكل
+# 1.092 ثانية: 0.589 انتظار الكشف (نص ثانية سكوت + خطوة الـ0.2)، 0.502 عيّنة
+# المعالج، 0.001 إنهاء، 0.000 الباقي. أبطأ تشغيل شفناه على ويندوز بنفس الساعة
+# 2.0228 ثانية. الستة 5.5 أضعاف أبطأ تشغيل هنا و3 أضعاف أبطأ تشغيل على ويندوز،
+# ولسه بتفشل تغيير يبطّأ الموعد نفسه (خطوة كشف بعشر ثواني، أو إنهاء بيسيب
+# العملية). أمر ما اتوقفش خالص ما بيوصلش للحد ده: بيكمّل عمره (خمس ثواني)
+# وبيرجع من غير خطأ، والفحص اللي فوق هو اللي بيمسكه.
+HANG_CEILING_SECONDS = 6.0
+
+
 class ACommandCannotRunForever(unittest.TestCase):
     def setUp(self):
         # الرسالة بتتترجم: الاختبار بيقرا الكلام الإنجليزي عشان يقول إن الفرع
@@ -80,6 +100,13 @@ class ACommandCannotRunForever(unittest.TestCase):
         الدليل على إن الابن مات هو ملف بيكتبه هو لو كمّل لعمره (تلات ثواني)،
         مش سؤال لنظام التشغيل عن الـpid: على ويندوز os.kill(pid, 0) مش فحص
         حياة، بيرمي OSError على pid مش قادر يفتحه بدل ما يقول مات.
+
+        اللي بيتأكد هنا هو اللي البرنامج بيعده: الموعد هو اللي أنهى الأمر،
+        والطالب عنده سبب يقراه - نوع الخطأ، والجملة، واللي اتحفظ. مفيش ساعة
+        بتقيس الموعد: قياس من برّه على 66a531ff (شارد 1 على ويندوز، الجوب
+        162238038773) طلع 2.0227816104888916 على حد 2.0، والشجرة اللي قبله
+        - نفس البرنامج بالظبط - عدّت نفس الجوب. فالرقم اللي فضل هنا حد تعليق
+        واسع، مش قياس للموعد.
         """
         home = tempfile.mkdtemp(prefix="subflow-deadline-")
         self.addCleanup(shutil.rmtree, home, True)
@@ -107,17 +134,27 @@ class ACommandCannotRunForever(unittest.TestCase):
                     pass
 
         self.addCleanup(cleanup)
-        started = time.time()
         try:
             video_clean.run_cmd([sys.executable, "-u", "-c", code,
                                  finished_file, child_code, pid_file],
                                 idle_timeout=0.5)
+        except video_clean.StoppedWhileQuiet as error:
+            seen["stopped"] = error
         except RuntimeError as error:
-            seen["error"] = error
-        elapsed = time.time() - started
-        self.assertIn("error", seen,
+            # أي خطأ تاني معناه إن حاجة غير الموعد أنهت الأمر.
+            seen["other"] = error
+        if "other" in seen:
+            self.fail("the command ended, but not by the idle deadline: %s"
+                      % seen["other"])
+        self.assertIn("stopped", seen,
                       "the command was allowed to finish, so nothing ended it")
-        self.assertIn("stopped responding", str(seen["error"]))
+        error = seen["stopped"]
+        self.assertIn("stopped responding", str(error),
+                      "the caller was given no sentence saying the command "
+                      "stopped responding: %s" % error)
+        self.assertEqual([], error.kept,
+                         "the deadline carries what it kept, and this command "
+                         "wrote nothing")
         # مفيش بديل صامت: لو ملف الـpid مش موجود، الاختبار بيفشل ويقول كده،
         # مش بيقيس حاجة تانية. وده نفسه اللي بيتقاس: الموعد لازم يوقف الطفل،
         # والطفل بيكتب الـpid قبل ما ينام.
@@ -125,19 +162,21 @@ class ACommandCannotRunForever(unittest.TestCase):
                         "the child never wrote its pid file, so there is nothing to "
                         "measure the deadline from - a deadline that did not start "
                         "the command cannot be shown to have ended it")
-        # من أول ما الطفل اشتغل، مش من أول ما البايثون قام. على رَنَّر ويندوز بارد
-        # قيام المفسّر وحدو بياخد أكتر من ثانيتين، فقياس من `started` كان بيقيس
-        # سرعة الرَنَّر مش الموعد. الوقت اللي بيتقاس هنا هو اللي الموعد بيملكه:
-        # من لحظة ما الطفل بقى شغال فعلاً، ومفيش مصدر تاني للقياس.
+        # من أول ما الطفل اشتغل، مش من أول ما البايثون قام: على رَنَّر ويندوز بارد
+        # قيام المفسّر وحدو بياخد أكتر من ثانيتين، فقياس من أول الاستدعاء بيقيس
+        # سرعة الرَنَّر مش الموعد. الحد نفسه واسع (شوف HANG_CEILING_SECONDS)،
+        # فده حد تعليق مش قياس.
         #
         # 27 ديسمبر 2026: الفحص ده بقى أحمر على main (e1d4bfde) الساعة 20:04:55Z
         # بـ 3.29826021194458 not less than 2.5، وأخضر على إعادة نفس الجوب الساعة
-        # 20:17:58Z والشجرة ما اتغيرتش. فحص مطلوب نتيجته بتعتمد على المحاولة
-        # اللي هو فيها مالهوش نتيجة.
+        # 20:17:58Z والشجرة ما اتغيرتش. و29 ديسمبر: 2.0227816104888916 على 2.0
+        # على 66a531ff، والشجرة اللي قبله بنفس البرنامج عدّت. الحد اللي بيفشل
+        # مرتين على نفس الشجرة مش بيثبت حاجة عن الشجرة.
         elapsed = time.time() - os.path.getmtime(pid_file)
-        self.assertLess(elapsed, 2.0,
-                        "the command ran %.1f s after its child started: the deadline "
-                        "did not end it" % elapsed)
+        self.assertLess(elapsed, HANG_CEILING_SECONDS,
+                        "the command took %.1f s to be ended by a half-second deadline: "
+                        "the stop itself is slow, which is a real defect and not the "
+                        "runner" % elapsed)
         deadline = time.time() + 4
         while time.time() < deadline and not os.path.exists(finished_file):
             time.sleep(0.1)
