@@ -85,6 +85,7 @@
     "tests/test_every_string_key_resolves.py",
     "tests/test_export_destination.py",
     "tests/test_export_refuses_the_source.py",
+    "tests/test_every_gap_is_checked.py",
     "tests/test_export_uses_the_file_open_at_press.py",
     "tests/test_extra_packages_are_hash_locked.py",
     "tests/test_extraction_takes_the_named_track.py",

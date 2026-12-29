@@ -86,14 +86,20 @@ class TheVerdictItselfChanges(unittest.TestCase):
                          "the verdict must name the gap it found")
         self.assertEqual([(4.0, 35.5)], asked, "the scan must be asked about the hole in the middle")
 
-    def test_the_tail_alone_does_not_see_that_hole(self):
-        """الشكل اللي العيب كان فيه: الذيل لوحده بيطلع سليم."""
+    def test_the_tail_alone_sees_the_speech_before_its_first_row(self):
+        """الذيل لوحده بقى بيشوف الكلام اللي قبل أول سطر: الفراغ الأول بيتقاس.
+
+        الشكل القديم (الحكم على الذيل لوحده بيطلع سليم) كان جزء من العيب: الفراغ
+        اللي قبل أول سطر ما كانش بيتقاس خالص. اللي لسه مش باين من الذيل هو إن
+        الفتحة فتحة - من الذيل هي مجرد بداية الفراغ - وده اللي النداء في الكود
+        بيتجنبه بإنه يبعت الملف كله (الاختبار اللي تحته).
+        """
         tail = [(35.5, 39.5, "closing")]
         alone, asked = self.judge(tail, 40.0, 30.0)
-        self.assertEqual("ok", alone["verdict"])
-        self.assertNotIn("speech_gap", alone)
-        self.assertEqual([], asked,
-                         "the only gap the tail has is shorter than the minimum, so nothing is scanned")
+        self.assertEqual("truncated", alone["verdict"],
+                         "the speech before the first line was not counted")
+        self.assertEqual([(0.0, 35.5)], asked,
+                         "the gap before the first line was not probed")
 
     def test_quiet_in_the_hole_keeps_the_verdict_ok(self):
         """فراغ صامت مش قطع: الحكم ما بيتغيّرش لمجرد إن فيه فراغ."""

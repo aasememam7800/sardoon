@@ -112,15 +112,20 @@ class CompletenessVerdictTests(unittest.TestCase):
         `os.path.dirname(clip)` - يعني /tmp نفسه. أي تشغيل للاختبارات دي
         كان بيمسح مجلد temp بتاع الجهاز اللي بيشغّلها.
         """
-        folder = tempfile.mkdtemp(prefix="qc-slice-test-")
-        # المجلد بقى مسجّل عند qc: الدالة بترفض تمسح أي مجلد مش في السجل،
-        # فالـstub لازم يعمل اللي slice_audio بتعمله بالظبط.
-        qc.register_slice_folder(folder)
-        self.addCleanup(shutil.rmtree, folder, True)
-        self.addCleanup(qc._OWNED_SLICES.discard, qc._ownership_key(folder))
-        clip = os.path.join(folder, "slice.wav")
-        open(clip, "wb").write(b"RIFF")
-        return mock.patch.object(qc, "slice_audio", lambda *a, **k: (folder, clip))
+        # مجلد جديد لكل نداء: الحكم بقى بيقيس كل فراغ، فالنداء الواحد مش
+        # كفاية - المجلد اللي بيتشال بعد أول قياس كان بيخلّي القياس التاني
+        # يفشل على ملكية مجلد اتمسح.
+        def make(*args, **kwargs):
+            folder = tempfile.mkdtemp(prefix="qc-slice-test-")
+            # المجلد بقى مسجّل عند qc: الدالة بترفض تمسح أي مجلد مش في السجل،
+            # فالـstub لازم يعمل اللي slice_audio بتعمله بالظبط.
+            qc.register_slice_folder(folder)
+            self.addCleanup(shutil.rmtree, folder, True)
+            self.addCleanup(qc._OWNED_SLICES.discard, qc._ownership_key(folder))
+            clip = os.path.join(folder, "slice.wav")
+            open(clip, "wb").write(b"RIFF")
+            return folder, clip
+        return mock.patch.object(qc, "slice_audio", make)
 
     def test_the_owned_folder_is_removed_and_an_unowned_one_is_refused(self):
         """مجلدين: واحد مسجّل عند slice_audio وواحد برّه السجل.

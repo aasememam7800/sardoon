@@ -720,9 +720,15 @@ def spans_its_text_cannot_fill(rows, family=None, word_spans=None):
 
 
 def _gaps(rows, total):
-    """الفراغات: بين كل سطر واللي بعده، وبعد آخر سطر لحد آخر الملف."""
+    """الفراغات: قبل أول سطر، وبين كل سطر واللي بعده، وبعد آخر سطر.
+
+    الأول كان بيبدأ من أول سطر، فملف سطوره بتبدأ عند ٣٠ ثانية وكلامه قبلهم
+    مكانش بيتقاس خالص: الحكم بيطلع «سليم» والتغطية بتتكلم عن الذيل بس.
+    """
     spans = []
     ordered = sorted([[float(r[0]), float(r[1])] for r in rows])
+    if ordered and ordered[0][0] > 0:
+        spans.append((0.0, ordered[0][0]))
     for index in range(len(ordered) - 1):
         gap = ordered[index + 1][0] - ordered[index][1]
         if gap > 0:
@@ -965,34 +971,57 @@ def transcription_completeness(rows, duration, audio="", min_speech=3.0,
         verdict = "suspect"
     else:
         verdict = "ok"
-    # أكبر فراغ فيه كلام مسموع: الحكم بيتغيّر مهما كانت النسبة، وبيمسك كمان
-    # الحالة اللي سطر مهلوس في الآخر بيخلي التغطية تبان كاملة
-    loudest = None
+    # كل فراغ، مش أكبرها بس: الحكم بيتغيّر لو أي فراغ فيه كلام مسموع، مهما
+    # كان طوله بالنسبة لغيره. الفراغ الصغير اللي فيه كلام مش أقل خطورة من
+    # الكبير اللي فيه موسيقى، والقياس على واحد منهم كان بيعدّي التاني.
+    gaps_with_speech = []
+    speech_in_gaps = 0.0
     if audio:
-        # أكبر فراغ غير مغطى بس: واحد كفاية، ومش بنعمل فحص لكل فراغ
-        spans = [span for span in _gaps(rows, total)
-                 if span[1] - span[0] >= min_speech]
-        if spans:
-            start, end = max(spans, key=lambda span: span[1] - span[0])
-            if model is not None:
-                # VAD الموديل وحده: كشف الطاقة بيحسب الموسيقى والنغمة كلام،
-                # فلو الموديل مش قادر يشتغل بنسيب حكم النسبة زي ما هو بدل
-                # ما نلفّق إنذار من الطاقة.
-                spoken = model_speech_seconds(model, audio, start, end)
-            else:
-                spoken = speech_seconds(audio, start, end)
-            if spoken is not None and spoken >= min_speech:
-                loudest = (start, end, spoken)
-        if loudest is not None:
-            verdict = "truncated"
+        # VAD الموديل لما يكون موجود: كشف الطاقة بيحسب الموسيقى والنغمة كلام،
+        # فلو الموديل مش قادر يشتغل بنسيب حكم النسبة زي ما هو بدل ما نلفّق
+        # إنذار من الطاقة.
+        if model is not None:
+            def measure(start, end):
+                return model_speech_seconds(model, audio, start, end)
+        else:
+            def measure(start, end):
+                return speech_seconds(audio, start, end)
+        for start, end in _gaps(rows, total):
+            # الفراغات الأقصر من min_speech مش بتتقاس: مش ممكن يكون فيها سطر
+            # كامل، وقياس كل فراغ صغير في ملف طويل معناه فحص VAD لكل سطر
+            if end - start < min_speech:
+                continue
+            spoken = measure(start, end)
+            if spoken is None:
+                continue
+            spoken = max(0.0, float(spoken))
+            speech_in_gaps += spoken
+            if spoken >= min_speech:
+                gaps_with_speech.append((start, end, spoken))
+    if gaps_with_speech:
+        verdict = "truncated"
+    # تغطية الكلام: الكلام اللي السطور بتقول إنها غطّته، مقابل الكلام اللي
+    # لقيناه في الفراغات. الرقم القديم كان آخر سطر على المدة، فملف نص كلامه
+    # مش متفرّغ كان بيطلع 100%. مفيش قياس للملف كله هنا: مدة السطور هي الكلام
+    # المفترض إنه اتغطى، والفراغات هي اللي اتقاس فيها الكلام فعلًا.
+    covered_seconds = sum(max(0.0, float(row[1]) - float(row[0])) for row in rows)
+    speech_coverage = None
+    if covered_seconds > 0 and speech_in_gaps > 0:
+        speech_coverage = max(0.0, min(1.0, covered_seconds / (covered_seconds + speech_in_gaps)))
     result = {"verdict": verdict, "duration": round(total, 3),
               "first_start": round(first_start, 3),
               "last_end": round(last_end, 3),
               "tail_gap": round(tail_gap, 3),
               "coverage": round(coverage, 4)}
-    if loudest is not None:
+    if speech_coverage is not None:
+        result["speech_coverage"] = round(speech_coverage, 4)
+    if gaps_with_speech:
+        loudest = max(gaps_with_speech, key=lambda span: span[2])
         result["speech_gap"] = {"start": round(loudest[0], 3), "end": round(loudest[1], 3),
                                 "seconds": round(loudest[2], 3)}
+        result["gaps_with_speech"] = [
+            {"start": round(start, 3), "end": round(end, 3), "seconds": round(seconds, 3)}
+            for start, end, seconds in gaps_with_speech]
     return result
 
 
