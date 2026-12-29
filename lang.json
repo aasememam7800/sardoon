@@ -35,7 +35,7 @@
   "An error occurred": "حصل خطأ",
   "An error occurred. Details are in the error log.": "حصل خطأ. التفاصيل في سجل الأخطاء.",
   "An unexpected error happened and the app kept running. Details are in the error log.": "حصل خطأ غير متوقع، والبرنامج كمّل. التفاصيل في سجل الأخطاء.",
-  "Another {product} is already running.": "فيه نسخة تانية من {product} شغالة.",
+  "Another {product} is already running.": "هناك نسخة أخرى من {product} قيد التشغيل.",
   "Another {product} window is installing it now. Wait for it to finish.": "فيه نافذة {product} تانية بتنزّلها دلوقتي. استنى لحد ما تخلص.",
   "App data: ": "بيانات البرنامج: ",
   "App started": "بدأ البرنامج",
