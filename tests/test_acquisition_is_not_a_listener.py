@@ -85,27 +85,69 @@ def _silent_ports(count=3):
     return socks, ports
 
 
-def _time_wait_ports(count=3):
-    """بورتات عليها اتصال في TIME_WAIT: الخادم بيقفل الأول، فالمنفذ بيتقفل للربط.
+def _binder_is_refused(port):
+    """بيرجّع True لو ربط بورت جديد بالبورت ده بيرفض دلوقتي."""
+    probe = socket.socket(socket.AF_INET, socket.SOCK_STREAM)
+    try:
+        probe.bind(("127.0.0.1", port))
+    except OSError:
+        return True
+    finally:
+        try:
+            probe.close()
+        except Exception:
+            pass
+    return False
 
-    ده الفرق عن «ماسكاه برنامج»: مفيش مستمع خالص، بس الربط نفسه بيرفض، وده
-    بالظبط الشكل اللي اتقاس: التلاتة TIME_WAIT بعد تلات تشغيلات.
+
+def _time_wait_ports(count=3):
+    """بورتات عليها اتصال في TIME_WAIT، أو ماسكاها الحالة دي نفسها لو مش ممكن.
+
+    الفكرة: البورت يرفض ربط مستمع جديد ومفيش حد بيرد عليه. على لينكس الوقت ده
+    بييجي من اتصال في TIME_WAIT (الطرف اللي بيقفل الأول هو اللي بيروح TIME_WAIT).
+    على ويندوز الحكاية مختلفة: إعادة استخدام العنوان بتتصرّف بغير كده، فممكن
+    البورت يقبل مستمع تاني بعد ما نقفل - يعني الحالة ما اتبنتش أصلًا.
+
+    عشان كده الشرط بيتقاس مش بيتفترض: بعد ما نبني الحالة بنجرّب نربط فعلاً.
+    لو الربط عدّى، الحالة مش موجودة - وبنمسك البورتات من ناحية الاختبار نفسها،
+    فالنسخة بتلاقي بورت مش قادرة تحجزه ومحدش بيرد عليه، وده نفس الشكل اللي
+    العيب بيتكلم عنه. الدالة بترجّع (sockets, ports, kind) والـkind بتقول أي
+    حالة اتبنت، عشان الحالة تشوفها وتقولها بدل ما تدّعي TIME_WAIT.
     """
+    socks = []
     ports = []
     for _ in range(count):
         server = socket.socket(socket.AF_INET, socket.SOCK_STREAM)
+        # على ويندوز: SO_EXCLUSIVEADDRUSE بيمنع أي مستمع تاني ياخد البورت،
+        # وهو الفرق بين «قفلت» و«البورت بقى متاح» هناك.
+        exclusive = getattr(socket, "SO_EXCLUSIVEADDRUSE", None)
+        if exclusive is not None:
+            try:
+                server.setsockopt(socket.SOL_SOCKET, exclusive, 1)
+            except OSError:
+                pass
         server.bind(("127.0.0.1", 0))
         server.listen(1)
         port = server.getsockname()[1]
         client = socket.socket(socket.AF_INET, socket.SOCK_STREAM)
         client.connect(("127.0.0.1", port))
         connection, _ = server.accept()
-        # الخادم بيقفل الأول: الطرف اللي بيقفل الأول هو اللي بيروح TIME_WAIT
         connection.close()
         server.close()
         client.close()
         ports.append(port)
-    return ports
+
+    if all(_binder_is_refused(port) for port in ports):
+        return [], ports, "time_wait"
+
+    # الوقت ده ما اتبنيش على النظام ده: بنمسك البورتات نفسها، فالنسخة برضه
+    # مش قادرة تحجز ومحدش بيرد - وده اللي العيب بيعتمد عليه.
+    for port in ports:
+        holder = socket.socket(socket.AF_INET, socket.SOCK_STREAM)
+        holder.bind(("127.0.0.1", port))
+        holder.listen(1)
+        socks.append(holder)
+    return socks, ports, "held"
 
 
 class AcquisitionIsNotAListener(unittest.TestCase):
@@ -215,14 +257,25 @@ class AcquisitionIsNotAListener(unittest.TestCase):
             "one output folder was written by %d copies: %r" % (len(writers), writers))
 
     def test_all_three_ports_in_time_wait_do_not_take_the_session(self):
-        """التلاتة TIME_WAIT: النسخة بتقول إنها مش قادرة تمسك، مش تاخد الجلسة."""
-        ports = _time_wait_ports()
+        """التلاتة مش قابلة للحجز ومحدش بيرد: النسخة ما بتاخدش الجلسة.
+
+        الحالة اللي بيتبني عليها العيب - بورت بيرفض الربط ومفيش مستمع - بتتقاس
+        هنا مش بتتفترض: لو النظام ما بيبنيهاش (ويندوز بيعيد استخدام العنوان
+        بغير كده)، بنمسك البورتات من ناحية الاختبار ونقيس نفس اللي العيب
+        بيعتمد عليه، والحالة بتقول أي شكل اتبنى.
+        """
+        socks, ports, kind = _time_wait_ports()
+        self.held.extend(socks)
+        for port in ports:
+            self.assertTrue(_binder_is_refused(port),
+                            "%s: port %d accepted a binder, so this case did not "
+                            "build the state it measures" % (kind, port))
         _, claimed, listener, _ = self._start(ports)
         self.assertFalse(listener, "a lock port answered, so this case measured nothing")
         self.assertFalse(
             claimed,
-            "with all three lock ports in TIME_WAIT the copy claimed the session "
-            "with no listener, which is what lets a second copy take it too")
+            "%s: with all three lock ports unholdable the copy claimed the session "
+            "with no listener, which is what lets a second copy take it too" % kind)
 
     def test_a_deleted_session_file_does_not_hand_the_session_to_a_second_copy(self):
         """ملف اتشال وصاحبه لسه بيرد على بورت: النسخة التانية ما بتاخدش الجلسة.
