@@ -157,6 +157,11 @@ class ATruncatedTranscriptIsNamedPartial(_ChainFixture, unittest.TestCase):
     def test_the_completed_decode_says_what_was_measured(self):
         """الجملة اللي بيقراها الشخص على التفريغ اللي كمّل: اللي اتقاس، مش ادّعاء.
 
+        مثال على اللي القايمة الممنوعة ما بتمسكهوش: جملة بتحافظ على العبارة
+        المطلوبة، وبتتجنب الكلمات الممنوعة، وبرضه بتقول للشخص إن المفرّغ استسلم
+        عند آخر سطر وماوصلش للباقي. اللي بيمسكها هو إن الجملة المسجّلة نفسها
+        مفتاح في lang.json - إعادة الصياغة بتبان في جدول ترجمة بيتراجع.
+
         التفريغ وصل لآخر الصوت والذيل مافيهوش كلام، فالملف بيكمّل - والجملة
         الوحيدة اللي بيشوفها لازم تقول إن فيه صوت بعد آخر سطر ما اتفرّغش. الحالة
         بتحمر تلات طرق: لو الجملة اتشالت، لو ادّعت إن التفريغ وقف بدري، ولو
@@ -180,6 +185,23 @@ class ATruncatedTranscriptIsNamedPartial(_ChainFixture, unittest.TestCase):
         self.assertEqual(text.count(registered), 1,
                          "the registered sentence is not in the message exactly once: %r"
                          % (text,))
+        # الحماية الحقيقية هي الجدول: الجملة المسجّلة لازم تكون مفتاحًا في
+        # lang.json بالعربي والإنجليزي، فأي إعادة صياغة بتبان في الترجمة
+        # وبتتراجع من شخص - مش سطر في video_clean.py بيغيّر طرفي الحالة.
+        import json as _json
+        table_path = os.path.join(os.path.dirname(os.path.abspath(vc.__file__)), "lang.json")
+        with open(table_path, encoding="utf-8") as handle:
+            table = _json.load(handle)
+        self.assertIn(registered, table["en"],
+                      "the registered sentence is not a key in the English table")
+        self.assertIn(registered, table["ar"],
+                      "the registered sentence is not a key in the Arabic table")
+        # وحاجز على المفردات: مش إثبات - الصياغة الجاية هتستخدم كلمة محدش
+        # كتبها - لكنه بيحمّر كل نكسة اتكتبت لحد دلوقتي.
+        for banned in ("gave up", "stopped", "never reached", "ended early",
+                       "failed", "speech"):
+            self.assertNotIn(banned, registered.lower(),
+                             "the sentence uses a word that claims a cause: %r" % (banned,))
         carrier = [item for item in said if registered in str(item)]
         self.assertEqual(len(carrier), 1, "more than one message carries it: %r" % (said,))
         self.assertTrue(str(carrier[0]).rstrip().endswith(registered),
