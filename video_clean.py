@@ -7659,25 +7659,29 @@ def _take_session_file():
 def _rewrite_session_file():
     """بيرجّع ملف الجلسة باسمنا (نفس المحتوى اللي الحجز بيكتبه). True لو اتكتب.
 
-    ما بيكتبش لو الجلسة اتفكّت في النص، ولا لو الملف بقى باسم حد تاني: بين
-    الشوفة والكتابة ممكن نسخة تانية تكون خدت الجلسة، والكتابة فوقها كانت بتخلي
-    اللي كتب آخر هو اللي يكسب - مش اللي ماسك الجلسة.
+    ما بيكتبش لو الجلسة اتفكّت في النص، ولا لو الملف موجود وباسم حد (اسمنا أو
+    اسم حد تاني: مفيش حاجة نرجّعها، أو مش بتاعتنا). والكتابة نفسها exclusive:
+    بين القراءة والكتابة نسخة تانية ممكن تعمل ملفها، وO_TRUNC كانت بتمسحه -
+    اللي كتب آخر كان بيكسب، مش اللي ماسك الجلسة. بـO_EXCL الإنشاء ما بيوقعش
+    على ملف حد تاني، ولو المسار اتاخد في النص بيرجع False.
     """
     if not _SESSION_HELD[0]:
         return False
-    other = _session_file_pid()
-    if other and other != os.getpid():
+    if _session_file_pid():
         return False
     try:
         os.makedirs(APP_DATA, exist_ok=True)
-        handle = os.open(LOCK_FILE, os.O_CREAT | os.O_TRUNC | os.O_WRONLY, 0o600)
+        handle = os.open(LOCK_FILE, os.O_CREAT | os.O_EXCL | os.O_WRONLY, 0o600)
+    except Exception:
+        return False
+    try:
         with os.fdopen(handle, "w", encoding="utf-8") as out:
             out.write("%d %s %s" % (os.getpid(),
                                     _process_start_marker(os.getpid()),
                                     session_token()))
-        return True
     except Exception:
         return False
+    return True
 
 
 def _drop_session_file():

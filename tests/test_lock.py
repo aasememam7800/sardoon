@@ -436,17 +436,24 @@ class LockTest(unittest.TestCase):
         self._fast_beat(beat=0.05)
         self.assertTrue(video_clean.acquire_single_instance())
         real = video_clean._rewrite_session_file
+        entered = threading.Event()
+        finish = threading.Event()
 
         def slow():
-            time.sleep(6.0)              # القرص بياخد وقته: مجلد على OneDrive
+            entered.set()
+            finish.wait(30)              # القرص بياخد وقته: مجلد على OneDrive
             return real()
 
         video_clean._rewrite_session_file = slow
         self.addCleanup(lambda: setattr(video_clean, "_rewrite_session_file", real))
+        self.addCleanup(finish.set)
         os.remove(video_clean.LOCK_FILE)
-        time.sleep(0.3)                  # نبضة دخلت الجسم البطيء
-        video_clean._release_session()
-        time.sleep(6.5)                  # الجسم البطيء خلص بعد الفك
+        self.assertTrue(entered.wait(10), "the beat never entered the rewrite")
+        video_clean._release_session()   # الفك بيرجع والجسم لسه جوّه
+        finish.set()
+        thread = video_clean._HEARTBEAT_THREAD[0]
+        if thread is not None:
+            thread.join(10)
         self.assertFalse(os.path.exists(video_clean.LOCK_FILE),
                          "a beat that was still running put the file back after a clean exit")
 
@@ -467,6 +474,22 @@ class LockTest(unittest.TestCase):
                              "the holder rewrote a file it could not read")
         self.assertFalse(video_clean._SESSION_LOST[0],
                          "the holder stood down on an unreadable file")
+
+    def test_the_rewrite_cannot_truncate_a_file_that_appeared_after_the_read(self):
+        """الملف ظهر بين القراءة والفتح: الإنشاء ما بيوقعش عليه. القراءة شافت المسار
+        فاضي، والملف بقى باسم نسخة تانية قبل الفتح - O_TRUNC كانت بتمسح سطرها."""
+        other = self._sleeping_pid()
+        with open(video_clean.LOCK_FILE, "w", encoding="utf-8") as handle:
+            handle.write(str(other.pid))
+        video_clean._SESSION_HELD[0] = True
+        self.addCleanup(lambda: video_clean._SESSION_HELD.__setitem__(0, False))
+        real_pid = video_clean._session_file_pid
+        video_clean._session_file_pid = lambda: 0
+        self.addCleanup(lambda: setattr(video_clean, "_session_file_pid", real_pid))
+        self.assertFalse(video_clean._rewrite_session_file(),
+                         "the holder wrote over a file that appeared after the read")
+        with open(video_clean.LOCK_FILE, encoding="utf-8") as handle:
+            self.assertEqual(other.pid, int(handle.read().split()[0]))
 
     def test_the_rewrite_does_not_overwrite_a_copy_that_took_the_session(self):
         """نسخة تانية خدت الملف في الشباك بين الشوفة والكتابة: ما بنكتبش فوقها."""
