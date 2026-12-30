@@ -36,7 +36,16 @@ PARENT = (
 
 def alive(pid):
     """حي فعلًا، مش زومبي: العملية اللي اتقتلت ومحدش استلمها بترد على الإشارة
-    صفر وهي ميتة، والحكم على الشجرة لازم يفرّق بين الاتنين."""
+    صفر وهي ميتة، والحكم على الشجرة لازم يفرّق بين الاتنين.
+
+    وعلى ويندوز السؤال بيتسأل بـ`tasklist`، مش بإشارة: `os.kill` هناك بيقتل
+    العملية بدل ما يسأل عنها، فالمسبار نفسه كان بيقتل الشاهد. الشكل ده متاخد
+    من `tests/test_childproc_scope.py`، اللي بيسأل السؤال ده من الأول.
+    """
+    if os.name == "nt":
+        out = subprocess.run(["tasklist", "/FI", "PID eq %d" % pid, "/NH"],
+                             capture_output=True, text=True)
+        return str(pid) in (out.stdout or "")
     try:
         os.kill(pid, 0)
     except ProcessLookupError:
@@ -106,6 +115,43 @@ class TheCommandIsKilledAsATree(unittest.TestCase):
         finally:
             proc.kill()
             proc.wait(5)
+
+
+class TheLivenessProbeAnswersOnBothPlatforms(unittest.TestCase):
+    """المسبار اللي بيسأل «العملية لسه عايشة؟» لازم يكون جدير بالثقة على
+    المنصتين، وإلا الحكم على الشجرة بيبقى حكم على حاجة تانية. الحالة دي بتقع
+    لو الفرع الويندوزي اتشال: العملية اللي ملهاش وجود بترجع False من مسار
+    الإشارة، والحالة بتطلب True من مسار `tasklist`."""
+
+    def test_the_windows_probe_asks_tasklist_instead_of_signalling(self):
+        calls = []
+
+        class _Ran(object):
+            def __init__(self, stdout):
+                self.stdout = stdout
+
+        def fake_run(argv, **kwargs):
+            calls.append(list(argv))
+            return _Ran("cmd.exe  %d  Console  1  3,204 K\n" % pid)
+
+        # رقم أعلى من أي pid ممكن: مسار الإشارة بيقول مش عايشة، فالحالة بتفشل
+        # لو الفرع الويندوزي اتشال.
+        pid = 2147483632
+        real_name, real_run = os.name, subprocess.run
+        try:
+            os.name, subprocess.run = "nt", fake_run
+            self.assertTrue(alive(pid),
+                            "the Windows probe did not ask the system whether pid %d "
+                            "is alive, so the tree verdict is judged by a call that "
+                            "kills the witness on Windows" % pid)
+        finally:
+            os.name, subprocess.run = real_name, real_run
+        self.assertEqual(calls[0][:4],
+                         ["tasklist", "/FI", "PID eq %d" % pid, "/NH"],
+                         "the Windows probe does not ask tasklist for this pid: %r"
+                         % (calls,))
+        self.assertFalse(alive(pid),
+                         "the probe reports a pid that cannot exist as alive on POSIX")
 
 
 if __name__ == "__main__":
