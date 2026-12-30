@@ -7421,6 +7421,16 @@ def _ask_to_raise(lease=None, timeout=None, port=None):
         parts = reply.split()
         if len(parts) >= 4 and parts[0] == "subflow" and parts[2] == "raised" \
                 and parts[3] == lease:
+            # الرد بيوصف لحظة فاتت: صاحب الجلسة بيرد بعد ما نافذته تترفع، وممكن
+            # يكون قفل بعدها. الجملة اللي الشخص بيقراها بتتكلم عن الحاضر، فما
+            # ينفعش تتحكى لو العملية اللي ردت مش موجودة - «النافذة التانية
+            # قدامك» وهي مش موجودة بتبعت الشخص يدوّر على حاجة مش هناك.
+            try:
+                answered = int(parts[1])
+            except Exception:
+                answered = 0
+            if answered and not _pid_alive(answered):
+                continue
             return True
     return False
 

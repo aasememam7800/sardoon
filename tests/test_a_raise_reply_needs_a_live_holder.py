@@ -1,0 +1,102 @@
+# -*- coding: utf-8 -*-
+"""رد «raised» من عملية ميتة مش نافذة مفتوحة.
+
+النسخة اللي ماسكة الجلسة بترد «raised» على بورت القفل بعد ما نافذتها تترفع
+فعلًا. الرد ده بيوصل الطالب، والطالب بيقول للشخص «النافذة التانية قدامك» -
+جملة عن الحاضر. لكن الرد بيوصف لحظة فاتت: صاحب الجلسة ممكن يكون قفل البرنامج
+بعد ما رد، والنافذة مش موجودة. ساعتها الجملة بتقول للشخص إن نافذة مفتوحة وهو
+مش لاقيها، واللي بيدوّر على نافذة مش موجودة مش هيلاقي حاجة.
+
+الحالتين بيتقاسوا برد حقيقي على بورت حقيقي: رد بيخص عملية ميتة (اللي بيحصل لما
+صاحب الجلسة يقفل بعد ما رد)، ورد بيخص عملية حية (الحالة العادية، ولازم تفضل
+شغالة).
+"""
+import os
+import socket
+import subprocess
+import sys
+import threading
+import unittest
+
+ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+sys.path.insert(0, ROOT)
+sys.path.insert(0, os.path.join(ROOT, "tools"))
+
+try:  # pragma: no cover - depends on the box
+    import tkinter  # noqa: F401
+except Exception:  # noqa: BLE001
+    import tkstub
+
+    tkstub.install()
+
+import video_clean  # noqa: E402
+
+
+def _pid_that_has_gone():
+    """pid لعملية اشتغلت وخلصت: اللي بيفضل بعد ما صاحب الجلسة يقفل."""
+    child = subprocess.Popen([sys.executable, "-c", "pass"])
+    child.wait()
+    return child.pid
+
+
+class ARaiseReplyNeedsALiveHolder(unittest.TestCase):
+    def setUp(self):
+        self.servers = []
+        self.lease = video_clean._lease_id()
+
+    def tearDown(self):
+        for server in self.servers:
+            try:
+                server.close()
+            except Exception:
+                pass
+
+    def _answering_port(self, reply):
+        """بورت بيرد على أول اتصال بالرد ده مرة واحدة، زي صاحب الجلسة."""
+        server = socket.socket(socket.AF_INET, socket.SOCK_STREAM)
+        server.bind(("127.0.0.1", 0))
+        server.listen(1)
+        self.servers.append(server)
+        port = server.getsockname()[1]
+
+        def serve():
+            try:
+                connection, _ = server.accept()
+                try:
+                    connection.recv(256)
+                    connection.sendall(reply.encode("ascii"))
+                finally:
+                    connection.close()
+            except Exception:
+                pass
+
+        threading.Thread(target=serve, daemon=True).start()
+        return port
+
+    def test_a_reply_from_a_process_that_has_gone_is_not_an_open_window(self):
+        """صاحب الجلسة رد «raised» وبعدين قفل: مفيش نافذة مفتوحة تتحكى للشخص."""
+        gone = _pid_that_has_gone()
+        port = self._answering_port("subflow %d raised %s\n" % (gone, self.lease))
+        raised = video_clean.raise_running_copy(port=port, wait=2.0)
+        self.assertFalse(
+            raised,
+            "a holder that had already exited answered raised, and the copy told "
+            "the person the other window is open now: %r"
+            % (video_clean.session_taken_message(raised),))
+        self.assertNotIn(
+            "open now", video_clean.session_taken_message(raised),
+            "the sentence a person reads claims a window that is not there")
+
+    def test_a_reply_from_a_live_process_is_an_open_window(self):
+        """الحالة العادية: صاحب الجلسة حي، فالرد معناه إن النافذة مفتوحة."""
+        port = self._answering_port("subflow %d raised %s\n" % (os.getpid(), self.lease))
+        raised = video_clean.raise_running_copy(port=port, wait=2.0)
+        self.assertTrue(
+            raised,
+            "a live holder answered raised and the copy did not accept it, so this "
+            "case would pass without measuring anything")
+        self.assertIn("open now", video_clean.session_taken_message(raised))
+
+
+if __name__ == "__main__":
+    unittest.main()
