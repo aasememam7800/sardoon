@@ -493,6 +493,8 @@ _TABLE = {
     "open_subtitle_edit": ("افتح في Subtitle Edit", "Open in Subtitle Edit"),
     "recheck_none": ("مفيش ملف محروق تراجعه لسه.", "There is no burned file to recheck yet."),
     "save_failed": ("الحفظ التلقائي فشل: %s", "Autosave failed: %s"),
+    "run_refused_unsaved": ("التشغيل ما بدأش: في تعديل في المحرر ما اتكتبش على القرص، والدفعة هتشتغل على الملف القديم. احفظ وبعدين شغّل.",
+                            "The run did not start: an edit in the editor was not written to disk, and the batch would run over the old file. Save it, then start."),
     "exported": ("اتصدّر %s", "Exported %s"),
     "setup_open": ("التجهيز", "Setup"),
     "setup_title": ("التجهيز — إيه اللي ناقص وإيه اللي بعده", "Setup - what is missing and what happens next"),

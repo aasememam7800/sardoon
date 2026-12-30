@@ -1556,7 +1556,14 @@ class MainWindow(QtWidgets.QMainWindow):
         if not files:
             self.workspace.lines.status_message(tr("queue_all_done"))
             return False
-        self.lineset.flush()
+        # تعديل في المحرر لسه في المهلة (أو حفظه فشل) والدفعة بتقرا الملف من
+        # القرص: من غير الحارس ده التشغيل بيمشي على نسخة قديمة والسطر بيقول
+        # إنه بدأ. النداء الواحد والتبديل بيعتّروا عن الحالة دي أصلًا، والدفعة
+        # كانت الحتة الوحيدة اللي مابتعتّرش.
+        unwritten = self.lineset.has_unsaved()
+        if not self.lineset.flush() and unwritten:
+            self.workspace.lines.status_message(tr("run_refused_unsaved"))
+            return False
         settings = dict(self.settings)
         preset = self.batch.preset
         settings["auto_flow"] = self.batch.mode in (MODE_TRANSCRIBE_TRANSLATE,
