@@ -1034,6 +1034,56 @@ def decision_still_stands(decision, current_tip):
             % (recorded[:7], (current_tip or "")[:7]))
 
 
+def recheck(api, number, issuers, artifact=None, comments=None, head_sha=None):
+    """Do the records on this head still support a merge, read at this moment?
+
+    This is the merge-time question, and it is a different question from the one
+    `decision_still_stands` answers. That one is an audit: it asks whether the
+    merge that landed was the one the decision was about, and it is right that a
+    later move of the base is not a retroactive failure. This one is prospective:
+    the merge has not happened yet, so the only thing that matters is what the
+    records say now.
+
+    It re-collects the layers rather than reading the decision artifact, because
+    the artifact is the thing with no expiry - a record posted after the decision
+    was written never reaches it. The artifact, when it is handed in, is used for
+    one thing only: naming the newer record that contradicts it.
+
+    The two failures a person meets here read differently on purpose. A head with
+    no record comment at all sends them to ask for a review; a record that is
+    present and declares no independent review sends them to the record itself.
+    Before this they were the same sentence.
+    """
+    pull = api.pull(number)
+    head = head_sha or (pull.get("head") or {}).get("sha") or ""
+    if not head:
+        return (False, "the pull request names no head, so there is nothing to re-read")
+    if comments is None:
+        comments = api.issue_comments(number)
+    record_comments = [c for c in comments
+                       if vr.BEGIN in str(c.get("body") or "")]
+    if not record_comments:
+        return (False, "no record comment on this head: nobody has posted a verdict "
+                       "block, so there is nothing for the merge to re-read")
+    result = collect(api, number, head, issuers, comments=comments)
+    if result.get("passed"):
+        return (True, "the records on this head pass now")
+    newest = sorted(record_comments, key=lambda c: str(c.get("created_at") or ""))[-1]
+    reason = str(result.get("reason") or "the records on this head do not pass")
+    declares = False
+    try:
+        for record in vr.parse_body(str(newest.get("body") or "")):
+            if record.get("reviewer") or record.get("dual_coverage"):
+                declares = True
+    except vr.VerdictError:
+        declares = False
+    if not declares:
+        return (False, "a record is present but declares no independent review: comment "
+                       "%s at %s - %s" % (newest.get("id"), newest.get("created_at"), reason))
+    return (False, "a newer record contradicts the decision: comment %s at %s - %s"
+            % (newest.get("id"), newest.get("created_at"), reason))
+
+
 def write_decision(path, number, head_sha, result):
     """Write the verdict where the workflow's job checks can read it.
 
@@ -1096,10 +1146,15 @@ def write_decision(path, number, head_sha, result):
 
 def main(argv=None):
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("--event", required=True,
+    parser.add_argument("--event", default="",
                         help="path to the event payload JSON")
-    parser.add_argument("--event-name", required=True,
+    parser.add_argument("--event-name", default="",
                         help="GITHUB_EVENT_NAME")
+    parser.add_argument("--recheck", type=int, default=0,
+                        help="merge time: re-read the records on this pull "
+                             "request now and exit 0 only if they pass")
+    parser.add_argument("--base", default="",
+                        help="the base the merge expects, for --recheck")
     parser.add_argument("--repo", required=True, help="owner/name")
     parser.add_argument("--dry-run", action="store_true",
                         help="decide and print, post nothing")
@@ -1110,6 +1165,32 @@ def main(argv=None):
     parser.add_argument("--pr", type=int,
                         help="pull request to evaluate, for workflow_dispatch")
     args = parser.parse_args(argv)
+
+    if args.recheck:
+        token = os.environ.get("GITHUB_TOKEN") or os.environ.get("GH_TOKEN")
+        if not token:
+            print("recheck: there is no token in the environment, so the records "
+                  "cannot be read and the merge cannot go", file=sys.stderr)
+            return 1
+        api = Api(args.repo or os.environ.get("GITHUB_REPOSITORY") or "", token)
+        if not api.repo:
+            print("recheck: no repository was named", file=sys.stderr)
+            return 1
+        if args.base:
+            tip = api.get("/repos/%s/git/ref/heads/main" % api.repo)["object"]["sha"]
+            if tip != args.base:
+                print("recheck: main is %s, not the %s this merge expected - the "
+                      "composition changed, so nothing is merged" % (tip, args.base),
+                      file=sys.stderr)
+                return 1
+        ok, reason = recheck(api, args.recheck, read_issuers(args.issuers))
+        print("recheck: %s" % reason, file=sys.stdout if ok else sys.stderr)
+        return 0 if ok else 1
+
+    if not args.event or not args.event_name:
+        print("verdict_gate: --event and --event-name are required unless --recheck "
+              "is used", file=sys.stderr)
+        return 2
 
     with open(args.event, encoding="utf-8") as handle:
         event = json.load(handle)
