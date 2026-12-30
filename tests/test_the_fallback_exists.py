@@ -11,7 +11,9 @@ import io
 import json
 import os
 import re
+import shutil
 import sys
+import tempfile
 import unittest
 
 HERE = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
@@ -25,6 +27,17 @@ WORKFLOWS = (
     ".github/workflows/preview-pane.yml",
     ".github/workflows/windows-qt-tests.yml",
 )
+
+# إصدار BtbN اللي اسمه latest: موجود، وبيتبدّل في مكانه، فبصمة ثابتة عليه بتموت.
+ROLLING = ("https://github.com/FFmpeg-Builds/FFmpeg-Builds/releases/download/"
+           "latest/ffmpeg-master-latest-win64-gpl.zip")
+
+# الملفات اللي license_problems بيقراها، لحد ما يوصل لسطر المانيفست.
+GATE_FILES = ("ffmpeg.json", "THIRD_PARTY_LICENSES.md", "subflow.spec", "Sardoon.spec",
+              "build_exe.bat", os.path.join("licenses", "README.md"),
+              os.path.join("licenses", "GPL-3.0.txt"), os.path.join("licenses", "LGPL-3.0.txt"),
+              os.path.join("licenses", "Apache-2.0.txt"),
+              os.path.join(".github", "workflows", "build-windows.yml"))
 
 # الرابط اللي كان في الشجرة وردّ 404 في 30 ديسمبر.
 PRUNED = ("https://github.com/FFmpeg-Builds/FFmpeg-Builds/releases/download/"
@@ -43,6 +56,40 @@ class TheFallbackExists(unittest.TestCase):
         self.assertEqual([], check_release.fallback_url_problems(url),
                          "the fallback points at bytes that will not exist when it is "
                          "needed: %s" % url)
+
+    def test_a_rolling_latest_tag_is_refused(self):
+        problems = check_release.fallback_url_problems(ROLLING)
+        self.assertTrue(problems,
+                        "a rolling 'latest' asset is accepted, so the next bump can pin a url "
+                        "whose bytes are replaced in place")
+        self.assertIn("latest", problems[0])
+
+    def test_the_gate_itself_refuses_a_pruned_url(self):
+        """القاعدة موجودة مش كفاية: لازم البوابة تكون بتناديها.
+
+        الحالة دي بتشيل السطر اللي بيوصل القاعدة بالبوابة، فلو النداء اتشال
+        بترجع حمرا - عكس الحالة اللي بتسأل الدالة لوحدها وبتفضل خضرا.
+        """
+        root = tempfile.mkdtemp(prefix="fallback-gate-")
+        self.addCleanup(shutil.rmtree, root, True)
+        for relative in GATE_FILES:
+            source = os.path.join(HERE, relative)
+            target = os.path.join(root, relative)
+            os.makedirs(os.path.dirname(target), exist_ok=True)
+            shutil.copy(source, target)
+        manifest_path = os.path.join(root, "ffmpeg.json")
+        with io.open(manifest_path, encoding="utf-8") as handle:
+            broken = json.load(handle)
+        broken["fallback"]["url"] = PRUNED
+        with io.open(manifest_path, "w", encoding="utf-8") as handle:
+            json.dump(broken, handle)
+        problems = check_release.license_problems(root)
+        # الرسالة نفسها هي اللي بتتأكد، مش كلمة «autobuild»: مقارنة المانيفست
+        # بالوركفلو بتحكي عن اختلاف الرابط وبتذكر الـURL، فحالة بتدور على الكلمة
+        # دي بتعدّي حتى لو القاعدة نفسها مش متوصّلة بالبوابة.
+        self.assertTrue(any("pruned autobuild tag" in problem for problem in problems),
+                        "the gate does not report a pruned fallback url as pruned, so the "
+                        "rule is available and not enforced: %r" % (problems,))
 
     def test_a_pruned_autobuild_url_is_refused(self):
         problems = check_release.fallback_url_problems(PRUNED)

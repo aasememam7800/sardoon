@@ -81,15 +81,15 @@ jobs:
           # job that fails because a third-party site is having a bad day is
           # the flake that keeps this job out of the required set.
           #
-          # They are two different distributions of FFmpeg 9.1, not one build
-          # served twice: the primary is the gyan.dev "essentials" build, the
-          # fallback is an FFmpeg-Builds "gpl" build of the 9.1 branch. Their
-          # sizes differ - 119,467,219 against 204,451,910 bytes when this was
-          # written - their configuration differs, and each is pinned by its
-          # own hash. So this job may depend only on what both distributions
-          # carry, ffmpeg.exe and ffprobe.exe, and on nothing about the build's
-          # configuration. A test that passes on one and fails on the other
-          # depends on the distribution, not on the program.
+          # They are two different distributions of FFmpeg, not one build served
+          # twice: the primary is the gyan.dev 9.1 "essentials" release build,
+          # the fallback is that builder's dated GitHub release
+          # (2026-12-28-git-d65878e7c9), 124,939,639 bytes against the primary's
+          # own size, and each is pinned by its own hash. So this job may depend
+          # only on what both distributions carry, ffmpeg.exe and ffprobe.exe,
+          # and on nothing about the build's configuration. A test that passes on
+          # one and fails on the other depends on the distribution, not on the
+          # program.
           FFMPEG_URL: 'https://www.gyan.dev/ffmpeg/builds/packages/ffmpeg-9.1-essentials_build.zip'
           FFMPEG_SHA256: 'b9bbbb3acece000cbeec994f856649354e52c773807841e78908374b24d658fd'
           FFMPEG_FALLBACK_URL: 'https://github.com/GyanD/codexffmpeg/releases/download/2026-12-28-git-d65878e7c9/ffmpeg-2026-12-28-git-d65878e7c9-essentials_build.zip'

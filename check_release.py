@@ -808,9 +808,15 @@ def fallback_url_problems(url):
     if "autobuild-" in url:
         problems.append("ffmpeg.json fallback url is a pruned autobuild tag: that asset is deleted "
                         "when a newer autobuild lands, so a pinned hash names bytes that will not exist")
-    elif "/releases/download/" not in url:
+        return problems
+    if "/releases/download/" not in url:
         problems.append("ffmpeg.json fallback url is not a dated release asset: a rolling url with a "
                         "pinned hash names a file whose hash we do not have")
+        return problems
+    tag = url.split("/releases/download/", 1)[1].split("/", 1)[0]
+    if "latest" in tag.lower():
+        problems.append("ffmpeg.json fallback url names the rolling tag %r: that asset is replaced in "
+                        "place, so a pinned hash names bytes that will not be there" % tag)
     return problems
 
 
