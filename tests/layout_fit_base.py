@@ -40,60 +40,12 @@ from test_qt import FakeEngine, make_srt  # noqa: E402
 # أوسع بيخلّي المقارنة تعدّي.
 DESIGN_WINDOW_W = 1060
 
-# الفجوة المسجّلة: العربي على Windows بيطلب 1058 بكسل محتوى والمتاح عنده 1046
-# (1060 ناقص 14 شريط)، متقاسة على head 0d59694b في run 52010689395 بتاريخ
-# 2026-12-26T21:23:29Z. الفجوة مكتوبة هنا مرة واحدة بأرقامها وباللي بتقيسه،
-# وبتقفل لما التخطيط يتحلّ - مش بإن الحارس يتوسّع. الحارس بيسأل السؤالين: هل
-# الفجوة لسه بنفس الأرقام، وهل فيه فجوة تانية محدش كتبها.
-KNOWN_GAPS = (
-    {"lang": "ar", "axis": "width", "platform": "windows",
-     "need": 1058, "available": 1046,
-     "head": "0d59694b", "run": 52010689395,
-     "measured": "2026-12-26T21:23:29Z",
-     "where": "the queue's layout-guard row, the one about a guard that measures "
-              "a size the requirement does not name"},
-)
-
-
-def running_platform():
-    """المنصة اللي بنقيس عليها دلوقتي، بنفس الاسم اللي الفجوات بتتسجّل بيه."""
-    import sys
-    return "windows" if sys.platform.startswith("win") else sys.platform
-
-
-def gap_for(lang, axis, platform=None):
-    """الفجوة المسجّلة لغةً ومحورًا، أو None لو مفيش فجوة مسجّلة.
-
-    الفجوة بتاعة منصة: العربي على Windows بيطلب 1058، وعلى لينكس 1028 فيدخل.
-    فالحارس بيطبّق الفجوة على المنصة اللي اتقاست عليها بس، وعلى الباقي بيسأل
-    السؤال الصريح: يدخل ولا لأ.
-    """
-    if platform is None:
-        platform = running_platform()
-    for gap in KNOWN_GAPS:
-        if gap["lang"] == lang and gap["axis"] == axis and gap["platform"] == platform:
-            return gap
-    return None
-
-
-def gap_problem(gap, need, available):
-    """None لو الفجوة لسه بتوصف الواقع، وإلا الجملة اللي بتقول إيه اللي اتغيّر.
-
-    الفجوة المسجّلة مش تصريح دائم: لو التخطيط بقى محتاج أكتر، أو المتاح زاد،
-    الأرقام المكتوبة بقت كلام عن ماضي. والرسالة بتقول الرقمين عشان اللي بيقرا
-    يعرف يصلّح مين.
-    """
-    if need != gap["need"]:
-        return ("the recorded gap for %s %s says the layout needs %d px, and it now "
-                "needs %d: the number in the record is out of date, so the gap is "
-                "not the one written down (%s)"
-                % (gap["lang"], gap["axis"], gap["need"], need, gap["where"]))
-    if available != gap["available"]:
-        return ("the recorded gap for %s %s says %d px are available, and %d are "
-                "now: the record describes a window size that no longer exists (%s)"
-                % (gap["lang"], gap["axis"], gap["available"], available,
-                   gap["where"]))
-    return None
+# فجوة كانت مسجّلة هنا وقفلت. في 26 ديسمبر 2026، على head 0d59694b في run
+# 52010689395، كان العربي على Windows بيطلب 1058 بكسل محتوى والمتاح 1046،
+# فاتكتبت الفجوة بأرقامها بدل ما المقاس يتوسّع. على Windows في 30 ديسمبر، على
+# هذا الـhead، القياس بقى content_need=1026 مقابل guard=1040 - الطلب بقى جوّه
+# اللي المقاس بيديه، فالفجوة اتقفلت والسطر اتشال. الفجوة اللي بتفضل مسجّلة بعد
+# ما تقفل بتبقى هي نفس العيب اللي اتصلحت عشانه، في الاتجاه التاني.
 WINDOW_W = DESIGN_WINDOW_W
 WINDOW_H = 760
 # أصغر من كده تراكب مش تراكب: الحدود والظلال بتلمس بعضها
