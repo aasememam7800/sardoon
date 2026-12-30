@@ -147,21 +147,46 @@ def sparse_paths(workflow=None):
     return None
 
 
+def _module_files(dotted):
+    """ملفات الموديول اللي الاسم المنقط ممكن يشاور عليها."""
+    parts = [part for part in dotted.split(".") if part]
+    if not parts:
+        return []
+    stem = "/".join(parts)
+    return [stem + ".py", stem + "/__init__.py"]
+
+
 def local_imports(relative):
-    """الأسماء اللي بتتستورد من ملفات في الريبو، مش من المكتبة القياسية."""
+    """الأسماء اللي بتتستورد من ملفات في الريبو، مش من المكتبة القياسية.
+
+    الأشكال اللي بتتقرا كلها: `import brand`، و`import tools.verdict_record`،
+    و`from tools import verdict_record`، و`from tools.verdict_record import
+    parse_body`. الشكل القديم كان بياخد الجزء الأول من الاسم المنقط بس،
+    فالتلاتة الأخيرة كانت بتتحوّل لـ«tools» - مجلد مش موديول - والنتيجة إن
+    أي استيراد مؤهّل كان بيتشال من الحساب في صمت، والحارس بيفضل أخضر على
+    checkout ناقص.
+    """
     with open(os.path.join(ROOT, relative), encoding="utf-8") as handle:
         source = handle.read()
     tree = ast.parse(source)
-    names = set()
+    dotted = set()
     for node in ast.walk(tree):
         if isinstance(node, ast.Import):
             for alias in node.names:
-                names.add(alias.name.split(".")[0])
+                dotted.add(alias.name)
         elif isinstance(node, ast.ImportFrom) and node.level == 0 and node.module:
-            names.add(node.module.split(".")[0])
+            dotted.add(node.module)
+            for alias in node.names:
+                if alias.name != "*":
+                    dotted.add("%s.%s" % (node.module, alias.name))
     local = set()
-    for name in names:
-        for candidate in ("%s.py" % name, os.path.join("tools", "%s.py" % name)):
+    for name in dotted:
+        candidates = _module_files(name)
+        if "." not in name:
+            # الموديولات اللي جنب البوابة بتتستورد بالاسم المجرد لأن `tools/`
+            # على المسار.
+            candidates = ["tools/%s.py" % name] + candidates
+        for candidate in candidates:
             if os.path.exists(os.path.join(ROOT, candidate)):
                 local.add(candidate.replace(os.sep, "/"))
     return local
@@ -195,6 +220,37 @@ def _workflow(folder, name, text):
     with open(path, "w", encoding="utf-8") as handle:
         handle.write(text)
     return path
+
+
+class LocalImportsTest(unittest.TestCase):
+    """أشكال الاستيراد اللي بتتحسب: كل شكل ليه حالة، والمجموعة بتتقرا كلها."""
+
+    def _imports_of(self, source):
+        import tempfile
+        handle, path = tempfile.mkstemp(suffix=".py")
+        with os.fdopen(handle, "w", encoding="utf-8") as stream:
+            stream.write(source)
+        self.addCleanup(os.remove, path)
+        return local_imports(path)
+
+    def test_a_bare_import_resolves_to_the_tools_module(self):
+        self.assertEqual({"tools/verdict_record.py"},
+                         self._imports_of("import verdict_record as vr\n"))
+
+    def test_a_dotted_import_resolves_to_the_module_file(self):
+        self.assertEqual({"tools/verdict_record.py"},
+                         self._imports_of("import tools.verdict_record\n"))
+
+    def test_a_from_package_import_resolves_to_the_module_file(self):
+        self.assertEqual({"tools/verdict_record.py"},
+                         self._imports_of("from tools import verdict_record\n"))
+
+    def test_a_from_module_import_resolves_to_the_module_file(self):
+        self.assertEqual({"tools/verdict_record.py"},
+                         self._imports_of("from tools.verdict_record import parse_body\n"))
+
+    def test_a_standard_library_import_is_not_a_repo_file(self):
+        self.assertEqual(set(), self._imports_of("import json\nimport os\n"))
 
 
 class TheGateCheckoutTest(unittest.TestCase):
