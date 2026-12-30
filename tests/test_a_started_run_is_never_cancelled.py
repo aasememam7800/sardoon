@@ -104,9 +104,14 @@ class TheAcousticMatrixStartsOnItsOwn(unittest.TestCase):
     المصفوفة كانت بتشتغل بالجدولة وبالطلب اليدوي بس، فالرأس اللي بيغيّر
     `video_clean.py` أو حالة الديموكس كان بيوصل للدمج والمصفوفة ما اشتغلتش
     عليه ولا مرة - والحالة اللي اتكتبت عشان تقيس الحارس ما اتشغلتش. الـtrigger
-    على `pull_request` بيسيب نتيجة على الرأس نفسه. ده مش فحص مطلوب ومش ممكن
-    يبقى واحد من غير تغيير في الـruleset، فما بيمنعش الدمج بنفسه، والصف في
-    QUEUE.md بيفضل مفتوح بالنقطة دي.
+    على `pull_request` بيسيب نتيجة على الرأس نفسه.
+
+    الأرجل دي مش شيكات مطلوبة، والـruleset ما اتغيّرش، **بس الرجل الحمرا على
+    رأس pull request بتفشّل `verdict/code`**: بوابة الحكم بتقرا كل فحص على
+    الرأس ما عدا تشغيلاتها هي، وأي فحص خلص بغير success/neutral/skipped
+    بيتحسب فشل - مطلوب أو لأ. ورجل اتخطّت ما بتمنعش حاجة، وبتسيب الرأس غير
+    مقاس. يعني الفحص بيمنع عن قصد، واللي بيوقفه هو حساب البوابة مش قايمة
+    الشيكات المطلوبة.
     """
 
     def test_nothing_in_the_matrix_excludes_a_pull_request(self):
@@ -143,7 +148,8 @@ class TheAcousticMatrixStartsOnItsOwn(unittest.TestCase):
         self.assertIn("pull_request:", text,
                       "the acoustic matrix has no pull_request trigger, so a head that "
                       "changes the audio path can merge with it never having run")
-        for path in ("tests/asr_no_speech_e2e.py", "video_clean.py", "qc.py",
+        for path in ("tests/asr_no_speech_e2e.py", "tests/asr-eval/**", "video_clean.py",
+                     "qc.py", "engine.py", "requirements*.txt",
                      ".github/workflows/asr-no-speech.yml"):
             self.assertIn("'%s'" % path, text,
                           "the acoustic matrix does not start when %s changes, which is "
