@@ -147,6 +147,7 @@
     "tests/test_the_bottom_bar_stays_inside_the_window.py",
     "tests/test_the_build_reads_the_pinned_file.py",
     "tests/test_the_build_reads_the_pinned_file.py",
+    "tests/test_the_burn_reads_the_same_markup.py",
     "tests/test_the_card_writes_on_start.py",
     "tests/test_the_carried_verdict_is_the_latest.py",
     "tests/test_the_check_runs_on_the_pushed_commit.py",

@@ -1050,17 +1050,67 @@ def plain_markup(text):
     return "".join(run[0] for run in markup_runs(text))
 
 
+_LITERAL_TAG = re.compile(r"</?[ibu]>", re.IGNORECASE)
+
+
+def ass_markup_lines(text):
+    r"""كل سطر من الكارت جاهز لـASS: النص مهرّب، والحالة في بلوك لما تتغير.
+
+    دي القراءة الوحيدة للوسوم على السطحين: `exports.write_ssa` بيوصل سطورها
+    بـ`\N`، و`burn_ready_rows` بيوصلها بسطر جديد في نسخة الحرق. الحالة بتتقفل
+    آخر كل سطر، لأن `\N` والسطر الجديد بيكمّلوا الحالة عند libass: من غير
+    القفلة، الميل اللي في سطر بيميل اللي بعده.
+
+    الوسم اللي مالوش قفلة بيتكتب `<{}i>` مش `<i>`: بلوك الأوامر الفاضي مش
+    بيتطبع، فاللي بيتعرض `<i>`، والقارئ اللي بيفسّر وسوم HTML (libass) ما
+    بيلاقيش وسم يتفسّره.
+    """
+    lines = []
+    for runs in markup_lines(text):
+        pieces = []
+        current = (False, False, False)
+        for segment, bold, italic, underline in runs:
+            escaped = _LITERAL_TAG.sub(lambda match: "<{}" + match.group(0)[1:],
+                                       ass_literal(segment))
+            state = (bool(bold), bool(italic), bool(underline))
+            if state != current:
+                escaped = "{\\b%d\\i%d\\u%d}%s" % (
+                    1 if bold else 0, 1 if italic else 0, 1 if underline else 0, escaped)
+                current = state
+            pieces.append(escaped)
+        if current != (False, False, False):
+            pieces.append("{\\b0\\i0\\u0}")
+        lines.append("".join(pieces))
+    return lines
+
+
 def burn_ready_rows(rows, top=False):
-    """سطور نسخة الحرق: النص محايد، ثم علامة الاتجاه، ثم علامة المكان فوق.
+    r"""سطور نسخة الحرق: النص محايد، ثم علامة الاتجاه، ثم علامة المكان فوق.
+
+    القراءة واحدة مع التصدير: كل كارت بيتحوّل بـ`ass_markup_lines`، وهي اللي
+    `exports.write_ssa` بينادي عليها كمان. الفرق الوحيد إن السطور هنا بيتفصلوا
+    بسطر جديد، لأن الملف اللي ffmpeg بيقراه srt، وفي ssa بيتفصلوا بـ`\N`.
+    من غير كده الحرق بيسلّم `<i>` لـlibass، وlibass بيميل لحد آخر السطر في وسم
+    ما اتقفلش، والتصدير بيكتب الوسم ده نص - يعني نفس الكارت بيطلع بشكلين.
 
     الترتيب مش تفصيلة: TOP_TAG نفسه {"\\an8"} أوامر ASS، فلو النص اتطهر
     بعد ما العلامة اتضافت، العلامة نفسها هتتقفل والقوس هيترسم على الشاشة.
     """
-    literal = [[row[0], row[1], ass_literal(row[2])] for row in rows or []]
-    marked = mark_rtl(literal)
+    literal = []
+    for row in rows or []:
+        value = str(row[2] or "").replace("\r\n", "\n").replace("\r", "\n")
+        lines = ass_markup_lines(value)
+        plain = plain_markup(value).split("\n")
+        marked = []
+        for index, line in enumerate(lines):
+            text = plain[index] if index < len(plain) else ""
+            if text and not text.endswith(RLM) and needs_rtl_mark(text):
+                line = line + RLM
+            marked.append(line)
+        literal.append([row[0], row[1], "\n".join(marked)])
     if top:
-        marked = [[row[0], row[1], TOP_TAG + str(row[2])] for row in marked]
-    return marked
+        literal = [[row[0], row[1], TOP_TAG + str(row[2])] for row in literal]
+    return literal
 
 
 def mark_rtl(rows):

@@ -116,44 +116,21 @@ def write_txt(path, rows):
 
 
 # ---------------------------------------------------------------- ssa
-_LITERAL_TAG = re.compile(r"</?[ibu]>", re.IGNORECASE)
 
 
 def _ssa_body(text):
-    r"""نص الـDialogue: كل مقطع بيكتب حالته لما تتغير، ومفيش حالة بتفضل شغالة بعده.
+    r"""نص الـDialogue: نفس قراءة الحرق، والسطور بتتفصل بـ`\N`.
 
-    ASS ما بيعرفش `<i>`؛ اللي بيعرفه `{\\i1}`، والحالة دي بتفضل شغالة لحد ما
-    حاجة تقفلها - مش لحد آخر المقطع. المقطع العادي كان بيتكتب من غير بلوك،
-    فالميل اللي قبله كان بيفضل شغال على الكلمات اللي بين المقاطع: `<i>a</i> b`
-    كان بيطلع `a` و`b` مايلين. البلوك بقى بيتكتب لما الحالة تتغير بس، فالسطر
-    العادي اللي مافيهوش وسم بيفضل زي ما هو، والمقطع اللي بعد ميل بيتقفل.
+    القراءة نفسها في `subtitles.ass_markup_lines`: الوسوم اللي اتقفلت بتتحوّل
+    بلوكات `{\i1}`، واللي ما اتقفلتش بتتكتب `<{}i>` فما بيفسّرهاش libass،
+    والسطر اللي كله وسوم بيفضل النص اللي الشخص كتبه. `burn_ready_rows` بينادي
+    على نفس الدالة، فنسخة الحرق والملف ما يقدروش يختلفوا على كارت واحد.
 
     و`\N` مش قفلة: ASS بيكمّل الحالة على السطر اللي بعده، فكل سطر بيقفل حالته
     قبل القطع، والسطر اللي بعده بيفتحها تاني من `markup_lines` - الوسم اللي
     بيفتح في سطر ويقفل في اللي بعده بيكمل مايل في الاتنين، وبينتهي مع السطر.
-
-    الوسم اللي مالوش قفلة بيفضل نص، زي كل صيغة تانية، وبيتكتب `<{}i>` مش
-    `<i>`: بلوك الأوامر الفاضي مش بيتطبع، فاللي بيتعرض `<i>`، والقارئ اللي
-    بيفسّر وسوم HTML (libass) ما بيلاقيش وسم يتفسّره.
     """
-    pieces = []
-    current = (False, False, False)
-    for index, runs in enumerate(subtitles.markup_lines(str(text))):
-        if index:
-            if current != (False, False, False):
-                pieces.append("{\\b0\\i0\\u0}")
-                current = (False, False, False)
-            pieces.append("\\N")
-        for segment, bold, italic, underline in runs:
-            escaped = _LITERAL_TAG.sub(lambda match: "<{}" + match.group(0)[1:],
-                                       subtitles.ass_literal(segment))
-            state = (bool(bold), bool(italic), bool(underline))
-            if state != current:
-                escaped = "{\\b%d\\i%d\\u%d}%s" % (
-                    1 if bold else 0, 1 if italic else 0, 1 if underline else 0, escaped)
-                current = state
-            pieces.append(escaped)
-    return "".join(pieces)
+    return "\\N".join(subtitles.ass_markup_lines(str(text)))
 
 
 def write_ssa(path, rows, font="Arial", size=None, color="#FFFFFF",
