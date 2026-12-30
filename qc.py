@@ -749,6 +749,41 @@ def spans_its_text_cannot_fill(rows, family=None, word_spans=None):
     return out
 
 
+class UnfillableSpan(RuntimeError):
+    """كارت مداه أطول من اللي نصّه يقدر يملاه، والملف على وشك يتكتب.
+
+    التصدير والحفظ بيسألوا قبل ما يكتبوا حاجة: الملف اللي بيخرج من البرنامج
+    بيدّعي مدى نصّه نفسه بيكذّبه، وده اللي الشخص بيسلّمه لحد تاني. الرسالة
+    بتتبني في طبقة الواجهة، لأن الترجمة مش هنا.
+    """
+
+    def __init__(self, cue, start, seconds, needed):
+        self.cue = cue
+        self.start = start
+        self.seconds = seconds
+        self.needed = needed
+        RuntimeError.__init__(self, "cue %d at %.2f s" % (cue, start))
+
+
+def refuse_unfillable_spans(rows, family=None):
+    """بيرمي UnfillableSpan لأول كارت مداه أطول من اللي نصّه يقدر يملاه.
+
+    الفحص نفسه هو `spans_its_text_cannot_fill`، وده النداء اللي بيحوّله من
+    تقرير لبوابة: التصدير والحفظ بينادوه قبل ما يكتبوا بايت واحد.
+
+    واللي ما بيقررهوش هنا: الفرع التاني للفحص - الكارت اللي مداه جوّه السقف
+    وكلامه لسه ما بيملاهوش - محتاج أوقات الكلمات، والتصدير ما بيوصلهوش أوقات
+    كلمات، فالفحص هنا بيقرر الفرع اللي يتقرر من غيرها بس.
+    """
+    offenders = spans_its_text_cannot_fill(rows, family)
+    if not offenders:
+        return
+    first = offenders[0]
+    raise UnfillableSpan(int(first["index"]) + 1, float(first["start"]),
+                         float(first.get("seconds") or 0.0),
+                         float(first.get("needed") or 0.0))
+
+
 def _gaps(rows, total):
     """الفراغات: قبل أول سطر، وبين كل سطر واللي بعده، وبعد آخر سطر.
 

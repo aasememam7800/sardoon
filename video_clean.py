@@ -2018,6 +2018,17 @@ def _output_failed(path, fallbacks, step, log_text, on_status, message):
     on_status(msg(message))
 
 
+def unfillable_span_message(error):
+    """الجملة اللي الشخص بيقراها لما التصدير يرفض كارت مداه أطول من نصّه."""
+    try:
+        cue = int(getattr(error, "cue", 0) or 0)
+        start = float(getattr(error, "start", 0.0) or 0.0)
+    except Exception:
+        cue, start = 0, 0.0
+    return t("Cannot export: cue %d at %s claims a span its text cannot fill") % (
+        cue, clock_text(start))
+
+
 def clock_text(seconds):
     """وقت زي الساعة 2:14، من غير كلام مترجم، عشان يتحرك أثناء الشغل."""
     seconds = int(max(0, seconds))
@@ -6440,6 +6451,13 @@ class EditorTab:
         except Exception:
             self.log("Could not make a backup copy:\n" + traceback.format_exc())
         try:
+            # الحفظ في المحرر بيسأل قبل ما يكتب، بنفس الجملة اللي التصدير بيقولها.
+            qc.refuse_unfillable_spans(self.rows)
+        except qc.UnfillableSpan as error:
+            messagebox.showwarning(t("Something went wrong"), unfillable_span_message(error))
+            self.log(unfillable_span_message(error))
+            return
+        try:
             write_srt_rows(self.path, self.rows)
             self.log("Saved: " + self.path)
         except Exception:
@@ -6464,6 +6482,12 @@ class EditorTab:
                   "docx": "Export as Word", "pdf": "Export as PDF"}
         extensions = {"vtt": ".vtt", "ass": ".ass", "docx": ".docx", "pdf": ".pdf"}
         extension = extensions[kind]
+        try:
+            qc.refuse_unfillable_spans(self.rows)
+        except qc.UnfillableSpan as error:
+            messagebox.showwarning(t("Something went wrong"), unfillable_span_message(error))
+            self.log(unfillable_span_message(error))
+            return
         base = os.path.splitext(os.path.basename(self.path or "subtitles"))[0]
         path = filedialog.asksaveasfilename(
             title=t(titles[kind]), initialdir=OUT_DIR,

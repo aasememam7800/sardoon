@@ -27,6 +27,7 @@ import events  # noqa: E402
 import subtitles as _subtitles
 import langs as _langs
 import memory_io as _memory_io
+import qc
 import filestate as _filestate
 import qc as _qc
 import tm as _tm
@@ -2049,6 +2050,10 @@ def save_subs(path, rows):
         extension = ".srt"
     if extension not in (".srt", ".vtt", ".ssa"):
         raise RuntimeError(_i18n.t("This subtitle format cannot be saved here. Use Save As."))
+    # الحفظ بيسأل قبل ما يكتب: كارت مداه أطول من اللي نصّه يقدر يملاه مش ملف
+    # بيتسلّم لحد تاني. الفحص اللي بيتقرر من غير أوقات كلمات، لأن ده اللي
+    # متاح هنا - والفرع التاني بيحتاج الكلمات، وده مكتوب في الفحص نفسه.
+    qc.refuse_unfillable_spans(rows)
     if extension == ".vtt":
         writer = lambda temporary: _subtitles.write_edited_vtt(temporary, target, rows)
     elif extension == ".ssa":
@@ -2315,6 +2320,8 @@ def export_subs(path, kind):
     # تاني - واللي بيدوّر على النص بيلاقي ملف واحد بدل `_2` بنفس المحتوى.
     # ولو المحتوى اتغيّر (الترجمة اتعدلت)، الاتنين بيفضلوا: مش من حق التصدير
     # يمسح نسخة موجودة بمحتوى مختلف.
+    # نفس البوابة على التصدير: قبل ما يتكتب أي بايت، مش بعد ما نصف الملف يتكتب.
+    qc.refuse_unfillable_spans(rows)
     wanted = os.path.join(_vc.OUT_DIR, base + "." + kind)
     temp = wanted + ".exporting"
     try:
