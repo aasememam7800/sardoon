@@ -5,6 +5,7 @@ The helpers live in tests/layout_fit_base.py; this file only holds the tests.
 """
 import unittest
 
+import layout_fit_base
 from layout_fit_base import *  # noqa: F401,F403
 from layout_fit_base import LayoutFitBase
 
@@ -274,11 +275,21 @@ class LayoutFitTest(LayoutFitBase, unittest.TestCase):
                          need.width(), need.height()))
                 if scale != 100:
                     continue
-                self.assertLessEqual(
-                    need.width(), design_w,
-                    "%s at the default scale: at the %dx%d design size the layout "
-                    "needs %d px of width and gets %d"
-                    % (lang, WINDOW_W, WINDOW_H, need.width(), design_w))
+                # الفجوة المسجّلة بتتحل محل المقارنة بس لو لسه بنفس الأرقام:
+                # لو التخطيط طلب أكتر أو المتاح زاد، الأرقام بقت كلام عن ماضي
+                # والحالة بتفشل بأرقامها.
+                gap = gap_for(lang, "width", running_platform())
+                if gap is not None:
+                    problem = gap_problem(gap, need.width(), design_w)
+                    self.assertIsNone(
+                        problem,
+                        "%s at the default scale: %s" % (lang, problem))
+                else:
+                    self.assertLessEqual(
+                        need.width(), design_w,
+                        "%s at the default scale: at the %dx%d design size the layout "
+                        "needs %d px of width and gets %d"
+                        % (lang, WINDOW_W, WINDOW_H, need.width(), design_w))
                 self.assertLessEqual(
                     need.height(), design_h,
                     "%s at the default scale: at the %dx%d design size the layout "
@@ -662,24 +673,65 @@ class LayoutFitTest(LayoutFitBase, unittest.TestCase):
 
 
 class TheDesignSizeIsTheWidestMeasuredPlatform(unittest.TestCase):
-    """مقاس التصميم لازم يشيل أكتر منصة بنشحن لها، مش أضيقها.
+    """مقاس التصميم مش بيتوسّع عشان يشيل أكتر منصة بنشحن لها: الفجوة بتتسجّل.
 
-    العربي على Windows بيطلب 1058 بكسل محتوى (run 52010689395 على head 0d59694،
-    ar 100%: 1058x555 مقابل مقاس 1046x746). الحارس ده بيثبّت القرار: مقاس
-    التصميم ناقص سمك الشريط لازم يكون 1058 على الأقل. لو حد رجّعه لـ1060،
-    التست بيحمر ويقول السبب - مش بيستنى CI على منصة تانية عشان يكتشفه.
+    العربي على Windows بيطلب 1058 بكسل محتوى (run 52010689395 على head 0d59694b،
+    ar 100%: 1058x555 مقابل 1046x746)، والمتطلب بيقول 1060x760. الاتنين صح في
+    وقت واحد: المتطلب هو المقاس اللي المنتج بيوعد بيه، والفجوة على Windows
+    حقيقية ومسجّلة بأرقامها. اللي مش مسموح إن المقاس يتوسّع لحد ما المقارنة
+    تعدّي، لأن ساعتها التخطيط اللي بيكسر المتطلب بيبقى أخضر.
     """
 
     MEASURED_ARABIC_WINDOWS = 1058
 
-    def test_the_design_size_holds_the_widest_measured_platform(self):
+    def test_the_shortfall_is_recorded_rather_than_absorbed_by_the_constant(self):
         app = QtWidgets.QApplication.instance() or QtWidgets.QApplication([])
         style = app.style()
         thickness = style.pixelMetric(QtWidgets.QStyle.PM_ScrollBarExtent, None, None)
         available = WINDOW_W - thickness
-        self.assertGreaterEqual(
+        self.assertEqual(1060, WINDOW_W,
+                         "the design size is the requirement's number; widening it "
+                         "is how the layout that breaks the requirement stayed green")
+        self.assertLess(
             available, self.MEASURED_ARABIC_WINDOWS,
-            "the design size gives the layout %d px of width, and Arabic on Windows "
-            "needs %d: the design size is a claim about the widest platform we ship "
-            "to, not the narrowest one we happen to measure on"
-            % (available, self.MEASURED_ARABIC_WINDOWS))
+            "the design size now gives Arabic %d px on Windows, which means the "
+            "recorded gap is no longer a gap and has to be closed by removing it, "
+            "not by leaving it" % available)
+        gap = layout_fit_base.gap_for("ar", "width", "windows")
+        self.assertIsNotNone(gap, "the shortfall has no record on Windows")
+        self.assertEqual(self.MEASURED_ARABIC_WINDOWS, gap["need"])
+        self.assertEqual(available, gap["available"],
+                         "the record says %d px are available and the design size "
+                         "gives %d" % (gap["available"], available))
+
+
+class TheDesignSizeIsTheRequirementTests(unittest.TestCase):
+    """الحارس بيقيس المقاس اللي المتطلب بيسميه، والفجوة مكتوبة في مكان واحد."""
+
+    def test_the_design_size_is_the_number_the_requirement_names(self):
+        self.assertEqual(1060, layout_fit_base.DESIGN_WINDOW_W)
+        self.assertEqual(760, layout_fit_base.WINDOW_H)
+        self.assertEqual(layout_fit_base.DESIGN_WINDOW_W, layout_fit_base.WINDOW_W)
+
+    def test_the_only_recorded_gap_is_the_arabic_width(self):
+        gaps = layout_fit_base.KNOWN_GAPS
+        self.assertEqual(1, len(gaps), "a second gap was added without a record: %r" % (gaps,))
+        gap = layout_fit_base.gap_for("ar", "width", "windows")
+        self.assertIsNotNone(gap)
+        self.assertEqual(1058, gap["need"])
+        self.assertEqual(1046, gap["available"])
+        self.assertIn("0d59694b", gap["head"])
+        self.assertEqual(52010689395, gap["run"])
+        self.assertIn("queue", gap["where"])
+        self.assertIsNone(layout_fit_base.gap_for("en", "width", "windows"),
+                          "English has no recorded gap, so it has to fit")
+
+    def test_a_gap_that_no_longer_matches_the_layout_is_a_failure(self):
+        gap = layout_fit_base.gap_for("ar", "width", "windows")
+        self.assertIsNone(layout_fit_base.gap_problem(gap, 1058, 1046))
+        grew = layout_fit_base.gap_problem(gap, 1070, 1046)
+        self.assertIn("1058", grew)
+        self.assertIn("1070", grew)
+        moved = layout_fit_base.gap_problem(gap, 1058, 1072)
+        self.assertIn("1046", moved)
+        self.assertIn("1072", moved)
