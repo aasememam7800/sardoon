@@ -7323,6 +7323,10 @@ RAISE_REPLY_SECONDS = 2.0
 RAISE_ASK_TIMEOUT = RAISE_REPLY_SECONDS + 0.5
 # سقف خيوط الرد. فوقه الاتصال بيتخدم في الخيط اللي بيقبل - من غير أي انتظار -
 # فالسؤال العادي بيتجاوب برضه، وطلب الرفع بيرد «queued» على طول.
+# محاولات إعادة أخذ الجلسة بعد رد من صاحب جلسة مشي: البورت بيتقفل بعد
+# العملية بشوية، فالانتظار القصير بيكفي في الحالة العادية.
+CLAIM_RETRIES = 3
+CLAIM_RETRY_SECONDS = 1.0
 RAISE_HANDLERS = 16
 _RAISE_SLOTS = threading.BoundedSemaphore(RAISE_HANDLERS)
 
@@ -7421,8 +7425,64 @@ def _ask_to_raise(lease=None, timeout=None, port=None):
         parts = reply.split()
         if len(parts) >= 4 and parts[0] == "subflow" and parts[2] == "raised" \
                 and parts[3] == lease:
+            # الرد بيوصف لحظة فاتت: صاحب الجلسة بيرد بعد ما نافذته تترفع، وممكن
+            # يكون قفل بعدها. الجملة اللي الشخص بيقراها بتتكلم عن الحاضر، فما
+            # ينفعش تتحكى لو العملية اللي ردت مش موجودة - «النافذة التانية
+            # قدامك» وهي مش موجودة بتبعت الشخص يدوّر على حاجة مش هناك.
+            try:
+                answered = int(parts[1])
+            except Exception:
+                answered = 0
+            if answered and not _pid_alive(answered):
+                continue
             return True
     return False
+
+
+def claim_after_refusal(pid=0, wait=None, port=None, attempts=CLAIM_RETRIES,
+                        delay=CLAIM_RETRY_SECONDS):
+    """(claimed, raised, closing): قرار الحارس بعد ما `acquire_single_instance()` قالت لأ.
+
+    صاحب الجلسة اللي رد «raised» وبعدين قفل ساب الجلسة فاضية. الرسالة اللي
+    بتقول «فيه نسخة شغالة» بتبقى غلط في الحالة دي، والرسالة اللي بتقول
+    «النافذة التانية قدامك» بتبقى غلط كمان - فالحاجة الصح إن البرنامج يفتح.
+
+    البورت بيتقفل بعد العملية بشوية، فبنحاول كام مرة بهدوء قبل ما نقول أي حاجة:
+    المحاولة العادية بتنجح في أقل من ثانية، واللي بيستنى شوية بيلاقي البورت
+    فاضي. لو كل المحاولات فشلت، `closing` بيقول للطالب إن الحاجة الوحيدة
+    الصادقة هي إن النافذة السابقة لسه بتقفل - لا إن فيه نسخة شغالة (مفيش) ولا
+    إن النافذة قدام الشخص (مش موجودة).
+    """
+    raised = raise_running_copy(pid=pid, wait=wait, port=port)
+    if raised:
+        return False, True, False
+    for attempt in range(max(1, int(attempts))):
+        try:
+            if acquire_single_instance():
+                return True, False, False
+        except Exception:
+            log("Taking the session after the holder went failed:\n" + traceback.format_exc())
+            return False, False, False
+        if attempt + 1 < max(1, int(attempts)):
+            time.sleep(max(0.0, float(delay)))
+    return False, False, True
+
+
+def ask_again_while_closing(say, claim, rounds=2):
+    """(claimed, closing): الجملة والمحاولة بعدها، بعدد مرات محدود.
+
+    صندوق واحد بزرار واحد: كل ضغطة بتعيد نفس المحاولة. العدد محدود عشان
+    الصندوق ما يفضلش يقول نفس الجملة للأبد - أول ضغطة بتعيد المحاولة، والتانية
+    بتسيب البرنامج يخرج بالجملة الأخيرة، وده اللي البرنامج بيعمله أصلًا لما
+    يرفض يفتح.
+    """
+    closing = True
+    for _ in range(max(1, int(rounds))):
+        say()
+        claimed, closing = claim()
+        if claimed or not closing:
+            return claimed, closing
+    return False, True
 
 
 def take_open_paths():
@@ -9606,22 +9666,45 @@ def main():
     try:
         if not acquire_single_instance():
             # بنحاول نرفع نافذة النسخة اللي ماسكة الجلسة (ويندوز بس)، وبعدين بنقولها
-            raised = raise_running_copy()
+            claimed_after, raised, closing = claim_after_refusal()
             log("Raised the other window: %s" % raised)
-            if raised:
-                log(brand.ui("Another {product} window was brought forward - leaving this copy"))
+            if closing and not claimed_after:
+                def _say():
+                    try:
+                        messagebox.showinfo(brand.ui("{product}"),
+                                            t("The previous window is still closing. Try again in a moment."))
+                    except Exception:
+                        diag.swallowed()
+
+                def _claim():
+                    result = claim_after_refusal()
+                    log("Raised the other window: %s" % result[1])
+                    return result[0], result[2]
+
+                claimed_after, closing = ask_again_while_closing(_say, _claim)
+            if claimed_after:
+                # اللي كان ماسك الجلسة رد وبعدين مشي: الجلسة بقت فاضية، والبرنامج
+                # بيفتح. مفيش رسالة، لأن الاتنين - «شغالة» و«النافذة قدامك» - غلط.
+                log(brand.ui("The other {product} window had gone - this copy owns the session"))
             else:
-                log(brand.ui("Another {product} owns the session - leaving this copy"))
-            _OWNS_SETTINGS[0] = False
-            try:
-                messagebox.showinfo(brand.ui("{product}"), session_taken_message(raised))
-            except Exception:
-                diag.swallowed()
-            try:
-                root.destroy()
-            except Exception:
-                diag.swallowed()
-            os._exit(0)
+                if closing:
+                    # الجملة الأخيرة هي اللي اتقالت: النافذة السابقة لسه بتقفل.
+                    log(brand.ui("The previous window is still closing - leaving this copy"))
+                elif raised:
+                    log(brand.ui("Another {product} window was brought forward - leaving this copy"))
+                else:
+                    log(brand.ui("Another {product} owns the session - leaving this copy"))
+                _OWNS_SETTINGS[0] = False
+                try:
+                    if not closing:
+                        messagebox.showinfo(brand.ui("{product}"), session_taken_message(raised))
+                except Exception:
+                    diag.swallowed()
+                try:
+                    root.destroy()
+                except Exception:
+                    diag.swallowed()
+                os._exit(0)
     except Exception:
         log("Single-instance check failed:\n" + traceback.format_exc())
     else:
