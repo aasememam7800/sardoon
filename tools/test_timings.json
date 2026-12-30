@@ -430,7 +430,8 @@
     "tests/test_watch_panel_request_id.py": 0.11,
     "tests/test_workflow_powershell_parses.py": 7.75,
     "tests/test_a_close_belongs_to_its_session.py": 0.3,
-    "tests/test_the_release_check_names_its_range.py": 0.2
+    "tests/test_the_release_check_names_its_range.py": 0.2,
+    "tests/test_the_asset_is_asked_for_by_name.py": 0.1
   },
   "tests": {
     "tests/test_asr_eval_set.py::BuilderTests.test_digits_and_latin_are_counted_from_the_same_rule": 0.0,
@@ -2606,6 +2607,18 @@
     "tests/test_the_release_check_names_its_range.py::TheAncestryReadMapsEveryAnswer.test_a_release_behind_or_diverged_is_not_a_span": 0.0,
     "tests/test_the_release_check_names_its_range.py::TheAncestryReadMapsEveryAnswer.test_a_status_the_endpoint_did_not_name_is_unreadable": 0.0,
     "tests/test_the_release_check_names_its_range.py::TheAncestryReadMapsEveryAnswer.test_a_failed_call_is_unreadable_rather_than_a_crash": 0.0,
-    "tests/test_the_release_check_names_its_range.py::TheAncestryReadMapsEveryAnswer.test_a_failed_call_reaches_the_sentence_the_row_promises": 0.0
+    "tests/test_the_release_check_names_its_range.py::TheAncestryReadMapsEveryAnswer.test_a_failed_call_reaches_the_sentence_the_row_promises": 0.0,
+    "tests/test_the_asset_is_asked_for_by_name.py::TheAnswerIsClassified.test_a_two_hundred_is_present": 0.0,
+    "tests/test_the_asset_is_asked_for_by_name.py::TheAnswerIsClassified.test_the_two_statuses_for_bytes_that_were_deleted_are_gone": 0.0,
+    "tests/test_the_asset_is_asked_for_by_name.py::TheAnswerIsClassified.test_anything_else_the_host_answers_is_not_the_same_case": 0.0,
+    "tests/test_the_asset_is_asked_for_by_name.py::TheAnswerIsClassified.test_no_answer_at_all_is_its_own_case": 0.0,
+    "tests/test_the_asset_is_asked_for_by_name.py::TheProbeNeverRaises.test_a_missing_artifact_comes_back_as_gone": 0.0,
+    "tests/test_the_asset_is_asked_for_by_name.py::TheProbeNeverRaises.test_a_down_host_comes_back_as_unavailable": 0.0,
+    "tests/test_the_asset_is_asked_for_by_name.py::TheProbeNeverRaises.test_a_network_failure_comes_back_as_unreachable": 0.0,
+    "tests/test_the_asset_is_asked_for_by_name.py::TheProbeNeverRaises.test_a_live_artifact_comes_back_as_present": 0.0,
+    "tests/test_the_asset_is_asked_for_by_name.py::TheSentenceSaysWhichCaseItIs.test_gone_says_the_bytes_no_longer_exist_and_names_the_url": 0.0,
+    "tests/test_the_asset_is_asked_for_by_name.py::TheSentenceSaysWhichCaseItIs.test_unavailable_does_not_claim_the_bytes_were_deleted": 0.0,
+    "tests/test_the_asset_is_asked_for_by_name.py::TheSentenceSaysWhichCaseItIs.test_unreachable_does_not_claim_anything_about_the_artifact": 0.0,
+    "tests/test_the_asset_is_asked_for_by_name.py::EveryDownloadStepAsks.test_every_workflow_that_downloads_asks_whether_the_bytes_exist": 0.0
   }
 }

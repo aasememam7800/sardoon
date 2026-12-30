@@ -254,6 +254,10 @@ jobs:
             } catch {
               Write-Host "ffmpeg download failed: $Url"
               Write-Host $_.Exception.Message
+              # Which case it is matters: bytes that were deleted need a new URL
+              # and a new hash, a host that is down needs the fallback. The hash
+              # cannot tell them apart, and this is the one place that asks.
+              python tools/ffmpeg_asset.py --url $Url 2>&1 | ForEach-Object { Write-Host $_ }
               return $false
             }
             $actual = (Get-FileHash $Zip -Algorithm SHA256).Hash.ToLower()
@@ -594,6 +598,10 @@ jobs:
             } catch {
               Write-Host "ffmpeg download failed: $Url"
               Write-Host $_.Exception.Message
+              # Which case it is matters: bytes that were deleted need a new URL
+              # and a new hash, a host that is down needs the fallback. The hash
+              # cannot tell them apart, and this is the one place that asks.
+              python tools/ffmpeg_asset.py --url $Url 2>&1 | ForEach-Object { Write-Host $_ }
               return $false
             }
             $actual = (Get-FileHash $Zip -Algorithm SHA256).Hash.ToLower()
