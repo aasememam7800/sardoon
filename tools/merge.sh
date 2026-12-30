@@ -11,13 +11,18 @@ base="${2:?usage: tools/merge.sh <pull-request> <expected-base-sha>}"
 : "${GITHUB_TOKEN:?tools/merge.sh needs GITHUB_TOKEN in the environment}"
 : "${GITHUB_REPOSITORY:?tools/merge.sh needs GITHUB_REPOSITORY in the environment}"
 
+# المضيف اللي الدمج بيروح له متغيّر بيئة، والإنتاج هو الافتراضي بس. الحالة اللي
+# بتحكم على السكربت لازم تقدر تقول النداء رايح فين، وإلا الحالة بتعتمد على نظام
+# التشغيل يوقفه - والريد يوم 30 ديسمبر كان اختبار وصل لـendpoint الدمج الحقيقي.
+api_base="${MERGE_API_BASE:-${GITHUB_API_URL:-https://api.github.com}}"
+
 if ! command -v python3 >/dev/null 2>&1; then
   echo "tools/merge.sh: there is no python3 on PATH here, so the recheck could not run at all - the merge did not happen." >&2
   exit 1
 fi
 
 status=0
-python3 "$(dirname "$0")/verdict_gate.py" --recheck "$pr" --base "$base" || status=$?
+GITHUB_API_URL="$api_base" python3 "$(dirname "$0")/verdict_gate.py" --recheck "$pr" --base "$base" || status=$?
 if [ "$status" -ne 0 ]; then
   echo "tools/merge.sh: the recheck refused (exit $status), so the merge did not happen" >&2
   exit 1
@@ -32,7 +37,7 @@ response=$(curl -sS -f -X PUT \
   -H "Authorization: token $GITHUB_TOKEN" \
   -H "Accept: application/vnd.github+json" \
   -d "$payload" \
-  "https://api.github.com/repos/$GITHUB_REPOSITORY/pulls/$pr/merge") || status=$?
+  "$api_base/repos/$GITHUB_REPOSITORY/pulls/$pr/merge") || status=$?
 if [ "$status" -ne 0 ]; then
   echo "tools/merge.sh: GitHub refused the merge (curl exit $status), so the merge did not happen" >&2
   exit 1

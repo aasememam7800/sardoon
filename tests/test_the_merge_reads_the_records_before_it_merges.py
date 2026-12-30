@@ -15,11 +15,14 @@
 كانوا بيطلعوا نفس الجملة بالظبط، فالقارئ ما يعرفش يروح فين. الحالتين هنا
 لازم يقولوا حاجتين مختلفين.
 """
+import http.server
 import os
+import socket
 import stat
 import subprocess
 import sys
 import tempfile
+import threading
 
 HERE = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 sys.path.insert(0, os.path.join(HERE, "tools"))
@@ -165,58 +168,126 @@ def test_the_recheck_does_not_trust_the_artifact_it_was_handed():
     assert not ok, "the artifact was believed over the records on the head"
 
 
-def _run_merge(tmp, gate_exit, env_extra=None, curl_exit=0,
-               curl_body='{"merged": true, "sha": "cafe"}'):
-    """بيشغّل tools/merge.sh بسكربتات بديلة في PATH، وبيرجع اللي اتنادى.
+class _StubApi(object):
+    """مخدم محلي بيسجّل النداء ويرد باللي الحالة عايزاه.
 
-    الرد والكود بيتحكموا من بره، لأن السكربت المفروض يحكم على الدمج من الاتنين:
-    HTTP error ليه كود مش صفر، و200 بيقول `merged: false` دمج ما حصلش.
+    الحالة هي اللي بتقول النداء رايح فين، فمفيش سكربت curl بديل ومفيش اعتماد على
+    إزاي نظام التشغيل بيحل الأسماء. الريد يوم 30 ديسمبر كان اختبار وصل لـendpoint
+    الدمج الحقيقي: السكربت البديل كان الحاجة الوحيدة في السكة، وده مش خاصية في
+    الحالة. هنا لو السكربت رجع للافتراضي، النداء بيروح لمضيف تاني وما بيوصلش
+    للمخدم ده، والحالة بتفشل.
     """
+
+    def __init__(self, status=200, body='{"merged": true, "sha": "cafe"}'):
+        self.status = status
+        self.body = body
+        self.requests = []
+        outer = self
+
+        class Handler(http.server.BaseHTTPRequestHandler):
+            def do_PUT(self):
+                length = int(self.headers.get("Content-Length") or 0)
+                outer.requests.append({"method": "PUT", "path": self.path,
+                                       "body": self.rfile.read(length).decode("utf-8")})
+                self._answer()
+
+            def do_GET(self):
+                outer.requests.append({"method": "GET", "path": self.path, "body": ""})
+                self._answer()
+
+            def _answer(self):
+                payload = outer.body.encode("utf-8")
+                self.send_response(outer.status)
+                self.send_header("Content-Type", "application/json")
+                self.send_header("Content-Length", str(len(payload)))
+                self.end_headers()
+                self.wfile.write(payload)
+
+            def log_message(self, *args):
+                pass
+
+        self.server = http.server.ThreadingHTTPServer(("127.0.0.1", 0), Handler)
+        self.thread = threading.Thread(target=self.server.serve_forever, daemon=True)
+        self.thread.start()
+
+    @property
+    def url(self):
+        return "http://127.0.0.1:%d" % self.server.server_address[1]
+
+    def stop(self):
+        self.server.shutdown()
+        self.server.server_close()
+
+
+def _closed_port():
+    """بورت اتفتح واتقفل: النداء عليه بيرجع connection refused."""
+    probe = socket.socket()
+    probe.bind(("127.0.0.1", 0))
+    port = probe.getsockname()[1]
+    probe.close()
+    return port
+
+
+def _run_merge(tmp, gate_exit, api_base, env_extra=None):
+    """بيشغّل tools/merge.sh، وبيرجع نتيجة السكربت ونداءات البوابة."""
     log = os.path.join(tmp, "calls.log")
     stub_python = os.path.join(tmp, "python3")
-    stub_curl = os.path.join(tmp, "curl")
-    for path, body in ((stub_python, "#!/bin/sh\nexit %d\n" % gate_exit),
-                       (stub_curl, "#!/bin/sh\necho \"curl $*\" >> \"%s\"\nprintf '%%s' '%s'\nexit %d\n"
-                        % (log, curl_body, curl_exit))):
-        with open(path, "w") as handle:
-            handle.write(body)
-        os.chmod(path, os.stat(path).st_mode | stat.S_IEXEC)
+    with open(stub_python, "w") as handle:
+        handle.write('#!/bin/sh\necho "python3 $*" >> "%s"\nexit %d\n' % (log, gate_exit))
+    os.chmod(stub_python, os.stat(stub_python).st_mode | stat.S_IEXEC)
     env = dict(os.environ, PATH=tmp + os.pathsep + os.environ.get("PATH", ""),
-               GITHUB_TOKEN="stub", GITHUB_REPOSITORY="aasememam7800/sardoon")
+               GITHUB_TOKEN="stub-token", GITHUB_REPOSITORY="stub/repo",
+               MERGE_API_BASE=api_base, GITHUB_API_URL=api_base)
     env.update(env_extra or {})
     result = subprocess.run(["sh", os.path.join(HERE, "tools", "merge.sh"), "7", BASE],
                             capture_output=True, text=True, env=env)
-    calls = open(log).read() if os.path.exists(log) else ""
-    return result, calls
+    gate_calls = open(log).read() if os.path.exists(log) else ""
+    return result, gate_calls
 
 
 def test_the_entry_point_merges_nothing_when_the_recheck_refuses():
-    with tempfile.TemporaryDirectory() as tmp:
-        result, calls = _run_merge(tmp, gate_exit=1)
-    assert result.returncode != 0, result.stdout + result.stderr
-    assert calls == "", "a merge was attempted after the recheck refused: %s" % calls
-    assert "refused" in (result.stdout + result.stderr).lower(), (
-        "the refusal did not say it refused: %s" % (result.stdout + result.stderr))
+    stub = _StubApi()
+    try:
+        with tempfile.TemporaryDirectory() as tmp:
+            result, gate_calls = _run_merge(tmp, gate_exit=1, api_base=stub.url)
+    finally:
+        stub.stop()
+    output = result.stdout + result.stderr
+    assert result.returncode != 0, output
+    assert "python3" in gate_calls, "the recheck was never run: %r" % gate_calls
+    assert stub.requests == [], "a merge was attempted after the recheck refused: %r" % stub.requests
+    assert "refused" in output.lower(), "the refusal did not say it refused: %s" % output
 
 
 def test_the_entry_point_merges_when_the_recheck_passes():
-    with tempfile.TemporaryDirectory() as tmp:
-        result, calls = _run_merge(tmp, gate_exit=0)
-    assert result.returncode == 0, result.stdout + result.stderr
-    assert "merge" in calls, "the merge was never called: %r" % calls
-    assert "merge_method" in calls, "the merge call does not say how to merge: %r" % calls
-    assert "commit_title" not in calls, (
-        "the merge call sets a commit title, which renames the merge commit: %r" % calls)
+    stub = _StubApi()
+    try:
+        with tempfile.TemporaryDirectory() as tmp:
+            result, _ = _run_merge(tmp, gate_exit=0, api_base=stub.url)
+    finally:
+        stub.stop()
+    output = result.stdout + result.stderr
+    assert result.returncode == 0, output
+    assert len(stub.requests) == 1, "the merge was not called exactly once: %r" % stub.requests
+    call = stub.requests[0]
+    assert call["method"] == "PUT", call
+    assert call["path"] == "/repos/stub/repo/pulls/7/merge", (
+        "the merge did not go to the address the case set: %r" % call["path"])
+    assert "merge_method" in call["body"], "the merge call does not say how to merge: %r" % call
+    assert "commit_title" not in call["body"], (
+        "the merge call sets a commit title, which renames the merge commit: %r" % call)
 
 
 def test_the_entry_point_says_github_refused_when_the_merge_call_fails():
-    with tempfile.TemporaryDirectory() as tmp:
-        result, calls = _run_merge(tmp, gate_exit=0, curl_exit=22,
-                                   curl_body='{"message": "Base branch was modified. Review and try the merge again."}')
+    stub = _StubApi(status=405, body='{"message": "Base branch was modified. Review and try the merge again."}')
+    try:
+        with tempfile.TemporaryDirectory() as tmp:
+            result, _ = _run_merge(tmp, gate_exit=0, api_base=stub.url)
+    finally:
+        stub.stop()
     output = result.stdout + result.stderr
-    assert result.returncode != 0, (
-        "the entry point exited zero on a merge GitHub refused: %s" % output)
-    assert "merge" in calls, "the merge was never called: %r" % calls
+    assert len(stub.requests) == 1, "the merge was never called: %r" % stub.requests
+    assert result.returncode != 0, "the entry point exited zero on a merge GitHub refused: %s" % output
     assert "github refused the merge" in output.lower(), (
         "the failure does not say GitHub refused it: %s" % output)
     assert "did not say the pull request merged" not in output, (
@@ -224,14 +295,28 @@ def test_the_entry_point_says_github_refused_when_the_merge_call_fails():
 
 
 def test_the_entry_point_says_the_merge_is_unconfirmed_when_the_body_says_merged_false():
-    with tempfile.TemporaryDirectory() as tmp:
-        result, calls = _run_merge(tmp, gate_exit=0,
-                                   curl_body='{"merged": false, "message": "not merged"}')
+    stub = _StubApi(body='{"merged": false, "message": "not merged"}')
+    try:
+        with tempfile.TemporaryDirectory() as tmp:
+            result, _ = _run_merge(tmp, gate_exit=0, api_base=stub.url)
+    finally:
+        stub.stop()
     output = result.stdout + result.stderr
-    assert result.returncode != 0, (
-        "the entry point exited zero on a response that did not merge: %s" % output)
-    assert "merge" in calls, "the merge was never called: %r" % calls
+    assert len(stub.requests) == 1, "the merge was never called: %r" % stub.requests
+    assert result.returncode != 0, "the entry point exited zero on a response that did not merge: %s" % output
     assert "did not say the pull request merged" in output.lower(), (
         "the failure does not say the merge is unconfirmed: %s" % output)
     assert "github refused the merge" not in output, (
         "an unconfirmed merge and a refused one read the same: %s" % output)
+
+
+def test_the_entry_point_fails_rather_than_falling_back_to_the_real_host():
+    port = _closed_port()
+    with tempfile.TemporaryDirectory() as tmp:
+        result, _ = _run_merge(tmp, gate_exit=0, api_base="http://127.0.0.1:%d" % port)
+    output = result.stdout + result.stderr
+    assert result.returncode != 0, (
+        "the entry point reported a merge it could not have made: %s" % output)
+    assert "(curl exit 7)" in output, (
+        "the failure is not a refused connection, so the call did not stay at the "
+        "address the case set: %s" % output)

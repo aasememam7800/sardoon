@@ -88,10 +88,15 @@ class ApiError(RuntimeError):
 
 
 class Api(object):
-    def __init__(self, repo, token, base_url=API):
+    def __init__(self, repo, token, base_url=None):
         self.repo = repo
         self.token = token
-        self.base_url = base_url
+        # The host is addressable from the environment, and the production URL
+        # is only the default. A case that cannot say where a call goes has to
+        # rely on the operating system to stop it, which is not a property of
+        # the case - the red on 30 December had a test reach the live merge
+        # endpoint because a stubbed curl was the only thing in the way.
+        self.base_url = base_url or os.environ.get("GITHUB_API_URL") or API
         self._commit_cache = {}
 
     def _request(self, method, path, payload=None):
