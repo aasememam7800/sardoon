@@ -1034,6 +1034,13 @@ def decision_still_stands(decision, current_tip):
             % (recorded[:7], (current_tip or "")[:7]))
 
 
+# The sentence a head with no record at all gets. One string, two call sites:
+# the early return that saves the work, and the guard at the point of use that
+# keeps a removed branch from turning into a traceback.
+NO_RECORD_REASON = ("no record comment on this head: nobody has posted a verdict "
+                    "block, so there is nothing for the merge to re-read")
+
+
 def recheck(api, number, issuers, artifact=None, comments=None, head_sha=None):
     """Do the records on this head still support a merge, read at this moment?
 
@@ -1063,8 +1070,7 @@ def recheck(api, number, issuers, artifact=None, comments=None, head_sha=None):
     record_comments = [c for c in comments
                        if vr.BEGIN in str(c.get("body") or "")]
     if not record_comments:
-        return (False, "no record comment on this head: nobody has posted a verdict "
-                       "block, so there is nothing for the merge to re-read")
+        return (False, NO_RECORD_REASON)
     result = collect(api, number, head, issuers, comments=comments)
     # The code layer is the merge gate, and readiness is not a second one: a head
     # with no readiness record publishes a readiness row that mirrors the code
@@ -1075,6 +1081,12 @@ def recheck(api, number, issuers, artifact=None, comments=None, head_sha=None):
     if result.get("passed") or code.get("passed"):
         return (True, "the records on this head pass now: %s"
                 % (code.get("reason") or result.get("reason") or ""))
+    # The empty list is answered with the same sentence the early return gives,
+    # not with an IndexError: a branch whose only evidence is a crash is weakly
+    # proved, and a person reading a red run needs a reason rather than a
+    # traceback.
+    if not record_comments:
+        return (False, NO_RECORD_REASON)
     newest = sorted(record_comments, key=lambda c: str(c.get("created_at") or ""))[-1]
     reason = str(code.get("reason") or result.get("reason")
                  or "the records on this head do not pass")

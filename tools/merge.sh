@@ -24,8 +24,24 @@ if [ "$status" -ne 0 ]; then
 fi
 
 payload=$(printf '{"merge_method":"merge"}')
-curl -sS -X PUT \
+# الخروج بصفر هنا معناه حاجة واحدة بس: الدمج حصل. `-f` بيخلي curl يخرج بغير صفر
+# على أي HTTP error، والرد نفسه بيتقرا كمان - 200 بيقول merged false هو دمج ما
+# حصلش، ولو عدّى بصفر يبقى السكربت بيقول دمج وهو ما دمجش.
+status=0
+response=$(curl -sS -f -X PUT \
   -H "Authorization: token $GITHUB_TOKEN" \
   -H "Accept: application/vnd.github+json" \
   -d "$payload" \
-  "https://api.github.com/repos/$GITHUB_REPOSITORY/pulls/$pr/merge"
+  "https://api.github.com/repos/$GITHUB_REPOSITORY/pulls/$pr/merge") || status=$?
+if [ "$status" -ne 0 ]; then
+  echo "tools/merge.sh: GitHub refused the merge (curl exit $status), so the merge did not happen" >&2
+  exit 1
+fi
+case "$response" in
+  *'"merged": true'*|*'"merged":true'*) ;;
+  *)
+    echo "tools/merge.sh: the response did not say the pull request merged, so the merge did not happen" >&2
+    exit 1
+    ;;
+esac
+echo "tools/merge.sh: merged pull request $pr"

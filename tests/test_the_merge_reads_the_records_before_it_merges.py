@@ -165,13 +165,19 @@ def test_the_recheck_does_not_trust_the_artifact_it_was_handed():
     assert not ok, "the artifact was believed over the records on the head"
 
 
-def _run_merge(tmp, gate_exit, env_extra=None):
-    """بيشغّل tools/merge.sh بسكربتات بديلة في PATH، وبيرجع اللي اتنادى."""
+def _run_merge(tmp, gate_exit, env_extra=None, curl_exit=0,
+               curl_body='{"merged": true, "sha": "cafe"}'):
+    """بيشغّل tools/merge.sh بسكربتات بديلة في PATH، وبيرجع اللي اتنادى.
+
+    الرد والكود بيتحكموا من بره، لأن السكربت المفروض يحكم على الدمج من الاتنين:
+    HTTP error ليه كود مش صفر، و200 بيقول `merged: false` دمج ما حصلش.
+    """
     log = os.path.join(tmp, "calls.log")
     stub_python = os.path.join(tmp, "python3")
     stub_curl = os.path.join(tmp, "curl")
     for path, body in ((stub_python, "#!/bin/sh\nexit %d\n" % gate_exit),
-                       (stub_curl, '#!/bin/sh\necho "curl $*" >> "%s"\nexit 0\n' % log)):
+                       (stub_curl, "#!/bin/sh\necho \"curl $*\" >> \"%s\"\nprintf '%%s' '%s'\nexit %d\n"
+                        % (log, curl_body, curl_exit))):
         with open(path, "w") as handle:
             handle.write(body)
         os.chmod(path, os.stat(path).st_mode | stat.S_IEXEC)
@@ -201,3 +207,31 @@ def test_the_entry_point_merges_when_the_recheck_passes():
     assert "merge_method" in calls, "the merge call does not say how to merge: %r" % calls
     assert "commit_title" not in calls, (
         "the merge call sets a commit title, which renames the merge commit: %r" % calls)
+
+
+def test_the_entry_point_says_github_refused_when_the_merge_call_fails():
+    with tempfile.TemporaryDirectory() as tmp:
+        result, calls = _run_merge(tmp, gate_exit=0, curl_exit=22,
+                                   curl_body='{"message": "Base branch was modified. Review and try the merge again."}')
+    output = result.stdout + result.stderr
+    assert result.returncode != 0, (
+        "the entry point exited zero on a merge GitHub refused: %s" % output)
+    assert "merge" in calls, "the merge was never called: %r" % calls
+    assert "github refused the merge" in output.lower(), (
+        "the failure does not say GitHub refused it: %s" % output)
+    assert "did not say the pull request merged" not in output, (
+        "a refused merge and an unconfirmed one read the same: %s" % output)
+
+
+def test_the_entry_point_says_the_merge_is_unconfirmed_when_the_body_says_merged_false():
+    with tempfile.TemporaryDirectory() as tmp:
+        result, calls = _run_merge(tmp, gate_exit=0,
+                                   curl_body='{"merged": false, "message": "not merged"}')
+    output = result.stdout + result.stderr
+    assert result.returncode != 0, (
+        "the entry point exited zero on a response that did not merge: %s" % output)
+    assert "merge" in calls, "the merge was never called: %r" % calls
+    assert "did not say the pull request merged" in output.lower(), (
+        "the failure does not say the merge is unconfirmed: %s" % output)
+    assert "github refused the merge" not in output, (
+        "an unconfirmed merge and a refused one read the same: %s" % output)
