@@ -142,6 +142,7 @@
     "tests/test_switching_the_queue_file_keeps_pending_edits.py",
     "tests/test_text_translation_keeps_the_existing_output.py",
     "tests/test_text_translation_result_message.py",
+    "tests/test_the_command_is_killed_as_a_tree.py",
     "tests/test_the_ass_export_keeps_its_words.py",
     "tests/test_the_bench_fetches_and_says_how_it_ran.py",
     "tests/test_the_bottom_bar_stays_inside_the_window.py",
