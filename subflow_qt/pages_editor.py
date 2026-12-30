@@ -424,6 +424,13 @@ class EditorPage(QtWidgets.QWidget):
         """
         return bool(self.document.source_file)
 
+    def _error_text(self, error):
+        """جملة الخطأ اللي الشخص بيقراها، من نفس المسار اللي التصدير بيستخدمه."""
+        try:
+            return self.engine.friendly_error(error)
+        except Exception:
+            return str(error)
+
     def _write(self, path):
         if not self.rows:
             # «اختار الكل ثم امسح ثم احفظ» كان بيكتب ملف صفر فوق ترجمته
@@ -432,7 +439,9 @@ class EditorPage(QtWidgets.QWidget):
         try:
             target = self.engine.save_subs(path, self.rows)
         except Exception as error:
-            self.status.setText(tr("editor_save_failed") % str(error)[:160])
+            # نفس الجملة اللي Tk بيقولها للحالة دي: الجملة المسجّلة برقم السطر
+            # ووقته، مش str(الخطأ) اللي بيطلع «cue 1 at 0.00 s» بلا تفسير.
+            self.status.setText(tr("editor_save_failed") % self._error_text(error)[:160])
             return False
         self.dirty = False
         self.document.target_file = str(target or path)

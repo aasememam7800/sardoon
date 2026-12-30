@@ -1498,6 +1498,10 @@ def install_locked(names, run=None, lock_path=None, log=None):
 
 def friendly_error(error):
     """رسالة مفهومة بدل كلام ffmpeg الخام. لو مش معروف بنرجّع الرسالة الأصلية."""
+    if isinstance(error, qc.UnfillableSpan):
+        # الجملة اللي Tk بيقولها للحالة دي نفسها، مش str(الخطأ) اللي بيطلع
+        # «cue 1 at 0.00 s» بلا ساعة ولا تفسير.
+        return unfillable_span_message(error)
     text = str(error)
     low = text.lower()
     if isinstance(error, ImportError) or "no module named" in low:
@@ -2016,6 +2020,25 @@ def _output_failed(path, fallbacks, step, log_text, on_status, message):
     if log_text:
         log(log_text)
     on_status(msg(message))
+
+
+def unfillable_span_message(error, action=None):
+    """الجملة اللي الشخص بيقراها لما الحفظ أو التصدير يرفض سطر مداه أطول من نصّه.
+
+    جملتين، واحدة لكل فعل: اللي بيفشل في الحفظ ما يقولش «مش هنقدر نصدّر»،
+    والاتنين بيقولوا رقم السطر ووقته عشان الشخص يلاقيه.
+    """
+    try:
+        cue = int(getattr(error, "cue", 0) or 0)
+        start = float(getattr(error, "start", 0.0) or 0.0)
+    except Exception:
+        cue, start = 0, 0.0
+    verb = str(action or getattr(error, "action", "export") or "export").lower()
+    if verb == "save":
+        return t("Cannot save: line %d at %s claims a span its text cannot fill") % (
+            cue, clock_text(start))
+    return t("Cannot export: line %d at %s claims a span its text cannot fill") % (
+        cue, clock_text(start))
 
 
 def clock_text(seconds):
@@ -6435,6 +6458,15 @@ class EditorTab:
                 return
         except Exception:
             self.log("Overwrite check failed:\n" + traceback.format_exc())
+        # الفحص قبل النسخة الاحتياطية: الحفظ المرفوض ما بيسيبش وراه حاجة -
+        # لا ملف مكتوب ولا .bak.
+        try:
+            qc.refuse_unfillable_spans(self.rows, action="save")
+        except qc.UnfillableSpan as error:
+            messagebox.showwarning(t("Something went wrong"),
+                                   unfillable_span_message(error, "save"))
+            self.log(unfillable_span_message(error, "save"))
+            return
         try:
             shutil.copyfile(self.path, self.path + ".bak")
         except Exception:
@@ -6464,6 +6496,12 @@ class EditorTab:
                   "docx": "Export as Word", "pdf": "Export as PDF"}
         extensions = {"vtt": ".vtt", "ass": ".ass", "docx": ".docx", "pdf": ".pdf"}
         extension = extensions[kind]
+        try:
+            qc.refuse_unfillable_spans(self.rows)
+        except qc.UnfillableSpan as error:
+            messagebox.showwarning(t("Something went wrong"), unfillable_span_message(error))
+            self.log(unfillable_span_message(error))
+            return
         base = os.path.splitext(os.path.basename(self.path or "subtitles"))[0]
         path = filedialog.asksaveasfilename(
             title=t(titles[kind]), initialdir=OUT_DIR,
