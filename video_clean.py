@@ -1498,6 +1498,10 @@ def install_locked(names, run=None, lock_path=None, log=None):
 
 def friendly_error(error):
     """رسالة مفهومة بدل كلام ffmpeg الخام. لو مش معروف بنرجّع الرسالة الأصلية."""
+    if isinstance(error, qc.UnfillableSpan):
+        # الجملة اللي Tk بيقولها للحالة دي نفسها، مش str(الخطأ) اللي بيطلع
+        # «cue 1 at 0.00 s» بلا ساعة ولا تفسير.
+        return unfillable_span_message(error)
     text = str(error)
     low = text.lower()
     if isinstance(error, ImportError) or "no module named" in low:
@@ -2018,14 +2022,22 @@ def _output_failed(path, fallbacks, step, log_text, on_status, message):
     on_status(msg(message))
 
 
-def unfillable_span_message(error):
-    """الجملة اللي الشخص بيقراها لما التصدير يرفض كارت مداه أطول من نصّه."""
+def unfillable_span_message(error, action=None):
+    """الجملة اللي الشخص بيقراها لما الحفظ أو التصدير يرفض سطر مداه أطول من نصّه.
+
+    جملتين، واحدة لكل فعل: اللي بيفشل في الحفظ ما يقولش «مش هنقدر نصدّر»،
+    والاتنين بيقولوا رقم السطر ووقته عشان الشخص يلاقيه.
+    """
     try:
         cue = int(getattr(error, "cue", 0) or 0)
         start = float(getattr(error, "start", 0.0) or 0.0)
     except Exception:
         cue, start = 0, 0.0
-    return t("Cannot export: cue %d at %s claims a span its text cannot fill") % (
+    verb = str(action or getattr(error, "action", "export") or "export").lower()
+    if verb == "save":
+        return t("Cannot save: line %d at %s claims a span its text cannot fill") % (
+            cue, clock_text(start))
+    return t("Cannot export: line %d at %s claims a span its text cannot fill") % (
         cue, clock_text(start))
 
 
@@ -6446,17 +6458,19 @@ class EditorTab:
                 return
         except Exception:
             self.log("Overwrite check failed:\n" + traceback.format_exc())
+        # الفحص قبل النسخة الاحتياطية: الحفظ المرفوض ما بيسيبش وراه حاجة -
+        # لا ملف مكتوب ولا .bak.
+        try:
+            qc.refuse_unfillable_spans(self.rows, action="save")
+        except qc.UnfillableSpan as error:
+            messagebox.showwarning(t("Something went wrong"),
+                                   unfillable_span_message(error, "save"))
+            self.log(unfillable_span_message(error, "save"))
+            return
         try:
             shutil.copyfile(self.path, self.path + ".bak")
         except Exception:
             self.log("Could not make a backup copy:\n" + traceback.format_exc())
-        try:
-            # الحفظ في المحرر بيسأل قبل ما يكتب، بنفس الجملة اللي التصدير بيقولها.
-            qc.refuse_unfillable_spans(self.rows)
-        except qc.UnfillableSpan as error:
-            messagebox.showwarning(t("Something went wrong"), unfillable_span_message(error))
-            self.log(unfillable_span_message(error))
-            return
         try:
             write_srt_rows(self.path, self.rows)
             self.log("Saved: " + self.path)

@@ -2053,7 +2053,7 @@ def save_subs(path, rows):
     # الحفظ بيسأل قبل ما يكتب: كارت مداه أطول من اللي نصّه يقدر يملاه مش ملف
     # بيتسلّم لحد تاني. الفحص اللي بيتقرر من غير أوقات كلمات، لأن ده اللي
     # متاح هنا - والفرع التاني بيحتاج الكلمات، وده مكتوب في الفحص نفسه.
-    qc.refuse_unfillable_spans(rows)
+    qc.refuse_unfillable_spans(rows, action="save")
     if extension == ".vtt":
         writer = lambda temporary: _subtitles.write_edited_vtt(temporary, target, rows)
     elif extension == ".ssa":

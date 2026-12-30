@@ -1,5 +1,7 @@
 {
   "ar": {
+    "Cannot export: line %d at %s claims a span its text cannot fill": "مش هنقدر نصدّر: السطر %d عند %s مداه أطول من اللي نصّه يقدر يملاه.",
+    "Cannot save: line %d at %s claims a span its text cannot fill": "مش هنقدر نحفظ: السطر %d عند %s مداه أطول من اللي نصّه يقدر يملاه.",
     "Cannot export: cue %d at %s claims a span its text cannot fill": "مش هنقدر نصدّر: الكارت %d عند %s مداه أطول من اللي نصّه يقدر يملاه.",
     "The previous window is still closing. Try again in a moment.": "النافذة السابقة لسه بتقفل. جرّب تاني بعد لحظة.",
     "Could not tell whether the transcript covers the whole file: the media duration could not be measured. The partial subtitle was saved; run the file again.": "ما قدرناش نتأكد إن التفريغ بيغطي الملف كله: مدة الملف ما اتقاستش. الترجمة الجزئية اتحفظت؛ شغّل الملف تاني.",
@@ -581,6 +583,8 @@
     "The transcript covers %.1f s of a %.1f s file, and the last %.1f s could not be checked for words. The partial subtitle was saved; check the file, and run it again if it should have more.": "التفريغ بيغطي %.1f ثانية من ملف %.1f ثانية، وآخر %.1f ثانية ما اتفحصتش لو فيها كلام. الترجمة الجزئية اتحفظت؛ راجع الملف وشغّله تاني لو المفروض يكون فيه كلام أكتر."
   },
   "en": {
+    "Cannot export: line %d at %s claims a span its text cannot fill": "Cannot export: line %d at %s claims a span its text cannot fill.",
+    "Cannot save: line %d at %s claims a span its text cannot fill": "Cannot save: line %d at %s claims a span its text cannot fill.",
     "Cannot export: cue %d at %s claims a span its text cannot fill": "Cannot export: cue %d at %s claims a span its text cannot fill.",
     "The previous window is still closing. Try again in a moment.": "The previous window is still closing. Try again in a moment.",
     "Could not tell whether the transcript covers the whole file: the media duration could not be measured. The partial subtitle was saved; run the file again.": "Could not tell whether the transcript covers the whole file: the media duration could not be measured. The partial subtitle was saved; run the file again.",

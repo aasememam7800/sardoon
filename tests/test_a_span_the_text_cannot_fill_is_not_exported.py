@@ -89,7 +89,7 @@ class ASpanTheTextCannotFillIsNotExported(unittest.TestCase):
         """الرسالة بتقول رقم الكارت ووقته، عشان الشخص يلاقيه."""
         error = qc.UnfillableSpan(42, 751.0, 60.0, 2.0)
         message = video_clean.unfillable_span_message(error)
-        self.assertIn("42", message, "the message does not name the cue: %r" % (message,))
+        self.assertIn("line 42", message, "the message does not name the line: %r" % (message,))
         self.assertIn("12:31", message, "the message does not name the time: %r" % (message,))
 
     def _tk_editor(self, path):
@@ -100,19 +100,33 @@ class ASpanTheTextCannotFillIsNotExported(unittest.TestCase):
         editor.log = lambda *_args, **_kwargs: None
         return editor
 
-    def test_the_tk_editor_save_refuses_and_leaves_the_file_alone(self):
-        """حفظ المحرر بيرفض، والملف اللي على القرص ما بيتغيّرش."""
+    def test_the_tk_editor_save_refuses_and_leaves_nothing_behind(self):
+        """حفظ المحرر بيرفض، والمجلد زي ما هو: لا كتابة ولا نسخة احتياطية.
+
+        الحالة دي بتقيس المجلد مش محتوى الملف: النسخة الاحتياطية ملف تاني،
+        وحالة بتقيس المحتوى ما بتشوفهاش - وده اللي خلّى الفحص اللي بعد النسخة
+        الاحتياطية يبان أخضر.
+        """
         path = os.path.join(self.folder, "tk.srt")
         video_clean.write_srt_rows(path, GOOD)
-        with open(path, encoding="utf-8") as handle:
-            before = handle.read()
+        before = sorted(os.listdir(self.folder))
         editor = self._tk_editor(path)
         with mock.patch.object(video_clean.messagebox, "showwarning") as warned:
             editor.save()
         self.assertTrue(warned.called, "the editor did not tell the person why it refused")
-        with open(path, encoding="utf-8") as handle:
-            self.assertEqual(handle.read(), before,
-                             "the editor wrote over the file before refusing")
+        self.assertEqual(sorted(os.listdir(self.folder)), before,
+                         "the refused save left something behind: %r"
+                         % ([name for name in os.listdir(self.folder) if name not in before],))
+
+    def test_the_sentence_says_which_verb_failed(self):
+        """جملتين، واحدة لكل فعل: الحفظ ما بيقولش «مش هنقدر نصدّر»."""
+        save = video_clean.friendly_error(qc.UnfillableSpan(7, 65.0, 60.0, 2.0, "save"))
+        export = video_clean.friendly_error(qc.UnfillableSpan(7, 65.0, 60.0, 2.0, "export"))
+        self.assertIn("Cannot save", save, "the save path does not say it was a save: %r" % (save,))
+        self.assertIn("Cannot export", export, "the export path does not say it was an export: %r" % (export,))
+        for text in (save, export):
+            self.assertIn("line 7", text, "the sentence does not name the line: %r" % (text,))
+            self.assertIn("1:05", text, "the sentence does not name the clock time: %r" % (text,))
 
     def test_the_tk_editor_export_refuses_before_asking_for_a_name(self):
         """التصدير بيرفض قبل ما يسأل عن اسم الملف: مفيش حوار ولا ملف."""

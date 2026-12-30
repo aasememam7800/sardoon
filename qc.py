@@ -757,15 +757,16 @@ class UnfillableSpan(RuntimeError):
     بتتبني في طبقة الواجهة، لأن الترجمة مش هنا.
     """
 
-    def __init__(self, cue, start, seconds, needed):
+    def __init__(self, cue, start, seconds, needed, action="export"):
         self.cue = cue
         self.start = start
         self.seconds = seconds
         self.needed = needed
+        self.action = action
         RuntimeError.__init__(self, "cue %d at %.2f s" % (cue, start))
 
 
-def refuse_unfillable_spans(rows, family=None):
+def refuse_unfillable_spans(rows, family=None, action="export"):
     """بيرمي UnfillableSpan لأول كارت مداه أطول من اللي نصّه يقدر يملاه.
 
     الفحص نفسه هو `spans_its_text_cannot_fill`، وده النداء اللي بيحوّله من
@@ -781,7 +782,7 @@ def refuse_unfillable_spans(rows, family=None):
     first = offenders[0]
     raise UnfillableSpan(int(first["index"]) + 1, float(first["start"]),
                          float(first.get("seconds") or 0.0),
-                         float(first.get("needed") or 0.0))
+                         float(first.get("needed") or 0.0), action=action)
 
 
 def _gaps(rows, total):
