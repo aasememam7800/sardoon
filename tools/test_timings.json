@@ -432,7 +432,8 @@
     "tests/test_a_close_belongs_to_its_session.py": 0.3,
     "tests/test_the_release_check_names_its_range.py": 0.2,
     "tests/test_the_asset_is_asked_for_by_name.py": 0.5,
-    "tests/test_a_run_refuses_an_unwritten_edit.py": 0.3
+    "tests/test_a_run_refuses_an_unwritten_edit.py": 0.3,
+    "tests/test_the_uninstaller_is_run_and_not_just_listed.py": 0.05
   },
   "tests": {
     "tests/test_asr_eval_set.py::BuilderTests.test_digits_and_latin_are_counted_from_the_same_rule": 0.0,
@@ -2641,6 +2642,11 @@
     "tests/test_a_run_refuses_an_unwritten_edit.py::ARunRefusesAnUnwrittenEdit.test_a_batch_does_not_start_over_an_edit_that_was_never_written": 0.0,
     "tests/test_a_run_refuses_an_unwritten_edit.py::ARunRefusesAnUnwrittenEdit.test_a_batch_starts_when_the_edit_did_reach_the_disk": 0.0,
     "tests/test_a_run_refuses_an_unwritten_edit.py::ARunRefusesAnUnwrittenEdit.test_a_batch_over_a_clean_editor_starts_and_reaches_the_engine": 0.0,
-    "tests/test_a_run_refuses_an_unwritten_edit.py::ARunRefusesAnUnwrittenEdit.test_the_refusal_says_why_on_the_status_line": 0.0
+    "tests/test_a_run_refuses_an_unwritten_edit.py::ARunRefusesAnUnwrittenEdit.test_the_refusal_says_why_on_the_status_line": 0.0,
+    "tests/test_the_uninstaller_is_run_and_not_just_listed.py::TheUninstallerIsRunAndNotJustListed.test_a_leftover_fails_the_job": 0.01,
+    "tests/test_the_uninstaller_is_run_and_not_just_listed.py::TheUninstallerIsRunAndNotJustListed.test_it_does_not_remove_what_it_then_asserts_is_gone": 0.01,
+    "tests/test_the_uninstaller_is_run_and_not_just_listed.py::TheUninstallerIsRunAndNotJustListed.test_it_checks_the_persons_data_survives": 0.01,
+    "tests/test_the_uninstaller_is_run_and_not_just_listed.py::TheUninstallerIsRunAndNotJustListed.test_it_reads_the_machine_after_the_uninstall_rather_than_assuming": 0.01,
+    "tests/test_the_uninstaller_is_run_and_not_just_listed.py::TheUninstallerIsRunAndNotJustListed.test_the_workflow_runs_the_installed_uninstaller": 0.01
   }
 }

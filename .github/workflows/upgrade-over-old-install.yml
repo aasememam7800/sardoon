@@ -361,6 +361,50 @@ jobs:
             exit 1
           }
 
+      # Row 13: the eighteen uninstaller cases assert what unins000.exe is told
+      # to do - its list, its registry work and its batch file. None of them runs
+      # it. This does: it installs nothing new, runs the uninstaller the product
+      # put on the machine, and then reads the machine. A check that deletes what
+      # it then asserts is gone cannot tell a working uninstaller from a broken
+      # one, so nothing here is removed by hand.
+      - name: The uninstaller removes what it installed and leaves the data
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $root = Join-Path $env:LOCALAPPDATA 'Programs\Sardoon'
+          $uninstaller = Join-Path $root 'unins000.exe'
+          if (-not (Test-Path $uninstaller)) { Write-Error "the installed copy has no uninstaller at $uninstaller"; exit 1 }
+          # The person's data, written before the uninstall: a check that only
+          # asks whether the folder exists would pass on a folder that was never
+          # there, so there is a file in it that has to survive.
+          $data = Join-Path $env:LOCALAPPDATA 'Sardoon'
+          if (-not (Test-Path $data)) { New-Item -ItemType Directory -Force -Path $data | Out-Null }
+          $kept = Join-Path $data 'settings.json'
+          Set-Content -LiteralPath $kept -Value '{"kept":"by the uninstaller check"}' -Encoding utf8
+          # The shortcuts, recorded before the uninstall rather than assumed.
+          $shortcuts = @(
+            (Join-Path ([Environment]::GetFolderPath('Programs')) 'Sardoon 4.lnk'),
+            (Join-Path ([Environment]::GetFolderPath('Desktop')) 'Sardoon 4.lnk')
+          )
+          $present = @($shortcuts | Where-Object { Test-Path $_ })
+          "shortcuts before the uninstall: $($present.Count)"
+          $p = Start-Process -FilePath $uninstaller -ArgumentList '/VERYSILENT','/SUPPRESSMSGBOXES','/NORESTART' -Wait -PassThru
+          "uninstaller_exit_code=$($p.ExitCode)"
+          if ($p.ExitCode -ne 0) { Write-Error "the uninstaller exited $($p.ExitCode)"; exit 1 }
+          Start-Sleep -Seconds 3
+          $problems = @()
+          if (Test-Path $root) { $problems += "the install folder is still there: $root" }
+          foreach ($lnk in $present) { if (Test-Path $lnk) { $problems += "a shortcut is still there: $lnk" } }
+          $key = 'HKCU:\Software\Microsoft\Windows\CurrentVersion\Uninstall\{9C1B4A2E-5D7F-4E3B-8A61-2F0C7D5B1E44}_is1'
+          if (Test-Path $key) { $problems += "the uninstall entry is still there: $key" }
+          if (-not (Test-Path $kept)) { $problems += "the uninstaller removed the person's data: $kept" }
+          if ($problems.Count -ne 0) {
+            $problems | ForEach-Object { Write-Host $_ }
+            Write-Error 'the uninstaller did not leave the machine as this check requires'
+            exit 1
+          }
+          "the folder, the shortcuts and the uninstall entry are gone; the data still holds $kept"
+
       # P1-20 changed the first-run install path: the hash-pinned requirements
       # file arrived today, and an install that predates it meets it for the
       # first time on upgrade. The upgrade above cannot reach that case - it
