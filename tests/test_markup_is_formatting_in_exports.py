@@ -374,3 +374,32 @@ class ThePdfDropsItRatherThanPrintingIt(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+_MISSING = object()
+
+
+class TheSameFiveWithPysubs2Absent(ASpanAcrossALineBreak):
+    """نفس الحالات الخمس، والاعتماد مش موجود - وغيابه متعمّد لا موروث.
+
+    القارئ الاحتياطي هو المسار اللي بيشتغل على جهاز نضيف، والحالات اللي بتقيسه
+    كانت بتعدّي أو تفشل حسب اللي الشارد لاقيه متسطّب. الحالة اللي بتفشل بس لما
+    باكدج ناقصة لازم هي اللي تنقّصها: هنا `import pysubs2` بيرفع ImportError
+    أثناء الحالة، والرفع نفسه متأكَّد منه في setUp، فمفيش حالة بتعدّي لأن
+    الاعتماد كان موجود بالغلط.
+
+    الحالات نفسها مش مكتوبة تاني: الفئة دي بتورّثها، فلو حالة اتغيّرت فوق
+    بتتغيّر هنا معاها، وما ينفعش النسختين يتفرّقوا.
+    """
+
+    def setUp(self):
+        self._saved = sys.modules.get("pysubs2", _MISSING)
+        sys.modules["pysubs2"] = None
+        with self.assertRaises(ImportError):
+            __import__("pysubs2")
+
+    def tearDown(self):
+        if self._saved is _MISSING:
+            sys.modules.pop("pysubs2", None)
+        else:
+            sys.modules["pysubs2"] = self._saved
