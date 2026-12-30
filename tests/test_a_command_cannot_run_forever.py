@@ -14,6 +14,7 @@ nothing for the idle window is stopped.
 import inspect
 import os
 import shutil
+import subprocess
 import sys
 import tempfile
 import threading
@@ -40,6 +41,10 @@ def alive(pid):
     الجدول (زومبي) بترد عليه بنجاح، فكان الاختبار بيقول «لسه شغالة» عن عملية
     ميتة. الحالة من /proc هي اللي بتفرّق.
     """
+    if os.name == "nt":
+        out = subprocess.run(["tasklist", "/FI", "PID eq %d" % pid, "/NH"],
+                             capture_output=True, text=True)
+        return str(pid) in (out.stdout or "")
     try:
         os.kill(pid, 0)
     except ProcessLookupError:
@@ -53,6 +58,15 @@ def alive(pid):
         return False
     except Exception:
         return True
+
+
+def kill_now(pid):
+    """القتل بنفس المنطق: `os.kill` على ويندوز بيفتح العملية بمقبض واسع وبيفشل
+    على العمليات اللي مش من نفس المستخدم، و`taskkill` هو اللي بيشتغل."""
+    if os.name == "nt":
+        subprocess.run(["taskkill", "/F", "/PID", str(pid)], capture_output=True)
+        return
+    os.kill(pid, 9)
 
 
 # The number below is deliberately broad and is not a promise to anyone reading
@@ -129,7 +143,7 @@ class ACommandCannotRunForever(unittest.TestCase):
                 return
             if pid:
                 try:
-                    os.kill(pid, 9)
+                    kill_now(pid)
                 except Exception:
                     pass
 
@@ -242,7 +256,7 @@ class ACommandCannotRunForever(unittest.TestCase):
             pid = child["pid"]
             if pid and alive(pid):
                 try:
-                    os.kill(pid, 9)
+                    kill_now(pid)
                 except Exception:
                     pass
 

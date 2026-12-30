@@ -13,6 +13,7 @@ ProcessLookupError، والرمي مبلوع، والشجرة بتفضل عاي�
 هوية - مش بينجح وهو مش قاتل. الملف ده بيسأل السؤال اللي الشخص بيشوفه: الأب
 مات، والحفيد لسه شغال، والقتل لازم يوصله.
 """
+import builtins
 import os
 import subprocess
 import sys
@@ -77,7 +78,11 @@ class TheCommandIsKilledAsATree(unittest.TestCase):
     def tearDown(self):
         for pid in self.pids:
             try:
-                os.kill(pid, 9)
+                if os.name == "nt":
+                    subprocess.run(["taskkill", "/F", "/PID", str(pid)],
+                                   capture_output=True)
+                else:
+                    os.kill(pid, 9)
             except Exception:
                 pass
 
@@ -137,15 +142,24 @@ class TheLivenessProbeAnswersOnBothPlatforms(unittest.TestCase):
         # رقم أعلى من أي pid ممكن: مسار الإشارة بيقول مش عايشة، فالحالة بتفشل
         # لو الفرع الويندوزي اتشال.
         pid = 2147483632
+
+        def refuse(*args, **kwargs):
+            raise AssertionError("the Windows probe used a POSIX-only path: %r"
+                                 % (args,))
+
         real_name, real_run = os.name, subprocess.run
+        real_kill, real_open = os.kill, builtins.open
         try:
             os.name, subprocess.run = "nt", fake_run
+            # مسار ويندوز ما يلمسش لا إشارة ولا `/proc`: الاتنين مش موجودين هناك.
+            os.kill, builtins.open = refuse, refuse
             self.assertTrue(alive(pid),
                             "the Windows probe did not ask the system whether pid %d "
                             "is alive, so the tree verdict is judged by a call that "
                             "kills the witness on Windows" % pid)
         finally:
             os.name, subprocess.run = real_name, real_run
+            os.kill, builtins.open = real_kill, real_open
         self.assertEqual(calls[0][:4],
                          ["tasklist", "/FI", "PID eq %d" % pid, "/NH"],
                          "the Windows probe does not ask tasklist for this pid: %r"
