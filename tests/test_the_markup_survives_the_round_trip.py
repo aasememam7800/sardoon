@@ -54,11 +54,22 @@ class TheMarkupSurvives(unittest.TestCase):
         self.assertNotIn("{\\i1}", rows[0][2])
 
     def test_the_burn_gets_markup_and_not_an_escaped_brace(self):
+        """نسخة الحرق بتاخد قراءة الوسوم، مش وسم سايبه libass يفسّره.
+
+        الوسم المتطابق بقى بلوك `{\\i1}` من `subtitles.ass_markup_lines`، وهي
+        نفس الدالة اللي التصدير بينادي عليها، فالوسم ما بيتسلمش لـlibass
+        بقراءته هو (ميل لحد آخر السطر). والأقواس اللي كتبها الشخص بتفضل مهرّبة،
+        لأنها أوامر ASS مش نص.
+        """
         path = self.write("talk.srt", SRT_WITH_ITALIC)
         burned = subtitles.burn_ready_rows(subtitles.read_subs(path))
-        self.assertIn("<i>", burned[0][2], "the burn was handed no markup to render")
-        self.assertNotIn("i1", burned[0][2],
-                         "the burn was handed an escaped ASS tag, which draws as text")
+        self.assertIn("{\\b0\\i1\\u0}italic line", burned[0][2],
+                      "the burn was handed no reading to render")
+        self.assertNotIn("<i>", burned[0][2],
+                         "the burn was handed a live tag for libass to read its own way")
+        escaped = subtitles.burn_ready_rows([[0.0, 1.0, "{hello}"]])[0][2]
+        self.assertEqual("\\{hello\\}", escaped,
+                         "a brace the person typed was left where libass reads it as a command")
 
     def test_a_srt_survives_read_and_save_unchanged(self):
         path = self.write("talk.srt", SRT_WITH_ITALIC)
