@@ -143,6 +143,13 @@ def kill_tree(proc, grace=5.0):
         except Exception as error:
             raise KillFailed("the job object of pid %d could not be closed: %s"
                              % (proc.pid, error))
+        # الفرعين بيخلصوا بنفس الطريقة: الشجرة ماتت، والـPopen اتعمل له reap.
+        # من غير ده اللي ماسك العملية بيفضل شايفها شغالة، والـPopen بيطبع
+        # «subprocess N is still running» وقت الجمع.
+        try:
+            proc.wait(grace)
+        except Exception:
+            diag.swallowed()
         return
     pgid = getattr(proc, "tree_pgid", None)
     if pgid is None:

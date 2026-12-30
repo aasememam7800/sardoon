@@ -7,6 +7,7 @@ parent leaves the grandchild running, the app says the work stopped, and the
 processor keeps burning. So the tests spawn a real grandchild and ask whether
 it is still there after the scope stops.
 """
+import ctypes
 import os
 import subprocess
 import sys
@@ -114,6 +115,64 @@ class ScopeTests(unittest.TestCase):
                                  "cannot be killed as a tree")
         finally:
             scope.stop()
+
+
+class TheKillLeavesNothingUnreaped(unittest.TestCase):
+    """القتل بيخلص بنفس الطريقة على المنصتين: العملية ماتت، والـPopen اتعمل
+    له reap. من غير الـreap، اللي ماسك العملية بيفضل شايفها شغالة - وده اللي
+    شرده الأول: `run_cmd` رجع و`Popen` لسه «still running»."""
+
+    @staticmethod
+    def _reap(proc):
+        try:
+            if proc.poll() is None:
+                proc.kill()
+            proc.wait(5)
+        except Exception:
+            pass
+
+    def test_the_process_is_reaped_when_the_kill_returns(self):
+        proc = childproc.spawn([sys.executable, "-c", "import time; time.sleep(60)"])
+        self.addCleanup(self._reap, proc)
+        childproc.kill_tree(proc)
+        self.assertIsNotNone(
+            proc.returncode,
+            "kill_tree returned with pid %d unreaped, so the caller still sees it "
+            "running and Popen warns 'subprocess %d is still running' when it is "
+            "collected" % (proc.pid, proc.pid))
+
+    def test_the_windows_branch_waits_like_the_posix_one(self):
+        """فرع ويندوز بيتشغّل من هنا بـ`CloseHandle` مستعار بيعمل اللي بيعمله
+        النظام - بيقتل الشجرة. اللي مش مستعار هو الانتظار اللي بعده، وهو
+        الموضوع: من غيره العملية بتتقتل والـPopen بيفضل غير مستلم."""
+        proc = childproc.spawn([sys.executable, "-c", "import time; time.sleep(60)"])
+        self.addCleanup(self._reap, proc)
+        proc.tree_job = object()
+
+        class _Kernel(object):
+            @staticmethod
+            def CloseHandle(handle):
+                proc.kill()
+                return 1
+
+        real_windows = childproc.WINDOWS
+        had_dll = hasattr(ctypes, "WinDLL")
+        real_dll = getattr(ctypes, "WinDLL", None)
+        try:
+            childproc.WINDOWS = True
+            ctypes.WinDLL = lambda *args, **kwargs: _Kernel()
+            childproc.kill_tree(proc)
+        finally:
+            childproc.WINDOWS = real_windows
+            if had_dll:
+                ctypes.WinDLL = real_dll
+            else:
+                del ctypes.WinDLL
+        self.assertIsNotNone(
+            proc.returncode,
+            "the Windows branch killed pid %d and returned without reaping it: the "
+            "POSIX branch waits and this one has to end the same way, or every caller "
+            "that holds the Popen sees a process still running" % proc.pid)
 
 
 if __name__ == "__main__":
