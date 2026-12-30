@@ -160,5 +160,42 @@ class ARaiseReplyNeedsALiveHolder(unittest.TestCase):
             "the only true thing left - that the previous window is still closing - "
             "was not what the copy would have said")
 
+    def test_dismissing_the_box_twice_does_not_loop(self):
+        """أول ضغطة بتعيد المحاولة، والتانية بتسيب البرنامج يخرج بالجملة الأخيرة."""
+        said = []
+        tried = []
+
+        def say():
+            said.append(1)
+
+        def claim():
+            tried.append(1)
+            return False, True  # لسه بتقفل: المحاولة فشلت تاني
+
+        claimed, closing = video_clean.ask_again_while_closing(say, claim)
+        self.assertFalse(claimed, "the session was taken by a claim that kept failing")
+        self.assertTrue(closing, "the last thing said is not that the window is closing")
+        self.assertEqual(len(said), 2,
+                         "the sentence was shown %d times, so the box either loops or "
+                         "never offers a retry" % len(said))
+        self.assertEqual(len(tried), 2, "each dismissal has to run the acquisition again")
+
+    def test_a_claim_that_succeeds_on_the_retry_stops_the_box(self):
+        """لو المحاولة التانية نجحت، الصندوق بيقف والبرنامج بيفتح."""
+        said = []
+        tried = []
+
+        def claim():
+            tried.append(1)
+            return (True, False) if len(tried) == 2 else (False, True)
+
+        claimed, closing = video_clean.ask_again_while_closing(
+            lambda: said.append(1), claim)
+        self.assertTrue(claimed, "the second attempt took the session and the copy ignored it")
+        self.assertFalse(closing, "the copy kept saying the window is closing after it opened")
+        self.assertEqual(len(said), 2)
+        self.assertEqual(len(tried), 2)
+
+
 if __name__ == "__main__":
     unittest.main()

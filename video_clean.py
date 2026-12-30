@@ -7468,6 +7468,23 @@ def claim_after_refusal(pid=0, wait=None, port=None, attempts=CLAIM_RETRIES,
     return False, False, True
 
 
+def ask_again_while_closing(say, claim, rounds=2):
+    """(claimed, closing): الجملة والمحاولة بعدها، بعدد مرات محدود.
+
+    صندوق واحد بزرار واحد: كل ضغطة بتعيد نفس المحاولة. العدد محدود عشان
+    الصندوق ما يفضلش يقول نفس الجملة للأبد - أول ضغطة بتعيد المحاولة، والتانية
+    بتسيب البرنامج يخرج بالجملة الأخيرة، وده اللي البرنامج بيعمله أصلًا لما
+    يرفض يفتح.
+    """
+    closing = True
+    for _ in range(max(1, int(rounds))):
+        say()
+        claimed, closing = claim()
+        if claimed or not closing:
+            return claimed, closing
+    return False, True
+
+
 def take_open_paths():
     """كل الملفات اللي اتسلّمت من آخر مرة، بالترتيب. بتتنادى من خيط الواجهة."""
     paths = []
@@ -9651,29 +9668,36 @@ def main():
             # بنحاول نرفع نافذة النسخة اللي ماسكة الجلسة (ويندوز بس)، وبعدين بنقولها
             claimed_after, raised, closing = claim_after_refusal()
             log("Raised the other window: %s" % raised)
-            while closing and not claimed_after:
-                # جملة واحدة وزر واحد: النافذة السابقة لسه بتقفل، والزر بيعيد
-                # نفس المحاولة - مش آلية تانية.
-                try:
-                    messagebox.showinfo(brand.ui("{product}"),
-                                        t("The previous window is still closing. Try again in a moment."))
-                except Exception:
-                    diag.swallowed()
-                    break
-                claimed_after, raised, closing = claim_after_refusal()
-                log("Raised the other window: %s" % raised)
+            if closing and not claimed_after:
+                def _say():
+                    try:
+                        messagebox.showinfo(brand.ui("{product}"),
+                                            t("The previous window is still closing. Try again in a moment."))
+                    except Exception:
+                        diag.swallowed()
+
+                def _claim():
+                    result = claim_after_refusal()
+                    log("Raised the other window: %s" % result[1])
+                    return result[0], result[2]
+
+                claimed_after, closing = ask_again_while_closing(_say, _claim)
             if claimed_after:
                 # اللي كان ماسك الجلسة رد وبعدين مشي: الجلسة بقت فاضية، والبرنامج
                 # بيفتح. مفيش رسالة، لأن الاتنين - «شغالة» و«النافذة قدامك» - غلط.
                 log(brand.ui("The other {product} window had gone - this copy owns the session"))
             else:
-                if raised:
+                if closing:
+                    # الجملة الأخيرة هي اللي اتقالت: النافذة السابقة لسه بتقفل.
+                    log(brand.ui("The previous window is still closing - leaving this copy"))
+                elif raised:
                     log(brand.ui("Another {product} window was brought forward - leaving this copy"))
                 else:
                     log(brand.ui("Another {product} owns the session - leaving this copy"))
                 _OWNS_SETTINGS[0] = False
                 try:
-                    messagebox.showinfo(brand.ui("{product}"), session_taken_message(raised))
+                    if not closing:
+                        messagebox.showinfo(brand.ui("{product}"), session_taken_message(raised))
                 except Exception:
                     diag.swallowed()
                 try:
