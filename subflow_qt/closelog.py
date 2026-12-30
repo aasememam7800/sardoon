@@ -27,6 +27,10 @@ import events
 # بتخلص بعد ما النافذة تكون خلصت، واللي بيقرا محتاج الرقم مش الكائن.
 _ANSWERED_AT = [0.0]
 
+def current_session():
+    """الجلسة المفتوحة دلوقتي. اللي بيسأل قفل بيتقاله وقت ما يبدأ، مش دلوقتي."""
+    return events.session_id()
+
 
 def _emit(name, data):
     if not events.is_on():
@@ -93,7 +97,7 @@ def worker_stop(requested_at_ms, stop_at=None):
                                        "since_answer_ms": since_answer})
 
 
-def forced(reason, requested_at_ms, stop_at=None):
+def forced(reason, requested_at_ms, stop_at=None, session=None):
     """قفل اضطراري: العملية بتخرج والشغل لسه شغال، والسطر بيقول ليه.
 
     غياب close.worker_stop مش دليل على قفل اضطراري: اللي بيقرا السجل مش عارف
@@ -105,7 +109,16 @@ def forced(reason, requested_at_ms, stop_at=None):
       أو من التاب). كلهم معناهم واحد: مفيش جواب «استنى» واخدناه.
     - requested_at_ms / stopped_at_ms / waited_ms / clock_backwards /
       since_answer_ms: نفس معانيها في close.worker_stop.
+    - session: الجلسة اللي القفل اتطلب فيها، زي ما النافذة سمعتها وقت الطلب.
+      لو اختلفت عن المفتوحة دلوقتي، السطر ما بيتكتبش: القفل مالوش جلسة تانية.
+      من غيرها (قفل مالوش طلب مسجّل) السطر بيتكتب زي الأول.
     """
+    if session and session != events.session_id():
+        # القفل ده اتطلب في جلسة، والجلسة اللي مفتوحة دلوقتي حاجة تانية:
+        # السطر بتاعه مكانه في جلسته، واللي بيكتب هنا بيخلي جلسة تانية تشهد
+        # على قفل مش بتاعها. ده اللي حصل فعلًا - نافذة عاشت بعد جلستها كتبت
+        # `nobody_to_ask` في مجلد الحالة اللي بعدها، جنب `no_answer` بتاعها.
+        return False
     stop_at = time.time() if stop_at is None else float(stop_at)
     requested_at_ms = int(requested_at_ms)
     stopped_at_ms = int(stop_at * 1000)

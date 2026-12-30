@@ -428,7 +428,8 @@
     "tests/test_vertical_output.py": 23.5,
     "tests/test_visible_entries.py": 9.797,
     "tests/test_watch_panel_request_id.py": 0.11,
-    "tests/test_workflow_powershell_parses.py": 7.75
+    "tests/test_workflow_powershell_parses.py": 7.75,
+    "tests/test_a_close_belongs_to_its_session.py": 0.3
   },
   "tests": {
     "tests/test_asr_eval_set.py::BuilderTests.test_digits_and_latin_are_counted_from_the_same_rule": 0.0,
@@ -2581,6 +2582,11 @@
     "tests/test_workflow_powershell_parses.py::TheParse.test_a_github_expression_is_substituted_before_parsing": 0.281,
     "tests/test_workflow_powershell_parses.py::TheParse.test_a_scoped_variable_name_is_refused": 0.375,
     "tests/test_workflow_powershell_parses.py::TheParse.test_every_powershell_step_parses": 6.812,
-    "tests/test_workflow_powershell_parses.py::TheParse.test_the_braced_form_parses": 0.282
+    "tests/test_workflow_powershell_parses.py::TheParse.test_the_braced_form_parses": 0.282,
+    "tests/test_a_close_belongs_to_its_session.py::ACloseBelongsToItsSession.test_a_close_from_another_session_writes_nothing_here": 0.0,
+    "tests/test_a_close_belongs_to_its_session.py::ACloseBelongsToItsSession.test_a_close_from_this_session_still_writes": 0.0,
+    "tests/test_a_close_belongs_to_its_session.py::ACloseBelongsToItsSession.test_a_close_with_no_recorded_request_is_not_refused": 0.0,
+    "tests/test_a_close_belongs_to_its_session.py::TheWindowCarriesItsOwnSession.test_a_window_that_outlived_its_session_cannot_write_its_forced_close": 0.21,
+    "tests/test_a_close_belongs_to_its_session.py::TheFixtureLeavesNoCloseArmed.test_destroying_a_window_stops_the_close_it_had_pending": 0.09
   }
 }
