@@ -26,11 +26,11 @@
   "enabled_at_start": true,
   "purpose": "Opens the before-you-start screen (PreflightDialog) to choose the run mode and settings.",
   "answers": "PreflightDialog via window.open_preflight",
-  "enabled_when": "only when the queue has files and nothing is running; otherwise returns silently",
+  "enabled_when": "only when the queue has files and nothing is running; with an empty queue it is disabled and its tooltip says why",
   "probe": "opens_preflight",
-  "test": "tests/test_every_control_answers.py::DefectsTheInventoryFound.test_the_mode_chip_says_why_with_an_empty_queue",
+  "test": "tests/test_the_controls_say_why.py::DefectsTheInventoryFound.test_the_mode_chip_says_why_with_an_empty_queue",
   "area": "header",
-  "verdict": "DEFECT: silent no-op on an empty queue",
+  "verdict": "fixed: disabled on an empty queue, and it says why",
   "where": "subflow_qt/workspace.py:412"
  },
  {
@@ -79,9 +79,9 @@
   "answers": "window.clear_queue -> QMessageBox.question",
   "enabled_when": "whenever a run is not going; NOT when the queue is empty",
   "probe": "clears_the_queue",
-  "test": "tests/test_every_control_answers.py::DefectsTheInventoryFound.test_clear_queue_is_disabled_when_there_is_nothing_to_clear",
+  "test": "tests/test_the_controls_say_why.py::DefectsTheInventoryFound.test_clear_queue_is_disabled_when_there_is_nothing_to_clear",
   "area": "queue",
-  "verdict": "DEFECT: enabled on an empty queue, silent no-op",
+  "verdict": "fixed: disabled when there is nothing to clear",
   "where": "subflow_qt/queue.py:844"
  },
  {
@@ -249,7 +249,7 @@
   "answers": "run_editor_action('merge')",
   "enabled_when": "always (needs a selected line)",
   "probe": null,
-  "test": "tests/test_every_control_answers.py::DefectsTheInventoryFound.test_a_line_tool_with_no_line_says_why",
+  "test": "tests/test_the_controls_say_why.py::DefectsTheInventoryFound.test_a_line_tool_with_no_line_says_why",
   "area": "line tool",
   "verdict": "wired; silent when no line is selected",
   "where": "subflow_qt/lines.py:854-858"
@@ -283,7 +283,7 @@
   "answers": "run_editor_action('find')",
   "enabled_when": "always - find does not need a line",
   "probe": null,
-  "test": "tests/test_every_control_answers.py::DefectsTheInventoryFound.test_find_replace_opens_with_no_lines",
+  "test": "tests/test_the_controls_say_why.py::DefectsTheInventoryFound.test_find_replace_opens_with_no_lines",
   "area": "line tool",
   "verdict": "wired, works with no lines (checked; an earlier reading that it was guarded was wrong: _current_source() returns 0 on an empty set)",
   "where": "subflow_qt/lines.py:854-858"
@@ -538,9 +538,9 @@
   "answers": "PlayerCard._on_follow -> settings",
   "enabled_when": "always",
   "probe": null,
-  "test": "tests/test_every_control_answers.py::DefectsTheInventoryFound.test_the_follow_toggle_is_remembered",
+  "test": "tests/test_the_controls_say_why.py::DefectsTheInventoryFound.test_the_follow_toggle_is_remembered",
   "area": "player",
-  "verdict": "DEFECT: the toggle is never saved; it starts on again after a restart",
+  "verdict": "fixed: the toggle is saved and read back without re-emitting",
   "where": "subflow_qt/media.py:436"
  },
  {
@@ -553,11 +553,11 @@
   "enabled_at_start": true,
   "purpose": "Plays or pauses the video.",
   "answers": "PlayerCard._toggle_play",
-  "enabled_when": "always, including when no video is open",
+  "enabled_when": "only once a video is open and playable; before that it is disabled and its tooltip says why",
   "probe": "play_flips",
-  "test": "tests/test_every_control_answers.py::DefectsTheInventoryFound.test_play_with_no_video_does_not_claim_to_be_playing",
+  "test": "tests/test_the_controls_say_why.py::DefectsTheInventoryFound.test_play_with_no_video_does_not_claim_to_be_playing",
   "area": "player",
-  "verdict": "DEFECT: with no video it flips to pause and claims to be playing",
+  "verdict": "fixed: disabled until a video can play, and it says why",
   "where": "subflow_qt/media.py:426"
  },
  {
@@ -570,11 +570,11 @@
   "enabled_at_start": true,
   "purpose": "Flags or unflags the selected line.",
   "answers": "DetailCard.flagToggled -> lineset.toggle_flag",
-  "enabled_when": "always, including with no line selected",
+  "enabled_when": "only when a line is selected; with no line it is disabled and its tooltip says why",
   "probe": "flags_the_line",
-  "test": "tests/test_every_control_answers.py::DefectsTheInventoryFound.test_the_flag_button_says_why_with_no_line",
+  "test": "tests/test_the_controls_say_why.py::DefectsTheInventoryFound.test_the_flag_button_says_why_with_no_line",
   "area": "line detail",
-  "verdict": "DEFECT: silent with no line selected",
+  "verdict": "fixed: disabled with no line selected, and it says why",
   "where": "subflow_qt/media.py:913"
  },
  {
@@ -978,11 +978,11 @@
   "enabled_at_start": true,
   "purpose": "Opens the export options (formats and folder), then burns and exports.",
   "answers": "ExportBar._export -> ExportOptions dialog -> exportRequested",
-  "enabled_when": "always; should require a file",
+  "enabled_when": "only when the queue has a file; with an empty queue it is disabled and its tooltip says why",
   "probe": "opens_export_options",
-  "test": "tests/test_every_control_answers.py::DefectsTheInventoryFound.test_burn_and_export_is_disabled_with_no_file",
+  "test": "tests/test_the_controls_say_why.py::DefectsTheInventoryFound.test_burn_and_export_is_disabled_with_no_file",
   "area": "export bar",
-  "verdict": "DEFECT: enabled with no file, opens a dialog, then refuses with 'No file is open'",
+  "verdict": "fixed: disabled with an empty queue, and it says why",
   "where": "subflow_qt/workspace.py:59"
  },
  {
