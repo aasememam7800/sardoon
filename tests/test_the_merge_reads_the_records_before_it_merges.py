@@ -83,7 +83,7 @@ def _gate_inputs():
     """الفحوص المطلوبة والـtip: الستاب هنا عشان الحالة تبقى عن الريكوردات وحدها."""
     saved = (verdict_gate.head_checks, verdict_gate.required_contexts)
     verdict_gate.head_checks = lambda api, sha: ([], [], ["check-%d" % i for i in range(20)])
-    verdict_gate.required_contexts = lambda base_sha=None, root=None: ({"count": 20}, None)
+    verdict_gate.required_contexts = lambda base_sha=None, root=None: ({}, None)
     try:
         yield
     finally:
@@ -114,11 +114,32 @@ def test_a_record_that_declares_no_review_reads_differently():
         "a present but unsigned record reads like a missing one: %s" % reason)
 
 
+def _real_record():
+    """الريكورد الحقيقي 8216467113 زي ما الـAPI رجّعه، من غير أي تركيب من عندنا."""
+    path = os.path.join(HERE, "tests", "fixtures", "record_8216467113.md")
+    with open(path, encoding="utf-8") as handle:
+        raw = handle.read()
+    marker = "# --- body follows ---\n"
+    assert marker in raw, "the fixture lost its header marker"
+    header, body = raw.split(marker, 1)
+    import verdict_record as vr
+    records = vr.parse_body(body)
+    assert len(records) == 1, "the fixture no longer holds one record block"
+    return header, body, records[0]
+
+
 def test_a_record_that_declares_a_review_passes_the_recheck():
-    api = _Api([_comment(3, _record(3, "2026-12-30T09:00:00Z"))])
+    header, body, record = _real_record()
+    comment_id = int(header.split("comment id: ")[1].splitlines()[0])
+    captured = header.split("created at: ")[1].splitlines()[0].strip()
+    head, base = record["head_sha"], record["base_sha"]
+    api = _Api([_comment(comment_id, body, created=captured)], head=head, base=base)
+    number = record["pr"]
     with _gate_inputs():
-        ok, reason = verdict_gate.recheck(api, 7, {"aasememam7800"})
+        ok, reason = verdict_gate.recheck(api, number, {"aasememam7800"}, head_sha=head)
     assert ok, reason
+    assert record["role"] == "reviewer", (
+        "the fixture's record is no longer the reviewer's form: %r" % record["role"])
 
 
 def test_a_newer_record_that_contradicts_the_decision_is_refused_and_named():

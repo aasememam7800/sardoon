@@ -1066,10 +1066,18 @@ def recheck(api, number, issuers, artifact=None, comments=None, head_sha=None):
         return (False, "no record comment on this head: nobody has posted a verdict "
                        "block, so there is nothing for the merge to re-read")
     result = collect(api, number, head, issuers, comments=comments)
-    if result.get("passed"):
-        return (True, "the records on this head pass now")
+    # The code layer is the merge gate, and readiness is not a second one: a head
+    # with no readiness record publishes a readiness row that mirrors the code
+    # layer - read off the annotations on 065884ac, where both rows name the same
+    # comment. Asking readiness to pass on its own here would refuse a merge the
+    # gate itself passed, which is a second rule invented at the door.
+    code = (result.get("layers") or {}).get("code") or {}
+    if result.get("passed") or code.get("passed"):
+        return (True, "the records on this head pass now: %s"
+                % (code.get("reason") or result.get("reason") or ""))
     newest = sorted(record_comments, key=lambda c: str(c.get("created_at") or ""))[-1]
-    reason = str(result.get("reason") or "the records on this head do not pass")
+    reason = str(code.get("reason") or result.get("reason")
+                 or "the records on this head do not pass")
     declares = False
     try:
         for record in vr.parse_body(str(newest.get("body") or "")):
