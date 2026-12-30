@@ -2619,6 +2619,9 @@
     "tests/test_the_asset_is_asked_for_by_name.py::TheSentenceSaysWhichCaseItIs.test_gone_says_the_bytes_no_longer_exist_and_names_the_url": 0.0,
     "tests/test_the_asset_is_asked_for_by_name.py::TheSentenceSaysWhichCaseItIs.test_unavailable_does_not_claim_the_bytes_were_deleted": 0.0,
     "tests/test_the_asset_is_asked_for_by_name.py::TheSentenceSaysWhichCaseItIs.test_unreachable_does_not_claim_anything_about_the_artifact": 0.0,
-    "tests/test_the_asset_is_asked_for_by_name.py::EveryDownloadStepAsks.test_every_workflow_that_downloads_asks_whether_the_bytes_exist": 0.0
+    "tests/test_the_asset_is_asked_for_by_name.py::EveryDownloadStepAsks.test_every_workflow_that_downloads_asks_whether_the_bytes_exist": 0.0,
+    "tests/test_the_asset_is_asked_for_by_name.py::EveryDownloadStepAsks.test_a_workflow_that_fetches_the_pinned_url_without_the_function_is_caught": 0.0,
+    "tests/test_the_asset_is_asked_for_by_name.py::EveryDownloadStepAsks.test_the_pinned_urls_come_from_the_manifest": 0.0,
+    "tests/test_the_asset_is_asked_for_by_name.py::EveryDownloadStepAsks.test_the_function_alone_is_still_a_signal": 0.0
   }
 }

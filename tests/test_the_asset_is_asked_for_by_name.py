@@ -12,9 +12,12 @@
 الحالة: البايتات اتمسحت، ولا المضيف واقع، ولا مفيش رد خالص - والتلاتة مختلفين،
 والهاش بيعرف يفرّق بينهم ولا لأ.
 
-الحالتين هنا: التصنيف نفسه (كل حالة وردّها)، وكل خطوة فيها `Get-Pinned` لازم
-تكون بتسأل - فنسخة خامسة من الخطوة ما تدخلش من غير السؤال ده.
+الحالتين هنا: التصنيف نفسه (كل حالة وردّها)، وإن أي workflow بينزّل نفس الملف
+المثبّت لازم يسأل - مش أي workflow فيه الدالة المنسوخة. الفرق مش شكلي: حالة
+بتحمّل بـcurl نفس الـURL ما كانش فيه `Get-Pinned` خالص، فحارس بيقرا اسم الدالة
+كان بيسيبها تعدي وهي بتنزّل نفس البايتات.
 """
+import json
 import os
 import sys
 import unittest
@@ -25,7 +28,30 @@ sys.path.insert(0, os.path.join(ROOT, "tools"))
 import ffmpeg_asset as asset  # noqa: E402
 
 WORKFLOWS = os.path.join(ROOT, ".github", "workflows")
+MANIFEST = os.path.join(ROOT, "ffmpeg.json")
 URL = "https://example.invalid/ffmpeg-9.1-essentials_build.zip"
+
+
+def pinned_urls():
+    """الروابط المثبّتة زي ما المانيفست بيقولها - مش زي ما الـworkflow بيفتكرها."""
+    with open(MANIFEST, encoding="utf-8") as handle:
+        data = json.load(handle)
+    urls = [str(data.get("url") or ""),
+            str((data.get("fallback") or {}).get("url") or "")]
+    return [url for url in urls if url]
+
+
+def downloads_the_artifact(text):
+    """بينزّل الملف المثبّت؟ المانيفست هو الحكم، والدالة إشارة تانية مش الوحيدة."""
+    if "function Get-Pinned" in text:
+        return True
+    if "FFMPEG_FALLBACK_URL" in text or "FFMPEG_URL" in text:
+        return True
+    return any(url in text for url in pinned_urls())
+
+
+def asks(text):
+    return "tools/ffmpeg_asset.py --url" in text
 
 
 def raises(error):
@@ -102,8 +128,18 @@ class TheSentenceSaysWhichCaseItIs(unittest.TestCase):
         self.assertIn("not evidence about the artifact", text)
 
 
+CURL_FIXTURE = """name: a workflow that downloads the same bytes another way
+jobs:
+  build:
+    steps:
+      - name: Fetch ffmpeg
+        run: |
+          curl -L "%s" -o ffmpeg.zip
+""" % "https://www.gyan.dev/ffmpeg/builds/packages/ffmpeg-9.1-essentials_build.zip"
+
+
 class EveryDownloadStepAsks(unittest.TestCase):
-    """النسخة الخامسة من خطوة التنزيل ما تدخلش من غير السؤال."""
+    """أي workflow بينزّل نفس الملف المثبّت لازم يسأل، مش بس اللي فيه الدالة."""
 
     def test_every_workflow_that_downloads_asks_whether_the_bytes_exist(self):
         missing = []
@@ -112,14 +148,33 @@ class EveryDownloadStepAsks(unittest.TestCase):
                 continue
             with open(os.path.join(WORKFLOWS, name), encoding="utf-8") as handle:
                 text = handle.read()
-            if "function Get-Pinned" not in text:
+            if not downloads_the_artifact(text):
                 continue
-            if "tools/ffmpeg_asset.py --url" not in text:
+            if not asks(text):
                 missing.append(name)
         self.assertEqual([], missing,
                          "these workflows download the pinned artifact and never ask whether it "
                          "still exists, so a deleted URL reaches a build as 'download failed':\n"
                          + "\n".join(missing))
+
+    def test_a_workflow_that_fetches_the_pinned_url_without_the_function_is_caught(self):
+        """الحالة اللي عدّت: نفس الـURL بـcurl، ومفيش `Get-Pinned` خالص."""
+        self.assertTrue(downloads_the_artifact(CURL_FIXTURE),
+                        "a workflow fetching the pinned URL with curl was not recognised as a "
+                        "download site, so the guard reads the function's name instead of the "
+                        "artifact")
+        self.assertFalse(asks(CURL_FIXTURE))
+
+    def test_the_pinned_urls_come_from_the_manifest(self):
+        urls = pinned_urls()
+        self.assertEqual(2, len(urls), "the manifest does not name two pinned URLs")
+        for url in urls:
+            self.assertTrue(url.startswith("https://"), url)
+
+    def test_the_function_alone_is_still_a_signal(self):
+        self.assertTrue(downloads_the_artifact("function Get-Pinned([string]$Url) { }"),
+                        "a copy of the download step that carries no URL of its own stopped "
+                        "counting as a download site")
 
 
 if __name__ == "__main__":
