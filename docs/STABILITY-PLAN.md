@@ -57,7 +57,7 @@ A piece is handed out one at a time. The next one goes to the same owner only wh
 | a second Windows machine, 8 GB and no GPU, running 30 minutes | issue #29 asks for two machines; only Serag's exists | the candidate is proven on one machine, and the low-memory path is a claim |
 | a long Arabic file with cards between 18 and 20 CPS | nobody has recorded one | the 20 CPS decision has no case that distinguishes it from 18 |
 | CER, start bias and coverage from run 50425011187 | not transcribed, and the artifacts expire seven days after the run | the quality claim rests on WER alone |
-| the signing certificate and the licence decision | neither exists | release blockers 3, 4 and 5 stay open, and signing stays deferred |
+| the signing certificate and the licence decision | neither exists. **Aasem deferred the certificate on 26 December at 00:09, in his own words: leave the certificate for now, and add the new items to the queue by priority. The installer built since then is unsigned, which is a fact of the artefact; whether the trial may ship unsigned is our reading of "for now" and not his sentence** | nothing for the trial; the release blockers it belongs to stay open until there is a commercial build |
 | a behaviour test for the live-lines path | the existing proof is "the feature is missing", not "the behaviour is wrong" | a change to the batching could regress it with every test green |
 
 These five are the honest part of the map. None of them blocks a Phase 1 piece. All five block the candidate.
@@ -157,7 +157,7 @@ Gate for Phase 3: every line of Article 1 and every item of Article 4 has a test
 1. One build from one commit, installed on clean Windows, against the checklist in Article 7 rule 12: install, run, import, translate, burn, export, close during a job and recover, check for updates, uninstall.
 2. The Windows bundle: every "unproven" line from Phases 1 to 3, numbered, with the step that proves it, run by Serag and answered on the issue.
 3. The quality measurement on the fixed reference set: modern standard Arabic, Egyptian, English, noise, a long file, with WER, start-timing error and coverage (rule 16). The CI run already has MSA and Egyptian numbers at three sizes; CER, start bias and coverage from that run were not transcribed and the artifacts expire.
-4. Signing, licence and notices last, and only on a build that works. Aasem deferred signing until then.
+4. Signing, licence and notices last, and only on a build that works. Aasem deferred the certificate on 26 December at 00:09 - leave it for now, and add the new items to the queue by priority - and the installer built since then is unsigned. Whether the trial candidate may ship unsigned is our reading of that deferral, not something he said; it needs his answer before this document records it as settled.
 
 Gate: every line green, on one build, from one commit. Any single failure means no candidate.
 
@@ -170,7 +170,7 @@ Five of these have no owner and are named with their cost in the ownership table
 - **A behaviour layer for live paths.** Several proofs are "the feature is not there without the patch" rather than "the behaviour is wrong". Live lines is the known one.
 - **A long Arabic file with cards between 18 and 20 CPS.** Without it the 20 CPS decision has no case that distinguishes it.
 - **The rest of the reference numbers.** CER, start bias and coverage were not transcribed from run 50425011187, and its artifacts expire seven days after the run.
-- **A signing certificate and the licence decision.** Neither exists yet, and signing is deferred by Aasem's instruction until there is a build that works.
+- **A signing certificate and the licence decision.** Neither exists yet. Aasem deferred the certificate on 26 December at 00:09, in his words: leave it for now, and add the new items to the queue by priority. The installer built since then is unsigned. Whether the trial may ship unsigned is a consequence we are reading into that deferral rather than something he said, and it is one question to him.
 
 ## What stands in for the checks that cannot run here
 
