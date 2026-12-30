@@ -19,6 +19,7 @@
 """
 import json
 import os
+import re
 import sys
 import unittest
 
@@ -48,6 +49,23 @@ DOWNLOAD_VERBS = ("Invoke-WebRequest", "curl ", "wget ")
 
 EXECUTABLE = ("run", "env", "with")
 
+BLOCK_COMMENT = re.compile(r"<#.*?#>", re.S)
+
+
+def without_comments(script):
+    """بلوك `run` من غير تعليقاته: `#` لآخر السطر، و`<# ... #>` بتاع PowerShell.
+
+    الخطوات دي pwsh، والتعليق فيها بيتكتب بالشكلين. البحث في النص من غير
+    تشيلهم بيخلّي سطر تعليق فوق تحميل يعدّي كأنه النداء نفسه - نفس الغلط اللي
+    الحارس ده اتكتب عشانه، مرة جوّه البلوك بدل بره.
+    """
+    script = BLOCK_COMMENT.sub("", script)
+    kept = []
+    for line in script.splitlines():
+        cut = line.find("#")
+        kept.append(line if cut < 0 else line[:cut])
+    return "\n".join(kept)
+
 
 def executable_text(text):
     """اللي الـworkflow بينفّذه: بلوكات `run` وقيم `env`/`with`، مش نصه كله.
@@ -71,7 +89,7 @@ def executable_text(text):
             for key, value in node.items():
                 if key in EXECUTABLE:
                     if isinstance(value, str):
-                        found.append(value)
+                        found.append(without_comments(value) if key == "run" else value)
                     elif isinstance(value, dict):
                         found.extend(str(item) for item in value.values())
                     elif isinstance(value, list):
@@ -238,6 +256,41 @@ class EveryDownloadStepAsks(unittest.TestCase):
         self.assertFalse(asks(text),
                          "a mention of the tool in a comment and a step name was counted as the "
                          "step asking, which is the claim the row makes and the text cannot hold")
+
+    def test_a_comment_inside_a_run_block_is_not_the_step_asking(self):
+        """التعليق جوّه البلوك: السطر بيسمّي الأداة، والخطوة بتحمّل بس."""
+        text = ("jobs:\n"
+                "  build:\n"
+                "    steps:\n"
+                "      - run: |\n"
+                "          # tools/ffmpeg_asset.py --url $env:FFMPEG_URL should be called here\n"
+                "          Invoke-WebRequest -Uri $env:FFMPEG_URL -OutFile ffmpeg.zip\n")
+        self.assertTrue(downloads_the_artifact(text))
+        self.assertFalse(asks(text),
+                         "a comment line inside the run block was counted as the step calling the "
+                         "tool, so the row's sentence is false inside the block it describes")
+
+    def test_a_powershell_block_comment_is_not_the_step_asking(self):
+        text = ("jobs:\n"
+                "  build:\n"
+                "    steps:\n"
+                "      - run: |\n"
+                "          <#\n"
+                "          tools/ffmpeg_asset.py --url $env:FFMPEG_URL\n"
+                "          #>\n"
+                "          Invoke-WebRequest -Uri $env:FFMPEG_URL -OutFile ffmpeg.zip\n")
+        self.assertFalse(asks(text),
+                         "a PowerShell block comment was counted as the step calling the tool")
+
+    def test_a_call_after_a_comment_on_the_same_line_still_counts(self):
+        text = ("jobs:\n"
+                "  build:\n"
+                "    steps:\n"
+                "      - run: |\n"
+                "          Invoke-WebRequest -Uri $env:FFMPEG_URL -OutFile ffmpeg.zip\n"
+                "          python tools/ffmpeg_asset.py --url $env:FFMPEG_URL  # which case it is\n")
+        self.assertTrue(asks(text),
+                        "stripping the comment took the call that sits before it on the same line")
 
     def test_a_workflow_that_cannot_be_read_falls_back_to_its_whole_text(self):
         """الاحتياط: ملف مش YAML بيتقري كله، ومش بيتحوّل لصمت."""
