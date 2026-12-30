@@ -14,12 +14,19 @@
 **والحالتين بيتشغّلوا بـunittest مش بـpytest:** الشارد بيدير الاختبارات بـ
 unittest وماعندهوش pytest، فالعملية اللي بتتبني على `-m pytest` بتموت قبل ما
 تشغّل أي حالة - وده اللي حصل على #844 (run 52827475077، شارد 3 من 4:
-"No module named pytest"). والفرق بين «السبّاكة ما اشتغلتش» و«التسرّب حصل»
-لازم يبان في الرسالة: الحالة دي بتتأكد إن الحالتين اشتغلوا فعلًا قبل ما تدّعي
-تسرّب، عشان فشل في التشغيل ما يتحولش إلى اتهام للسبّاكة.
+"No module named pytest").
+
+**والحالة ما بتقراش وصف unittest للحالة:** الصياغة بتختلف بين إصدارات بايثون
+(3.10 بيحط `module.class` جوه القوسين، و3.11 بيحط الاسم الكامل) وQt بيطبع
+تحذير في نص السطر، فقراءتها خلّت الحالة تقول «السبّاكة ما اشتغلتش» على تشغيل
+نجح (run 52829774867). السبّاك بقى بيطبع علامة من عندنا - `RESULT <id>
+ok|fail|skip` من `addSuccess`/`addFailure`/`addError`/`addSkip` - وبيرجّع كود
+خروج بيقرره هو: 0 لما الاتنين يشتغلوا ويقولوا ok، و1 لما الاتنين يشتغلوا وواحد
+ما قالش ok، و2 لما واحد منهم ما اشتغلش. والحالة بتتأكد من تلات حاجات: إن
+الاتنين طبعوا علامة، وإن مفيش واحد منهم skip، وإن الكود صفر - عشان «السبّاكة
+ما اشتغلتش» و«الحالة اتخطّت» ما يتحوّلوش لاتهام للسبّاكة.
 """
 import os
-import re
 import subprocess
 import sys
 import tempfile
@@ -31,14 +38,71 @@ FIRST = "test_qt.WorkspaceTest.test_one_window_three_zones_and_no_steps"
 SECOND = ("test_completeness.ProcessOneCompletenessTests"
           "::test_truncated_transcript_fails_but_keeps_partial_files".replace("::", "."))
 
-# بيدير الحالتين في عملية واحدة بالترتيب، وبيرجّع 0 لما يعدّوا.
+# بيدير الحالتين في عملية واحدة بالترتيب، وبيقرر بنفسه: 0 عدّوا،
+# 1 اشتغلوا وواحد ما عدّاش، 2 واحد منهم ما اشتغلش.
 RUNNER = """
 import sys, unittest
 sys.path.insert(0, 'tests')
 names = [%r, %r]
-suite = unittest.TestLoader().loadTestsFromNames(names)
-result = unittest.TextTestRunner(verbosity=2).run(suite)
-sys.exit(0 if result.wasSuccessful() else 1)
+
+seen = {}
+
+
+class Recording(unittest.TextTestResult):
+    # العلامة دي مكتوبة هنا، مش وصف unittest للحالة: الصياغة بتختلف بين
+    # إصدارات بايثون، والعلامة دي بنتحكم فيها.
+    def _say(self, test, word):
+        tid = test.id()
+        seen[tid] = word
+        print('RESULT ' + tid + ' ' + word)
+        sys.stdout.flush()
+
+    def addSuccess(self, test):
+        unittest.TextTestResult.addSuccess(self, test)
+        self._say(test, 'ok')
+
+    def addFailure(self, test, err):
+        unittest.TextTestResult.addFailure(self, test, err)
+        self._say(test, 'fail')
+
+    def addError(self, test, err):
+        unittest.TextTestResult.addError(self, test, err)
+        self._say(test, 'fail')
+
+    def addSkip(self, test, reason):
+        unittest.TextTestResult.addSkip(self, test, reason)
+        self._say(test, 'skip')
+
+
+def flatten(suite):
+    out = []
+    for item in suite:
+        if isinstance(item, unittest.TestSuite):
+            out.extend(flatten(item))
+        else:
+            out.append(item)
+    return out
+
+
+loader = unittest.TestLoader()
+suite = unittest.TestSuite()
+loadable = True
+for name in names:
+    part = loader.loadTestsFromName(name)
+    found = flatten(part)
+    if not found or any(type(c).__name__ == '_FailedTest' for c in found):
+        print('COULD NOT LOAD ' + name)
+        loadable = False
+    suite.addTest(part)
+
+if loadable:
+    unittest.TextTestRunner(stream=sys.stderr, verbosity=2,
+                            resultclass=Recording).run(suite)
+
+outcomes = [seen.get(n) for n in names]
+if None in outcomes:
+    sys.exit(2)
+sys.exit(0 if all(o == 'ok' for o in outcomes) else 1)
 """
 
 
@@ -70,40 +134,39 @@ class TheLanguageDoesNotLeakBetweenCases(unittest.TestCase):
                 cwd=ROOT, env=env, capture_output=True, text=True, timeout=600)
         output = (result.stdout or "") + (result.stderr or "")
 
-        # قبل أي كلام عن التسرّب: الحالتين اشتغلوا فعلًا؟ الرسالة اللي بتقول
-        # «السبّاكة بتسرّب» على تشغيل ما حصلش هي نفس العيب اللي الحالة دي اتكتبت
-        # عشانه. ذكر الاسم في رسالة خطأ مش دليل إن الحالة اشتغلت.
-        #
-        # والسطر اللي unittest بيطبعه مش واحد على كل بايثون: على 3.10 هو
-        # `<method> (<module>.<class>) ... ok`، وعلى اللي في الشارد بيحط الاسم
-        # الكامل جوه القوسين - `<method> (<module>.<class>.<method>) ... ok`.
-        # قيس الاتنين على #844: run 52829774867، شارد 3 من 4، والحالتين
-        # اشتغلوا وعدّوا والسطر كان بالشكل التاني، فالمطابقة على الشكل الأول
-        # بس خلّت الحالة تقول «السبّاكة ما اشتغلتش» على تشغيل نجح. عشان كده
-        # المطابقة على اللي بيعرّف السطر - اسم الحالة في أوله و`module.class`
-        # جوه القوسين - مش على الشكل الكامل ولا على كلمة الحكم: الحكم ممكن
-        # يكون على سطر بعده (Qt بيطبع تحذير في نص السطر) وأي طباعة زيادة من
-        # العملية مش من حق الحالة تتوقعها.
-        executed = []
-        for name in (FIRST, SECOND):
-            module, cls, method = name.rsplit(".", 2)
-            line = re.compile(r"^%s \(%s\.%s[.)]"
-                              % (re.escape(method), re.escape(module), re.escape(cls)),
-                              re.MULTILINE)
-            if not line.search(output):
-                executed.append(name)
-        if executed:
-            self.fail(
-                "the harness could not run the pair, so this case measured "
-                "nothing about the fixture: %s never ran and the runner exited "
-                "%d:\n%s"
-                % (", ".join(executed), result.returncode, output[-3000:]))
+        # الحالة دي ما بتقراش وصف unittest للحالة، لأن الصياغة بتختلف بين
+        # الإصدارات (3.10 بيحط `module.class` جوه القوسين، و3.11 بيحط الاسم
+        # الكامل) وQt بيطبع تحذير في نص السطر. السبّاك بيطبع علامة كتبناها
+        # إحنا - `RESULT <id> ok|fail|skip` - والحالة بتقرا العلامات دي وكود
+        # الخروج اللي السبّاك بيقرره: 0 لما الاتنين يشتغلوا ويقولوا ok، و1 لما
+        # الاتنين يشتغلوا وواحد ما قالش ok، و2 لما واحد منهم ما اشتغلش أصلًا.
+        # والعلامة بتحمل الحكم عشان حالة skipped ما تعدّيش على إنها «اشتغلت».
+        markers = {}
+        for line in output.splitlines():
+            parts = line.split()
+            if len(parts) == 3 and parts[0] == "RESULT":
+                markers[parts[1]] = parts[2]
+
+        missing = [n for n in (FIRST, SECOND) if n not in markers]
+        self.assertFalse(
+            missing,
+            "the harness could not run the pair, so this case measured nothing "
+            "about the fixture: %s produced no result line and the runner exited "
+            "%d:\n%s" % (", ".join(missing), result.returncode, output[-3000:]))
+
+        skipped = [n for n in (FIRST, SECOND) if markers[n] == "skip"]
+        self.assertFalse(
+            skipped,
+            "a skipped case is not a measured case, so this run says nothing "
+            "about the fixture: %s was skipped and the runner exited %d:\n%s"
+            % (", ".join(skipped), result.returncode, output[-3000:]))
 
         self.assertEqual(
             0, result.returncode,
             "the case that runs after the Qt fixture did not pass in the same "
-            "process, so the fixture is leaking the interface language it sets:\n"
-            + output[-3000:])
+            "process, so the fixture is leaking the interface language it sets: "
+            "the results were %s and the runner exited %d:\n%s"
+            % (markers, result.returncode, output[-3000:]))
 
 
 if __name__ == "__main__":
