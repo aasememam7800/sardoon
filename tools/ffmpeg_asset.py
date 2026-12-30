@@ -77,6 +77,7 @@ def probe(url, opener=None):
 
 def main(argv):
     url = ""
+    report_only = "--report-only" in argv
     for index, item in enumerate(argv):
         if item == "--url" and index + 1 < len(argv):
             url = argv[index + 1]
@@ -85,6 +86,12 @@ def main(argv):
         return 2
     case, status = probe(url)
     print(sentence(url, case, status))
+    if report_only:
+        # اللي بينادي من خطوة: السطر هو المطلوب، والخروج بكود غير صفري بيخلّي
+        # الخطوة نفسها تفشل. GitHub بيحوّل آخر $LASTEXITCODE لنتيجة الخطوة،
+        # فالنداء من غير العلم ده كان بيحوّل 503 من المضيف لفشل في الخطوة اللي
+        # نجحت - حصل فعلًا في شظية 1 على #837.
+        return 0
     if case == PRESENT:
         return 0
     if case == GONE:

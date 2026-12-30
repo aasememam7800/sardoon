@@ -19,8 +19,11 @@
 """
 import json
 import os
+import re
 import sys
 import unittest
+
+import yaml
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 sys.path.insert(0, os.path.join(ROOT, "tools"))
@@ -44,6 +47,85 @@ def pinned_urls():
 DOWNLOAD_VERBS = ("Invoke-WebRequest", "curl ", "wget ")
 
 
+EXECUTABLE = ("run", "env", "with")
+
+BLOCK_COMMENT = re.compile(r"<#.*?#>", re.S)
+
+
+def cut_comment(line, escapes=True):
+    """السطر من غير تعليقه، والـ`#` اللي جوّه نص مش تعليق.
+
+    القطع عند أول `#` بيقطع كمان اللي جوّه علامات تنصيص، فسطر فيه
+    `Write-Host "step #2"; python tools/ffmpeg_asset.py --url ...` كان بيخسر
+    النداء اللي بعده - فشل في الحارس، وهو أسوأ من الإنذار الكاذب اللي كنا
+    بنصلحه. الاقتباس بيتتبَّع، والـ`` ` `` في PowerShell بيهرّب اللي بعده.
+    """
+    quote = ""
+    index = 0
+    while index < len(line):
+        char = line[index]
+        if quote:
+            if escapes and char == "`":
+                index += 2
+                continue
+            if char == quote:
+                quote = ""
+        elif char in ("'", '"'):
+            quote = char
+        elif char == "#":
+            return line[:index]
+        index += 1
+    return line
+
+
+def without_comments(script):
+    """بلوك `run` من غير تعليقاته: `#` لآخر السطر، و`<# ... #>` بتاع PowerShell.
+
+    الخطوات دي pwsh، والتعليق فيها بيتكتب بالشكلين. البحث في النص من غير
+    تشيلهم بيخلّي سطر تعليق فوق تحميل يعدّي كأنه النداء نفسه - نفس الغلط اللي
+    الحارس ده اتكتب عشانه، مرة جوّه البلوك بدل بره.
+    """
+    script = BLOCK_COMMENT.sub("", script)
+    return "\n".join(cut_comment(line) for line in script.splitlines())
+
+
+def executable_text(text):
+    """اللي الـworkflow بينفّذه: بلوكات `run` وقيم `env`/`with`، مش نصه كله.
+
+    البحث في النص كله كان بيخلّي ذكر الأداة في تعليق أو في اسم خطوة يعدّي
+    كأنه تنفيذ، والصف بيدّعي إن الخطوة بتسأل. المطابقة هنا على المحتوى اللي
+    بيتنفّذ، أو القيمة اللي بتتبعت له - مش على أي حاجة مكتوبة في الملف.
+    """
+    try:
+        document = yaml.safe_load(text) or {}
+    except Exception:
+        # مش قادر يتقري: النص كله، والاختبار اللي بعده بيقول إن ده الاحتياط
+        return text
+    if not isinstance(document, (dict, list)):
+        # مستند مفيهوش هيكل (سطر واحد مش YAML): مفيش بلوكات نفّذ نقراها
+        return text
+    found = []
+
+    def walk(node):
+        if isinstance(node, dict):
+            for key, value in node.items():
+                if key in EXECUTABLE:
+                    if isinstance(value, str):
+                        found.append(without_comments(value) if key == "run" else value)
+                    elif isinstance(value, dict):
+                        found.extend(str(item) for item in value.values())
+                    elif isinstance(value, list):
+                        found.extend(str(item) for item in value)
+                else:
+                    walk(value)
+        elif isinstance(node, list):
+            for item in node:
+                walk(item)
+
+    walk(document)
+    return "\n".join(found)
+
+
 def downloads_the_artifact(text):
     """بينزّل الملف المثبّت؟ المانيفست هو الحكم، والدالة إشارة تانية مش الوحيدة.
 
@@ -51,17 +133,18 @@ def downloads_the_artifact(text):
     فيه، فمافيهاش لا اسم الدالة ولا اسم المتغير ولا الـURL مكتوب. اللي بيفرّق
     إنها بتقرا المانيفست وبتنزّل - مش إزاي بتنزّل.
     """
-    if "function Get-Pinned" in text:
+    executable = executable_text(text)
+    if "function Get-Pinned" in executable:
         return True
-    if "FFMPEG_FALLBACK_URL" in text or "FFMPEG_URL" in text:
+    if "FFMPEG_FALLBACK_URL" in executable or "FFMPEG_URL" in executable:
         return True
-    if any(url in text for url in pinned_urls()):
+    if any(url in executable for url in pinned_urls()):
         return True
-    return "ffmpeg.json" in text and any(verb in text for verb in DOWNLOAD_VERBS)
+    return "ffmpeg.json" in executable and any(verb in executable for verb in DOWNLOAD_VERBS)
 
 
 def asks(text):
-    return "tools/ffmpeg_asset.py --url" in text
+    return "tools/ffmpeg_asset.py --url" in executable_text(text)
 
 
 def raises(error):
@@ -181,6 +264,107 @@ class EveryDownloadStepAsks(unittest.TestCase):
         for url in urls:
             self.assertTrue(url.startswith("https://"), url)
 
+    def test_a_mention_in_a_comment_or_a_step_name_does_not_count_as_asking(self):
+        """الحالة اللي عدّت: الأداة مكتوبة، والخطوة مش بتناديها."""
+        text = ("jobs:\n"
+                "  build:\n"
+                "    steps:\n"
+                "      # tools/ffmpeg_asset.py --url is the check we should call here\n"
+                "      - name: tools/ffmpeg_asset.py --url\n"
+                "        run: |\n"
+                "          Invoke-WebRequest -Uri $env:FFMPEG_URL -OutFile ffmpeg.zip\n")
+        self.assertTrue(downloads_the_artifact(text),
+                        "a workflow downloading the pinned URL was not recognised")
+        self.assertFalse(asks(text),
+                         "a mention of the tool in a comment and a step name was counted as the "
+                         "step asking, which is the claim the row makes and the text cannot hold")
+
+    def test_a_comment_inside_a_run_block_is_not_the_step_asking(self):
+        """التعليق جوّه البلوك: السطر بيسمّي الأداة، والخطوة بتحمّل بس."""
+        text = ("jobs:\n"
+                "  build:\n"
+                "    steps:\n"
+                "      - run: |\n"
+                "          # tools/ffmpeg_asset.py --url $env:FFMPEG_URL should be called here\n"
+                "          Invoke-WebRequest -Uri $env:FFMPEG_URL -OutFile ffmpeg.zip\n")
+        self.assertTrue(downloads_the_artifact(text))
+        self.assertFalse(asks(text),
+                         "a comment line inside the run block was counted as the step calling the "
+                         "tool, so the row's sentence is false inside the block it describes")
+
+    def test_a_hash_inside_a_quoted_string_does_not_take_the_call_after_it(self):
+        """اللي اتقاس: `#` جوّه نص، وبعده على نفس السطر نداء حقيقي."""
+        text = ("jobs:\n"
+                "  build:\n"
+                "    steps:\n"
+                "      - run: |\n"
+                '          Write-Host "step #2 of the build"; python tools/ffmpeg_asset.py --url $env:FFMPEG_URL\n')
+        self.assertTrue(asks(text),
+                        "a # inside a quoted string cut the line before the call that followed it, "
+                        "which is a false negative in the guard rather than a false positive")
+
+    def test_a_hash_in_a_single_quoted_string_is_not_a_comment_either(self):
+        text = ("jobs:\n"
+                "  build:\n"
+                "    steps:\n"
+                "      - run: |\n"
+                "          Write-Host 'see #3'; python tools/ffmpeg_asset.py --url $env:FFMPEG_URL\n")
+        self.assertTrue(asks(text), "a # inside single quotes was read as a comment")
+
+    def test_an_escaped_quote_does_not_end_the_string_and_lose_the_call(self):
+        """اللي اتقاس: اقتباس مهرَّب قبل `#`، فالشرطة اللي بعده مش تعليق.
+
+        والتأكيد التاني هو المهم: نفس السطر من غير قاعدة التهريب بيتقطع
+        وبيضيّع النداء - يعني القاعدة دي هي اللي بتحرس، مش سطر في الكود.
+        """
+        line = ('Write-Host "say `" # x"; '
+                "python tools/ffmpeg_asset.py --url $env:FFMPEG_URL")
+        text = ("jobs:\n"
+                "  build:\n"
+                "    steps:\n"
+                "      - run: |\n"
+                "          " + line + "\n")
+        self.assertTrue(asks(text),
+                        "an escaped quote ended the string, the # after it was read as a comment, "
+                        "and the call on the same line was lost")
+        self.assertNotIn("ffmpeg_asset", cut_comment(line, escapes=False),
+                         "the escape rule is not what keeps the call: the line truncates the same "
+                         "way without it, so the rule is unheld")
+
+    def test_a_powershell_block_comment_is_not_the_step_asking(self):
+        text = ("jobs:\n"
+                "  build:\n"
+                "    steps:\n"
+                "      - run: |\n"
+                "          <#\n"
+                "          tools/ffmpeg_asset.py --url $env:FFMPEG_URL\n"
+                "          #>\n"
+                "          Invoke-WebRequest -Uri $env:FFMPEG_URL -OutFile ffmpeg.zip\n")
+        self.assertFalse(asks(text),
+                         "a PowerShell block comment was counted as the step calling the tool")
+
+    def test_a_call_after_a_comment_on_the_same_line_still_counts(self):
+        text = ("jobs:\n"
+                "  build:\n"
+                "    steps:\n"
+                "      - run: |\n"
+                "          Invoke-WebRequest -Uri $env:FFMPEG_URL -OutFile ffmpeg.zip\n"
+                "          python tools/ffmpeg_asset.py --url $env:FFMPEG_URL  # which case it is\n")
+        self.assertTrue(asks(text),
+                        "stripping the comment took the call that sits before it on the same line")
+
+    def test_a_workflow_that_cannot_be_read_falls_back_to_its_whole_text(self):
+        """الاحتياط: ملف مش YAML بيتقري كله، ومش بيتحوّل لصمت."""
+        text = "this: is: not: yaml\n  tools/ffmpeg_asset.py --url $env:FFMPEG_URL\n"
+        self.assertTrue(asks(text), "an unreadable workflow was treated as asking nothing")
+
+    def test_the_real_files_ask_in_their_run_blocks(self):
+        for name in ("build-windows.yml", "preview-pane.yml",
+                     "windows-qt-tests.yml", "upgrade-over-old-install.yml"):
+            with open(os.path.join(WORKFLOWS, name), encoding="utf-8") as handle:
+                text = handle.read()
+            self.assertTrue(asks(text), "%s does not ask in its executable content" % name)
+
     def test_a_step_that_reads_the_manifest_at_runtime_is_a_download_site(self):
         """الشكل اللي عدّى فعلاً: المانيفست بيتقري وقت التشغيل، والتحميل جواه."""
         text = ("$manifest = Get-Content ffmpeg.json -Raw | ConvertFrom-Json\n"
@@ -200,6 +384,42 @@ class EveryDownloadStepAsks(unittest.TestCase):
         self.assertTrue(downloads_the_artifact("function Get-Pinned([string]$Url) { }"),
                         "a copy of the download step that carries no URL of its own stopped "
                         "counting as a download site")
+
+
+class TheCallCannotFailTheStep(unittest.TestCase):
+    """النداء من خطوة: السطر هو المطلوب، وكود الخروج مش من حقّه يفشّل الخطوة."""
+
+    def run_main(self, case_name, argv):
+        saved = asset.probe
+        asset.probe = lambda url, opener=None: (case_name, 503 if case_name != asset.PRESENT else 200)
+        self.addCleanup(setattr, asset, "probe", saved)
+        return asset.main(argv)
+
+    def test_a_dead_url_exits_zero_when_the_caller_asked_for_the_report_only(self):
+        code = self.run_main(asset.UNAVAILABLE, ["--url", URL, "--report-only"])
+        self.assertEqual(0, code,
+                         "a step that only wanted the sentence was failed by the exit code, which "
+                         "is what happened on shard 1 of #837: GitHub turns the last native exit "
+                         "code into the step's result")
+
+    def test_the_exit_codes_are_still_there_for_a_caller_that_reads_them(self):
+        self.assertEqual(3, self.run_main(asset.GONE, ["--url", URL]))
+        self.assertEqual(4, self.run_main(asset.UNAVAILABLE, ["--url", URL]))
+        self.assertEqual(0, self.run_main(asset.PRESENT, ["--url", URL]))
+
+    def test_every_step_that_asks_asks_for_the_report_only(self):
+        missing = []
+        for name in sorted(os.listdir(WORKFLOWS)):
+            if not name.endswith((".yml", ".yaml")):
+                continue
+            with open(os.path.join(WORKFLOWS, name), encoding="utf-8") as handle:
+                text = handle.read()
+            for line in executable_text(text).splitlines():
+                if "tools/ffmpeg_asset.py --url" in line and "--report-only" not in line:
+                    missing.append("%s: %s" % (name, line.strip()[:80]))
+        self.assertEqual([], missing,
+                         "these calls can fail a step whose download succeeded, because GitHub "
+                         "turns the last native exit code into the step's result:\n" + "\n".join(missing))
 
 
 if __name__ == "__main__":
