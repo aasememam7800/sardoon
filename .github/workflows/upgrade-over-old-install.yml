@@ -371,7 +371,13 @@ jobs:
         shell: pwsh
         run: |
           $ErrorActionPreference = 'Stop'
-          $root = Join-Path $env:LOCALAPPDATA 'Programs\Sardoon'
+          # The root is INSTALLED_DIR, not Programs\Sardoon: this job upgrades in
+          # place, so the product sits wherever the old install put it. The exe
+          # check above reads the same variable for the same reason. Hardcoding
+          # the new default folder here made the step fail before it ran anything
+          # on 30 December, which is how it was found.
+          $root = $env:INSTALLED_DIR
+          if (-not $root) { Write-Error 'INSTALLED_DIR is not set, so this step does not know where the product is installed'; exit 1 }
           $uninstaller = Join-Path $root 'unins000.exe'
           if (-not (Test-Path $uninstaller)) { Write-Error "the installed copy has no uninstaller at $uninstaller"; exit 1 }
           # The person's data, written before the uninstall: a check that only
@@ -381,13 +387,25 @@ jobs:
           if (-not (Test-Path $data)) { New-Item -ItemType Directory -Force -Path $data | Out-Null }
           $kept = Join-Path $data 'settings.json'
           Set-Content -LiteralPath $kept -Value '{"kept":"by the uninstaller check"}' -Encoding utf8
-          # The shortcuts, recorded before the uninstall rather than assumed.
+          # The shortcuts and the uninstall entry, recorded before the uninstall
+          # and required to be there: an empty recording would make both halves
+          # of this check pass on a machine that never had either, which is the
+          # weakness the reviewer named.
           $shortcuts = @(
             (Join-Path ([Environment]::GetFolderPath('Programs')) 'Sardoon 4.lnk'),
             (Join-Path ([Environment]::GetFolderPath('Desktop')) 'Sardoon 4.lnk')
           )
           $present = @($shortcuts | Where-Object { Test-Path $_ })
           "shortcuts before the uninstall: $($present.Count)"
+          if ($present.Count -eq 0) {
+            Write-Error "no shortcut is present before the uninstall, so this check cannot prove one is removed: looked for $($shortcuts -join ', ')"
+            exit 1
+          }
+          $key = 'HKCU:\Software\Microsoft\Windows\CurrentVersion\Uninstall\{9C1B4A2E-5D7F-4E3B-8A61-2F0C7D5B1E44}_is1'
+          if (-not (Test-Path $key)) {
+            Write-Error "the uninstall entry is not there before the uninstall, so this check cannot prove it is removed: $key"
+            exit 1
+          }
           $p = Start-Process -FilePath $uninstaller -ArgumentList '/VERYSILENT','/SUPPRESSMSGBOXES','/NORESTART' -Wait -PassThru
           "uninstaller_exit_code=$($p.ExitCode)"
           if ($p.ExitCode -ne 0) { Write-Error "the uninstaller exited $($p.ExitCode)"; exit 1 }
@@ -395,7 +413,6 @@ jobs:
           $problems = @()
           if (Test-Path $root) { $problems += "the install folder is still there: $root" }
           foreach ($lnk in $present) { if (Test-Path $lnk) { $problems += "a shortcut is still there: $lnk" } }
-          $key = 'HKCU:\Software\Microsoft\Windows\CurrentVersion\Uninstall\{9C1B4A2E-5D7F-4E3B-8A61-2F0C7D5B1E44}_is1'
           if (Test-Path $key) { $problems += "the uninstall entry is still there: $key" }
           if (-not (Test-Path $kept)) { $problems += "the uninstaller removed the person's data: $kept" }
           if ($problems.Count -ne 0) {

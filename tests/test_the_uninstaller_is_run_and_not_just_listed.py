@@ -76,6 +76,26 @@ class TheUninstallerIsRunAndNotJustListed(unittest.TestCase):
         self.assertIn("removed the person's data", text,
                       "the step never asserts that the data folder survived")
 
+    def test_it_uses_the_folder_the_install_is_actually_in(self):
+        text = uninstaller_step() or ""
+        self.assertIn(
+            "$root = $env:INSTALLED_DIR", text,
+            "the step does not take the install folder from INSTALLED_DIR: this "
+            "job upgrades in place, so the product sits wherever the old install "
+            "put it, and a hardcoded folder makes the step fail before it runs "
+            "anything (it did, on 30 December)")
+
+    def test_an_empty_recording_fails_the_step(self):
+        text = uninstaller_step() or ""
+        self.assertIn(
+            "$present.Count -eq 0", text,
+            "the step does not refuse an empty shortcut recording, so a machine "
+            "that never had a shortcut passes that half of the check")
+        self.assertIn(
+            "the uninstall entry is not there before the uninstall", text,
+            "the step does not require the uninstall entry to exist before the "
+            "uninstall, so a machine that never had one passes that half too")
+
     def test_a_leftover_fails_the_job(self):
         text = uninstaller_step() or ""
         self.assertIn("exit 1", text,
