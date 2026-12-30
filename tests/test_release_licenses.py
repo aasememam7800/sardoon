@@ -45,9 +45,15 @@ class LicenseGateTests(unittest.TestCase):
             workflow_rel = os.path.join(".github", "workflows", "build-windows.yml")
             with open(os.path.join(ROOT, workflow_rel), encoding="utf-8") as fh:
                 body = fh.read()
-            body = body.replace(
-                "c678a19b29bf283f296604f8c0c2a03e948385fa0e1ebfcf7fb1b9d0b458f16f",
-                "0" * 64)
+            # البصمة بتتقرا من المانيفست مش مكتوبة هنا: البصمة الثابتة في الحالة
+            # بتخلي الحالة تنجح وهي مش بتغيّر حاجة لما المانيفست يتحدّث.
+            with open(os.path.join(ROOT, "ffmpeg.json"), encoding="utf-8") as fh:
+                pinned = json.load(fh)["fallback"]["sha256"]
+            drifted = body.replace(pinned, "0" * 64)
+            self.assertNotEqual(drifted, body,
+                                "the workflow does not carry the manifest's fallback hash, "
+                                "so this case could not tell a drift from an unchanged file")
+            body = drifted
             dst = os.path.join(tmp, workflow_rel)
             os.makedirs(os.path.dirname(dst), exist_ok=True)
             with open(dst, "w", encoding="utf-8") as fh:
