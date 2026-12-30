@@ -386,5 +386,41 @@ class EveryDownloadStepAsks(unittest.TestCase):
                         "counting as a download site")
 
 
+class TheCallCannotFailTheStep(unittest.TestCase):
+    """النداء من خطوة: السطر هو المطلوب، وكود الخروج مش من حقّه يفشّل الخطوة."""
+
+    def run_main(self, case_name, argv):
+        saved = asset.probe
+        asset.probe = lambda url, opener=None: (case_name, 503 if case_name != asset.PRESENT else 200)
+        self.addCleanup(setattr, asset, "probe", saved)
+        return asset.main(argv)
+
+    def test_a_dead_url_exits_zero_when_the_caller_asked_for_the_report_only(self):
+        code = self.run_main(asset.UNAVAILABLE, ["--url", URL, "--report-only"])
+        self.assertEqual(0, code,
+                         "a step that only wanted the sentence was failed by the exit code, which "
+                         "is what happened on shard 1 of #837: GitHub turns the last native exit "
+                         "code into the step's result")
+
+    def test_the_exit_codes_are_still_there_for_a_caller_that_reads_them(self):
+        self.assertEqual(3, self.run_main(asset.GONE, ["--url", URL]))
+        self.assertEqual(4, self.run_main(asset.UNAVAILABLE, ["--url", URL]))
+        self.assertEqual(0, self.run_main(asset.PRESENT, ["--url", URL]))
+
+    def test_every_step_that_asks_asks_for_the_report_only(self):
+        missing = []
+        for name in sorted(os.listdir(WORKFLOWS)):
+            if not name.endswith((".yml", ".yaml")):
+                continue
+            with open(os.path.join(WORKFLOWS, name), encoding="utf-8") as handle:
+                text = handle.read()
+            for line in executable_text(text).splitlines():
+                if "tools/ffmpeg_asset.py --url" in line and "--report-only" not in line:
+                    missing.append("%s: %s" % (name, line.strip()[:80]))
+        self.assertEqual([], missing,
+                         "these calls can fail a step whose download succeeded, because GitHub "
+                         "turns the last native exit code into the step's result:\n" + "\n".join(missing))
+
+
 if __name__ == "__main__":
     unittest.main()

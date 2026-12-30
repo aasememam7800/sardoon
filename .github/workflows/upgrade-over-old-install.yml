@@ -107,7 +107,7 @@ jobs:
               # Which case it is matters: bytes that were deleted need a new URL
               # and a new hash, a host that is down needs the fallback. The hash
               # cannot tell them apart, and this is the one place that asks.
-              python tools/ffmpeg_asset.py --url $source.Url 2>&1 | ForEach-Object { Write-Host $_ }
+              python tools/ffmpeg_asset.py --url $source.Url --report-only 2>&1 | ForEach-Object { Write-Host $_ }
               continue
             }
             $actual = (Get-FileHash ffmpeg.zip -Algorithm SHA256).Hash.ToLower()
