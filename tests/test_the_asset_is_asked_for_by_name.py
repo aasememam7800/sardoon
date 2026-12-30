@@ -1,0 +1,206 @@
+# -*- coding: utf-8 -*-
+"""البايتات المثبّتة: الهاش بيقول هي إيه، ومفيش حاجة بتقول إنها لسه موجودة.
+
+في 30 ديسمبر المصدر الأساسي رد 503 والبديل رد 404 - صاحب البناء ده بيمسح
+وسوم الـautobuild لما وسم أحدث ينزل - والمانيفست والـworkflows والهاش كانوا
+كلهم لسه بيوصفوا الملف صح. أول حاجة اكتشفت كانت بناء، في اللحظة اللي حد بيحاول
+ينشر فيها.
+
+الشكل اللي اتقرر في نفس اليوم: السؤال بيتسأل في خطوة بتنزّل الملف أصلًا، لأن
+الخطوة دي بتدفع تمن التنزيل في كل الأحوال، والفحص المجدول اللي بيحمر في تاب
+محدش متوجّه له هو الطريقة اللي البوّابة بتتسكّت بيها. فالخطوة بتسأل، وبتسمّي
+الحالة: البايتات اتمسحت، ولا المضيف واقع، ولا مفيش رد خالص - والتلاتة مختلفين،
+والهاش بيعرف يفرّق بينهم ولا لأ.
+
+الحالتين هنا: التصنيف نفسه (كل حالة وردّها)، وإن أي workflow بينزّل نفس الملف
+المثبّت لازم يسأل - مش أي workflow فيه الدالة المنسوخة. الفرق مش شكلي: حالة
+بتحمّل بـcurl نفس الـURL ما كانش فيه `Get-Pinned` خالص، فحارس بيقرا اسم الدالة
+كان بيسيبها تعدي وهي بتنزّل نفس البايتات.
+"""
+import json
+import os
+import sys
+import unittest
+
+ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+sys.path.insert(0, os.path.join(ROOT, "tools"))
+
+import ffmpeg_asset as asset  # noqa: E402
+
+WORKFLOWS = os.path.join(ROOT, ".github", "workflows")
+MANIFEST = os.path.join(ROOT, "ffmpeg.json")
+URL = "https://example.invalid/ffmpeg-9.1-essentials_build.zip"
+
+
+def pinned_urls():
+    """الروابط المثبّتة زي ما المانيفست بيقولها - مش زي ما الـworkflow بيفتكرها."""
+    with open(MANIFEST, encoding="utf-8") as handle:
+        data = json.load(handle)
+    urls = [str(data.get("url") or ""),
+            str((data.get("fallback") or {}).get("url") or "")]
+    return [url for url in urls if url]
+
+
+DOWNLOAD_VERBS = ("Invoke-WebRequest", "curl ", "wget ")
+
+
+def downloads_the_artifact(text):
+    """بينزّل الملف المثبّت؟ المانيفست هو الحكم، والدالة إشارة تانية مش الوحيدة.
+
+    الشكل الخامس اللي عدّى: خطوة بتقرا `ffmpeg.json` وقت التشغيل وبتحمّل اللي
+    فيه، فمافيهاش لا اسم الدالة ولا اسم المتغير ولا الـURL مكتوب. اللي بيفرّق
+    إنها بتقرا المانيفست وبتنزّل - مش إزاي بتنزّل.
+    """
+    if "function Get-Pinned" in text:
+        return True
+    if "FFMPEG_FALLBACK_URL" in text or "FFMPEG_URL" in text:
+        return True
+    if any(url in text for url in pinned_urls()):
+        return True
+    return "ffmpeg.json" in text and any(verb in text for verb in DOWNLOAD_VERBS)
+
+
+def asks(text):
+    return "tools/ffmpeg_asset.py --url" in text
+
+
+def raises(error):
+    def opener(request, timeout=None):
+        raise error
+    return opener
+
+
+def answers(status):
+    class Response(object):
+        def __init__(self):
+            self.status = status
+
+        def getcode(self):
+            return self.status
+
+        def __enter__(self):
+            return self
+
+        def __exit__(self, *rest):
+            return False
+    return lambda request, timeout=None: Response()
+
+
+class TheAnswerIsClassified(unittest.TestCase):
+    def test_a_two_hundred_is_present(self):
+        self.assertEqual(asset.PRESENT, asset.classify(200))
+
+    def test_the_two_statuses_for_bytes_that_were_deleted_are_gone(self):
+        self.assertEqual(asset.GONE, asset.classify(404))
+        self.assertEqual(asset.GONE, asset.classify(410))
+
+    def test_anything_else_the_host_answers_is_not_the_same_case(self):
+        self.assertEqual(asset.UNAVAILABLE, asset.classify(503))
+        self.assertEqual(asset.UNAVAILABLE, asset.classify(403))
+        self.assertEqual(asset.UNAVAILABLE, asset.classify(302))
+
+    def test_no_answer_at_all_is_its_own_case(self):
+        self.assertEqual(asset.UNREACHABLE, asset.classify(None))
+
+
+class TheProbeNeverRaises(unittest.TestCase):
+    def test_a_missing_artifact_comes_back_as_gone(self):
+        import urllib.error
+        case, status = asset.probe(URL, opener=raises(urllib.error.HTTPError(URL, 404, "gone", {}, None)))
+        self.assertEqual((asset.GONE, 404), (case, status))
+
+    def test_a_down_host_comes_back_as_unavailable(self):
+        import urllib.error
+        case, status = asset.probe(URL, opener=raises(urllib.error.HTTPError(URL, 503, "down", {}, None)))
+        self.assertEqual((asset.UNAVAILABLE, 503), (case, status))
+
+    def test_a_network_failure_comes_back_as_unreachable(self):
+        case, status = asset.probe(URL, opener=raises(OSError("no route")))
+        self.assertEqual((asset.UNREACHABLE, None), (case, status))
+
+    def test_a_live_artifact_comes_back_as_present(self):
+        case, status = asset.probe(URL, opener=answers(200))
+        self.assertEqual((asset.PRESENT, 200), (case, status))
+
+
+class TheSentenceSaysWhichCaseItIs(unittest.TestCase):
+    def test_gone_says_the_bytes_no_longer_exist_and_names_the_url(self):
+        text = asset.sentence(URL, asset.GONE, 404)
+        self.assertIn("no longer exist", text)
+        self.assertIn(URL, text)
+
+    def test_unavailable_does_not_claim_the_bytes_were_deleted(self):
+        text = asset.sentence(URL, asset.UNAVAILABLE, 503)
+        self.assertIn("not the same as bytes that were deleted", text)
+
+    def test_unreachable_does_not_claim_anything_about_the_artifact(self):
+        text = asset.sentence(URL, asset.UNREACHABLE, None)
+        self.assertIn("not evidence about the artifact", text)
+
+
+CURL_FIXTURE = """name: a workflow that downloads the same bytes another way
+jobs:
+  build:
+    steps:
+      - name: Fetch ffmpeg
+        run: |
+          curl -L "%s" -o ffmpeg.zip
+""" % "https://www.gyan.dev/ffmpeg/builds/packages/ffmpeg-9.1-essentials_build.zip"
+
+
+class EveryDownloadStepAsks(unittest.TestCase):
+    """أي workflow بينزّل نفس الملف المثبّت لازم يسأل، مش بس اللي فيه الدالة."""
+
+    def test_every_workflow_that_downloads_asks_whether_the_bytes_exist(self):
+        missing = []
+        for name in sorted(os.listdir(WORKFLOWS)):
+            if not name.endswith((".yml", ".yaml")):
+                continue
+            with open(os.path.join(WORKFLOWS, name), encoding="utf-8") as handle:
+                text = handle.read()
+            if not downloads_the_artifact(text):
+                continue
+            if not asks(text):
+                missing.append(name)
+        self.assertEqual([], missing,
+                         "these workflows download the pinned artifact and never ask whether it "
+                         "still exists, so a deleted URL reaches a build as 'download failed':\n"
+                         + "\n".join(missing))
+
+    def test_a_workflow_that_fetches_the_pinned_url_without_the_function_is_caught(self):
+        """الحالة اللي عدّت: نفس الـURL بـcurl، ومفيش `Get-Pinned` خالص."""
+        self.assertTrue(downloads_the_artifact(CURL_FIXTURE),
+                        "a workflow fetching the pinned URL with curl was not recognised as a "
+                        "download site, so the guard reads the function's name instead of the "
+                        "artifact")
+        self.assertFalse(asks(CURL_FIXTURE))
+
+    def test_the_pinned_urls_come_from_the_manifest(self):
+        urls = pinned_urls()
+        self.assertEqual(2, len(urls), "the manifest does not name two pinned URLs")
+        for url in urls:
+            self.assertTrue(url.startswith("https://"), url)
+
+    def test_a_step_that_reads_the_manifest_at_runtime_is_a_download_site(self):
+        """الشكل اللي عدّى فعلاً: المانيفست بيتقري وقت التشغيل، والتحميل جواه."""
+        text = ("$manifest = Get-Content ffmpeg.json -Raw | ConvertFrom-Json\n"
+                "Invoke-WebRequest -Uri $manifest.url -OutFile ffmpeg.zip\n")
+        self.assertTrue(downloads_the_artifact(text),
+                        "a step that reads the manifest at runtime and downloads what it names was "
+                        "not recognised as a download site, which is the shape that got past the "
+                        "function-name guard")
+        self.assertFalse(asks(text))
+
+    def test_reading_the_manifest_without_downloading_is_not_a_download_site(self):
+        text = "$manifest = Get-Content ffmpeg.json -Raw | ConvertFrom-Json\nWrite-Host $manifest.version\n"
+        self.assertFalse(downloads_the_artifact(text),
+                         "a step that only reads the manifest was counted as a download site")
+
+    def test_the_function_alone_is_still_a_signal(self):
+        self.assertTrue(downloads_the_artifact("function Get-Pinned([string]$Url) { }"),
+                        "a copy of the download step that carries no URL of its own stopped "
+                        "counting as a download site")
+
+
+if __name__ == "__main__":
+    unittest.main()
