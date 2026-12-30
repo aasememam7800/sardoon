@@ -96,3 +96,26 @@ class AStartedRunIsNeverCancelled(unittest.TestCase):
                          "these required contexts are not published by any workflow that leaves a "
                          "started run alone, so a cancel can leave them red with nothing to clear "
                          "them:\n" + "\n".join(missing))
+
+
+class TheAcousticMatrixStartsOnItsOwn(unittest.TestCase):
+    """رأس بيلمس مسار الصوت لازم يشغّل المصفوفة، مش يستنى حد يفتكر.
+
+    المصفوفة كانت بتشتغل بالجدولة وبالطلب اليدوي بس، فالرأس اللي بيغيّر
+    `video_clean.py` أو حالة الديموكس كان بيوصل للدمج والمصفوفة ما اشتغلتش
+    عليه ولا مرة - والحالة اللي اتكتبت عشان تقيس الحارس ما اتشغلتش. الـtrigger
+    على `pull_request` بيسيب نتيجة على الرأس نفسه. ده مش فحص مطلوب ومش ممكن
+    يبقى واحد من غير تغيير في الـruleset، فما بيمنعش الدمج بنفسه، والصف في
+    QUEUE.md بيفضل مفتوح بالنقطة دي.
+    """
+
+    def test_a_head_that_touches_the_audio_path_starts_the_matrix(self):
+        text = read("asr-no-speech.yml")
+        self.assertIn("pull_request:", text,
+                      "the acoustic matrix has no pull_request trigger, so a head that "
+                      "changes the audio path can merge with it never having run")
+        for path in ("tests/asr_no_speech_e2e.py", "video_clean.py", "qc.py",
+                     ".github/workflows/asr-no-speech.yml"):
+            self.assertIn("'%s'" % path, text,
+                          "the acoustic matrix does not start when %s changes, which is "
+                          "the file a change to that path would touch" % path)

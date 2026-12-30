@@ -4,6 +4,19 @@ on:
   schedule:
     - cron: '41 3 * * 2'
   workflow_dispatch:
+  # أي رأس بيلمس مسار الصوت بيشغّل المصفوفة بنفسه، بدل ما يستنى حد يفتكر
+  # يدوّرها. ده مش فحص مطلوب ومش ممكن يبقى واحد من غير تغيير في الـruleset،
+  # فما بيمنعش الدمج بنفسه - بس بيسيب نتيجة على الرأس بدل ما يبقى الحال
+  # «محدش شغّله».
+  pull_request:
+    paths:
+      - 'tests/asr_no_speech_e2e.py'
+      - 'tests/asr-eval/**'
+      - 'video_clean.py'
+      - 'qc.py'
+      - 'engine.py'
+      - 'requirements*.txt'
+      - '.github/workflows/asr-no-speech.yml'
 
 permissions:
   contents: read
