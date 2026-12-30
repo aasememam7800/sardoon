@@ -2639,6 +2639,8 @@
     "tests/test_the_asset_is_asked_for_by_name.py::TheCallCannotFailTheStep.test_the_exit_codes_are_still_there_for_a_caller_that_reads_them": 0.0,
     "tests/test_the_asset_is_asked_for_by_name.py::TheCallCannotFailTheStep.test_every_step_that_asks_asks_for_the_report_only": 0.0,
     "tests/test_a_run_refuses_an_unwritten_edit.py::ARunRefusesAnUnwrittenEdit.test_a_batch_does_not_start_over_an_edit_that_was_never_written": 0.0,
-    "tests/test_a_run_refuses_an_unwritten_edit.py::ARunRefusesAnUnwrittenEdit.test_a_batch_starts_when_the_edit_did_reach_the_disk": 0.0
+    "tests/test_a_run_refuses_an_unwritten_edit.py::ARunRefusesAnUnwrittenEdit.test_a_batch_starts_when_the_edit_did_reach_the_disk": 0.0,
+    "tests/test_a_run_refuses_an_unwritten_edit.py::ARunRefusesAnUnwrittenEdit.test_a_batch_over_a_clean_editor_starts_and_reaches_the_engine": 0.0,
+    "tests/test_a_run_refuses_an_unwritten_edit.py::ARunRefusesAnUnwrittenEdit.test_the_refusal_says_why_on_the_status_line": 0.0
   }
 }

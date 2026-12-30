@@ -78,6 +78,39 @@ class ARunRefusesAnUnwrittenEdit(WorkspaceFixture, unittest.TestCase):
         self.assertEqual([], engine.calls,
                          "the batch reached the engine, so it started rather than refusing")
 
+    def test_a_batch_over_a_clean_editor_starts_and_reaches_the_engine(self):
+        """المحرر نضيف: مفيش تعديل، فـ`flush()` بترجّع False وده مش فشل.
+
+        من غير `and unwritten` في الحارس، الشرط بيبقى «flush رجعت False» -
+        وده بيحصل في كل محرر نضيف - فالدفعة العادية كانت هتترفض كلها.
+        """
+        engine, window = self.make(behavior={}, lang="en")
+        folder, paths = self.files("a.srt")
+        with open(paths[0], "w", encoding="utf-8") as handle:
+            handle.write(SRT)
+        window.add_paths([make_video(folder, "clip.mp4")])
+        window.lineset.load(paths[0])
+        self.app.processEvents()
+        self.assertFalse(window.lineset.has_unsaved(), "the editor is not clean")
+
+        started = window.start_batch()
+
+        self.assertTrue(started,
+                        "a batch over a clean editor was refused, which is every ordinary run")
+        window.cancel()
+
+    def test_the_refusal_says_why_on_the_status_line(self):
+        """الرفض الساكت مش رفض: السطر اللي الشخص بيقراه لازم يقول السبب."""
+        from subflow_qt.strings import tr
+        _engine, window, _path = self.loaded()
+
+        window.start_batch()
+
+        self.assertIn("did not start", window.workspace.lines.strip_text.text(),
+                      "the batch refused without saying why on the status line, so the person "
+                      "sees a start button that did nothing")
+        self.assertEqual(tr("run_refused_unsaved"), window.workspace.lines.strip_text.text())
+
     def test_a_batch_starts_when_the_edit_did_reach_the_disk(self):
         engine, window, path = self.loaded()
         window.engine.save_subs = lambda path, rows: path
