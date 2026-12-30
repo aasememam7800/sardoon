@@ -126,14 +126,25 @@ def sparse_paths(workflow=None):
 
     None مش فشل: الشجرة الكاملة فيها كل الموديولات، فالسؤال «فيه موديول ناقص؟»
     بيجاوب نفسه. الحارس على الـcheckout الجزئي بس، وده اللي وقع أصلًا.
+
+    والقراءة من الـYAML المشروح، مش من نص الملف: البلوك اللي بيتكتب بمسافة
+    زيادة أو في خطوة أعمق هو نفس البلوك، وقراية نصية كانت بترجّع None له -
+    يعني «checkout كامل، مفيش حاجة تتفحص» - وده أخضر كاذب، أسوأ من العيب
+    اللي الحارس ده اتكتب عشانه.
     """
+    import yaml
     workflow = workflow or workflows_that_run_the_gate()[0]
     with open(workflow, encoding="utf-8") as handle:
         text = handle.read()
-    match = re.search(r"sparse-checkout: \|\n((?:\s{12}\S.*\n)+)", text)
-    if not match:
-        return None
-    return [line.strip() for line in match.group(1).splitlines() if line.strip()]
+    document = yaml.safe_load(text) or {}
+    for job in (document.get("jobs") or {}).values():
+        for step in (job or {}).get("steps") or []:
+            block = ((step or {}).get("with") or {}).get("sparse-checkout")
+            if isinstance(block, str):
+                if "\n" in block:
+                    return [line.strip() for line in block.splitlines() if line.strip()]
+                return [item for item in block.split() if item]
+    return None
 
 
 def local_imports(relative):
@@ -264,6 +275,37 @@ class TheGateCheckoutTest(unittest.TestCase):
         self.assertEqual(["indirect.yml"], names,
                          "a workflow that runs the gate through a script was not counted: %r"
                          % (names,))
+
+    def test_a_reindented_or_reflowed_checkout_block_reads_the_same(self):
+        """نفس البلوك بعمق تاني أو في سطر واحد هو نفس البلوك.
+
+        القراية النصية كانت بتطلب مسافة محددة قبل كل مسار، فبلوك صحيح بعمق
+        تاني كان بيترجّع None - «checkout كامل» - والحارس بيعدّي، وده أخضر
+        كاذب. الحالة دي بتكتب نفس مسارات البوابة بعمق أعمق مرة، وفي سطر واحد
+        مرة، وبتقارن: الشكل بيتغير، والمسارات لأ.
+        """
+        real = os.path.join(WORKFLOWS, "verdict-gate.yml")
+        expected = sparse_paths(real)
+        self.assertTrue(expected, "the gate workflow's sparse block read as empty")
+        folder = tempfile.mkdtemp()
+        self.addCleanup(lambda: __import__("shutil").rmtree(folder, ignore_errors=True))
+        head = ("name: Shape\n"
+                "on:\n"
+                "  workflow_dispatch:\n"
+                "jobs:\n"
+                "  gate:\n"
+                "    runs-on: ubuntu-latest\n"
+                "    steps:\n"
+                "      - uses: actions/checkout@v4\n"
+                "        with:\n")
+        deeper = _workflow(folder, "deeper.yml", head + "          sparse-checkout: |\n"
+                           + "".join("              %s\n" % item for item in expected))
+        self.assertEqual(expected, sparse_paths(deeper),
+                         "a sparse-checkout block written deeper was read as something else")
+        reflowed = _workflow(folder, "reflowed.yml",
+                             head + "          sparse-checkout: %s\n" % " ".join(expected))
+        self.assertEqual(expected, sparse_paths(reflowed),
+                         "a sparse-checkout block written on one line was read as something else")
 
     def test_a_full_checkout_cannot_be_missing_a_module(self):
         """الـcheckout الكامل ما ينفعش يكون ناقص موديول، فما بيفشلش.
