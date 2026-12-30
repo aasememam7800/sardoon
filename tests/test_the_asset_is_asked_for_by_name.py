@@ -22,6 +22,8 @@ import os
 import sys
 import unittest
 
+import yaml
+
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 sys.path.insert(0, os.path.join(ROOT, "tools"))
 
@@ -44,6 +46,46 @@ def pinned_urls():
 DOWNLOAD_VERBS = ("Invoke-WebRequest", "curl ", "wget ")
 
 
+EXECUTABLE = ("run", "env", "with")
+
+
+def executable_text(text):
+    """اللي الـworkflow بينفّذه: بلوكات `run` وقيم `env`/`with`، مش نصه كله.
+
+    البحث في النص كله كان بيخلّي ذكر الأداة في تعليق أو في اسم خطوة يعدّي
+    كأنه تنفيذ، والصف بيدّعي إن الخطوة بتسأل. المطابقة هنا على المحتوى اللي
+    بيتنفّذ، أو القيمة اللي بتتبعت له - مش على أي حاجة مكتوبة في الملف.
+    """
+    try:
+        document = yaml.safe_load(text) or {}
+    except Exception:
+        # مش قادر يتقري: النص كله، والاختبار اللي بعده بيقول إن ده الاحتياط
+        return text
+    if not isinstance(document, (dict, list)):
+        # مستند مفيهوش هيكل (سطر واحد مش YAML): مفيش بلوكات نفّذ نقراها
+        return text
+    found = []
+
+    def walk(node):
+        if isinstance(node, dict):
+            for key, value in node.items():
+                if key in EXECUTABLE:
+                    if isinstance(value, str):
+                        found.append(value)
+                    elif isinstance(value, dict):
+                        found.extend(str(item) for item in value.values())
+                    elif isinstance(value, list):
+                        found.extend(str(item) for item in value)
+                else:
+                    walk(value)
+        elif isinstance(node, list):
+            for item in node:
+                walk(item)
+
+    walk(document)
+    return "\n".join(found)
+
+
 def downloads_the_artifact(text):
     """بينزّل الملف المثبّت؟ المانيفست هو الحكم، والدالة إشارة تانية مش الوحيدة.
 
@@ -51,17 +93,18 @@ def downloads_the_artifact(text):
     فيه، فمافيهاش لا اسم الدالة ولا اسم المتغير ولا الـURL مكتوب. اللي بيفرّق
     إنها بتقرا المانيفست وبتنزّل - مش إزاي بتنزّل.
     """
-    if "function Get-Pinned" in text:
+    executable = executable_text(text)
+    if "function Get-Pinned" in executable:
         return True
-    if "FFMPEG_FALLBACK_URL" in text or "FFMPEG_URL" in text:
+    if "FFMPEG_FALLBACK_URL" in executable or "FFMPEG_URL" in executable:
         return True
-    if any(url in text for url in pinned_urls()):
+    if any(url in executable for url in pinned_urls()):
         return True
-    return "ffmpeg.json" in text and any(verb in text for verb in DOWNLOAD_VERBS)
+    return "ffmpeg.json" in executable and any(verb in executable for verb in DOWNLOAD_VERBS)
 
 
 def asks(text):
-    return "tools/ffmpeg_asset.py --url" in text
+    return "tools/ffmpeg_asset.py --url" in executable_text(text)
 
 
 def raises(error):
@@ -180,6 +223,33 @@ class EveryDownloadStepAsks(unittest.TestCase):
         self.assertEqual(2, len(urls), "the manifest does not name two pinned URLs")
         for url in urls:
             self.assertTrue(url.startswith("https://"), url)
+
+    def test_a_mention_in_a_comment_or_a_step_name_does_not_count_as_asking(self):
+        """الحالة اللي عدّت: الأداة مكتوبة، والخطوة مش بتناديها."""
+        text = ("jobs:\n"
+                "  build:\n"
+                "    steps:\n"
+                "      # tools/ffmpeg_asset.py --url is the check we should call here\n"
+                "      - name: tools/ffmpeg_asset.py --url\n"
+                "        run: |\n"
+                "          Invoke-WebRequest -Uri $env:FFMPEG_URL -OutFile ffmpeg.zip\n")
+        self.assertTrue(downloads_the_artifact(text),
+                        "a workflow downloading the pinned URL was not recognised")
+        self.assertFalse(asks(text),
+                         "a mention of the tool in a comment and a step name was counted as the "
+                         "step asking, which is the claim the row makes and the text cannot hold")
+
+    def test_a_workflow_that_cannot_be_read_falls_back_to_its_whole_text(self):
+        """الاحتياط: ملف مش YAML بيتقري كله، ومش بيتحوّل لصمت."""
+        text = "this: is: not: yaml\n  tools/ffmpeg_asset.py --url $env:FFMPEG_URL\n"
+        self.assertTrue(asks(text), "an unreadable workflow was treated as asking nothing")
+
+    def test_the_real_files_ask_in_their_run_blocks(self):
+        for name in ("build-windows.yml", "preview-pane.yml",
+                     "windows-qt-tests.yml", "upgrade-over-old-install.yml"):
+            with open(os.path.join(WORKFLOWS, name), encoding="utf-8") as handle:
+                text = handle.read()
+            self.assertTrue(asks(text), "%s does not ask in its executable content" % name)
 
     def test_a_step_that_reads_the_manifest_at_runtime_is_a_download_site(self):
         """الشكل اللي عدّى فعلاً: المانيفست بيتقري وقت التشغيل، والتحميل جواه."""
