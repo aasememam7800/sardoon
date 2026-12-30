@@ -16,6 +16,7 @@ import socket
 import subprocess
 import sys
 import tempfile
+import time
 import threading
 import unittest
 
@@ -52,7 +53,7 @@ class ARaiseReplyNeedsALiveHolder(unittest.TestCase):
             except Exception:
                 pass
 
-    def _answering_port(self, reply, close_after=False):
+    def _answering_port(self, reply, close_after=False, close_after_delay=0.0):
         """بورت بيرد على أول اتصال بالرد ده مرة واحدة، زي صاحب الجلسة.
 
         `close_after` بيقفل البورت بعد الرد: ده اللي بيحصل لما صاحب الجلسة
@@ -73,6 +74,8 @@ class ARaiseReplyNeedsALiveHolder(unittest.TestCase):
                 finally:
                     connection.close()
                 if close_after:
+                    if close_after_delay:
+                        time.sleep(close_after_delay)
                     server.close()
             except Exception:
                 pass
@@ -140,18 +143,22 @@ class ARaiseReplyNeedsALiveHolder(unittest.TestCase):
             "the holder had gone and the session was free, and the copy still did "
             "not take it - so the person gets a message instead of the program")
 
-    def test_a_dead_reply_on_a_port_someone_still_holds_is_not_a_taken_session(self):
-        """رد من ميت والبورت لسه ماسكه حد: الجلسة ما بتتاخدش، والجملة مش «النافذة قدامك»."""
+    def test_a_dead_reply_on_a_port_someone_still_holds_says_the_window_is_closing(self):
+        """رد من ميت والبورت لسه ماسكه حد: الجلسة ما بتتاخدش، والجملة عن القفل."""
         gone = _pid_that_has_gone()
         port = self._answering_port("subflow %d raised %s\n" % (gone, self.lease))
         saved = self._with_own_lock(port)
         try:
-            claimed, raised = video_clean.claim_after_refusal(port=port, wait=2.0)
+            claimed, raised, closing = video_clean.claim_after_refusal(
+                port=port, wait=2.0, attempts=1, delay=0.0)
         finally:
             self._restore_lock(saved)
         self.assertFalse(claimed, "the session was taken while the port still answered")
         self.assertFalse(raised, "a dead holder's reply was treated as a raised window")
-
+        self.assertTrue(
+            closing,
+            "the only true thing left - that the previous window is still closing - "
+            "was not what the copy would have said")
 
 if __name__ == "__main__":
     unittest.main()
