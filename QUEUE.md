@@ -218,6 +218,8 @@ Two rules follow for the items with a Windows half, the uninstall in CI and the 
 
 ## AFTER THE TRIAL
 
+122. One malformed verdict block refuses every head on the pull request, including heads that came after it. Measured tonight on #847: the first record on that pull request named its head as `65d8bd28` instead of the forty-character sha, and from then on every head was refused with "head_sha must be a full 40-character commit sha" - including the heads that came after it and a reviewer record that parsed cleanly. The only repair available was to edit a published comment's head field, which is the one thing the record machinery exists to prevent. The gate reads records to decide a head, so a block it cannot parse is a fact about that block rather than about the pull request: it should be ignored, named in the reason line so it stays visible rather than silent, and the decision taken on the records that did parse. The cases are a malformed block posted before a valid pair, asserting the valid pair still decides the head, and one asserting the reason line names the malformed block. A gate that one typo can redden forever is a gate that gets worked around, and this one cost a full cycle and an edit to published history in a single night. **QUEUED**
+
 32. Batch convert: one surface for one file or ten, not two different modes. **QUEUED**
 33. OCR. **QUEUED**
 34. Text to speech. **QUEUED**
