@@ -50,8 +50,8 @@ jobs:
           # مهمة بتدي حكم يتعتمد عليه.
           FFMPEG_URL: 'https://www.gyan.dev/ffmpeg/builds/packages/ffmpeg-9.1-essentials_build.zip'
           FFMPEG_SHA256: 'b9bbbb3acece000cbeec994f856649354e52c773807841e78908374b24d658fd'
-          FFMPEG_FALLBACK_URL: 'https://github.com/FFmpeg-Builds/FFmpeg-Builds/releases/download/autobuild-2026-12-16-13-58/ffmpeg-n9.1-53-gc00b149001-win64-gpl-9.1.zip'
-          FFMPEG_FALLBACK_SHA256: 'c678a19b29bf283f296604f8c0c2a03e948385fa0e1ebfcf7fb1b9d0b458f16f'
+          FFMPEG_FALLBACK_URL: 'https://github.com/GyanD/codexffmpeg/releases/download/2026-12-28-git-d65878e7c9/ffmpeg-2026-12-28-git-d65878e7c9-essentials_build.zip'
+          FFMPEG_FALLBACK_SHA256: '68129c6df40276167d0437a892fefe52c13692e3686a3af3f8b1d0d64f7a9b55'
         run: |
           $ErrorActionPreference = 'Stop'
 

@@ -387,6 +387,7 @@ def license_problems(root=HERE):
         problems.append("ffmpeg.json fallback sha256 not pinned")
     if not str(fallback.get("url", "")).startswith("https://"):
         problems.append("ffmpeg.json fallback url missing")
+    problems.extend(fallback_url_problems(str(fallback.get("url", ""))))
     # القايمة بتقول إنها بتوصف اللي البيلد بينزّله. الهاش لوحده ما بيثبتش ده:
     # مانيفست بيشاور على أرشيف rolling وبصمة أرشيف مثبّت بيفضل أخضر، واللي
     # بيتبع تعليماتنا بينزّل ملف تاني. فالمقارنة بالـURL كمان.
@@ -791,6 +792,32 @@ def run_rules():
     rule_shard_count()
     if "--selftest" in sys.argv:
         rule_selftest()
+
+
+def fallback_url_problems(url):
+    """الاحتياطي لازم يبقى رابط بايتاته بتعيش.
+
+    أرشيفات BtbN بتتشال لما يطلع أرشيف أحدث، فرابط فيه `autobuild-` بيموت
+    وبصمته تفضل أخضر على ملف مش موجود - وده اللي حصل في 30 ديسمبر: الأساسي
+    ردّ 503 والاحتياطي 404، واليوم اللي الاحتياطي موجود عشانه كان اليوم اللي
+    مش موجود فيه. أصول إصدارات GitHub بتفضل، فالمطلوب رابط إصدار بتاريخه.
+    """
+    problems = []
+    if not url:
+        return problems
+    if "autobuild-" in url:
+        problems.append("ffmpeg.json fallback url is a pruned autobuild tag: that asset is deleted "
+                        "when a newer autobuild lands, so a pinned hash names bytes that will not exist")
+        return problems
+    if "/releases/download/" not in url:
+        problems.append("ffmpeg.json fallback url is not a dated release asset: a rolling url with a "
+                        "pinned hash names a file whose hash we do not have")
+        return problems
+    tag = url.split("/releases/download/", 1)[1].split("/", 1)[0]
+    if "latest" in tag.lower():
+        problems.append("ffmpeg.json fallback url names the rolling tag %r: that asset is replaced in "
+                        "place, so a pinned hash names bytes that will not be there" % tag)
+    return problems
 
 
 def main():
