@@ -431,7 +431,7 @@
     "tests/test_workflow_powershell_parses.py": 7.75,
     "tests/test_a_close_belongs_to_its_session.py": 0.3,
     "tests/test_the_release_check_names_its_range.py": 0.2,
-    "tests/test_the_asset_is_asked_for_by_name.py": 0.35
+    "tests/test_the_asset_is_asked_for_by_name.py": 0.4
   },
   "tests": {
     "tests/test_asr_eval_set.py::BuilderTests.test_digits_and_latin_are_counted_from_the_same_rule": 0.0,
@@ -2630,6 +2630,8 @@
     "tests/test_the_asset_is_asked_for_by_name.py::EveryDownloadStepAsks.test_the_real_files_ask_in_their_run_blocks": 0.0,
     "tests/test_the_asset_is_asked_for_by_name.py::EveryDownloadStepAsks.test_a_comment_inside_a_run_block_is_not_the_step_asking": 0.0,
     "tests/test_the_asset_is_asked_for_by_name.py::EveryDownloadStepAsks.test_a_powershell_block_comment_is_not_the_step_asking": 0.0,
-    "tests/test_the_asset_is_asked_for_by_name.py::EveryDownloadStepAsks.test_a_call_after_a_comment_on_the_same_line_still_counts": 0.0
+    "tests/test_the_asset_is_asked_for_by_name.py::EveryDownloadStepAsks.test_a_call_after_a_comment_on_the_same_line_still_counts": 0.0,
+    "tests/test_the_asset_is_asked_for_by_name.py::EveryDownloadStepAsks.test_a_hash_inside_a_quoted_string_does_not_take_the_call_after_it": 0.0,
+    "tests/test_the_asset_is_asked_for_by_name.py::EveryDownloadStepAsks.test_a_hash_in_a_single_quoted_string_is_not_a_comment_either": 0.0
   }
 }

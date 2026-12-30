@@ -52,6 +52,32 @@ EXECUTABLE = ("run", "env", "with")
 BLOCK_COMMENT = re.compile(r"<#.*?#>", re.S)
 
 
+def cut_comment(line):
+    """السطر من غير تعليقه، والـ`#` اللي جوّه نص مش تعليق.
+
+    القطع عند أول `#` بيقطع كمان اللي جوّه علامات تنصيص، فسطر فيه
+    `Write-Host "step #2"; python tools/ffmpeg_asset.py --url ...` كان بيخسر
+    النداء اللي بعده - فشل في الحارس، وهو أسوأ من الإنذار الكاذب اللي كنا
+    بنصلحه. الاقتباس بيتتبَّع، والـ`` ` `` في PowerShell بيهرّب اللي بعده.
+    """
+    quote = ""
+    index = 0
+    while index < len(line):
+        char = line[index]
+        if quote:
+            if char == "`":
+                index += 2
+                continue
+            if char == quote:
+                quote = ""
+        elif char in ("'", '"'):
+            quote = char
+        elif char == "#":
+            return line[:index]
+        index += 1
+    return line
+
+
 def without_comments(script):
     """بلوك `run` من غير تعليقاته: `#` لآخر السطر، و`<# ... #>` بتاع PowerShell.
 
@@ -60,11 +86,7 @@ def without_comments(script):
     الحارس ده اتكتب عشانه، مرة جوّه البلوك بدل بره.
     """
     script = BLOCK_COMMENT.sub("", script)
-    kept = []
-    for line in script.splitlines():
-        cut = line.find("#")
-        kept.append(line if cut < 0 else line[:cut])
-    return "\n".join(kept)
+    return "\n".join(cut_comment(line) for line in script.splitlines())
 
 
 def executable_text(text):
@@ -269,6 +291,25 @@ class EveryDownloadStepAsks(unittest.TestCase):
         self.assertFalse(asks(text),
                          "a comment line inside the run block was counted as the step calling the "
                          "tool, so the row's sentence is false inside the block it describes")
+
+    def test_a_hash_inside_a_quoted_string_does_not_take_the_call_after_it(self):
+        """اللي اتقاس: `#` جوّه نص، وبعده على نفس السطر نداء حقيقي."""
+        text = ("jobs:\n"
+                "  build:\n"
+                "    steps:\n"
+                "      - run: |\n"
+                '          Write-Host "step #2 of the build"; python tools/ffmpeg_asset.py --url $env:FFMPEG_URL\n')
+        self.assertTrue(asks(text),
+                        "a # inside a quoted string cut the line before the call that followed it, "
+                        "which is a false negative in the guard rather than a false positive")
+
+    def test_a_hash_in_a_single_quoted_string_is_not_a_comment_either(self):
+        text = ("jobs:\n"
+                "  build:\n"
+                "    steps:\n"
+                "      - run: |\n"
+                "          Write-Host 'see #3'; python tools/ffmpeg_asset.py --url $env:FFMPEG_URL\n")
+        self.assertTrue(asks(text), "a # inside single quotes was read as a comment")
 
     def test_a_powershell_block_comment_is_not_the_step_asking(self):
         text = ("jobs:\n"
