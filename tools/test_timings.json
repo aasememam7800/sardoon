@@ -429,7 +429,8 @@
     "tests/test_visible_entries.py": 9.797,
     "tests/test_watch_panel_request_id.py": 0.11,
     "tests/test_workflow_powershell_parses.py": 7.75,
-    "tests/test_a_close_belongs_to_its_session.py": 0.3
+    "tests/test_a_close_belongs_to_its_session.py": 0.3,
+    "tests/test_the_release_check_names_its_range.py": 0.2
   },
   "tests": {
     "tests/test_asr_eval_set.py::BuilderTests.test_digits_and_latin_are_counted_from_the_same_rule": 0.0,
@@ -2587,6 +2588,24 @@
     "tests/test_a_close_belongs_to_its_session.py::ACloseBelongsToItsSession.test_a_close_from_this_session_still_writes": 0.0,
     "tests/test_a_close_belongs_to_its_session.py::ACloseBelongsToItsSession.test_a_close_with_no_recorded_request_is_not_refused": 0.0,
     "tests/test_a_close_belongs_to_its_session.py::TheWindowCarriesItsOwnSession.test_a_window_that_outlived_its_session_cannot_write_its_forced_close": 0.21,
-    "tests/test_a_close_belongs_to_its_session.py::TheFixtureLeavesNoCloseArmed.test_destroying_a_window_stops_the_close_it_had_pending": 0.09
+    "tests/test_a_close_belongs_to_its_session.py::TheFixtureLeavesNoCloseArmed.test_destroying_a_window_stops_the_close_it_had_pending": 0.09,
+    "tests/test_the_release_check_names_its_range.py::TheRecordNamesTheRangeItCovers.test_a_record_that_names_no_range_is_refused_and_says_what_to_name": 0.0,
+    "tests/test_the_release_check_names_its_range.py::TheRecordNamesTheRangeItCovers.test_a_range_that_does_not_end_at_the_candidate_is_refused": 0.0,
+    "tests/test_the_release_check_names_its_range.py::TheRecordNamesTheRangeItCovers.test_a_release_that_is_not_behind_the_candidate_is_refused": 0.0,
+    "tests/test_the_release_check_names_its_range.py::TheRecordNamesTheRangeItCovers.test_a_repository_with_no_published_release_is_refused_with_a_sentence": 0.0,
+    "tests/test_the_release_check_names_its_range.py::TheRecordNamesTheRangeItCovers.test_an_ancestry_that_cannot_be_read_is_refused": 0.0,
+    "tests/test_the_release_check_names_its_range.py::TheRecordNamesTheRangeItCovers.test_the_record_that_names_the_derived_range_passes": 0.0,
+    "tests/test_the_release_check_names_its_range.py::TheLastReleaseIsDerivedNotDeclared.test_the_newest_release_is_the_one_derived": 0.0,
+    "tests/test_the_release_check_names_its_range.py::TheLastReleaseIsDerivedNotDeclared.test_a_release_with_no_readable_date_is_not_the_newest": 0.0,
+    "tests/test_the_release_check_names_its_range.py::TheLastReleaseIsDerivedNotDeclared.test_no_releases_at_all_derives_nothing": 0.0,
+    "tests/test_the_release_check_names_its_range.py::TheCheckSaysWhatItCannotEstablish.test_a_pass_prints_the_limit_beside_the_refusals_it_explains": 0.0,
+    "tests/test_the_release_check_names_its_range.py::TheCheckSaysWhatItCannotEstablish.test_the_refusal_for_a_range_that_is_not_a_span_reaches_the_output": 0.0,
+    "tests/test_the_release_check_names_its_range.py::TheCheckSaysWhatItCannotEstablish.test_a_record_with_no_range_fails_the_publish_check": 0.0,
+    "tests/test_the_release_check_names_its_range.py::TheCheckSaysWhatItCannotEstablish.test_the_check_still_refuses_when_there_is_no_independent_record": 0.0,
+    "tests/test_the_release_check_names_its_range.py::TheAncestryReadMapsEveryAnswer.test_a_release_ahead_or_identical_is_behind_the_candidate": 0.0,
+    "tests/test_the_release_check_names_its_range.py::TheAncestryReadMapsEveryAnswer.test_a_release_behind_or_diverged_is_not_a_span": 0.0,
+    "tests/test_the_release_check_names_its_range.py::TheAncestryReadMapsEveryAnswer.test_a_status_the_endpoint_did_not_name_is_unreadable": 0.0,
+    "tests/test_the_release_check_names_its_range.py::TheAncestryReadMapsEveryAnswer.test_a_failed_call_is_unreadable_rather_than_a_crash": 0.0,
+    "tests/test_the_release_check_names_its_range.py::TheAncestryReadMapsEveryAnswer.test_a_failed_call_reaches_the_sentence_the_row_promises": 0.0
   }
 }
