@@ -756,6 +756,15 @@ class WorkspaceFixture:
 
     def make(self, behavior=None, lang="ar", settings=None, folder=None):
         from subflow_qt.window import MainWindow
+        # اللغة بتتغيّر للعملية كلها، مش للنافذة: من غير الإرجاع ده، كل حالة في
+        # نفس العملية بعد الحالة دي بتشوف العربية. اتقاس على 30 ديسمبر: test_qt
+        # بعدين test_completeness في عملية واحدة خلّى
+        # test_truncated_transcript_fails_but_keeps_partial_files يدوّر على نص
+        # إنجليزي ويلاقي عربي. الحالتين بيعدّوا لوحدهم، فالعيب في التسرّب مش في
+        # المنتج. الإرجاع بيتسجّل قبل أي حاجة ممكن ترمي، عشان الحالة اللي بتفشل
+        # في نص `make` ترجّع اللغة برضه.
+        previous = self.i18n.language()
+        self.addCleanup(self.i18n.set_language, previous)
         self.i18n.set_language(lang)
         engine = FakeEngine(behavior, folder)
         values = engine.load_settings() if settings is None else settings
