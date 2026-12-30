@@ -367,7 +367,12 @@ def _gate_routes(record, head=HEAD, base=BASE, pr=7, created="2026-12-30T09:00:0
 
 
 def test_the_real_gate_and_the_entry_point_agree_end_to_end():
-    """حالة واحدة على البوابة الحقيقية: خطأ وسيط ما بيمسكوش غير الـparser نفسه."""
+    """حالة واحدة على البوابة الحقيقية: خطأ وسيط ما بيمسكوش غير الـparser نفسه.
+
+    اللي بتثبته: الـparser الحقيقي اشتغل، وجوابه وصل لنداء الدمج. اللي مش
+    بتثبته: إن البوابة حكمت - recheck بيرجّع pass من غير ما يحكم بيسيب
+    الحالة دي خضرا. الحد مكتوب هنا مش في اسم الحالة.
+    """
     header, body, record = _real_record()
     head, base = record["head_sha"], record["base_sha"]
     created = header.split("created at: ")[1].splitlines()[0].strip()
