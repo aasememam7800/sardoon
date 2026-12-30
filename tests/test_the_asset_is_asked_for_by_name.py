@@ -52,7 +52,7 @@ EXECUTABLE = ("run", "env", "with")
 BLOCK_COMMENT = re.compile(r"<#.*?#>", re.S)
 
 
-def cut_comment(line):
+def cut_comment(line, escapes=True):
     """السطر من غير تعليقه، والـ`#` اللي جوّه نص مش تعليق.
 
     القطع عند أول `#` بيقطع كمان اللي جوّه علامات تنصيص، فسطر فيه
@@ -65,7 +65,7 @@ def cut_comment(line):
     while index < len(line):
         char = line[index]
         if quote:
-            if char == "`":
+            if escapes and char == "`":
                 index += 2
                 continue
             if char == quote:
@@ -310,6 +310,26 @@ class EveryDownloadStepAsks(unittest.TestCase):
                 "      - run: |\n"
                 "          Write-Host 'see #3'; python tools/ffmpeg_asset.py --url $env:FFMPEG_URL\n")
         self.assertTrue(asks(text), "a # inside single quotes was read as a comment")
+
+    def test_an_escaped_quote_does_not_end_the_string_and_lose_the_call(self):
+        """اللي اتقاس: اقتباس مهرَّب قبل `#`، فالشرطة اللي بعده مش تعليق.
+
+        والتأكيد التاني هو المهم: نفس السطر من غير قاعدة التهريب بيتقطع
+        وبيضيّع النداء - يعني القاعدة دي هي اللي بتحرس، مش سطر في الكود.
+        """
+        line = ('Write-Host "say `" # x"; '
+                "python tools/ffmpeg_asset.py --url $env:FFMPEG_URL")
+        text = ("jobs:\n"
+                "  build:\n"
+                "    steps:\n"
+                "      - run: |\n"
+                "          " + line + "\n")
+        self.assertTrue(asks(text),
+                        "an escaped quote ended the string, the # after it was read as a comment, "
+                        "and the call on the same line was lost")
+        self.assertNotIn("ffmpeg_asset", cut_comment(line, escapes=False),
+                         "the escape rule is not what keeps the call: the line truncates the same "
+                         "way without it, so the rule is unheld")
 
     def test_a_powershell_block_comment_is_not_the_step_asking(self):
         text = ("jobs:\n"
