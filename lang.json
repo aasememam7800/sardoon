@@ -2,7 +2,6 @@
   "ar": {
     "Cannot export: line %d at %s claims a span its text cannot fill": "مش هنقدر نصدّر: السطر %d عند %s مداه أطول من اللي نصّه يقدر يملاه.",
     "Cannot save: line %d at %s claims a span its text cannot fill": "مش هنقدر نحفظ: السطر %d عند %s مداه أطول من اللي نصّه يقدر يملاه.",
-    "Cannot export: cue %d at %s claims a span its text cannot fill": "مش هنقدر نصدّر: الكارت %d عند %s مداه أطول من اللي نصّه يقدر يملاه.",
     "The previous window is still closing. Try again in a moment.": "النافذة السابقة لسه بتقفل. جرّب تاني بعد لحظة.",
     "Could not tell whether the transcript covers the whole file: the media duration could not be measured. The partial subtitle was saved; run the file again.": "ما قدرناش نتأكد إن التفريغ بيغطي الملف كله: مدة الملف ما اتقاستش. الترجمة الجزئية اتحفظت؛ شغّل الملف تاني.",
     "\n\nContinue anyway?": "\n\nتحب تكمل برضه؟",
@@ -585,7 +584,6 @@
   "en": {
     "Cannot export: line %d at %s claims a span its text cannot fill": "Cannot export: line %d at %s claims a span its text cannot fill.",
     "Cannot save: line %d at %s claims a span its text cannot fill": "Cannot save: line %d at %s claims a span its text cannot fill.",
-    "Cannot export: cue %d at %s claims a span its text cannot fill": "Cannot export: cue %d at %s claims a span its text cannot fill.",
     "The previous window is still closing. Try again in a moment.": "The previous window is still closing. Try again in a moment.",
     "Could not tell whether the transcript covers the whole file: the media duration could not be measured. The partial subtitle was saved; run the file again.": "Could not tell whether the transcript covers the whole file: the media duration could not be measured. The partial subtitle was saved; run the file again.",
     "\n\nContinue anyway?": "\n\nContinue anyway?",
