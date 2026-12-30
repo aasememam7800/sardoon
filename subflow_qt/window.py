@@ -401,6 +401,9 @@ class MainWindow(QtWidgets.QMainWindow):
         # قفل بيستنى الشغل يقف من غير ما يجمّد الواجهة: الحالة دي بتخلي
         # الواجهة بتترسم، والمؤقت بيسأل «اقفل دلوقتي» لو الشغل طول
         self._close_pending = False
+        # الجلسة اللي القفل اتطلب فيها: القفل مالوش جلسة تانية، ونافذة عاشت
+        # بعد جلستها بتكتب سطرها في الجلسة اللي بعدها لو مافيش الحارس ده
+        self._close_session = ""
         # وقت ما القفل اتطلب: منه بيتقاس waited_ms، وبيتصفّر مع الحالة
         self._close_wait_started = None
         self._force_closing = False
@@ -3734,6 +3737,9 @@ class MainWindow(QtWidgets.QMainWindow):
         # الوقت بيتحسب من هنا لحد ما الخيوط تقف فعلًا: القفل ده مش بيستنى على
         # خيط الواجهة، فالمدة هي اللي بين الطلب والوقوف، مش مدة نداء واحد
         self._close_wait_started = time.time()
+        # الجلسة بتتاخد وقت الطلب: اللي بيكتب السطر بعدين بيقارنها بالمفتوحة
+        # ساعتها، مش بيسأل دلوقتي
+        self._close_session = closelog.current_session()
         self.cancel()
         self._close_pending = True
         if name:
@@ -3866,7 +3872,8 @@ class MainWindow(QtWidgets.QMainWindow):
         self.engine.log("Close: forcing the exit while the work is still running")
         started = self._close_wait_started
         now = time.time()
-        closelog.forced(reason, int((started or now) * 1000), stop_at=now)
+        closelog.forced(reason, int((started or now) * 1000), stop_at=now,
+                        session=self._close_session)
         self._close_wait_started = None
         self._close_pending = False
         self._close_asked_by_a_person = False
