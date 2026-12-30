@@ -129,7 +129,7 @@ For the record, not the row: `wait_for_thread` at `:574` is discarded on purpose
 
 **What landed, and the two cases that had to move with it.** `_run_cmd` spawns through `childproc.spawn` and `_end_process` calls `childproc.kill_tree`; the recorded group is what gets killed, and `KillFailed` is raised rather than swallowed, with the three call sites - timeout, quiet stop, cancel - going through one helper that logs the failure and re-raises instead of losing it. Two existing cases moved because the thing they measured moved: `tests/test_child_spawns_go_through_the_owner.py` no longer lists `_run_cmd` and `_end_process` as child spawners, since they spawn through the owner now, and the Windows stop case in `tests/test_a_command_cannot_run_forever.py` asserts that `_end_process` delegates to `childproc.kill_tree` rather than asserting `taskkill` - the Windows shape lives in the owner and is covered by `test_childproc_scope`. Those two are the places a later reader would think the coverage went away, so they are named here rather than left to the diff. Its evidence, in the order it was measured: the parent-dead case is red on today's code with the grandchild surviving the kill, green after the migration, and red again when the old `getpgid`-at-kill-time body is put back. 
 
-**QUEUED**
+#827
 
 **Deferred, both cleanup rather than leaks.** Two gate changes are held by the
 rule that the queue runs the repair list and nothing else. Neither is a leak:
