@@ -5,6 +5,7 @@ The helpers live in tests/layout_fit_base.py; this file only holds the tests.
 """
 import unittest
 
+import layout_fit_base
 from layout_fit_base import *  # noqa: F401,F403
 from layout_fit_base import LayoutFitBase
 
@@ -274,6 +275,8 @@ class LayoutFitTest(LayoutFitBase, unittest.TestCase):
                          need.width(), need.height()))
                 if scale != 100:
                     continue
+                # المقارنة الصريحة على المقاس اللي المتطلب بيسميه، على كل منصة:
+                # مفيش فجوة مسجّلة بعد ما العربي دخل جوّه المقاس على Windows.
                 self.assertLessEqual(
                     need.width(), design_w,
                     "%s at the default scale: at the %dx%d design size the layout "
@@ -661,25 +664,22 @@ class LayoutFitTest(LayoutFitBase, unittest.TestCase):
                  metrics.height(), self.app.platformName()))
 
 
-class TheDesignSizeIsTheWidestMeasuredPlatform(unittest.TestCase):
-    """مقاس التصميم لازم يشيل أكتر منصة بنشحن لها، مش أضيقها.
+class TheDesignSizeIsTheRequirementTests(unittest.TestCase):
+    """الحارس بيقيس المقاس اللي المتطلب بيسميه، ومفيش فجوة مسجّلة تخلّيه يعدّي.
 
-    العربي على Windows بيطلب 1058 بكسل محتوى (run 52010689395 على head 0d59694،
-    ar 100%: 1058x555 مقابل مقاس 1046x746). الحارس ده بيثبّت القرار: مقاس
-    التصميم ناقص سمك الشريط لازم يكون 1058 على الأقل. لو حد رجّعه لـ1060،
-    التست بيحمر ويقول السبب - مش بيستنى CI على منصة تانية عشان يكتشفه.
+    الفجوة اللي كانت مسجّلة للعربي على Windows اتقفلت: على هذا الـhead في
+    30 ديسمبر كان القياس content_need=1026 مقابل guard=1040، والطلب بقى جوّه
+    اللي المقاس بيديه. الفجوة اللي بتفضل بعد ما تقفل بتبقى هي نفس العيب اللي
+    اتصلحت عشانه، في الاتجاه التاني.
     """
 
-    MEASURED_ARABIC_WINDOWS = 1058
+    def test_the_design_size_is_the_number_the_requirement_names(self):
+        self.assertEqual(1060, layout_fit_base.DESIGN_WINDOW_W)
+        self.assertEqual(760, layout_fit_base.WINDOW_H)
+        self.assertEqual(layout_fit_base.DESIGN_WINDOW_W, layout_fit_base.WINDOW_W)
 
-    def test_the_design_size_holds_the_widest_measured_platform(self):
-        app = QtWidgets.QApplication.instance() or QtWidgets.QApplication([])
-        style = app.style()
-        thickness = style.pixelMetric(QtWidgets.QStyle.PM_ScrollBarExtent, None, None)
-        available = WINDOW_W - thickness
-        self.assertGreaterEqual(
-            available, self.MEASURED_ARABIC_WINDOWS,
-            "the design size gives the layout %d px of width, and Arabic on Windows "
-            "needs %d: the design size is a claim about the widest platform we ship "
-            "to, not the narrowest one we happen to measure on"
-            % (available, self.MEASURED_ARABIC_WINDOWS))
+    def test_no_gap_is_recorded_any_more(self):
+        self.assertFalse(
+            hasattr(layout_fit_base, "KNOWN_GAPS"),
+            "an allowance came back: a recorded gap that outlives the gap it "
+            "describes is how a layout that breaks the requirement stays green")
