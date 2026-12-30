@@ -157,6 +157,13 @@ def test_a_newer_record_that_contradicts_the_decision_is_refused_and_named():
     assert "5" in reason, "the refusal does not name the newer record: %s" % reason
     assert "2026-12-30T09:30:00Z" in reason, (
         "the refusal does not give the newer record's time: %s" % reason)
+    # الجملة نفسها، مش الـid: جملة «مش موقّع» بتحمل الـid والوقت برضه، فحالة
+    # بتقيس وجودهم بس بتعدّي من غير ما توصل لفرع التعارض أصلاً.
+    assert "a newer record contradicts the decision" in reason, (
+        "the refusal reads like the unsigned-record branch, so the case never "
+        "reached the conflict branch: %s" % reason)
+    assert "declares no independent review" not in reason, (
+        "a signed rejection is being refused as unsigned: %s" % reason)
 
 
 def test_the_recheck_does_not_trust_the_artifact_it_was_handed():
@@ -178,9 +185,11 @@ class _StubApi(object):
     للمخدم ده، والحالة بتفشل.
     """
 
-    def __init__(self, status=200, body='{"merged": true, "sha": "cafe"}'):
+    def __init__(self, status=200, body='{"merged": true, "sha": "cafe"}',
+                 routes=None):
         self.status = status
         self.body = body
+        self.routes = routes or {}
         self.requests = []
         outer = self
 
@@ -196,7 +205,14 @@ class _StubApi(object):
                 self._answer()
 
             def _answer(self):
-                payload = outer.body.encode("utf-8")
+                body = outer.body
+                # أطول تطابق بيفوز: مسار الدمج بادئ بنفس بادئة البول ريكوست،
+                # فاختيار أول تطابق كان بيرد على الدمج بجسم البول ريكوست.
+                for prefix in sorted(outer.routes, key=len, reverse=True):
+                    if self.path.startswith(prefix):
+                        body = outer.routes[prefix]
+                        break
+                payload = body.encode("utf-8")
                 self.send_response(outer.status)
                 self.send_header("Content-Type", "application/json")
                 self.send_header("Content-Length", str(len(payload)))
@@ -228,18 +244,25 @@ def _closed_port():
     return port
 
 
-def _run_merge(tmp, gate_exit, api_base, env_extra=None):
-    """بيشغّل tools/merge.sh، وبيرجع نتيجة السكربت ونداءات البوابة."""
+def _run_merge(tmp, gate_exit, api_base, env_extra=None, stub_gate=True, base=BASE, pr="7"):
+    """بيشغّل tools/merge.sh، وبيرجع نتيجة السكربت ونداءات البوابة.
+
+    `stub_gate=False` بيسيب البوابة الحقيقية في مكانها: الحالات اللي بتعدّي على
+    البوابة البديلة بتثبت الترتيب، وما بتقدرش تفشل في البرنامج اللي بتختبره -
+    خطأ الوسيط عاش عشرة حالات كده. حالة واحدة لازم تعدّي على الـparser الحقيقي.
+    """
     log = os.path.join(tmp, "calls.log")
     stub_python = os.path.join(tmp, "python3")
     with open(stub_python, "w") as handle:
-        handle.write('#!/bin/sh\necho "python3 $*" >> "%s"\nexit %d\n' % (log, gate_exit))
+        handle.write('#!/bin/sh\necho "python3 $*" >> "%s"\n'
+                     'echo "head_sha=%s"\nexit %d\n' % (log, HEAD, gate_exit))
     os.chmod(stub_python, os.stat(stub_python).st_mode | stat.S_IEXEC)
-    env = dict(os.environ, PATH=tmp + os.pathsep + os.environ.get("PATH", ""),
+    path = (tmp + os.pathsep + os.environ.get("PATH", "")) if stub_gate else os.environ.get("PATH", "")
+    env = dict(os.environ, PATH=path,
                GITHUB_TOKEN="stub-token", GITHUB_REPOSITORY="stub/repo",
                MERGE_API_BASE=api_base, GITHUB_API_URL=api_base)
     env.update(env_extra or {})
-    result = subprocess.run(["sh", os.path.join(HERE, "tools", "merge.sh"), "7", BASE],
+    result = subprocess.run(["sh", os.path.join(HERE, "tools", "merge.sh"), pr, base],
                             capture_output=True, text=True, env=env)
     gate_calls = open(log).read() if os.path.exists(log) else ""
     return result, gate_calls
@@ -320,3 +343,60 @@ def test_the_entry_point_fails_rather_than_falling_back_to_the_real_host():
     assert "(curl exit 7)" in output, (
         "the failure is not a refused connection, so the call did not stay at the "
         "address the case set: %s" % output)
+
+
+def _gate_routes(record, head=HEAD, base=BASE, pr=7, created="2026-12-30T09:00:05Z"):
+    """الردود اللي البوابة الحقيقية بتقراها، عشان الحالة تعدّي على الـparser الحقيقي."""
+    import json as _json
+    with open(os.path.join(HERE, ".github", "ruleset-baseline.json"), encoding="utf-8") as handle:
+        contexts = _json.load(handle)["contexts"]
+    runs = [{"name": name, "status": "completed", "conclusion": "success",
+             "completed_at": "2026-12-30T09:05:00Z"}
+            for name in contexts if name not in ("verdict/code", "verdict/readiness")]
+    return {
+        "/repos/stub/repo/pulls/%d" % pr: _json.dumps(
+            {"number": pr, "head": {"sha": head}, "base": {"ref": "main"},
+             "user": {"login": "aasememam7800"}}),
+        "/repos/stub/repo/git/ref/heads/main": _json.dumps({"object": {"sha": base}}),
+        "/repos/stub/repo/issues/%d/comments" % pr: _json.dumps(
+            [{"id": 9, "body": record, "created_at": created,
+              "user": {"login": "aasememam7800"}}]),
+        "/repos/stub/repo/commits/": _json.dumps({"total_count": len(runs), "check_runs": runs}),
+        "/repos/stub/repo/pulls/%d/merge" % pr: _json.dumps({"merged": True, "sha": head}),
+    }
+
+
+def test_the_real_gate_and_the_entry_point_agree_end_to_end():
+    """حالة واحدة على البوابة الحقيقية: خطأ وسيط ما بيمسكوش غير الـparser نفسه."""
+    header, body, record = _real_record()
+    head, base = record["head_sha"], record["base_sha"]
+    created = header.split("created at: ")[1].splitlines()[0].strip()
+    stub = _StubApi(routes=_gate_routes(body, head=head, base=base,
+                                        pr=record["pr"], created=created))
+    try:
+        with tempfile.TemporaryDirectory() as tmp:
+            result, _ = _run_merge(tmp, gate_exit=0, api_base=stub.url,
+                                   stub_gate=False, base=base, pr=str(record["pr"]))
+    finally:
+        stub.stop()
+    output = result.stdout + result.stderr
+    assert "required: --repo" not in output, (
+        "the entry point does not pass the repository to the gate: %s" % output)
+    assert result.returncode == 0, output
+    merges = [r for r in stub.requests if r["path"].endswith("/merge")]
+    assert len(merges) == 1, "the merge was not called once: %r" % stub.requests
+    assert '"sha"' in merges[0]["body"], (
+        "the merge call does not name the head the recheck checked: %r" % merges[0]["body"])
+    assert head in merges[0]["body"], (
+        "the merge call names a head other than the one checked: %r" % merges[0]["body"])
+
+
+def test_a_block_that_declares_no_role_still_reads_as_no_independent_review():
+    """الطرف التاني لإصلاح الدور: بلوك من غير دور ما يبقاش مراجع بالغلط."""
+    anonymous = _record(11, "2026-12-30T09:00:00Z", reviewer=False)
+    api = _Api([_comment(11, anonymous)])
+    with _gate_inputs():
+        ok, reason = verdict_gate.recheck(api, 7, {"aasememam7800"})
+    assert not ok, reason
+    assert "declares no independent review" in reason, (
+        "a block that declares no role at all is no longer refused as unsigned: %s" % reason)

@@ -22,13 +22,22 @@ if ! command -v python3 >/dev/null 2>&1; then
 fi
 
 status=0
-GITHUB_API_URL="$api_base" python3 "$(dirname "$0")/verdict_gate.py" --recheck "$pr" --base "$base" || status=$?
+recheck_output=$(GITHUB_API_URL="$api_base" python3 "$(dirname "$0")/verdict_gate.py" \
+  --recheck "$pr" --base "$base" --repo "$GITHUB_REPOSITORY") || status=$?
+printf '%s\n' "$recheck_output"
 if [ "$status" -ne 0 ]; then
   echo "tools/merge.sh: the recheck refused (exit $status), so the merge did not happen" >&2
   exit 1
 fi
+head=$(printf '%s\n' "$recheck_output" | sed -n 's/^head_sha=//p' | tail -1)
+if [ -z "$head" ]; then
+  echo "tools/merge.sh: the recheck did not say which head it checked, so nothing is merged" >&2
+  exit 1
+fi
 
-payload=$(printf '{"merge_method":"merge"}')
+# الـsha في النداء بيقفل النافذة اللي بين الفحص والدمج: GitHub بيرفض الدمج لو
+# الـhead اتحرك، بدل ما يدمج head تاني ما اتفحصش.
+payload=$(printf '{"merge_method":"merge", "sha": "%s"}' "$head")
 # الخروج بصفر هنا معناه حاجة واحدة بس: الدمج حصل. `-f` بيخلي curl يخرج بغير صفر
 # على أي HTTP error، والرد نفسه بيتقرا كمان - 200 بيقول merged false هو دمج ما
 # حصلش، ولو عدّى بصفر يبقى السكربت بيقول دمج وهو ما دمجش.

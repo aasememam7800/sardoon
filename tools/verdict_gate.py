@@ -1098,7 +1098,11 @@ def recheck(api, number, issuers, artifact=None, comments=None, head_sha=None):
     declares = False
     try:
         for record in vr.parse_body(str(newest.get("body") or "")):
-            if record.get("reviewer") or record.get("dual_coverage"):
+            # الريكورد بيدّعي الدور في `role`، مش في مفتاح اسمه `reviewer`:
+            # القارئ كان بيدوّر على المفتاح الغلط، فكل ريكورد مراجع حقيقي كان
+            # بيتقرا "مش موقّع" وفرع التعارض ما كانش بيتوصل له أصلاً.
+            if (str(record.get("role") or "").strip().lower() == "reviewer"
+                    or record.get("reviewer") or record.get("dual_coverage")):
                 declares = True
     except vr.VerdictError:
         declares = False
@@ -1180,7 +1184,8 @@ def main(argv=None):
                              "request now and exit 0 only if they pass")
     parser.add_argument("--base", default="",
                         help="the base the merge expects, for --recheck")
-    parser.add_argument("--repo", required=True, help="owner/name")
+    parser.add_argument("--repo", default="",
+                        help="owner/name; the recheck falls back to GITHUB_REPOSITORY")
     parser.add_argument("--dry-run", action="store_true",
                         help="decide and print, post nothing")
     parser.add_argument("--decision", default="",
@@ -1208,7 +1213,13 @@ def main(argv=None):
                       "composition changed, so nothing is merged" % (tip, args.base),
                       file=sys.stderr)
                 return 1
-        ok, reason = recheck(api, args.recheck, read_issuers(args.issuers))
+        # الـhead اللي اتفحص بيتطبع قبل السبب، عشان مسار الدمج يبعت الدمج على
+        # نفس الـhead بدل ما يبعته من غير sha - والفرق بين الاتنين نافذة بين
+        # الفحص والـPUT، والدمج بيتعمل على اللي موجود وقت الـPUT.
+        checked = (api.pull(args.recheck).get("head") or {}).get("sha") or ""
+        print("head_sha=%s" % checked)
+        ok, reason = recheck(api, args.recheck, read_issuers(args.issuers),
+                             head_sha=checked or None)
         print("recheck: %s" % reason, file=sys.stdout if ok else sys.stderr)
         return 0 if ok else 1
 
