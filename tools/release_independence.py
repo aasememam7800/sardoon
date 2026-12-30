@@ -149,6 +149,72 @@ NO_PULL_REQUEST = ("release independence: the SHA %s is not carried by any pull 
                    "a record that went missing, and it is named as what it is.")
 
 
+LAST_RELEASE_UNDEFINED = (
+    "release independence: the repository has no published release, so there is no last-release "
+    "tag to derive and no range a record could name. Refusing rather than passing on a range that "
+    "could not be derived - a check that goes quiet when its input is missing is the same weakness "
+    "as one that never asked.")
+
+LIMIT_NOTE = ("release independence: this proves a named record exists for the exact SHA and names "
+              "the range that ends there. It cannot prove a person read it.")
+
+
+def last_release(releases):
+    """The newest published release by date, or None when there is none to derive.
+
+    A release whose date cannot be read is not the newest: the check may not turn
+    its own blindness into a pass.
+    """
+    dated = []
+    for release in releases or []:
+        when = _instant(release.get("published_at"))
+        if when is not None:
+            dated.append((when, release))
+    if not dated:
+        return None
+    return max(dated, key=lambda pair: pair[0])[1]
+
+
+def span_problem(record, candidate, releases, ancestor=None):
+    """(ok, message). The record names the range it covers, and that range ends here.
+
+    A record bound to a SHA and not to a span passes whether a person read one
+    file or everything since the last release, so the check derives the last
+    release itself and requires the record to name it - a range that is only
+    declared, never compared, is the same weakness as a verdict that declares
+    itself.
+
+    `ancestor` is whether the last release is behind the candidate: True ahead,
+    False not (a release cut from a hotfix branch that never reached the tag),
+    None unreadable. None is a refusal, because a check that cannot tell must not
+    pass.
+    """
+    candidate = str(candidate or "").strip().lower()
+    latest = last_release(releases)
+    if latest is None:
+        return False, LAST_RELEASE_UNDEFINED
+    tag = str(latest.get("tag") or "")
+    named = str((record or {}).get("since_release") or "").strip()
+    if not named:
+        return False, ("release independence: the record on %s does not name the range it covers. "
+                       "It has to name the last release it was reviewed against (%s): a record that "
+                       "names no range passes whether a person read one file or everything since that "
+                       "release." % (candidate, tag))
+    if named != tag:
+        return False, ("release independence: the record on %s names %s as the start of its range, "
+                       "and the last release is %s. A range that does not end at the candidate is not "
+                       "the range this check asked for." % (candidate, named, tag))
+    if ancestor is False:
+        return False, ("release independence: %s is the last release and %s is not ahead of it, so the "
+                       "named range is not a span - a release cut from a branch that never reached %s "
+                       "is the case this refuses." % (tag, candidate, tag))
+    if ancestor is None:
+        return False, ("release independence: whether %s is behind %s could not be read, so the range "
+                       "the record names cannot be confirmed as a span. Refusing." % (tag, candidate))
+    return True, ("release independence: the record on %s names %s as the start of the range it "
+                  "reviewed, and %s is the last release." % (candidate, tag, tag))
+
+
 def _instant(text):
     """An ISO timestamp as an aware UTC datetime, or None when it cannot be read."""
     raw = str(text or "").strip()
@@ -273,6 +339,56 @@ def published_releases(repo):
     return out
 
 
+def the_record_on(found, sha):
+    """The approving record that names this SHA, or None."""
+    for item in found:
+        record = item["record"]
+        if _names_the_sha(record, sha) and str(record.get("verdict") or "").lower() == "approve":
+            return record
+    return None
+
+
+def tag_is_ancestor(repo, tag_sha, candidate):
+    """Is the release's commit behind the candidate? None when it cannot be read."""
+    if not tag_sha or not candidate:
+        return None
+    data = _api("repos/%s/compare/%s...%s" % (repo, tag_sha, candidate)) or {}
+    status = str(data.get("status") or "")
+    if status in ("ahead", "identical"):
+        return True
+    if status in ("behind", "diverged"):
+        return False
+    return None
+
+
+def check_sha(repo, sha, comments, author, releases=None, ancestor_for=None):
+    """(exit code, lines). The publish job's whole question, in one place.
+
+    `releases` and `ancestor_for` are injected so the rule can be tested without
+    a network: the shape of the answer is what has to be provable, and a rule
+    that needs a live repository to test is a rule nobody tests.
+    """
+    found = records(comments)
+    ok, message = verdict(found, sha, author)
+    lines = [message]
+    if not ok:
+        return 1, lines
+    record = the_record_on(found, sha) or {}
+    known = published_releases(repo) if releases is None else releases
+    latest = last_release(known)
+    if latest is None:
+        lines.append(LAST_RELEASE_UNDEFINED)
+        return 1, lines
+    ancestor = (ancestor_for(latest) if ancestor_for is not None
+                else tag_is_ancestor(repo, latest.get("sha") or "", sha))
+    ok, span_message = span_problem(record, sha, known, ancestor=ancestor)
+    lines.append(span_message)
+    if not ok:
+        return 1, lines
+    lines.append(LIMIT_NOTE)
+    return 0, lines
+
+
 def main(argv):
     repo = ""
     sha = ""
@@ -318,9 +434,10 @@ def main(argv):
     else:
         evidence = pull_evidence(repo, sha)
         comments, author = evidence["comments"], evidence["author"]
-    ok, message = verdict(records(comments), sha, author)
-    print(message)
-    return 0 if ok else 1
+    code, lines = check_sha(repo, sha, comments, author)
+    for line in lines:
+        print(line)
+    return code
 
 
 if __name__ == "__main__":

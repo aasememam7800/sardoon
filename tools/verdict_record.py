@@ -24,7 +24,8 @@ The block a reviewer writes in the comment body:
       "scope": "engine.py, filestate.py, subflow_qt/{preflight,queue,state,strings,window}.py",
       "evidence": ["7/7 checks on the head", "merge ref tree equals the head tree"],
       "not_tested": ["windowed Windows layer", "real-device capture"],
-      "dual_coverage": {"same_person": true, "rests_on": "independent review comment 7874499946"}
+      "dual_coverage": {"same_person": true, "rests_on": "independent review comment 7874499946"},
+      "since_release": "v4.1.0"
     }
     -->
 
@@ -77,7 +78,7 @@ REQUIRED = ("schema", "pr", "layer", "verdict", "issuer", "issued_at",
             "head_sha", "base_sha", "scope", "evidence", "not_tested")
 
 OPTIONAL = ("tested_merge_sha", "dual_coverage", "attestation", "notes",
-            "code_comment_id", "role", "withdraws")
+            "code_comment_id", "role", "withdraws", "since_release")
 
 # Who wrote the record, in the record's own words. A record is used for one
 # role and only that role: an author-side record is the change's own account of
