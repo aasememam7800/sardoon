@@ -41,13 +41,23 @@ def pinned_urls():
     return [url for url in urls if url]
 
 
+DOWNLOAD_VERBS = ("Invoke-WebRequest", "curl ", "wget ")
+
+
 def downloads_the_artifact(text):
-    """بينزّل الملف المثبّت؟ المانيفست هو الحكم، والدالة إشارة تانية مش الوحيدة."""
+    """بينزّل الملف المثبّت؟ المانيفست هو الحكم، والدالة إشارة تانية مش الوحيدة.
+
+    الشكل الخامس اللي عدّى: خطوة بتقرا `ffmpeg.json` وقت التشغيل وبتحمّل اللي
+    فيه، فمافيهاش لا اسم الدالة ولا اسم المتغير ولا الـURL مكتوب. اللي بيفرّق
+    إنها بتقرا المانيفست وبتنزّل - مش إزاي بتنزّل.
+    """
     if "function Get-Pinned" in text:
         return True
     if "FFMPEG_FALLBACK_URL" in text or "FFMPEG_URL" in text:
         return True
-    return any(url in text for url in pinned_urls())
+    if any(url in text for url in pinned_urls()):
+        return True
+    return "ffmpeg.json" in text and any(verb in text for verb in DOWNLOAD_VERBS)
 
 
 def asks(text):
@@ -170,6 +180,21 @@ class EveryDownloadStepAsks(unittest.TestCase):
         self.assertEqual(2, len(urls), "the manifest does not name two pinned URLs")
         for url in urls:
             self.assertTrue(url.startswith("https://"), url)
+
+    def test_a_step_that_reads_the_manifest_at_runtime_is_a_download_site(self):
+        """الشكل اللي عدّى فعلاً: المانيفست بيتقري وقت التشغيل، والتحميل جواه."""
+        text = ("$manifest = Get-Content ffmpeg.json -Raw | ConvertFrom-Json\n"
+                "Invoke-WebRequest -Uri $manifest.url -OutFile ffmpeg.zip\n")
+        self.assertTrue(downloads_the_artifact(text),
+                        "a step that reads the manifest at runtime and downloads what it names was "
+                        "not recognised as a download site, which is the shape that got past the "
+                        "function-name guard")
+        self.assertFalse(asks(text))
+
+    def test_reading_the_manifest_without_downloading_is_not_a_download_site(self):
+        text = "$manifest = Get-Content ffmpeg.json -Raw | ConvertFrom-Json\nWrite-Host $manifest.version\n"
+        self.assertFalse(downloads_the_artifact(text),
+                         "a step that only reads the manifest was counted as a download site")
 
     def test_the_function_alone_is_still_a_signal(self):
         self.assertTrue(downloads_the_artifact("function Get-Pinned([string]$Url) { }"),
