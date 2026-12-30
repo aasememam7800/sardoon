@@ -193,33 +193,26 @@ class ACommandCannotRunForever(unittest.TestCase):
         output = video_clean.run_cmd([sys.executable, "-u", "-c", code], idle_timeout=1)
         self.assertIn("tick 19", output, "a command that kept printing was killed anyway")
 
-    def test_the_windows_stop_goes_through_the_tree(self):
-        """شكل الأمر على ويندوز - تحقق من الشكل، مش من السلوك.
+    def test_the_stop_goes_through_the_owner(self):
+        """القتل بيمشي على المالك، والمجموعة المسجّلة هي اللي بتتقتل.
 
-        مفيش killpg على ويندوز، والـpid اللي بنقتله بيولّد أبناء. taskkill /T
-        هو اللي بيمشي على الشجرة هناك، وده الجزء اللي مش ممكن يتشغّل على لينكس.
+        شكل ويندوز (Job Object وtaskkill) انتقل لـ`childproc` لما `_run_cmd`
+        و`_end_process` اتنقلوا عليه؛ الاختبار هنا بيسأل السؤال اللي لسه على
+        الحدود: `video_clean._end_process` لازم تنادي المالك، ومتصلحش المجموعة
+        بنفسها. الشكل الويندوزي نفسه بيتغطى في `test_childproc_scope`.
         """
         calls = []
 
         class FakeProc(object):
             pid = 4242
 
-            def wait(self, timeout=None):
-                raise RuntimeError("still running")
-
-            def kill(self):
-                calls.append("kill")
-
-        with mock.patch.object(video_clean, "WINDOWS", True), \
-                mock.patch.object(video_clean.subprocess, "run",
-                                  side_effect=lambda cmd, **kw: calls.append(cmd)):
+        with mock.patch.object(video_clean.childproc, "kill_tree",
+                               side_effect=lambda proc, **kw: calls.append(proc)):
             video_clean._end_process(FakeProc())
-        self.assertTrue(calls, "nothing was run to stop the command")
-        self.assertEqual(calls[0][:2], ["taskkill", "/T"], calls[0])
-        self.assertIn("/PID", calls[0])
-        self.assertIn("4242", calls[0])
-        self.assertIn("kill", calls,
-                      "the command was never killed outright after the tree kill did not take")
+
+        self.assertEqual(1, len(calls),
+                         "the stop did not go through the owner: %r" % (calls,))
+        self.assertEqual(4242, calls[0].pid)
 
     def test_cancelling_takes_the_children_with_it(self):
         """demucs بيشغّل بايثون تاني: قتل الأب لوحده بيسيب التفريغ شغال في الخلفية."""

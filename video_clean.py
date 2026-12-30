@@ -107,6 +107,7 @@ import re
 import shutil
 import socket
 import signal
+import childproc
 import subprocess
 import contextlib
 import tempfile
@@ -880,41 +881,17 @@ def demucs_env():
 
 
 def _end_process(proc):
-    """بيموّت الأمر وكل اللي طلّعه معاه، مش العملية اللي شغّلناها بس.
+    """بيموّت الأمر وكل اللي طلّعه معاه، بالهوية اللي اتسجلت وقت الولادة.
 
-    proc.terminate() على الأب بيسيب الأبناء شغالين: demucs بيشغّل بايثون تاني،
-    والـencoder بتاع ffmpeg ممكن يبقى عملية لوحده. النتيجة إن الشغل بيتلغى
-    والمستخدم فاكره واقف، والبروسيسور لسه بيتحرق في الخلفية.
+    القتل هنا ما بيحلّش المجموعة: `childproc.kill_tree` بيستخدم الهوية اللي
+    `childproc.spawn` سجّلها وقت ما الأب كان لسه حي. حلّها وقت القتل كان
+    بيفشل لو الأب مات الأول (ffmpeg بيخرج ويسيب الـencoder)، والرمي المبلوع
+    كان بيسيب الشجرة عايشة والشخص فاكر الشغل وقف.
 
-    على ويندوز مفيش مجموعات عمليات بنفس الشكل، فبنستخدم taskkill /T اللي بيمشي
-    على شجرة الأبناء.
+    و`KillFailed` بيطلع من هنا، مش بيتبلع: النداء اللي فوق لازم يعرف إن القتل
+    ما اتعملش بدل ما ياخد انطباع إنه نجح.
     """
-    try:
-        if WINDOWS:
-            subprocess.run(["taskkill", "/T", "/F", "/PID", str(proc.pid)],
-                           creationflags=NO_WINDOW, stdout=subprocess.DEVNULL,
-                           stderr=subprocess.DEVNULL, timeout=15)
-        else:
-            os.killpg(os.getpgid(proc.pid), signal.SIGTERM)
-    except Exception:
-        # العملية ممكن تكون ماتت لوحدها بين السطر اللي فوق واللي بعده
-        diag.swallowed()
-    try:
-        proc.wait(5)
-        return
-    except Exception:
-        diag.swallowed()
-    try:
-        if WINDOWS:
-            proc.kill()
-        else:
-            os.killpg(os.getpgid(proc.pid), signal.SIGKILL)
-    except Exception:
-        diag.swallowed()
-    try:
-        proc.wait(5)
-    except Exception:
-        diag.swallowed()
+    childproc.kill_tree(proc)
 
 
 def _group_cpu_seconds(pid):
@@ -1142,22 +1119,35 @@ def run_cmd(cmd, job=None, cwd=None, on_line=None, tick=None, tick_every=1.0, ti
                 diag.swallowed()
 
 
+def _kill_or_say(proc):
+    """بيقتل الشجرة، ولو القتل ما اتعملش بيقوله في السجل بدل ما يبلعه.
+
+    الحالات اللي بتوصل هنا (مهلة، سكوت، إلغاء) هي نفسها اللي الشخص مستني
+    فيها إن الشغل وقف؛ فشل القتل فيها هو الخبر، مش تفصيلة.
+    """
+    try:
+        _end_process(proc)
+    except Exception as error:
+        log("Kill failed, the tree may still be running: %s" % error)
+        raise
+
+
 def _run_cmd(cmd, job, cwd, on_line, tick, tick_every, timeout, env, holder, idle_timeout,
              on_status=None):
     global LAST_COMMAND
     LAST_COMMAND = " ".join(cmd)
     log("Command: " + LAST_COMMAND)
-    proc = subprocess.Popen(
+    # الولادة بتمر بالمالك: العلامات اللي بتخلي الشجرة قابلة للقتل، والهوية
+    # بتتسجّل هنا وقت ما الأب لسه حي - مش وقت القتل.
+    proc = childproc.spawn(
         cmd,
+        env=env,
         cwd=cwd,
         stdout=subprocess.PIPE,
         stderr=subprocess.STDOUT,
-        creationflags=NO_WINDOW | NEW_GROUP,
-        start_new_session=(os.name != "nt"),
         text=True,
         encoding="utf-8",
         errors="replace",
-        env=env,
     )
     holder["proc"] = proc
     if job is not None:
@@ -1188,7 +1178,7 @@ def _run_cmd(cmd, job, cwd, on_line, tick, tick_every, timeout, env, holder, idl
     while proc.poll() is None:
         now = time.time()
         if timeout and now - started_at > timeout:
-            _end_process(proc)
+            _kill_or_say(proc)
             log("Command timed out after %d seconds: %s" % (int(timeout), LAST_COMMAND))
             raise RuntimeError(t("The command took too long: ") + LAST_COMMAND)
         if idle_timeout and now - alive["last"] > idle_timeout:
@@ -1202,14 +1192,14 @@ def _run_cmd(cmd, job, cwd, on_line, tick, tick_every, timeout, env, holder, idl
                 log(render(note))
                 _say(on_status, note)
             else:
-                _end_process(proc)
+                _kill_or_say(proc)
                 kept = kept_parts(cwd)
                 note = stopped_note(idle_timeout, LAST_COMMAND, kept)
                 log(render(note))
                 _say(on_status, note)
                 raise StoppedWhileQuiet(note, kept)
         if job is not None and job["cancel"].is_set():
-            _end_process(proc)
+            _kill_or_say(proc)
             raise Cancelled()
         if tick is not None and time.time() - last_tick >= tick_every:
             last_tick = time.time()

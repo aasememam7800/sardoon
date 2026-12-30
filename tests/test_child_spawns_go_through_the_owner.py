@@ -56,7 +56,6 @@ ALLOWED = {
     ("video_clean.py", "probe_video"): (1, "an ffmpeg probe, awaited"),
     ("video_clean.py", "run_selftest"): (1, "a tool version probe, awaited"),
     # قاتلات: بتنادي على قتل، مش بتولّد شغل.
-    ("video_clean.py", "_end_process"): (1, "the Windows kill path itself, on the process it was handed"),
     # قاذفات: بتسلّم الملف لبرنامج تاني وتخرج، ومش شغل التطبيق بيلغيه.
     ("video_clean.py", "open_folder"): (1, "a launcher: hands the folder to the desktop and exits"),
     ("video_clean.py", "open_folder_path"): (1, "a launcher: hands the folder to the desktop and exits"),
@@ -68,7 +67,6 @@ ALLOWED = {
     ("video_clean.py", "open_both"): (2, "a launcher: hands the pair to Subtitle Edit and exits"),
     ("video_clean.py", "install_tools_window"): (1, "the tool installer console, which runs to completion on its own"),
     # المسار القديم: بيولّد بنفسه وبيقتل بنفسه، ولسه بيحل المجموعة وقت القتل.
-    ("video_clean.py", "_run_cmd"): (1, "the pre-owner runner: it sets its own group and _end_process kills it, still resolving the group at kill time; moving it onto the owner is its own change"),
     # أدوات مطوّرين: بتشتغل على الجهاز وقت التطوير، مش جوه التطبيق.
     ("tools/capability_parity.py", "git"): (1, "a git read for the parity gate, awaited"),
     ("tools/capability_parity.py", "extract_ref"): (1, "a git archive read, awaited"),
