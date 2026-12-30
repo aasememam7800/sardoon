@@ -349,10 +349,18 @@ def the_record_on(found, sha):
 
 
 def tag_is_ancestor(repo, tag_sha, candidate):
-    """Is the release's commit behind the candidate? None when it cannot be read."""
+    """Is the release's commit behind the candidate? None when it cannot be read.
+
+    The read is wrapped like the one in `published_releases`: `_api` raises
+    SystemExit on a failed call, and a check that promised a sentence for an
+    unreadable ancestry has to reach that sentence instead of dying on the call.
+    """
     if not tag_sha or not candidate:
         return None
-    data = _api("repos/%s/compare/%s...%s" % (repo, tag_sha, candidate)) or {}
+    try:
+        data = _api("repos/%s/compare/%s...%s" % (repo, tag_sha, candidate)) or {}
+    except (SystemExit, Exception):     # النداء فشل: الحالة دي ليها سطرها
+        return None
     status = str(data.get("status") or "")
     if status in ("ahead", "identical"):
         return True

@@ -111,6 +111,56 @@ class TheRecordNamesTheRangeItCovers(unittest.TestCase):
         self.assertIn("v4.1.0", message)
 
 
+class TheAncestryReadMapsEveryAnswer(unittest.TestCase):
+    """القراءة نفسها، مش الوصلة اللي بتتزرع: خريطة الحالات هي اللي بتتحرس."""
+
+    def status(self, value):
+        saved = ri._api
+        ri._api = lambda path: {"status": value}
+        self.addCleanup(setattr, ri, "_api", saved)
+        return ri.tag_is_ancestor("repo", "a" * 40, SHA)
+
+    def failure(self, error):
+        saved = ri._api
+        def boom(path):
+            raise error
+        ri._api = boom
+        self.addCleanup(setattr, ri, "_api", saved)
+        return ri.tag_is_ancestor("repo", "a" * 40, SHA)
+
+    def test_a_release_ahead_or_identical_is_behind_the_candidate(self):
+        self.assertIs(True, self.status("ahead"))
+        self.assertIs(True, self.status("identical"))
+
+    def test_a_release_behind_or_diverged_is_not_a_span(self):
+        self.assertIs(False, self.status("behind"))
+        self.assertIs(False, self.status("diverged"))
+
+    def test_a_status_the_endpoint_did_not_name_is_unreadable(self):
+        self.assertIsNone(self.status(""))
+        self.assertIsNone(self.status("something else"))
+
+    def test_a_failed_call_is_unreadable_rather_than_a_crash(self):
+        self.assertIsNone(self.failure(SystemExit("could not read")),
+                          "a failed compare crashed instead of reaching the refusal sentence")
+        self.assertIsNone(self.failure(RuntimeError("gh went away")),
+                          "a failed compare crashed instead of reaching the refusal sentence")
+
+    def test_a_failed_call_reaches_the_sentence_the_row_promises(self):
+        saved = ri._api
+        def boom(path):
+            raise SystemExit("could not read the compare")
+        ri._api = boom
+        self.addCleanup(setattr, ri, "_api", saved)
+
+        code, lines = ri.check_sha("repo", SHA, comments(since_release="v4.1.0"), AUTHOR,
+                                   releases=[LATEST, OLDER])
+
+        self.assertEqual(1, code, "\n".join(lines))
+        self.assertTrue(any("could not be read" in line for line in lines),
+                        "the unreadable ancestry did not reach its sentence:\n" + "\n".join(lines))
+
+
 class TheLastReleaseIsDerivedNotDeclared(unittest.TestCase):
     def test_the_newest_release_is_the_one_derived(self):
         self.assertEqual("v4.1.0", ri.last_release([OLDER, LATEST])["tag"])
