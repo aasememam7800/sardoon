@@ -1499,7 +1499,13 @@ def parse_srt_text(text):
     def flush():
         if start is None or end is None:
             return
-        body = clean_text(" ".join(line for line in buf if line.strip()))
+        # السطر بيفضل سطر: الفاصل اللي جوه الكارت جزء من النص اللي الشخص كتبه،
+        # ومحرّر بيتحفظ منه ملف من غير pysubs2 كان بيقرا الكارت سطر واحد ويطبع
+        # `<i>سطر` + `وتاني</i>` كـ`<i>سطر وتاني</i>` - يعني الفاصل يضيع قبل ما
+        # أي مُصدّر يشوفه، والوسم اللي على سطر لوحده يتلغي. التنضيف هنا هو نفسه
+        # اللي في مسار pysubs2 (clean_lines)، عشان القارئين ما يختلفوش في نص
+        # الكارت الواحد.
+        body = clean_lines("\n".join(buf))
         # نفس القاعدة في القارئ التاني: كارت بوقت وبلا نص بيتحفظ زي ما هو
         rows.append([start, end, body])
 
