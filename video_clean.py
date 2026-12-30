@@ -7435,6 +7435,30 @@ def _ask_to_raise(lease=None, timeout=None, port=None):
     return False
 
 
+def claim_after_refusal(pid=0, wait=None, port=None):
+    """(claimed, raised): قرار الحارس بعد ما `acquire_single_instance()` قالت لأ.
+
+    صاحب الجلسة اللي رد «raised» وبعدين قفل ساب الجلسة فاضية. الرسالة اللي
+    بتقول «فيه نسخة شغالة» بتبقى غلط في الحالة دي، والرسالة اللي بتقول
+    «النافذة التانية قدامك» بتبقى غلط كمان - فالحاجة الصح إن البرنامج يفتح:
+    بنحاول ناخد الجلسة تاني، وبنسيب الرفض للقواعد اللي بتحمي الجلسة نفسها
+    (`acquire_single_instance` ما بتاخدهاش لو مفيش مستمع ولا حد بيرد).
+
+    الحالة التالتة - صاحب الجلسة يرد وبعدين يموت بين الرد والفحص - ما اتثبتتش
+    بحالة: هي نفس السباق اللي الإصلاح ده مكتوب عشانه، واللي بيحكم فيها هو
+    `acquire_single_instance` لما بتتنادى تاني.
+    """
+    raised = raise_running_copy(pid=pid, wait=wait, port=port)
+    if raised:
+        return False, True
+    try:
+        if acquire_single_instance():
+            return True, False
+    except Exception:
+        log("Taking the session after the holder went failed:\n" + traceback.format_exc())
+    return False, False
+
+
 def take_open_paths():
     """كل الملفات اللي اتسلّمت من آخر مرة، بالترتيب. بتتنادى من خيط الواجهة."""
     paths = []
@@ -9616,22 +9640,27 @@ def main():
     try:
         if not acquire_single_instance():
             # بنحاول نرفع نافذة النسخة اللي ماسكة الجلسة (ويندوز بس)، وبعدين بنقولها
-            raised = raise_running_copy()
+            claimed_after, raised = claim_after_refusal()
             log("Raised the other window: %s" % raised)
-            if raised:
-                log(brand.ui("Another {product} window was brought forward - leaving this copy"))
+            if claimed_after:
+                # اللي كان ماسك الجلسة رد وبعدين مشي: الجلسة بقت فاضية، والبرنامج
+                # بيفتح. مفيش رسالة، لأن الاتنين - «شغالة» و«النافذة قدامك» - غلط.
+                log(brand.ui("The other {product} window had gone - this copy owns the session"))
             else:
-                log(brand.ui("Another {product} owns the session - leaving this copy"))
-            _OWNS_SETTINGS[0] = False
-            try:
-                messagebox.showinfo(brand.ui("{product}"), session_taken_message(raised))
-            except Exception:
-                diag.swallowed()
-            try:
-                root.destroy()
-            except Exception:
-                diag.swallowed()
-            os._exit(0)
+                if raised:
+                    log(brand.ui("Another {product} window was brought forward - leaving this copy"))
+                else:
+                    log(brand.ui("Another {product} owns the session - leaving this copy"))
+                _OWNS_SETTINGS[0] = False
+                try:
+                    messagebox.showinfo(brand.ui("{product}"), session_taken_message(raised))
+                except Exception:
+                    diag.swallowed()
+                try:
+                    root.destroy()
+                except Exception:
+                    diag.swallowed()
+                os._exit(0)
     except Exception:
         log("Single-instance check failed:\n" + traceback.format_exc())
     else:

@@ -15,6 +15,7 @@ import os
 import socket
 import subprocess
 import sys
+import tempfile
 import threading
 import unittest
 
@@ -51,8 +52,12 @@ class ARaiseReplyNeedsALiveHolder(unittest.TestCase):
             except Exception:
                 pass
 
-    def _answering_port(self, reply):
-        """بورت بيرد على أول اتصال بالرد ده مرة واحدة، زي صاحب الجلسة."""
+    def _answering_port(self, reply, close_after=False):
+        """بورت بيرد على أول اتصال بالرد ده مرة واحدة، زي صاحب الجلسة.
+
+        `close_after` بيقفل البورت بعد الرد: ده اللي بيحصل لما صاحب الجلسة
+        يقفل البرنامج بعد ما رد، والبورت بيبقى فاضي تاني.
+        """
         server = socket.socket(socket.AF_INET, socket.SOCK_STREAM)
         server.bind(("127.0.0.1", 0))
         server.listen(1)
@@ -67,6 +72,8 @@ class ARaiseReplyNeedsALiveHolder(unittest.TestCase):
                     connection.sendall(reply.encode("ascii"))
                 finally:
                     connection.close()
+                if close_after:
+                    server.close()
             except Exception:
                 pass
 
@@ -96,6 +103,54 @@ class ARaiseReplyNeedsALiveHolder(unittest.TestCase):
             "a live holder answered raised and the copy did not accept it, so this "
             "case would pass without measuring anything")
         self.assertIn("open now", video_clean.session_taken_message(raised))
+
+    def _with_own_lock(self, port):
+        """LOCK_FILE و LOCK_PORTS بتوع الاختبار، والرجوع بيهم في الآخر."""
+        saved = (video_clean.LOCK_FILE, video_clean.LOCK_PORTS, video_clean.LOCK_SOCKET)
+        video_clean.LOCK_FILE = os.path.join(tempfile.mkdtemp(), "session.lock")
+        if port is not None:
+            video_clean.LOCK_PORTS = (port,)
+        video_clean.LOCK_SOCKET = None
+        return saved
+
+    def _restore_lock(self, saved):
+        try:
+            if video_clean.LOCK_SOCKET is not None:
+                video_clean.LOCK_SOCKET.close()
+        except Exception:
+            pass
+        video_clean.LOCK_FILE, video_clean.LOCK_PORTS, video_clean.LOCK_SOCKET = saved
+
+    def test_the_copy_takes_the_session_when_the_holder_answered_and_then_went(self):
+        """رد «raised» من عملية ماتت: الجلسة بتتاخد والبرنامج بيفتح، بلا رسالة."""
+        gone = _pid_that_has_gone()
+        port = self._answering_port("subflow %d raised %s\n" % (gone, self.lease),
+                                    close_after=True)
+        saved = self._with_own_lock(None)
+        try:
+            raised = video_clean.raise_running_copy(port=port, wait=2.0)
+            self.assertFalse(
+                raised,
+                "a dead holder's reply was treated as a raised window")
+            claimed = video_clean.acquire_single_instance()
+        finally:
+            self._restore_lock(saved)
+        self.assertTrue(
+            claimed,
+            "the holder had gone and the session was free, and the copy still did "
+            "not take it - so the person gets a message instead of the program")
+
+    def test_a_dead_reply_on_a_port_someone_still_holds_is_not_a_taken_session(self):
+        """رد من ميت والبورت لسه ماسكه حد: الجلسة ما بتتاخدش، والجملة مش «النافذة قدامك»."""
+        gone = _pid_that_has_gone()
+        port = self._answering_port("subflow %d raised %s\n" % (gone, self.lease))
+        saved = self._with_own_lock(port)
+        try:
+            claimed, raised = video_clean.claim_after_refusal(port=port, wait=2.0)
+        finally:
+            self._restore_lock(saved)
+        self.assertFalse(claimed, "the session was taken while the port still answered")
+        self.assertFalse(raised, "a dead holder's reply was treated as a raised window")
 
 
 if __name__ == "__main__":
