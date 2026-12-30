@@ -176,6 +176,7 @@
     "tests/test_the_interface_does_not_lie_about_what_is_there.py",
     "tests/test_the_interface_opens_english_whatever_the_locale.py",
     "tests/test_the_markup_survives_the_round_trip.py",
+    "tests/test_the_merge_reads_the_records_before_it_merges.py",
     "tests/test_the_merge_tree_selector_reads_what_each_run_measured.py",
     "tests/test_the_merge_verdict_runs_on_main.py",
     "tests/test_the_name_a_person_reads_is_sardoon.py",

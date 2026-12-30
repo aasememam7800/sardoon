@@ -88,10 +88,15 @@ class ApiError(RuntimeError):
 
 
 class Api(object):
-    def __init__(self, repo, token, base_url=API):
+    def __init__(self, repo, token, base_url=None):
         self.repo = repo
         self.token = token
-        self.base_url = base_url
+        # The host is addressable from the environment, and the production URL
+        # is only the default. A case that cannot say where a call goes has to
+        # rely on the operating system to stop it, which is not a property of
+        # the case - the red on 30 December had a test reach the live merge
+        # endpoint because a stubbed curl was the only thing in the way.
+        self.base_url = base_url or os.environ.get("GITHUB_API_URL") or API
         self._commit_cache = {}
 
     def _request(self, method, path, payload=None):
@@ -1034,6 +1039,80 @@ def decision_still_stands(decision, current_tip):
             % (recorded[:7], (current_tip or "")[:7]))
 
 
+# The sentence a head with no record at all gets. One string, two call sites:
+# the early return that saves the work, and the guard at the point of use that
+# keeps a removed branch from turning into a traceback.
+NO_RECORD_REASON = ("no record comment on this head: nobody has posted a verdict "
+                    "block, so there is nothing for the merge to re-read")
+
+
+def recheck(api, number, issuers, artifact=None, comments=None, head_sha=None):
+    """Do the records on this head still support a merge, read at this moment?
+
+    This is the merge-time question, and it is a different question from the one
+    `decision_still_stands` answers. That one is an audit: it asks whether the
+    merge that landed was the one the decision was about, and it is right that a
+    later move of the base is not a retroactive failure. This one is prospective:
+    the merge has not happened yet, so the only thing that matters is what the
+    records say now.
+
+    It re-collects the layers rather than reading the decision artifact, because
+    the artifact is the thing with no expiry - a record posted after the decision
+    was written never reaches it. The artifact, when it is handed in, is used for
+    one thing only: naming the newer record that contradicts it.
+
+    The two failures a person meets here read differently on purpose. A head with
+    no record comment at all sends them to ask for a review; a record that is
+    present and declares no independent review sends them to the record itself.
+    Before this they were the same sentence.
+    """
+    pull = api.pull(number)
+    head = head_sha or (pull.get("head") or {}).get("sha") or ""
+    if not head:
+        return (False, "the pull request names no head, so there is nothing to re-read")
+    if comments is None:
+        comments = api.issue_comments(number)
+    record_comments = [c for c in comments
+                       if vr.BEGIN in str(c.get("body") or "")]
+    if not record_comments:
+        return (False, NO_RECORD_REASON)
+    result = collect(api, number, head, issuers, comments=comments)
+    # The code layer is the merge gate, and readiness is not a second one: a head
+    # with no readiness record publishes a readiness row that mirrors the code
+    # layer - read off the annotations on 065884ac, where both rows name the same
+    # comment. Asking readiness to pass on its own here would refuse a merge the
+    # gate itself passed, which is a second rule invented at the door.
+    code = (result.get("layers") or {}).get("code") or {}
+    if result.get("passed") or code.get("passed"):
+        return (True, "the records on this head pass now: %s"
+                % (code.get("reason") or result.get("reason") or ""))
+    # The empty list is answered with the same sentence the early return gives,
+    # not with an IndexError: a branch whose only evidence is a crash is weakly
+    # proved, and a person reading a red run needs a reason rather than a
+    # traceback.
+    if not record_comments:
+        return (False, NO_RECORD_REASON)
+    newest = sorted(record_comments, key=lambda c: str(c.get("created_at") or ""))[-1]
+    reason = str(code.get("reason") or result.get("reason")
+                 or "the records on this head do not pass")
+    declares = False
+    try:
+        for record in vr.parse_body(str(newest.get("body") or "")):
+            # الريكورد بيدّعي الدور في `role`، مش في مفتاح اسمه `reviewer`:
+            # القارئ كان بيدوّر على المفتاح الغلط، فكل ريكورد مراجع حقيقي كان
+            # بيتقرا "مش موقّع" وفرع التعارض ما كانش بيتوصل له أصلاً.
+            if (str(record.get("role") or "").strip().lower() == "reviewer"
+                    or record.get("reviewer") or record.get("dual_coverage")):
+                declares = True
+    except vr.VerdictError:
+        declares = False
+    if not declares:
+        return (False, "a record is present but declares no independent review: comment "
+                       "%s at %s - %s" % (newest.get("id"), newest.get("created_at"), reason))
+    return (False, "a newer record contradicts the decision: comment %s at %s - %s"
+            % (newest.get("id"), newest.get("created_at"), reason))
+
+
 def write_decision(path, number, head_sha, result):
     """Write the verdict where the workflow's job checks can read it.
 
@@ -1096,11 +1175,17 @@ def write_decision(path, number, head_sha, result):
 
 def main(argv=None):
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("--event", required=True,
+    parser.add_argument("--event", default="",
                         help="path to the event payload JSON")
-    parser.add_argument("--event-name", required=True,
+    parser.add_argument("--event-name", default="",
                         help="GITHUB_EVENT_NAME")
-    parser.add_argument("--repo", required=True, help="owner/name")
+    parser.add_argument("--recheck", type=int, default=0,
+                        help="merge time: re-read the records on this pull "
+                             "request now and exit 0 only if they pass")
+    parser.add_argument("--base", default="",
+                        help="the base the merge expects, for --recheck")
+    parser.add_argument("--repo", default="",
+                        help="owner/name; the recheck falls back to GITHUB_REPOSITORY")
     parser.add_argument("--dry-run", action="store_true",
                         help="decide and print, post nothing")
     parser.add_argument("--decision", default="",
@@ -1110,6 +1195,38 @@ def main(argv=None):
     parser.add_argument("--pr", type=int,
                         help="pull request to evaluate, for workflow_dispatch")
     args = parser.parse_args(argv)
+
+    if args.recheck:
+        token = os.environ.get("GITHUB_TOKEN") or os.environ.get("GH_TOKEN")
+        if not token:
+            print("recheck: there is no token in the environment, so the records "
+                  "cannot be read and the merge cannot go", file=sys.stderr)
+            return 1
+        api = Api(args.repo or os.environ.get("GITHUB_REPOSITORY") or "", token)
+        if not api.repo:
+            print("recheck: no repository was named", file=sys.stderr)
+            return 1
+        if args.base:
+            tip = api.get("/repos/%s/git/ref/heads/main" % api.repo)["object"]["sha"]
+            if tip != args.base:
+                print("recheck: main is %s, not the %s this merge expected - the "
+                      "composition changed, so nothing is merged" % (tip, args.base),
+                      file=sys.stderr)
+                return 1
+        # الـhead اللي اتفحص بيتطبع قبل السبب، عشان مسار الدمج يبعت الدمج على
+        # نفس الـhead بدل ما يبعته من غير sha - والفرق بين الاتنين نافذة بين
+        # الفحص والـPUT، والدمج بيتعمل على اللي موجود وقت الـPUT.
+        checked = (api.pull(args.recheck).get("head") or {}).get("sha") or ""
+        print("head_sha=%s" % checked)
+        ok, reason = recheck(api, args.recheck, read_issuers(args.issuers),
+                             head_sha=checked or None)
+        print("recheck: %s" % reason, file=sys.stdout if ok else sys.stderr)
+        return 0 if ok else 1
+
+    if not args.event or not args.event_name:
+        print("verdict_gate: --event and --event-name are required unless --recheck "
+              "is used", file=sys.stderr)
+        return 2
 
     with open(args.event, encoding="utf-8") as handle:
         event = json.load(handle)
