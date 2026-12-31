@@ -334,6 +334,8 @@ Grouped by area rather than by rank, on the instruction of 31 December.
 
 - **Batch 1 - the messages and log lines that state something false.** Rows 147, 148, 146, 151, 152 and 153. String and log-line changes in the same few files, so they take one head.
 - **Batch 2 - layout.** Row 149.
+**The P1 groups, named so a row cannot float outside them.** This file has carried the batches above and no group list at all, which is how a hardening row stays out of the order for a fortnight: it is not a defect today, so nothing pulls it in. Group 1 is the UI thread and worker lifecycle group, and it carries the constructor-pump row by name - `MainWindow.__init__` calls `QApplication.processEvents()` three times while measuring the minimum size, so a queued slot can run against a window that is not finished; `_runner` is created eight lines after the pumps, and the fix is one line, create `_runner` before them. It is not a defect today because the two slots that can fire during the pumps touch neither `_runner` nor a timer, and that margin is luck rather than design - the same class as the scan that landed early on the watcher branch and was dropped. The other five groups are **not named in this file yet**, and that is stated rather than implied: a list that names one group and quietly omits five is the same defect in a different suit.
+
 - **Not a batch:** folder watch is closed by decision in the rulings section and row 153 carries what the decision requires, and the demucs licence is a gate on publishing rather than a defect, so it is tracked on its own and never ranked against a string fix.
 
 ## Rulings
