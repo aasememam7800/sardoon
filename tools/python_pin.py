@@ -114,8 +114,9 @@ def check(fetch=None, max_behind=3, folder=None):
 
 def main(argv=None):
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("--check", action="store_true",
-                        help="fail when the pin is not a full patch or is ageing")
+    # مفيش وضع تاني: الأداة بتعمل حاجة واحدة، و`--check` كانت بتتقري وما بتتقراش،
+    # وراية ميتة على حارس بتتقري كوضع مش موجود. الوضع الجديد يتضاف مع الكود
+    # اللي بينفّذه، مش قبله.
     parser.add_argument("--max-behind", type=int, default=3,
                         help="how many patch releases behind python.org is allowed")
     args = parser.parse_args(argv)

@@ -23,7 +23,7 @@ jobs:
         with:
           python-version: '3.11.18'
       - name: Ask python.org what the newest patch of this minor is
-        run: python tools/python_pin.py --check
+        run: python tools/python_pin.py
       - name: Say it where a person will see it
         if: failure()
         env:
@@ -32,7 +32,7 @@ jobs:
           set -e
           title='The interpreter pin is behind python.org'
           existing=$(gh issue list --state open --search "$title in:title" --json number --jq '.[0].number // empty')
-          body=$(printf 'The scheduled check found the pinned interpreter stale or unreadable.\n\n%s\n\nRun `python tools/python_pin.py --check` and move the pin in the workflows, or say why it stays.\n' "$(python tools/python_pin.py --check 2>&1 || true)")
+          body=$(printf 'The scheduled check found the pinned interpreter stale or unreadable.\n\n%s\n\nRun `python tools/python_pin.py` and move the pin in the workflows, or say why it stays.\n' "$(python tools/python_pin.py 2>&1 || true)")
           if [ -n "$existing" ]; then
             gh issue comment "$existing" --body "$body"
           else

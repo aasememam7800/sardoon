@@ -8,7 +8,9 @@
 """
 import os
 import re
+import shutil
 import sys
+import tempfile
 import unittest
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
@@ -25,6 +27,19 @@ class TheWorkflowsPinOnePython(unittest.TestCase):
                          "the tree does not pin one full patch: %r" % (entries,))
         self.assertEqual(1, len({value for _name, value in entries}))
 
+    def _workflows(self, value="3.11.18"):
+        """مجلد workflows صغير: الحالات دي بتقيس الحساب، مش الشجرة الحقيقية.
+
+        من غير كده الحالة بتقرا `.github/workflows` الحقيقي، فأي تعديل في
+        workflow بيحمّرها - وحالة «قايمة ما اتقرتش» تقدر تحمر لسبب مش بتاعها.
+        """
+        folder = tempfile.mkdtemp()
+        self.addCleanup(shutil.rmtree, folder, True)
+        with open(os.path.join(folder, "one.yml"), "w", encoding="utf-8") as handle:
+            handle.write("jobs:\n  t:\n    steps:\n      - uses: actions/setup-python@v5\n"
+                         "        with:\n          python-version: '%s'\n" % value)
+        return folder
+
     def _fetch_up_to(self, newest):
         """python.org وهمي: الصفحات موجودة لحد الـpatch اللي نقوله."""
         def fetch(url):
@@ -33,20 +48,22 @@ class TheWorkflowsPinOnePython(unittest.TestCase):
         return fetch
 
     def test_a_pin_behind_by_more_than_allowed_is_named(self):
-        code, lines = python_pin.check(fetch=self._fetch_up_to(22), max_behind=3)
+        code, lines = python_pin.check(fetch=self._fetch_up_to(22), max_behind=3,
+                                folder=self._workflows())
         self.assertEqual(1, code, lines)
         said = " ".join(lines)
         self.assertIn("3.11.18", said, "the pin is not named: %r" % (said,))
         self.assertIn("3.11.22", said, "the release that exists is not named: %r" % (said,))
 
     def test_a_pin_within_the_allowance_passes(self):
-        code, lines = python_pin.check(fetch=self._fetch_up_to(20), max_behind=3)
+        code, lines = python_pin.check(fetch=self._fetch_up_to(20), max_behind=3,
+                                folder=self._workflows())
         self.assertEqual(0, code, lines)
 
     def test_an_unreadable_release_list_is_not_a_pass(self):
         def unreadable(_url):
             raise OSError("no network")
-        code, lines = python_pin.check(fetch=unreadable)
+        code, lines = python_pin.check(fetch=unreadable, folder=self._workflows())
         self.assertEqual(1, code, "a pin whose age is unknown was reported as fine: %r"
                          % (lines,))
         self.assertIn("unknown", " ".join(lines).lower(),
@@ -60,7 +77,7 @@ class TheWorkflowsPinOnePython(unittest.TestCase):
         with open(path, encoding="utf-8") as handle:
             text = handle.read()
         self.assertIn("schedule:", text, "the age check has no schedule")
-        self.assertIn("python_pin.py --check", text,
+        self.assertIn("python tools/python_pin.py", text,
                       "the scheduled workflow does not run the check")
         triggers = text.split("permissions:", 1)[0]
         for forbidden in ("  push:", "  pull_request:", "  merge_group:"):
