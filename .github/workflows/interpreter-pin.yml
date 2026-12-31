@@ -1,0 +1,40 @@
+name: The interpreter pin is current
+
+# التثبيت اللي بيتقادم بصمت هو تثبيت مش تثبيت: النسخة اللي بتبني البرنامج اللي
+# بيوصل للمستخدم لازم حد يبص عليها، مش تعليق فيه تاريخ. اليومي هنا بيسأل
+# python.org، ولو التثبيت ورا بأكتر من المسموح بيفشل ويفتح issue - لأن فشل
+# مجدول محدش بيتبعت له رسالة هو نفسه سكوت.
+on:
+  schedule:
+    - cron: '17 4 * * *'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  issues: write
+
+jobs:
+  pin:
+    name: the pinned interpreter is not ageing
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.11.18'
+      - name: Ask python.org what the newest patch of this minor is
+        run: python tools/python_pin.py --check
+      - name: Say it where a person will see it
+        if: failure()
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          set -e
+          title='The interpreter pin is behind python.org'
+          existing=$(gh issue list --state open --search "$title in:title" --json number --jq '.[0].number // empty')
+          body=$(printf 'The scheduled check found the pinned interpreter stale or unreadable.\n\n%s\n\nRun `python tools/python_pin.py --check` and move the pin in the workflows, or say why it stays.\n' "$(python tools/python_pin.py --check 2>&1 || true)")
+          if [ -n "$existing" ]; then
+            gh issue comment "$existing" --body "$body"
+          else
+            gh issue create --title "$title" --body "$body"
+          fi
