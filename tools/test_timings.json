@@ -164,6 +164,7 @@
     "tests/test_the_estimate_comes_from_a_measured_rate.py",
     "tests/test_the_exe_is_built_from_the_lock.py",
     "tests/test_the_export_formats_are_usable.py",
+    "tests/test_the_export_names_every_file_it_wrote.py",
     "tests/test_the_export_path_says_where_the_file_goes.py",
     "tests/test_the_failed_card_keeps_its_buttons_inside.py",
     "tests/test_the_gate_checks_out_what_it_imports.py",
