@@ -30,7 +30,7 @@ from subflow_qt import queue as queue_module  # noqa: E402
 from subflow_qt import worker  # noqa: E402
 from subflow_qt import bidi  # noqa: E402
 from subflow_qt.state import RUNNING  # noqa: E402
-from test_qt import WorkspaceFixture  # noqa: E402
+from test_qt import WorkspaceFixture, make_srt, make_video, wait_until  # noqa: E402
 
 
 class TheReaderReadsWhatFFmpegSays(unittest.TestCase):
@@ -198,6 +198,130 @@ class ThePageShowsThem(unittest.TestCase):
         page._on_progress(worker.Progress(0, None, None, "working", True))
         self.assertEqual(0, page.bar.maximum())
         self.assertIn("working", page.eta.text())
+
+
+class TheTranslateOnlyPathShowsIt(WorkspaceFixture, unittest.TestCase):
+    """«ترجمة فقط» بتبلّغ بعدد الملفات اللي خلصت، مش بوقت فاضل.
+
+    المسار ده كان بيبلّغ على إشارة محدش واصلها، فالصف ما كانش بيتحرك. ولما
+    اتوصل، الشكل اللي بيتحط في خانة الوقت هو اللي بيتقاس: عدد الملفات في
+    خانة الثواني بيطلع «فاضل 0:00:40» وهو ما فيش وقت، ما فيش غير ملفين.
+    """
+
+    def test_the_translate_only_path_puts_a_count_in_the_percentage_and_no_time(self):
+        from subflow_qt.state import MODE_TRANSLATE
+        engine, window = self.make(behavior={"clip.srt": "slow"}, lang="en")
+        folder = tempfile.mkdtemp()
+        video = make_video(folder, "clip.mp4")
+        make_srt(folder, "clip.srt", lines=3)
+        window.add_paths([video])
+        window.batch.mode = MODE_TRANSLATE
+        self.assertTrue(window.start_batch())
+        entry = window.batch.files[0]
+        seen, moved = [], []
+        end = time.time() + 20
+        while time.time() < end and window.is_busy():
+            self.app.processEvents()
+            if entry.eta:
+                seen.append(entry.eta)
+            if entry.progress:
+                moved.append(entry.progress)
+            time.sleep(0.01)
+        self.app.processEvents()
+        self.assertTrue(moved, "the translate-only path's row never moved: its progress "
+                               "signal reaches nothing")
+        self.assertEqual([], [eta for eta in seen if float(eta or 0) > 0],
+                         "a file count landed in the remaining-time slot: %r" % (seen,))
+        self.assertAlmostEqual(0.0, float(entry.eta or 0.0), places=3)
+
+
+class TheToolsPageShowsIt(unittest.TestCase):
+    """صفحة الأدوات ليها شريطها هي، وكانت هي كمان من غير رقم."""
+
+    @classmethod
+    def setUpClass(cls):
+        cls.app = QtWidgets.QApplication.instance() or QtWidgets.QApplication([])
+        i18n.load()
+
+    def test_the_tools_page_bar_shows_its_number(self):
+        from subflow_qt import pages_tools
+        from test_qt import FakeEngine
+        engine = FakeEngine({}, tempfile.mkdtemp())
+        page = pages_tools.BurnPage(engine, engine.load_settings())
+        self.addCleanup(page.deleteLater)
+        self.assertTrue(page.bar.isTextVisible(),
+                        "the tools page bar moves with no number on it")
+
+
+class TheManualBurnShowsThem(WorkspaceFixture, unittest.TestCase):
+    """الحرق اليدوي بيمرّ على ctx.progress، والترتيب هناك هو اللي بيتقاس.
+
+    المحرك بينادي (نسبة، وقت، ملاحظة، بيلف، سرعة)، وctx.progress بياخد
+    (نسبة، وقت، ملاحظة، بيلف، سرعة). لو الترتيبين ما اتطابقوش، الوقت بيدخل
+    مكان الملاحظة، والملاحظة بتقرأ كـ«بيلف»، فالصف بيقول صفر وملوش وقت.
+    """
+
+    def test_a_preview_puts_its_numbers_on_the_row(self):
+        """المعاينة نداء تاني على نفس الوصلة، فبتتقاس لوحدها."""
+        engine, window = self.make(lang="en")
+        path = make_srt(None, "clip.srt", lines=3)
+        window.add_paths([make_video(os.path.dirname(path), "clip.mp4")])
+        window.show_file(0)
+        window.lineset.load(path)
+        self.app.processEvents()
+        entry = window.batch.files[0]
+
+        def reporting(video, srt, job, on_status, style, top=False, seconds=30,
+                      on_progress=None):
+            if on_progress is not None:
+                on_progress(60, 12.0, "Preview", False, 3.0)
+            return os.path.join(tempfile.mkdtemp(), "preview.mp4")
+
+        real = engine.preview_burn
+        engine.preview_burn = reporting
+        self.addCleanup(setattr, engine, "preview_burn", real)
+        window.burn_mp4(entry, preview=True)
+        self.assertTrue(wait_until(self.app, lambda: not window.busy, timeout=20))
+        self.app.processEvents()
+        self.assertEqual(60, entry.progress,
+                         "the preview's percentage did not reach the row: %r" % (entry.progress,))
+        self.assertAlmostEqual(12.0, float(entry.eta or 0.0), places=3)
+        self.assertAlmostEqual(3.0, float(entry.speed or 0.0), places=3)
+
+    def test_a_manual_burn_puts_its_numbers_on_the_row(self):
+        engine, window = self.make(lang="en")
+        path = make_srt(None, "clip.srt", lines=3)
+        window.add_paths([make_video(os.path.dirname(path), "clip.mp4")])
+        window.show_file(0)
+        window.lineset.load(path)
+        self.app.processEvents()
+        entry = window.batch.files[0]
+
+        def reporting(video, srt, job, on_status, style, top=False, on_progress=None):
+            # نفس الشكل اللي المحرك بيبعته بالحرف
+            if on_progress is not None:
+                on_progress(45, 151.0, "Burning", False, 1.2)
+            return os.path.join(tempfile.mkdtemp(), "burned.mp4")
+
+        real = engine.burn
+        engine.burn = reporting
+        self.addCleanup(setattr, engine, "burn", real)
+        window.burn_mp4(entry)
+        self.assertTrue(wait_until(self.app, lambda: not window.busy, timeout=20))
+        self.app.processEvents()
+        self.assertEqual(45, entry.progress,
+                         "the manual burn's percentage did not reach the row: %r"
+                         % (entry.progress,))
+        self.assertAlmostEqual(151.0, float(entry.eta or 0.0), places=3,
+                               msg="the time left landed somewhere else: %r" % (entry.eta,))
+        self.assertAlmostEqual(1.2, float(entry.speed or 0.0), places=3)
+        entry.state = RUNNING
+        window.batch.fileChanged.emit(0)
+        self.app.processEvents()
+        meta = window.workspace.queue.rows[0].meta.text()
+        self.assertIn("45", meta)
+        self.assertIn("1.2", meta)
+        self.assertIn(bidi.duration(151.0), meta)
 
 
 if __name__ == "__main__":
