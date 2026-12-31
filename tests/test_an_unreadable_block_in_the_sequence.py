@@ -32,7 +32,7 @@ def review_comment():
     """The independent review the records below cite, so they can bind at all."""
     payload = {
         "schema": "subflow.verdict/v1", "pr": 999, "layer": "code",
-        "verdict": "approve", "issuer": AUTHOR,
+        "verdict": "approve", "role": "reviewer", "issuer": AUTHOR,
         "issued_at": "2026-12-19T20:00:00Z", "head_sha": HEAD,
         "base_sha": BASE, "scope": "the independent review this record rests on",
         "evidence": ["read the change"], "not_tested": ["the windowed layer"],
@@ -90,7 +90,7 @@ def signed(body):
 def approve_comment(comment_id=2, at="2026-12-19T21:05:00Z"):
     rec = {
         "schema": "subflow.verdict/v1", "pr": 173, "layer": "code",
-        "verdict": "approve", "issuer": AUTHOR,
+        "verdict": "approve", "role": "reviewer", "issuer": AUTHOR,
         "issued_at": "2026-12-19T21:09:00Z", "head_sha": HEAD,
         "base_sha": BASE, "scope": "engine.py", "evidence": ["7/7 checks"],
         "not_tested": [],
@@ -112,7 +112,7 @@ def readiness_comment(code_comment_id, comment_id=4,
     """
     rec = {
         "schema": "subflow.verdict/v1", "pr": 173, "layer": "readiness",
-        "verdict": "approve", "issuer": AUTHOR,
+        "verdict": "approve", "role": "reviewer", "issuer": AUTHOR,
         "issued_at": "2026-12-19T21:09:30Z", "head_sha": HEAD,
         "base_sha": BASE, "scope": "the checks", "evidence": ["18/18 checks"],
         "not_tested": [], "code_comment_id": code_comment_id,
