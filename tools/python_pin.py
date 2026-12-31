@@ -16,7 +16,10 @@
 - قايمة ما اتقرتش = فشل، مش نجاح: تثبيت محدش عارف هو ورا ولا لأ هو تثبيت متقادم.
 """
 import argparse
-import yaml
+try:
+    import yaml
+except ImportError:  # الحارس الأول للناس اللي بتشغّله بإيدها: يقول إيه الناقص
+    yaml = None
 import json
 import re
 import sys
@@ -171,6 +174,9 @@ def read_manifest(fetch=None):
 
 def check(fetch=None, folder=None):
     """(رمز الخروج، السطور اللي تتطبع)."""
+    if yaml is None:
+        return 1, ["PyYAML is not installed, so the workflows cannot be read - "
+                   "a pin that cannot be read is not a current pin"]
     try:
         entries = pins(folder)
     except PinError as error:

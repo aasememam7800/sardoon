@@ -184,6 +184,17 @@ class TheWorkflowsPinOnePython(unittest.TestCase):
         self.assertIn("arm64", " ".join(lines),
                       "the failure does not name the architecture: %r" % (lines,))
 
+    def test_a_missing_parser_is_a_sentence_not_a_traceback(self):
+        """اللي ما اتقراش ما بيتقالش عنه تمام - وده يشمل الحاجة اللي بتقرا."""
+        folder = self._workflows([("build.yml", "ubuntu-24.04", "3.11.18")])
+        original = python_pin.yaml
+        python_pin.yaml = None
+        self.addCleanup(setattr, python_pin, "yaml", original)
+        code, lines = python_pin.check(fetch=lambda: [], folder=folder)
+        self.assertEqual(1, code, lines)
+        self.assertIn("PyYAML", " ".join(lines),
+                      "the failure does not say what is missing: %r" % (lines,))
+
     def test_an_unreadable_manifest_is_not_a_pass(self):
         folder = self._workflows([("build.yml", "windows-latest", "3.11.9")])
 
