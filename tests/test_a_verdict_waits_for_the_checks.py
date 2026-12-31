@@ -233,6 +233,19 @@ class TheDecisionWaitsForTheChecks(unittest.TestCase):
                          "a check-side refusal was reported as a records problem: %s"
                          % layer["reason"])
 
+    def test_the_approval_sentence_is_not_joined_as_a_refusal(self):
+        """جملة النجاح ما بتتحولش لسبب فشل.
+
+        لما الريكوردات تكون ناجحة، `code["reason"]` في وقت الضم هي جملة
+        الموافقة. الضم كان بيلزقها كأنها حقيقة من ناحية الفحوص، فالسطر يطلع
+        `... tests (shard 1 of 4). Approve verdict from ...` - جملة غلط بشكل
+        جديد، والمراجع كان هيلاقيها بعدين.
+        """
+        result = decide([check("tests (shard 1 of 4)", "in_progress")])
+        reason = result["layers"]["code"]["reason"]
+        self.assertIn("tests (shard 1 of 4)", reason, reason)
+        self.assertNotIn("approve verdict from", reason.lower(), reason)
+
     def test_a_queued_check_holds_it_too(self):
         result = decide([check("build", "queued")])
         self.assertFalse(result["layers"]["code"]["passed"])
