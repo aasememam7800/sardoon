@@ -54,7 +54,7 @@ This pair of rules governs how a head is called ready and how the order moves; n
 
 **And the record has to say what the row is about, which is the same rule said about a different word.** A result produced on a pull request binds to the pull request's head, not to the merge commit, so it cannot answer "what does main measure" - the question the merge commit asks. Where a commit has no row, the record says there is no row for that commit; an empty cell and a green cell are different claims, and the one that says nothing is the one that gets read as fine.
 
-Baseline, the same statement as the top of this file, kept here so the two cannot disagree: **`4d09f87d`** is the measured reference, run `52993867261`, Demucs 0 job `164082987823` green 15:54:58Z and Demucs 1 job `164082987445` green 16:01:20Z, both on the merge commit itself. `2ef4d639` is what the reference was before that, and its audio evidence was the tree-equivalent `b3fd1eab` - a tree match answers "does this tree behave", not "did this commit pass". `3ca18920` (run `52976559168`) was the first exact-merge reference. **This paragraph and the one at the top are one fact in two places; if they ever disagree, the top of the file is the one that is read.**
+Baseline: **stated once, at the top of this file**, which is where the current reference and its run id live - this paragraph keeps only the history, so that a reader working on the audio baseline does not have to scroll for it and cannot find a second claim about which number is current. The history, oldest first: `166e9d33`, then `2ef4d639` whose audio evidence was the tree-equivalent `b3fd1eab`, then `3ca18920` with run `52976559168` (jobs `164025153714` and `164025153441`), then `4d09f87d` with run `52993867261`. A tree match answers "does this tree behave", not "did this commit pass"; only the dispatch on the merge commit answers the second question.
 
 **Rule six, 31 December 2026, learned by mutation:** where two branches can both fail, a case asserts the **message**, not the exit code. A mutation that deleted the absent-version branch left every case green, because a neighbouring branch returns the same code and the case only read the code. The code says something failed; the sentence says what, and only the sentence can tell a deleted branch from a working one.
 
@@ -440,7 +440,7 @@ reading of that was "the build id is platform-dependent", and it did not reprodu
 committed said `1.0.0+0b21f3ec3998` while the tree it described produced `1.0.0+7eee4eeef419` on the machine that cut
 it, and the Windows runner computed the same `7eee4eeef419` from the same tree. The cause was ordering rather than
 the platform: `tests/` is one of ocr's declared shipped paths, so the manifest was regenerated and then
-`tests/test_defects.py` was edited afterwards, leaving the committed copy one edit behind. Regenerated after the
+`tests/test_defects.py` <!-- not-in-tree: tests/test_defects.py | the ocr cut's own defect case, which lives in the ocr-engine work rather than in this repository; the path is kept because it is the evidence for what this row is about --> was edited afterwards, leaving the committed copy one edit behind. Regenerated after the
 edit, both machines agree exactly. So a consistent tree gives the same build id on Linux and Windows, and what
 survives is only the observation that two values were seen for r69. The open question, which is a hypothesis and
 not a finding: what the Windows extraction of the archive adds to the hashed set - an extra file, a line ending, a
@@ -480,7 +480,7 @@ is `conformance/RULES.md` (R22, R23, c04) at the engines tip.
 180. a state write is lost when the replace fails, and nothing in the app notices (engines, `tts-engine`).
 A thread died inside `state.py:268 update -> os.replace(tmp, self.path)` with `PermissionError: [WinError 5] Access
 is denied`, surfacing as `state_unwritable: ...state.json could not be written`, and its last five writes went
-nowhere: tts-engine job `164068645184`, `tests/test_r2.py:541`, "5 of 50 updates were lost: ['left_20'..'left_24']".
+nowhere: tts-engine job `164068645184`, `tests/test_r2.py:541` <!-- not-in-tree: tests/test_r2.py | the tts engine's own state-write case, which lives in the tts-engine work rather than in this repository; the path is kept because it is the evidence for what this row is about -->, "5 of 50 updates were lost: ['left_20'..'left_24']".
 The defect is the person's, not the test's: in the app nothing counts writes, so a settings change, a
 translation-memory entry or a state update is lost silently - the interface shows the old value, or shows the new
 one and forgets it - and the store exists precisely to prevent that. The shape is concurrent writers against one
