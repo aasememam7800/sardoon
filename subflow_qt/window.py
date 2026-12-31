@@ -2558,7 +2558,8 @@ class MainWindow(QtWidgets.QMainWindow):
         # الصيغ التانية تبدأ والتقرير يقفل على ملف واحد - نفس العيب.
         asked = [kind for kind in ("srt", "vtt", "txt", "docx", "ass", "ssa", "pdf", "mp4")
                  if kind in kinds]
-        self._export_report = {"done": False, "pending": len(asked), "written": [], "failed": [],
+        self._export_report = {"done": False, "pending": len(asked), "asked": list(asked),
+                               "written": [], "finished": [], "failed": [],
                                "folder": self.batch.preset.out_dir or self.engine.output_dir()}
         if "srt" in kinds:
             self._note_export("srt", self._export_srt(entry), None)
@@ -2576,10 +2577,14 @@ class MainWindow(QtWidgets.QMainWindow):
         report = self._export_report
         if report is None or report.get("done"):
             return
-        if target:
-            report["written"].append(os.path.basename(str(target)))
+        # الصيغة بتتسمّى سواء عرفنا اسم الملف أو لأ: صيغة خلصت من غير اسم
+        # كانت بتتسجّل لا مكتوبة ولا فاشلة، فالسطر ما كانش بيقولها خالص.
         if error:
             report["failed"].append((str(kind).upper(), str(error)))
+        elif target:
+            report["written"].append("%s (%s)" % (str(kind).upper(), os.path.basename(str(target))))
+        else:
+            report["finished"].append(str(kind).upper())
         report["pending"] -= 1
         if report["pending"] <= 0:
             self._say_export_report()
@@ -2605,7 +2610,11 @@ class MainWindow(QtWidgets.QMainWindow):
         elif report["failed"]:
             text = tr("export_all_failed") % reasons
         else:
-            return
+            # تصدير خلص من غير ملف ولا فشل: حالة حقيقية بيوصلها الشخص، والسكوت
+            # عنها بيسيب الشريط على جملة قديمة شكلها إجابة - «لسه مفيش تغيير».
+            finished = ", ".join(report["finished"]) or ", ".join(
+                str(kind).upper() for kind in report.get("asked") or [])
+            text = tr("export_nothing_written") % finished
         self.workspace.lines.status_message(text)
 
     def _export_srt(self, entry):
