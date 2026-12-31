@@ -224,6 +224,7 @@
     "tests/test_the_sync_runs_before_the_burn.py",
     "tests/test_the_tail_is_judged_by_its_audio.py",
     "tests/test_the_tail_is_not_promoted_by_its_loudness.py",
+    "tests/test_the_app_menu_does_what_it_says.py",
     "tests/test_the_template_is_a_filename.py",
     "tests/test_the_tools_page_text_path.py",
     "tests/test_the_transcript_text_has_one_writer.py",
