@@ -32,6 +32,10 @@ class OneFileLeavesTheQueue(WorkspaceFixture, unittest.TestCase):
         self.app.processEvents()
         return engine, window, paths
 
+    def on_screen(self, window):
+        """الصفوف اللي على الشاشة، بالأسماء اللي بتتعرض."""
+        return [os.path.basename(row.entry.path) for row in window.workspace.queue.rows]
+
     def test_a_waiting_file_can_be_taken_out_of_the_queue(self):
         _engine, window, paths = self.queue_of_three()
         rows = window.workspace.queue.rows
@@ -43,6 +47,9 @@ class OneFileLeavesTheQueue(WorkspaceFixture, unittest.TestCase):
         self.assertNotIn(target, left,
                          "the file the person took out is still in the queue: %r" % (left,))
         self.assertEqual(2, len(left), "taking one file out took more than one: %r" % (left,))
+        self.assertEqual(left, self.on_screen(window),
+                         "the list lost a file the screen still shows: %r on screen, %r in the queue"
+                         % (self.on_screen(window), left))
 
     def test_the_running_file_is_stopped_and_taken_out(self):
         _engine, window, paths = self.queue_of_three({"a.mp4": "slow"})
@@ -59,6 +66,9 @@ class OneFileLeavesTheQueue(WorkspaceFixture, unittest.TestCase):
                          "the running file was not taken out: %r" % (left,))
         self.assertEqual(2, len(left),
                          "taking the running file out lost the ones behind it: %r" % (left,))
+        self.assertEqual(left, self.on_screen(window),
+                         "the list and the screen disagree after the stop: %r on screen, %r in the queue"
+                         % (self.on_screen(window), left))
 
     def test_the_running_row_stays_until_the_run_has_stopped(self):
         """الصف الشغال ما بيتحركش من مكانه والوقفة لسه بتمشي.
@@ -80,6 +90,8 @@ class OneFileLeavesTheQueue(WorkspaceFixture, unittest.TestCase):
         left = [os.path.basename(entry.path) for entry in window.batch.files]
         self.assertEqual(["b.mp4", "c.mp4"], left,
                          "the file did not leave once the run had stopped: %r" % (left,))
+        self.assertEqual(left, self.on_screen(window),
+                         "the row stayed on the screen after it left the queue: %r" % (self.on_screen(window),))
 
     def test_a_second_press_on_the_same_row_takes_nothing_else(self):
         _engine, window, paths = self.queue_of_three({"a.mp4": "slow"})
@@ -98,11 +110,17 @@ class OneFileLeavesTheQueue(WorkspaceFixture, unittest.TestCase):
         self.assertEqual(["a.mp4", "b.mp4", "c.mp4"], names,
                          "the second press moved the queue while the stop was still running: "
                          "%r" % (names,))
+        self.assertEqual(names, self.on_screen(window),
+                         "the screen moved while the stop was still running: %r"
+                         % (self.on_screen(window),))
         self.assertTrue(wait_until(self.app, lambda: not window.is_busy(), timeout=20))
         self.app.processEvents()
         left = [os.path.basename(entry.path) for entry in window.batch.files]
         self.assertEqual(["b.mp4", "c.mp4"], left,
                          "two presses on one row took more than the one file: %r" % (left,))
+        self.assertEqual(left, self.on_screen(window),
+                         "the screen and the list disagree after two presses: %r"
+                         % (self.on_screen(window),))
 
     def test_the_pressed_row_is_the_one_that_leaves(self):
         """الصف اللي اتداس عليه هو اللي بيخرج، مش اللي وقع على رقمه.
@@ -120,6 +138,8 @@ class OneFileLeavesTheQueue(WorkspaceFixture, unittest.TestCase):
         left = [os.path.basename(entry.path) for entry in window.batch.files]
         self.assertEqual(["a.mp4", "b.mp4"], left,
                          "the wrong file left the queue: %r" % (left,))
+        self.assertEqual(left, self.on_screen(window),
+                         "the screen lost a different row from the queue: %r" % (self.on_screen(window),))
 
     def test_a_press_inside_the_double_click_window_is_not_a_second_removal(self):
         """الضغطة اللي بتيجي بعد السحب على طول مش ضغطة على الملف اللي زحف مكانه.
@@ -140,6 +160,9 @@ class OneFileLeavesTheQueue(WorkspaceFixture, unittest.TestCase):
         left = [os.path.basename(entry.path) for entry in window.batch.files]
         self.assertEqual(["b.mp4", "c.mp4"], left,
                          "a press right after the removal took the file that moved up: %r" % (left,))
+        self.assertEqual(left, self.on_screen(window),
+                         "the screen lost a row the press should not have taken: %r"
+                         % (self.on_screen(window),))
         # وبعد النافذة، نفس الضغطة بتشيل الملف اللي تحتها
         interval = QtWidgets.QApplication.doubleClickInterval() / 1000.0
         end = time.time() + interval + 0.2
@@ -151,6 +174,9 @@ class OneFileLeavesTheQueue(WorkspaceFixture, unittest.TestCase):
         left = [os.path.basename(entry.path) for entry in window.batch.files]
         self.assertEqual(["c.mp4"], left,
                          "a deliberate press after the window was swallowed: %r" % (left,))
+        self.assertEqual(left, self.on_screen(window),
+                         "the deliberate press left the screen and the list disagreeing: %r"
+                         % (self.on_screen(window),))
 
     def test_the_stop_is_there_while_the_queue_is_not_idle(self):
         _engine, window, paths = self.queue_of_three({"a.mp4": "slow"})

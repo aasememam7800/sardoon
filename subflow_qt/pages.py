@@ -1687,4 +1687,5 @@ class SettingsPage(QtWidgets.QWidget):
         self.deepl_label.setText(tr("key_deepl"))
         self.gcloud_label.setText(tr("key_google"))
         self.about_title.setText(tr("about"))
-        self.about_text.setText(brand.ui("{product} v%s\n%s") % (self.engine.APP_VERSION, self.engine.output_dir()))
+        from .window import about_text
+        self.about_text.setText(about_text(self.engine))

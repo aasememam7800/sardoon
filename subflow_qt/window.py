@@ -45,6 +45,18 @@ CLOSE_GRACE_MS = 8000
 CLOSE_FORCE_MS = 2000
 
 
+LANGUAGE_NAMES = {"ar": "العربية", "en": "English"}
+
+
+def about_text(engine):
+    """جملة «عن البرنامج»: الاسم والرقم ومكان الناتج.
+
+    مكان واحد للجملة، لأن القايمة وصفحة الإعدادات بيعرضوا نفس الحاجة: نسختين
+    منها بتفترقوا أول ما الرقم أو الشكل يتغيّر في واحدة منهم.
+    """
+    return brand.ui("{product} v%s\n%s") % (engine.APP_VERSION, engine.output_dir())
+
+
 class _BusyPageDialog(QtWidgets.QDialog):
     """نافذة بتحضن صفحة ليها شغل في خيط: القفل ما بيقفلش على الخيط.
 
@@ -3360,6 +3372,18 @@ class MainWindow(QtWidgets.QMainWindow):
     def open_settings(self):
         self.build_settings_dialog().exec()
 
+    def build_about_box(self):
+        """نافذة «عن البرنامج» من غير ما تفتح، عشان الاختبار يقرا اللي بيتعرض."""
+        box = QtWidgets.QMessageBox(self)
+        box.setWindowTitle(tr("about"))
+        box.setText(about_text(self.engine))
+        box.setIcon(QtWidgets.QMessageBox.Information)
+        box.setStandardButtons(QtWidgets.QMessageBox.Ok)
+        return box
+
+    def show_about(self):
+        self.build_about_box().exec()
+
     def showEvent(self, event):
         super().showEvent(event)
         # أول مرة: لو فيه حاجة بتمنع أول نتيجة (أدوات أو مكتبات) بنفتح التجهيز
@@ -3516,6 +3540,19 @@ class MainWindow(QtWidgets.QMainWindow):
         self.app_menu = self.menuBar().addMenu("")
         if frozen.enabled("folder_watch"):
             self.app_activity_action = self.app_menu.addAction("", self._open_watch_activity)
+        # القايمة هي المكان اللي الواحد بيدوّر فيه على اللي البرنامج بيعمله:
+        # الإعدادات والسجل واللغة و«عن البرنامج». كانت فاضية إلا من الخروج
+        # على جهاز من غير مراقبة ومن غير محدّث.
+        self.app_settings_action = self.app_menu.addAction("", self.open_settings)
+        self.app_log_action = self.app_menu.addAction("", self.open_log)
+        self.app_language_menu = self.app_menu.addMenu("")
+        self.app_language_actions = {}
+        for code in i18n.LANGS:
+            action = self.app_language_menu.addAction(LANGUAGE_NAMES.get(code, code))
+            action.setCheckable(True)
+            action.triggered.connect(lambda _checked=False, c=code: self.set_language(c))
+            self.app_language_actions[code] = action
+        self.app_about_action = self.app_menu.addAction("", self.show_about)
         # مدخل فحص التحديث بيتحط قبل الفاصل ده لما يكون فيه محدّث فعلًا.
         # مفيش محدّث = مفيش مدخل، مش مدخل رمادي بيدّعي حاجة مش موجودة.
         self.app_menu_separator = self.app_menu.addSeparator()
@@ -3533,6 +3570,12 @@ class MainWindow(QtWidgets.QMainWindow):
         self.app_menu.setTitle(tr("watch_app_menu"))
         if self.app_activity_action is not None:
             self._refresh_watch_activity_text()
+        self.app_settings_action.setText(tr("nav_settings"))
+        self.app_log_action.setText(tr("nav_log"))
+        self.app_language_menu.setTitle(tr("ui_language"))
+        for code, action in self.app_language_actions.items():
+            action.setChecked(code == i18n.language())
+        self.app_about_action.setText(tr("about"))
         self.app_quit_action.setText(tr("tray_quit"))
         if self.update_check_action is not None:
             self.update_check_action.setText(tr("update_check_now"))
