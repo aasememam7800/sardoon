@@ -737,12 +737,22 @@ class IndependenceTests(unittest.TestCase):
 
 
 class EvaluateTests(unittest.TestCase):
-    def test_no_verdict_at_all_fails_both_layers(self):
+    def test_no_verdict_at_all_is_the_third_state_named_the_same_way(self):
+        """الـhead الفاضي والحالة التالتة بيقولوا الحقيقة دي بنفس الصيغة.
+
+        قبل كده، الـhead اللي مفيش عليه ريكورد كان بيرجّع `verdict: None` بجملة
+        "no valid code verdict"، والـhead اللي عليه بلوك كاتب كان بيرجّع
+        `no_reviewer_record` - حالتين في الكود لحقيقة واحدة. المراجع قراها على
+        #873: "the third outcome is one state; the code has two renderings of it,
+        and only one of them is named."
+        """
         result = vr.evaluate([], ctx())
         self.assertFalse(result["passed"])
         self.assertFalse(result["layers"]["code"]["passed"])
         self.assertFalse(result["layers"]["readiness"]["passed"])
-        self.assertIn("no valid code verdict", result["layers"]["code"]["reason"])
+        self.assertEqual("no_reviewer_record", result["layers"]["code"]["verdict"])
+        self.assertIn("no reviewer record at this head",
+                      result["layers"]["code"]["reason"])
 
     def test_a_code_verdict_does_not_need_a_readiness_record(self):
         """الحكم بيتقرر على طبقة الكود. الطبقة التانية لسه بتتحسب وبتتقرا.
@@ -1207,3 +1217,32 @@ class TheAuthorIsNotTheReview(unittest.TestCase):
         chosen = result["layers"]["code"]["chosen"]
         chosen_id = chosen.get("comment_id") if isinstance(chosen, dict) else chosen
         self.assertEqual(chosen_id, 2, "the deciding record is not the reviewer's")
+
+
+class TheThirdStateIsAnOutcomeNotAClaim(unittest.TestCase):
+    """الحالة التالتة بتتعرض في نتيجة الطبقة، وما بتنشرش كبلوك.
+
+    `VERDICTS` هي المجموعة اللي بلوك منشور بيتفحص عليها. لو الحالة التالتة
+    دخلتها، أي حد يقدر ينشر بلوك بيقول `no_reviewer_record`، والـgate كان
+    بيحكم عليه بنفس جملة الرفض - يعني طريقة جديدة للكذب على البوابة. المراجع
+    سمّاها gap B على #873.
+    """
+
+    def test_a_posted_block_cannot_declare_the_third_state(self):
+        self.assertNotIn("no_reviewer_record", vr.VERDICTS,
+                         "the third state became something a person can post")
+        with self.assertRaises(vr.VerdictError):
+            vr.validate(record(verdict="no_reviewer_record"))
+
+    def test_the_decision_still_reports_the_third_state(self):
+        result = vr.evaluate([], ctx())
+        self.assertEqual("no_reviewer_record", result["layers"]["code"]["verdict"])
+
+    def test_every_branch_names_its_verdict(self):
+        """الطبقة بتقول حكمها في حقل على كل مسار، مش على مسار واحد بس."""
+        approved = vr.evaluate([candidate(record())], ctx())
+        self.assertEqual("approve", approved["layers"]["code"]["verdict"])
+        rejected = vr.evaluate([candidate(record(verdict="reject"))], ctx())
+        self.assertEqual("reject", rejected["layers"]["code"]["verdict"])
+        empty = vr.evaluate([], ctx())
+        self.assertEqual("no_reviewer_record", empty["layers"]["code"]["verdict"])
