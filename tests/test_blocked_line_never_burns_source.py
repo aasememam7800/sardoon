@@ -292,6 +292,55 @@ class ABlockedLineNeverReachesTheBurn(BlockedLineBase):
                 self.assertEqual([], burns, name)
                 self.assertEqual(filestate.DONE_WITHOUT_BURN, out["state"], name)
 
+    def test_a_record_in_a_shape_no_version_wrote_is_refused_whole(self):
+        """مستند من صيغة تانية بيتقال «مش مقروء»، مش بيتقري ناقص.
+
+        الحجب في صيغتنا علامة على السطر، فمستند بيسمّي سطر مش موجود لازم يكون
+        مستند من صيغة تانية - ولو تجاهلنا الحقل اللي ما نعرفهوش، الحرق كان
+        هيمشي على معرفة ناقصة: السطر المحجوب بيتحرق بنص المصدر.
+        """
+        def foreign(target):
+            path = engine._edoc.sidecar_path(target)
+            data = json.load(open(path, encoding="utf-8"))
+            # صيغة مفترضة: الحجب قايمة فهارس في المستند، وفيها سطر مش موجود
+            for cue in data["cues"]:
+                cue.pop("b", None)
+            data["blocked"] = [len(data["cues"]) + 99]
+            json.dump(data, open(path, "w", encoding="utf-8"))
+
+        out, burns = self._stop_with(foreign)
+        self.assertEqual([], burns, "the automatic run burned a record it does not understand")
+        reasons = " ".join(str(item.get("message") or "") for item in out.get("errors") or [])
+        self.assertIn("unreadable", reasons,
+                      "the foreign record was not refused as unreadable: %r" % (reasons,))
+        self.assertEqual(filestate.DONE_WITHOUT_BURN, out["state"],
+                         "a stopped file reports a finished state: %r" % (out.get("state"),))
+
+    def test_a_stop_with_the_burn_off_does_not_mark_a_burn_nobody_asked_for(self):
+        """حرق مقفول + مستند مش قابل للتطبيق: الملف خلص، مش «تم من غير حرق».
+
+        الحرق اللي محدش طلبه ما ينفعش يبقى نقص في الملف: الدفعة كلها كانت
+        بتاخد جملة «ناقصة» على حرق مقفول، والسبب الحقيقي بيتسجّل في التقرير.
+        """
+        target, _count, _blocked = self.translate()
+        with open(engine._edoc.sidecar_path(target), "w", encoding="utf-8") as handle:
+            handle.write("{not json")
+        burns = []
+        with patch.object(engine, "translate_file", return_value=(target, 0, 1)), \
+             patch.object(engine, "has_video_stream", return_value=True), \
+             patch.object(engine, "detected_language", return_value=SRC), \
+             patch.object(engine, "burn",
+                          side_effect=lambda *a, **k: burns.append(a) or "out.mp4"):
+            out = engine.auto_after("video.mp4", self.srt,
+                                    {"auto_flow": True, "auto_translate_to": DST,
+                                     "language": SRC, "auto_burn": False},
+                                    lambda *a: None)
+        self.assertEqual([], burns, "the automatic run burned with the burn switched off")
+        self.assertEqual(filestate.DONE, out["state"],
+                         "a burn nobody asked for made the file read as unfinished: %r"
+                         % (out.get("state"),))
+        self.assertTrue(out.get("errors"), "the reason for the stop was dropped: %r" % (out,))
+
     def test_the_older_path_where_the_burn_did_run_still_ends_done(self):
         """الملف اللي اتحرق وفيه سطور فاضية خلص فعلاً: ما يبقاش «وقف»."""
         target, _count, _blocked = self.translate()

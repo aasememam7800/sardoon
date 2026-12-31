@@ -9,6 +9,7 @@ import unittest
 # and removals here as well as in the suite's per-file count baseline.
 EXPECTED_METHODS = """
 test_a_batch_translation_sends_the_glossary_and_the_corrections
+test_a_batch_with_the_burn_off_counts_every_file_done
 test_a_batch_where_every_file_failed_says_so_and_names_the_first_reason
 test_a_blocked_translation_offers_a_download_that_works
 test_a_burn_can_be_cancelled_while_it_runs
