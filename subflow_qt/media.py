@@ -33,6 +33,10 @@ except Exception:                        # pragma: no cover - بيتحدد عل�
     HAVE_MEDIA = False
 
 
+# أقصى مدة يقفل فيها البوستر الصوت لو مفيش كادر وصل (ملف تالف، باكند وقع).
+POSTER_MUTE_MS = 2000
+
+
 def _colors():
     return theme.palette(bool(theme.current_dark()))
 
@@ -85,6 +89,18 @@ class VideoSurface(QtWidgets.QGraphicsView):
         # فالملف اللي اتفتح بيبان مربع فاضي لحد ما المستخدم يضغط تشغيل.
         self.poster_pending = False
         self.audio = None
+        # القفل اللي بيستر أول كادر: بيتشال لما الكادر يوصل، مش لما
+        # setPosition ترجع. الكادر بييجي من إشارة الباكند بعد النداء (مقاس على
+        # الباكند الحقيقي: صفر كادر جوه show_poster)، فرفع القفل في finally
+        # بيرفعه قبل ما حاجة تسمع - والصوت بيرجع يشتغل زي ما كان.
+        self._poster_muted_before = None
+        self._poster_sink = None
+        # احتياط: ملف ما يدّيش كادر خالص (تالف، أو باكند وقع) ما يسيبش
+        # المعاينة مقفولة للأبد.
+        self._poster_timer = QtCore.QTimer(self)
+        self._poster_timer.setSingleShot(True)
+        self._poster_timer.setInterval(POSTER_MUTE_MS)
+        self._poster_timer.timeout.connect(self._end_poster_mute)
 
     # ---------- الفيديو ----------
     def attach_video(self, path):
@@ -174,25 +190,69 @@ class VideoSurface(QtWidgets.QGraphicsView):
                 return False
         except Exception:
             pass
-        # الصوت مقفول من قبل التشغيل لحد ما الكادر يخلص: تشغيل/إيقاف بيدي
-        # الإطار الأول، بس على جهاز فيه كارت صوت التشغيل بسمّع الملف نفسه -
-        # والتستة سمعته فعلًا عند إضافة أول ملف وعند كل فتح. القفل بيتم قبل
-        # play() وبيترجع زي ما كان بعد setPosition، عشان المشغّل يفضل شغال
-        # بصوته لو الشخص داس تشغيل.
+        # الصوت مقفول من قبل التشغيل لحد ما أول كادر يوصل فعلًا: تشغيل/إيقاف
+        # بيدي الإطار الأول، بس على جهاز فيه كارت صوت التشغيل بسمّع الملف نفسه
+        # - والتستة سمعته فعلًا عند إضافة أول ملف وعند كل فتح. القفل بيتشال في
+        # _end_poster_mute، من إشارة الكادر أو من المؤقّت، مش بعد setPosition:
+        # الكادر مش بيوصل جوه النداء.
         muted_before = None
         if self.audio is not None:
             muted_before = self.audio.isMuted()
             self.audio.setMuted(True)
+        self._poster_muted_before = muted_before
+        self._poster_sink = None
+        if self.video_item is not None:
+            try:
+                self._poster_sink = self.video_item.videoSink()
+            except Exception:
+                self._poster_sink = None
+        if self._poster_sink is not None:
+            self._poster_sink.videoFrameChanged.connect(self._on_poster_frame)
+        self._poster_timer.start()
         try:
             self.player.play()
             self.player.pause()
             self.player.setPosition(0)
         except Exception:
+            self._end_poster_mute()
             return False
-        finally:
-            if self.audio is not None and muted_before is not None:
-                self.audio.setMuted(muted_before)
         return True
+
+    def _on_poster_frame(self, _frame):
+        """أول كادر وصل: دلوقتي القفل بيتشال، مش قبل كده."""
+        self._end_poster_mute()
+
+    def _end_poster_mute(self):
+        """بيرفع قفل البوستر ويرجّع المشغّل واقف على أول كادر.
+
+        المشغّل اللي لسه بيقول إنه شغال بيتوقف هنا تاني: pause() اللي جت قبل
+        ما الباكند يبدأ ممكن تضيع، فالنداء التاني بيوصل بعد ما الباكند بدأ
+        فبيثبت - وده الفرق بين «طلبت الإيقاف» و«الملف واقف».
+        """
+        self._poster_timer.stop()
+        sink, self._poster_sink = self._poster_sink, None
+        if sink is not None:
+            try:
+                sink.videoFrameChanged.disconnect(self._on_poster_frame)
+            except Exception:
+                pass
+        muted_before, self._poster_muted_before = self._poster_muted_before, None
+        if muted_before is None:
+            return
+        # التشغيل اللي بيلاقيه شغال هنا هو تشغيل البوستر اللي ضاعت وقفته.
+        # تشغيل الشخص مش بيوصل للحتة دي: play() بتاعت السطح بتقفل حالة
+        # البوستر قبل ما تشغّل، فالشخص اللي داس تشغيل مش بيتوقف ولا بيترجّع.
+        if self.player is not None:
+            try:
+                from PySide6 import QtMultimedia
+                if self.player.playbackState() == \
+                        QtMultimedia.QMediaPlayer.PlaybackState.PlayingState:
+                    self.player.pause()
+                    self.player.setPosition(0)
+            except Exception:
+                pass
+        if self.audio is not None:
+            self.audio.setMuted(muted_before)
 
     def _fit_video_item(self):
         """بيحط الصورة في مكانها جوّه السطح، وبيتخطّى لو المكان ما اتغيّرش.
@@ -217,6 +277,9 @@ class VideoSurface(QtWidgets.QGraphicsView):
     def detach_video(self):
         """بيفصل المشغّل. الترتيب هنا مهم: أي إشارة بتوصل بعد مسح المشغّل
         بتبقى على كائن خلص عمره، وده اللي كان بيوقّع البرنامج عند القفل."""
+        # قفل بوستر لسه منتظر كادر: بيتشال قبل ما المشغّل يتمسح، وإلا الصوت
+        # بيفضل مقفول على مخرج بقى ملك مشغّل تاني.
+        self._end_poster_mute()
         if self.video_item is not None:
             try:
                 self.scene_.removeItem(self.video_item)
@@ -268,6 +331,11 @@ class VideoSurface(QtWidgets.QGraphicsView):
             # التشغيل اللي اتطلب، والمشغّل بيفضل Paused على 0 - اللي هو
             # بالظبط «سطح واقف على أول إطار» اللي المستخدم بيشوفه.
             self.poster_pending = False
+            # طلب تشغيل من الشخص: القفل اللي بيستر أول كادر مش بتاعه خلاص،
+            # وحالة البوستر بتتقفل قبل التشغيل - فالكادر اللي جاي ما بيلاقيش
+            # حاجة يوقفها، والتشغيل ده تشغيله هو.
+            if self._poster_muted_before is not None:
+                self._end_poster_mute()
             try:
                 self.player.play()
                 return True
