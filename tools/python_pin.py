@@ -1,126 +1,158 @@
 #!/usr/bin/env python3
 # -*- coding: utf-8 -*-
-"""الـinterpreter متثبّت على patch واحد، وسنّه بيتقاس.
+"""الـinterpreter متثبّت لكل منصة على أحدث patch عندها، مش على رقم واحد للكل.
 
-`python-version: '3.11'` مش تثبيت: setup-python بيجيب أحدث patch موجود، فالاختبارات
-اللي بتقرر دمج النهاردة بتشتغل على patch، والشهر الجاي على واحد تاني. اتشاف ده
-بالفعل: نفس الاختبار بيرفض حالتين على 3.11.10 وواحدة على 3.11.18.
+`python-version: '3.11'` عيلة مش إصدار. وتثبيت رقم واحد في كل الـworkflows غلط
+بشكل تاني: `actions/python-versions` مش بتبني كل patch لكل منصة - 3.11.18 موجود
+لـ linux و rhel بس، و3.11.9 هو أحدث 3.11 على win32 و darwin. فتثبيت 3.11.18 في
+شغل ويندوز بيفشل على كل job ويندوز بـ "The version ... was not found for Windows".
+اتشاف ده على runners حمرا، وكان المفروض يتشاف في الشجرة.
 
-الحارس هنا بيقول حاجتين:
-- كل `python-version` في الـworkflows لازم يكون major.minor.patch، وكلهم متفقين.
-- الـpatch المثبّت ما يبقاش ورا اللي python.org بتنشره بأكتر من عدد الإصدارات
-  المسموح، لأن تثبيت بيتقادم بصمت هو نفس العيب بشكل تاني.
-
-**واللي ما يتقريش ما بيتقالش عنه «تمام».** لو قايمة إصدارات python.org ما اتقرتش،
-الأداة بترجع فشل وبقول «سنّ التثبيت مش معروف» - مش نجاح. تثبيت محدش عارف هو
-ورا ولا لأ هو تثبيت متقادم في أحسن الأحوال.
+القاعدة هنا: كل job بيتثبّت على **أحدث patch متاح للمنصة اللي بيشتغل عليها**،
+والتثبيت بيتقارن بقايمة المنصة دي نفسها. يعني:
+- منصة مش موجودة في القايمة = فشل (مفيش بناء ليها خالص).
+- الـpatch المثبّت مالوش ملف للمنصة = فشل.
+- فيه patch أحدث لنفس المنصة = فشل، لأن التثبيت بيقادم.
+- قايمة ما اتقرتش = فشل، مش نجاح: تثبيت محدش عارف هو ورا ولا لأ هو تثبيت متقادم.
 """
 import argparse
+import json
 import re
 import sys
-import urllib.error
 import urllib.request
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
 WORKFLOWS = ROOT / ".github" / "workflows"
-PATTERN = re.compile(r"python-version:\s*['\"]?([^'\"\s#]+)['\"]?")
+MANIFEST_URL = "https://raw.githubusercontent.com/actions/python-versions/main/versions-manifest.json"
 FULL = re.compile(r"^(\d+)\.(\d+)\.(\d+)$")
-RELEASE = "https://www.python.org/downloads/release/python-%s/"
+JOB = re.compile(r"^  ([A-Za-z0-9_-]+):\s*$")
+RUNNER_PLATFORM = {
+    "windows-latest": "win32", "windows-2022": "win32", "windows-2025": "win32",
+    "ubuntu-latest": "linux", "ubuntu-24.04": "linux", "ubuntu-22.04": "linux",
+    "macos-latest": "darwin", "macos-14": "darwin", "macos-15": "darwin",
+}
+
+
+def platform_for(runner):
+    return RUNNER_PLATFORM.get(str(runner or "").strip().lower(), "")
 
 
 def pins(folder=None):
-    """(اسم الملف، القيمة) لكل python-version في الـworkflows."""
+    """(الملف، الـjob، الـrunner، الإصدار) لكل python-version في الـworkflows."""
     folder = Path(folder or WORKFLOWS)
     found = []
     for path in sorted(list(folder.glob("*.yml")) + list(folder.glob("*.yaml"))):
-        text = path.read_text(encoding="utf-8")
-        for match in PATTERN.finditer(text):
-            found.append((path.name, match.group(1)))
+        job, runner = "", ""
+        for line in path.read_text(encoding="utf-8").splitlines():
+            match = JOB.match(line)
+            if match:
+                job, runner = match.group(1), ""
+                continue
+            if "runs-on:" in line:
+                runner = line.split("runs-on:", 1)[1].strip().split()[0] if line.split("runs-on:", 1)[1].strip() else ""
+                continue
+            if "python-version:" in line:
+                value = line.split("python-version:", 1)[1].strip().strip("'\"")
+                found.append((path.name, job, runner, value))
     return found
 
 
-def problems(entries):
-    """اللي يخلي التثبيت مش تثبيت: شكل مش كامل، أو أكتر من إصدار."""
+def manifest_table(manifest):
+    """{(platform, version)} من ملف actions/python-versions."""
+    table = set()
+    for row in manifest if isinstance(manifest, list) else []:
+        version = str(row.get("version") or "")
+        if not FULL.match(version):
+            continue
+        for item in row.get("files") or []:
+            platform = str(item.get("platform") or "")
+            if platform:
+                table.add((platform, version))
+    return table
+
+
+def newest_for(platform, table, minor):
+    """أحدث patch لنفس الـminor على المنصة دي (مش أحدث إصدار عمومًا)."""
+    versions = [version for plat, version in table
+                if plat == platform and version.startswith(minor + ".")]
+    if not versions:
+        return ""
+    return max(versions, key=lambda v: tuple(int(part) for part in v.split(".")))
+
+
+def problems(entries, table):
+    """كل سبب يخلي التثبيت غلط، مكتوب بجملته."""
     found = []
-    for name, value in entries:
+    for name, job, runner, value in entries:
+        where = "%s (%s)" % (name, job or "?")
         if not FULL.match(value):
-            found.append("%s asks for %r, which is not a full major.minor.patch"
-                         % (name, value))
-    values = sorted({value for _name, value in entries if FULL.match(value)})
-    if len(values) > 1:
-        found.append("the workflows ask for more than one interpreter: %s"
-                     % ", ".join(values))
+            found.append("%s asks for %r, which is not a full major.minor.patch" % (where, value))
+            continue
+        platform = platform_for(runner)
+        if not platform:
+            found.append("%s runs on %r, which is not mapped to a platform, so its pin "
+                         "cannot be checked" % (where, runner or "?"))
+            continue
+        minor = ".".join(value.split(".")[:2])
+        if not newest_for(platform, table, minor):
+            found.append("%s runs on %s, which has no python build in the manifest at all"
+                         % (where, platform))
+            continue
+        if (platform, value) not in table:
+            found.append("%s pins %s, and there is no %s build of that patch - the newest "
+                         "there is %s" % (where, value, platform, newest_for(platform, table, minor)))
+            continue
+        newest = newest_for(platform, table, minor)
+        if tuple(int(p) for p in value.split(".")) < tuple(int(p) for p in newest.split(".")):
+            found.append("%s pins %s while %s has %s, so the pin is ageing"
+                         % (where, value, platform, newest))
     return found
 
 
-def release_exists(version, fetch):
-    """True/False لو python.org جاوبت، None لو السؤال نفسه ما اتقراش."""
+def read_manifest(fetch=None):
+    """القايمة، أو (None، السبب) لما ما تتقراش."""
     try:
-        return bool(fetch(RELEASE % version.replace(".", "")))
-    except Exception:
-        return None
+        if fetch is None:
+            request = urllib.request.Request(MANIFEST_URL,
+                                             headers={"User-Agent": "subflow-pin-check"})
+            with urllib.request.urlopen(request, timeout=30) as answer:
+                return json.loads(answer.read().decode("utf-8")), ""
+        return fetch(), ""
+    except Exception as error:
+        return None, "the versions manifest could not be read: %s" % (error,)
 
 
-def newest_patch(version, fetch, ceiling=12):
-    """أحدث patch لنفس الـminor عند python.org، أو (None، السبب)."""
-    major, minor, patch = (int(part) for part in FULL.match(version).groups())
-    newest = patch
-    for step in range(1, ceiling + 1):
-        candidate = "%d.%d.%d" % (major, minor, patch + step)
-        exists = release_exists(candidate, fetch)
-        if exists is None:
-            return None, ("the release list could not be read while asking about %s"
-                          % candidate)
-        if not exists:
-            break
-        newest = patch + step
-    return newest, ""
-
-
-def http_ok(url):
-    request = urllib.request.Request(url, method="GET",
-                                     headers={"User-Agent": "subflow-pin-check"})
-    try:
-        with urllib.request.urlopen(request, timeout=20) as answer:
-            return answer.status == 200
-    except urllib.error.HTTPError as error:
-        if error.code == 404:
-            return False
-        raise
-
-
-def check(fetch=None, max_behind=3, folder=None):
+def check(fetch=None, folder=None):
     """(رمز الخروج، السطور اللي تتطبع)."""
     entries = pins(folder)
     if not entries:
         return 1, ["no workflow asks for a Python version, so there is no pin to check"]
-    found = problems(entries)
+    manifest, why = read_manifest(fetch)
+    if manifest is None:
+        return 1, ["%s - the pin's age is unknown, and an unmeasured pin is not a current one"
+                   % why]
+    found = problems(entries, manifest_table(manifest))
     if found:
         return 1, found
-    value = entries[0][1]
-    newest, why = newest_patch(value, fetch or http_ok)
-    if newest is None:
-        return 1, ["%s - the pin's age is unknown, and an unmeasured pin is not a "
-                   "current one" % why]
-    major, minor, patch = (int(part) for part in FULL.match(value).groups())
-    latest = "%d.%d.%d" % (major, minor, newest)
-    if newest - patch > max_behind:
-        return 1, ["the workflows pin %s and python.org has %s: %d releases behind, "
-                   "more than the %d allowed" % (value, latest, newest - patch, max_behind)]
-    return 0, ["the workflows pin %s in %d place(s); python.org has %s"
-               % (value, len(entries), latest)]
+    lines = ["%d pin(s) checked, every one the newest patch its platform has:" % len(entries)]
+    for name, job, runner, value in entries:
+        platform = platform_for(runner)
+        minor = ".".join(value.split(".")[:2])
+        lines.append("  %s (%s) on %s: newest %s"
+                     % (name, job or "?", platform,
+                        newest_for(platform, manifest_table(manifest), minor)))
+    return 0, lines
 
 
 def main(argv=None):
     parser = argparse.ArgumentParser(description=__doc__)
-    # مفيش وضع تاني: الأداة بتعمل حاجة واحدة، و`--check` كانت بتتقري وما بتتقراش،
-    # وراية ميتة على حارس بتتقري كوضع مش موجود. الوضع الجديد يتضاف مع الكود
-    # اللي بينفّذه، مش قبله.
-    parser.add_argument("--max-behind", type=int, default=3,
-                        help="how many patch releases behind python.org is allowed")
+    parser.add_argument("--manifest", help="read the versions manifest from a file instead of the network")
     args = parser.parse_args(argv)
-    code, lines = check(max_behind=args.max_behind)
+    fetch = None
+    if args.manifest:
+        fetch = lambda: json.loads(Path(args.manifest).read_text(encoding="utf-8"))
+    code, lines = check(fetch=fetch)
     for line in lines:
         print(line)
     return code
