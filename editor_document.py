@@ -33,6 +33,10 @@ import os
 from atomic_write import atomic_write
 
 FORMAT = "subflow-edits"
+# الحقول اللي الصيغة بتكتبها، وكل حقل تاني معناه إن المستند مش من عندنا.
+_DOCUMENT_KEYS = frozenset(("format", "version", "source_file", "target_lang",
+                            "src_digest", "cue_count", "cues"))
+_CUE_KEYS = frozenset(("h", "o", "s", "stale", "b"))
 VERSION = 1
 SUFFIX = ".edits.json"
 
@@ -350,6 +354,11 @@ class Document(object):
     def from_json(cls, data, provenance_ok=True):
         if not isinstance(data, dict) or str(data.get("format") or "") != FORMAT:
             return None
+        # مفيش تفضيض جزئي: مستند فيه حقل مش من صيغتنا مش مستند. الحقل الغريب
+        # هو اللي بيفرّق بين «مكتوب بصيغة تانية» و«مكتوب بالصيغة دي» - ولما
+        # نتجاهله، مستند من صيغة تانية بيتقرا ناقص وبيتحرق على معرفة ناقصة.
+        if set(data) - _DOCUMENT_KEYS:
+            return None
         try:
             version = int(data.get("version"))
         except (TypeError, ValueError):
@@ -361,6 +370,8 @@ class Document(object):
             return None
         cues = []
         for record in records:
+            if not isinstance(record, dict) or set(record) - _CUE_KEYS:
+                return None
             cue = Cue.from_json(record)
             if cue is not None:
                 cues.append(cue)
