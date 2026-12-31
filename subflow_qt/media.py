@@ -84,6 +84,7 @@ class VideoSurface(QtWidgets.QGraphicsView):
         # أول كادر: Qt مابيرسمش أي إطار على QGraphicsVideoItem قبل التشغيل،
         # فالملف اللي اتفتح بيبان مربع فاضي لحد ما المستخدم يضغط تشغيل.
         self.poster_pending = False
+        self.audio = None
 
     # ---------- الفيديو ----------
     def attach_video(self, path):
@@ -102,8 +103,8 @@ class VideoSurface(QtWidgets.QGraphicsView):
             # توصيل QAudioOutput من غير جهاز بيسيب المشغّل واقف على Stopped،
             # فالملف ما بيتشغّلش خالص. الصورة مش محتاجة صوت.
             if _audio_devices():
-                audio = QtMultimedia.QAudioOutput(self)
-                self.player.setAudioOutput(audio)
+                self.audio = QtMultimedia.QAudioOutput(self)
+                self.player.setAudioOutput(self.audio)
             # عنصر الفيديو الرسمي جوه المشهد: الطبقة اللي فوقه بترسم الترجمة
             self.video_item = QtMultimediaWidgets.QGraphicsVideoItem()
             self.scene_.addItem(self.video_item)
@@ -173,12 +174,24 @@ class VideoSurface(QtWidgets.QGraphicsView):
                 return False
         except Exception:
             pass
+        # الصوت مقفول من قبل التشغيل لحد ما الكادر يخلص: تشغيل/إيقاف بيدي
+        # الإطار الأول، بس على جهاز فيه كارت صوت التشغيل بسمّع الملف نفسه -
+        # والتستة سمعته فعلًا عند إضافة أول ملف وعند كل فتح. القفل بيتم قبل
+        # play() وبيترجع زي ما كان بعد setPosition، عشان المشغّل يفضل شغال
+        # بصوته لو الشخص داس تشغيل.
+        muted_before = None
+        if self.audio is not None:
+            muted_before = self.audio.isMuted()
+            self.audio.setMuted(True)
         try:
             self.player.play()
             self.player.pause()
             self.player.setPosition(0)
         except Exception:
             return False
+        finally:
+            if self.audio is not None and muted_before is not None:
+                self.audio.setMuted(muted_before)
         return True
 
     def _fit_video_item(self):
@@ -1138,7 +1151,9 @@ class LineDetail(QtWidgets.QWidget):
         if not self.style:
             self.style_line.setText("")
             return
-        family = self.style.get("family") or tr("lang_auto")
+        # اسم الخط اللي المعاينة بترسم بيه فعلًا - مش كلمة «تلقائي»، وهي
+        # السلسلة اللي التطبيق بيستخدمها لـ«اكتشف اللغة».
+        family = burn_text.face_name(self.style)
         bits = ["%s %s" % (family, bidi.number(self.style.get("font_size", subtitles.DEFAULT_FONT_SIZE))),
                 tr("outline_line") % bidi.percent(self.style.get("outline", DEFAULT_OUTLINE))]
         self.style_line.setText("  ·  ".join(str(bit) for bit in bits if str(bit).strip()))

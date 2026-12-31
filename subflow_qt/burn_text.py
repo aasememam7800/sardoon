@@ -32,6 +32,22 @@ PAD = 8.0
 GRID_HEIGHT = 288.0
 
 
+def face_name(style):
+    """اسم الخط اللي الرسم بيمشي بيه، للعرض على الشاشة.
+
+    الستايل اللي مالوش عيلة بيترسم بخط البرنامج (theme.FONT_FAMILIES)، واللي
+    بيشوفه الشخص لازم يكون الاسم ده - مش كلمة «تلقائي»، وهي السلسلة اللي
+    التطبيق بيستخدمها لـ«اكتشف اللغة».
+    """
+    family = str((style or {}).get("family") or "")
+    if family:
+        return family
+    theme.load_fonts()
+    font = QtGui.QFont()
+    font.setFamilies(theme.FONT_FAMILIES)
+    return font.family() or ", ".join(theme.FONT_FAMILIES)
+
+
 def font_for(style, pixel_size):
     """خط الحرق: العيلة من الستايل، وDemiBold زي اللي الحرق بيرسمه.
 
