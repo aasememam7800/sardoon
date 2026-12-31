@@ -712,6 +712,15 @@ def collect(api, number, head_sha, issuers, comments=None, lands=None,
     # شايف واحد وعشرين. الرقم بيتحسب هنا من اللي اتقرا، مش من اللي بيدخل التست.
     result["checks_seen"] = len(seen)
     code = result["layers"].get("code") or {}
+    # جملة الريكوردات، لو الطبقة كانت مرفوضة قبل ما نتكلم عن الفحوص.
+    #
+    # الفروع اللي تحت بتكتب `code["reason"]` بحقيقة من ناحية **الفحوص**، وبعدها
+    # الضم تحت. من غير السطر ده، الضم كان بيفترض إن أي سبب مش ناجح هو سبب
+    # ريكوردات، فكان بيلزق جملة «الريكوردات ما بتحكمش» على سبب فحوص - والمراجع
+    # لقاها على head فيه فحص مطلوب ناقص: الجملة قالت «الريكوردات ما بتحكمش» وهو
+    # ما كانش فيه حاجة غلط في الريكوردات. اللي بيتضم كسبب ريكوردات هو السطر ده
+    # بس؛ أي سبب تاني بيتضم كسبب فحوص، وكل واحد بيتقال بنوعه.
+    records_reason = None if code.get("passed") else code.get("reason")
     if required is not None:
         # A seam for the cases: the required set comes from the ruleset copy in
         # the tree, and a test cannot write that copy without becoming the
@@ -792,15 +801,19 @@ def collect(api, number, head_sha, issuers, comments=None, lands=None,
     if why:
         check_reason = ("the code verdict cannot pass on an unfinished or "
                         "failing set of checks - " + "; ".join(why))
-        if code.get("passed"):
-            code["passed"] = False
-            code["reason"] = check_reason
-        else:
-            # الحالتين بيتقالوا مع بعض: سبب الفحوصات الأول، وبعده سبب الريكوردات.
-            # الفاصل بيقول إن التاني لسه واقف - مش بديل للأول.
-            code["reason"] = ("%s. And the records do not decide the code layer "
-                              "either: %s" % (check_reason, code.get("reason") or
-                                              "the gate gave no reason"))
+        # كل حقيقة بتتقال بنوعها، والترتيب مش ترتيب أهمية: الفحوص الأول لأنها
+        # بتتحل لوحدها، والريكوردات بعدها لأنها محتاجة واحد يعمل حاجة.
+        pieces = [check_reason]
+        earlier = code.get("reason")
+        if earlier and earlier != records_reason:
+            # سبب فحوص تاني (مجموعة مطلوبة ناقصة، أو context ما اتوسّعش، أو
+            # المجموعة ما اتقراتش): بيتقال كسبب فحوص، مش كسبب ريكوردات.
+            pieces.append(earlier)
+        if records_reason:
+            pieces.append("and the records do not decide the code layer either: %s"
+                          % records_reason)
+        code["passed"] = False
+        code["reason"] = ". ".join(pieces)
         result["passed"] = False
     result["problems"] = problems
     result["pr"] = number

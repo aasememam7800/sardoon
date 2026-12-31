@@ -201,6 +201,33 @@ class TheDecisionWaitsForTheChecks(unittest.TestCase):
                         "the running check has to come first: it is the one that "
                         "resolves by itself")
 
+    def test_a_missing_required_check_is_not_reported_as_a_records_problem(self):
+        """فحص مطلوب ناقص وشارد لسه شغال: الاتنين فحوص، ومفيش كلمة عن الريكوردات.
+
+        الحالة اللي المراجع لقاها: الطبقة كانت مرفوضة لسبب فحوص، والضم لزق عليها
+        جملة «الريكوردات ما بتحكمش» - والريكوردات ما كانش فيها حاجة غلط. السبب
+        الغلط بيبعت اللي بيقرا يدوّر في المكان الغلط.
+
+        الفيكستشر هنا لازم يفرّق: كل فحص بـ`check_id` مختلف، لأن الفيكستشرات
+        اللي بتشارك id واحد بتتجمّع في الـdedupe، فالحالة ما بتتحققش أصلًا.
+        """
+        expected = list(verdict_gate.required_contexts()[0])
+        waiting, missing = expected[0], expected[1]
+        checks = [check(name, "completed", "success", check_id=100 + i)
+                  for i, name in enumerate(expected)
+                  if name not in (waiting, missing)]
+        checks.append(check(waiting, "in_progress", check_id=999))
+        api = FakeApi([record("code", 1)], checks)
+        result = verdict_gate.collect(api, 582, HEAD, {"aasememam7800"},
+                                      lands=lambda head, tip: (True, ""))
+        layer = result["layers"]["code"]
+        self.assertFalse(layer["passed"], layer)
+        self.assertIn(waiting, layer["reason"], layer["reason"])
+        self.assertIn(missing, layer["reason"], layer["reason"])
+        self.assertNotIn("the records do not decide the code layer", layer["reason"],
+                         "a check-side refusal was reported as a records problem: %s"
+                         % layer["reason"])
+
     def test_a_queued_check_holds_it_too(self):
         result = decide([check("build", "queued")])
         self.assertFalse(result["layers"]["code"]["passed"])
