@@ -83,6 +83,7 @@ jobs:
         with:
           sparse-checkout: |
             tools/carried_verdict.py
+            tools/pick_decision_artifact.py
           sparse-checkout-cone-mode: false
 
       - name: Carry the code verdict of the merged head
@@ -107,7 +108,35 @@ jobs:
             echo "::error::verdict/code: no evidence on main - the verdict on the merged head $HEAD is $found, not a pass; a merge without a passing verdict is a merge nobody's gate judged"
             exit 1
           fi
-          echo "verdict/code: pass, carried from the merged head $HEAD"
+          # النقل بقى بيسأل سؤال تاني: الحكم الأخضر ده موضوعه أنهي ريكورد؟
+          #
+          # البوابة بتحفظ `verdict-decision.json` لكل head، وفيه الـid اللي
+          # القرار اختاره ودوره. من غير السؤال ده، main كانت بتحمل "pass"
+          # وخلاص - وعلى #871 و#872 كان موضوعه بلوك الكاتب. لو الملف مش موجود
+          # أو مش مقروء، مفيش حاجة تتنقل: السكوت عن الدليل مش دليل.
+          gh api "repos/$GITHUB_REPOSITORY/actions/artifacts?per_page=100" > artifacts.json
+          picked="$(python3 tools/pick_decision_artifact.py --head "$HEAD" --artifacts artifacts.json)"
+          case "$picked" in
+            "")
+              echo "::error::verdict/code: no decision was kept for head $HEAD, so what this green rests on is unknown. main carries a merge whose subject nobody can name, and that is not a pass."
+              exit 1
+              ;;
+          esac
+          rm -rf decision && mkdir decision
+          gh api "repos/$GITHUB_REPOSITORY/actions/artifacts/$picked/zip" > decision.zip
+          unzip -q decision.zip -d decision
+          counted="$(python3 tools/carried_verdict.py --artifacts artifacts.json \
+                       --decision decision/verdict-decision.json --head "$HEAD")"
+          case "$counted" in
+            counted\ *)
+              echo "verdict/code: $counted"
+              ;;
+            *)
+              echo "::error::verdict/code: $counted"
+              exit 1
+              ;;
+          esac
+          echo "verdict/code: pass, carried from the merged head $HEAD and resting on the record named above"
 
   verdict-readiness:
     name: verdict/readiness

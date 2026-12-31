@@ -116,3 +116,119 @@ class TheWorkflowAsksThatQuestion(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class TheCarryCopiesARecordNotAConclusion(unittest.TestCase):
+    """اللي بيتنقل هو الـid اللي القرار سمّاه، مش كلمة `pass`.
+
+    `pass` بيقول إن حاجة حكمت. الـid بيقول أنهي ريكورد حكم، واللي بيقرا يقدر
+    يروح يشوفه. والفرق مش شكلي: على #871 و#872 كان اللي بيتنقل حكم أخضر
+    وموضوعه بلوك الكاتب.
+    """
+
+    HEAD = "b" * 40
+
+    def artifacts(self, *names):
+        return [{"id": index, "name": name, "expired": False,
+                 "created_at": "2026-12-31T18:%02d:00Z" % index}
+                for index, name in enumerate(names, start=1)]
+
+    def test_the_artifact_named_for_this_head_is_the_one_picked(self):
+        picked = carried_verdict.artifact_for(
+            self.artifacts("verdict-decision-%s-1-1" % self.HEAD,
+                           "verdict-decision-%s-1-1" % ("c" * 40)),
+            self.HEAD)
+        self.assertEqual("verdict-decision-%s-1-1" % self.HEAD, picked["name"])
+
+    def test_an_expired_artifact_is_not_evidence(self):
+        artifacts = [{"id": 1, "name": "verdict-decision-%s-9-1" % self.HEAD,
+                      "expired": True, "created_at": "2026-12-31T18:00:00Z"}]
+        self.assertIsNone(carried_verdict.artifact_for(artifacts, self.HEAD))
+
+    def test_no_artifact_for_this_head_carries_nothing(self):
+        artifacts = self.artifacts("verdict-decision-%s-1-1" % ("c" * 40))
+        self.assertIsNone(carried_verdict.artifact_for(artifacts, self.HEAD))
+
+    def test_the_selected_record_is_what_is_read(self):
+        decision = {"layers": {"code": {"passed": True, "verdict": "approve",
+                                        "selected": {"comment_id": 8262340968,
+                                                     "role": "reviewer"}}}}
+        self.assertEqual({"comment_id": 8262340968, "role": "reviewer",
+                          "verdict": "approve"},
+                         carried_verdict.counted(decision))
+
+    def test_a_decision_that_names_no_record_carries_nothing(self):
+        decision = {"layers": {"code": {"passed": False, "reason": "..."}}}
+        self.assertIsNone(carried_verdict.counted(decision))
+
+    def _run(self, argv):
+        out, sys.stdout = sys.stdout, io.StringIO()
+        try:
+            code = carried_verdict.main(argv)
+            return code, sys.stdout.getvalue()
+        finally:
+            sys.stdout = out
+
+    def test_a_missing_artifact_exits_non_zero_and_says_so(self):
+        import tempfile
+        with tempfile.TemporaryDirectory() as folder:
+            artifacts = os.path.join(folder, "artifacts.json")
+            with open(artifacts, "w", encoding="utf-8") as handle:
+                json.dump({"artifacts": []}, handle)
+            code, printed = self._run(["--name", "verdict/code",
+                                       "--artifacts", artifacts,
+                                       "--decision", artifacts,
+                                       "--head", self.HEAD])
+        self.assertEqual(1, code, printed)
+        self.assertIn("nothing:", printed)
+        self.assertNotIn("pass", printed)
+
+    def test_the_counted_line_names_the_record_and_the_head(self):
+        import tempfile
+        with tempfile.TemporaryDirectory() as folder:
+            artifacts = os.path.join(folder, "artifacts.json")
+            decision = os.path.join(folder, "verdict-decision.json")
+            with open(artifacts, "w", encoding="utf-8") as handle:
+                json.dump({"artifacts": [
+                    {"id": 1, "expired": False,
+                     "name": "verdict-decision-%s-5-1" % self.HEAD,
+                     "created_at": "2026-12-31T18:00:00Z"}]}, handle)
+            with open(decision, "w", encoding="utf-8") as handle:
+                json.dump({"layers": {"code": {"selected": {
+                    "comment_id": 8262340968, "role": "reviewer"}}}}, handle)
+            code, printed = self._run(["--name", "verdict/code",
+                                       "--artifacts", artifacts,
+                                       "--decision", decision,
+                                       "--head", self.HEAD])
+        self.assertEqual(0, code, printed)
+        self.assertEqual("counted 8262340968 role reviewer on %s\n" % self.HEAD, printed)
+
+
+class TheArtifactIsPickedByHead(unittest.TestCase):
+    """`pick_decision_artifact` بيختار بالـhead، والمنتهي مش دليل."""
+
+    HEAD = "d" * 40
+
+    def setUp(self):
+        sys.path.insert(0, os.path.join(ROOT, "tools"))
+        import pick_decision_artifact
+        self.picker = pick_decision_artifact
+
+    def test_the_newest_for_this_head_wins(self):
+        listing = [{"id": 1, "name": "verdict-decision-%s-1-1" % self.HEAD,
+                    "created_at": "2026-12-31T18:00:00Z"},
+                   {"id": 2, "name": "verdict-decision-%s-1-2" % self.HEAD,
+                    "created_at": "2026-12-31T18:10:00Z"},
+                   {"id": 3, "name": "verdict-decision-%s-1-1" % ("e" * 40),
+                    "created_at": "2026-12-31T19:00:00Z"}]
+        self.assertEqual(2, self.picker.pick(listing, self.HEAD)["id"])
+
+    def test_another_heads_artifact_is_not_this_heads(self):
+        listing = [{"id": 3, "name": "verdict-decision-%s-1-1" % ("e" * 40),
+                    "created_at": "2026-12-31T19:00:00Z"}]
+        self.assertIsNone(self.picker.pick(listing, self.HEAD))
+
+    def test_an_expired_artifact_is_not_evidence(self):
+        listing = [{"id": 4, "name": "verdict-decision-%s-1-1" % self.HEAD,
+                    "expired": True, "created_at": "2026-12-31T19:00:00Z"}]
+        self.assertIsNone(self.picker.pick(listing, self.HEAD))
