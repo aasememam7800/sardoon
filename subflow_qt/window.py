@@ -3803,21 +3803,26 @@ class MainWindow(QtWidgets.QMainWindow):
             return False
 
     def _ask_quit(self):
-        # الحوار بيتبني بأزراره صراحةً عشان السطر يقول الأزرار اللي كانت عليه
-        # فعلًا، مش الأزرار اللي المفروض تكون
+        """سؤال الخروج: نص بيخص الشغل، وزرارين من نصوص البرنامج.
+
+        النداء الوحيد ليه من مسار القفل، والمسار بيسأل لما يكون فيه شغل بس -
+        فالسؤال مش بيظهر والشغل واقف، والجملة اللي فيه صحيحة لما تظهر. اللي
+        كان غلط هو الزرارين: Yes/No بتاعة Qt، فلغتهم بتيجي من ملف ترجمة مش من
+        نصوصنا، وده اللي خلّى أزرار عربية تبان إنجليزي.
+        """
         box = QtWidgets.QMessageBox(QtWidgets.QMessageBox.Question, UI_NAME,
                                     tr("confirm_quit"),
-                                    QtWidgets.QMessageBox.Yes | QtWidgets.QMessageBox.No,
-                                    self)
+                                    QtWidgets.QMessageBox.NoButton, self)
+        quit_btn = box.addButton(tr("tray_quit"), QtWidgets.QMessageBox.DestructiveRole)
+        stay = box.addButton(tr("close_page_wait"), QtWidgets.QMessageBox.AcceptRole)
+        box.setDefaultButton(stay)
+        box.setEscapeButton(stay)
         # الأزرار بتتقرا من الحوار نفسه، مش مكتوبة هنا
-        names = [box.button(button).text() for button in
-                 (QtWidgets.QMessageBox.Yes, QtWidgets.QMessageBox.No)
-                 if box.button(button) is not None]
-        closelog.modal(True, ",".join(names))
-        answer = box.exec()
-        yes = answer == QtWidgets.QMessageBox.Yes
-        closelog.answer(yes)
-        return yes
+        closelog.modal(True, ",".join([quit_btn.text(), stay.text()]))
+        box.exec()
+        answer = box.clickedButton() is quit_btn
+        closelog.answer(answer)
+        return answer
 
     def _watch_session(self):
         if self._standing_down:
