@@ -2130,8 +2130,10 @@ class MainWindow(QtWidgets.QMainWindow):
         entry.eta = 0.0
         info = dict(info or {})
         auto = info.get("auto") or {}
-        if auto.get("translated"):
-            entry.translated = auto["translated"]
+        # الحقل بيتكتب في كل تشغيل، مش لما المحرك يبلّغ بترجمة: تشغيل تفريغ
+        # بعد تشغيل فيه ترجمة كان بيسيب مسار الترجمة القديم على الصف، فالصف
+        # بيدّعي ترجمة لنص مش موجود والبدء بيتقفل على تمريرة ترجمة للنص الجديد.
+        entry.translated = str(auto.get("translated") or "")
         low = 0
         # ملف من غير كلام بييجي بـsrt فاضي: قرايته بترمي FileNotFoundError على
         # مسار فاضي، وكانت بتتسجل في السجل كأن فيه عطل والتشغيل يكمل «تم».
@@ -2170,9 +2172,10 @@ class MainWindow(QtWidgets.QMainWindow):
         # بيقول كده بدل ما الشاشة تتجمّد عشان رقم تخميني.
         # الحرق التلقائي كان بيسيب أثر ناقص: مفيش entry.burned، ولا فحص تسليم،
         # ولا ذاكرة آخر تشغيل — يعني نفس الفتحة اللي شيلناها من الحرق اليدوي.
+        # ونفس الحكاية للحرق: اللي ما اتحرقش في التشغيل ده مش محروق.
         burned = str(auto.get("burned") or "")
+        entry.burned = burned
         if burned:
-            entry.burned = burned
             try:
                 entry.outputs = self.engine.outputs_for(entry.path, srt or entry.srt,
                                                         txt or entry.txt,

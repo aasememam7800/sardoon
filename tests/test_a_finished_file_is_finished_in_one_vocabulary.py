@@ -155,5 +155,36 @@ class TheScreenStartsTheWorkTheModeOwes(WorkspaceFixture, unittest.TestCase):
         self.assertTrue(wait_until(self.app, lambda: not window.is_busy(), timeout=20))
 
 
+    def test_a_run_that_did_not_translate_does_not_claim_one(self):
+        """تشغيل تفريغ بعد تشغيل فيه ترجمة: الصف ما بيدّعيش ترجمة ما عملهاش.
+
+        الحقلين (`translated` و`burned`) كانوا بيتكتبوا بس لما المحرك يبلّغ
+        عنهم، فمسار من تشغيل قديم كان بيفضل على الصف: بعد «إعادة» وتشغيل
+        تفريغ، الصف كان بيقول إن عنده ترجمة لنص ما بقاش موجود، والبدء كان
+        بيتقفل على تمريرة ترجمة للنص الجديد.
+        """
+        _engine, window = self.make(behavior={})
+        folder, paths = self.files("one.mp4")
+        window.add_paths(paths)
+        window.batch.mode = state.MODE_TRANSCRIBE_TRANSLATE_BURN
+        self.assertTrue(window.start_batch(), "the translate-and-burn run did not start")
+        self.assertTrue(wait_until(self.app, lambda: not window.is_busy(), timeout=20))
+        entry = window.batch.files[0]
+        self.assertTrue(entry.translated, "the first run produced no translation to carry over")
+        window.redo_file(0)
+        self.assertEqual(state.WAITING, entry.state)
+        window.batch.mode = state.MODE_TRANSCRIBE
+        self.assertTrue(window.start_batch(), "the transcribe-only run did not start")
+        self.assertTrue(wait_until(self.app, lambda: not window.is_busy(), timeout=20))
+        self.assertEqual("", entry.translated,
+                         "the row still claims the translation of the transcript it replaced")
+        self.assertEqual("", entry.burned, "the row still claims a burn this run did not do")
+        window.batch.mode = state.MODE_TRANSLATE
+        window.batch.changed.emit()
+        self.assertTrue(entry.owes(state.MODE_TRANSLATE),
+                        "the new transcript is not offered for a translation pass")
+        self.assertTrue(window.workspace.queue.start_btn.isEnabled(),
+                        "the queue's Start is dead for a translation pass on the new transcript")
+
 if __name__ == "__main__":
     unittest.main()
