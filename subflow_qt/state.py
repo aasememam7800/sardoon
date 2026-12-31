@@ -572,7 +572,9 @@ class LineSet(QtCore.QObject):
             target = self.engine.save_subs(path, rows)
             self.write_document(target or path, rows)
         except Exception as error:
-            self.saveFailed.emit(str(error))
+            # المتلقي (`window._on_save_failed`) بيعرض الرسالة زي ما هي، فالجملة
+            # لازم تتقال هنا - `str(error)` كان بيوصل «cue 1 at 60.00 s».
+            self.saveFailed.emit(self.engine.friendly_error(error))
             return False
         self.path = target or path
         self._dirty = False
@@ -739,7 +741,7 @@ class LineSet(QtCore.QObject):
             target = self.engine.save_subs(self.path, rows)
             self.write_document(target or self.path, rows)
         except Exception as error:
-            self.saveFailed.emit(str(error))
+            self.saveFailed.emit(self.engine.friendly_error(error))
             return False
         self._dirty = False
         self.path = target or self.path
