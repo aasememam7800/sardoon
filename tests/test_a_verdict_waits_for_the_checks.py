@@ -65,6 +65,17 @@ def record(layer, comment_id):
                         % comment_id}
 
 
+def author_record(layer, comment_id):
+    """نفس الريكورد، بس بالدور اللي بيتقال: كاتب. ده اللي على #871 و#872."""
+    built = record(layer, comment_id)
+    payload = json.loads(built["body"].split("subflow-verdict v1\n", 1)[1]
+                         .split("\n-->", 1)[0])
+    payload["role"] = "author"
+    built["body"] = ("<!-- subflow-verdict v1\n%s\n-->\n\nA record from the "
+                     "author of the change." % json.dumps(payload))
+    return built
+
+
 def review_comment(comment_id=99):
     """A code record that declares an independent reviewer, for citations."""
     payload = {
@@ -146,6 +157,16 @@ def decide(checks, with_required=True):
                                 lands=lambda head, tip: (True, ""))
 
 
+def decide_with_an_author_record(checks):
+    """نفس القرار، بس الريكورد الوحيد على الـhead من الكاتب."""
+    checks = list(checks)
+    named = {c["name"] for c in checks}
+    checks = [c for c in required_green() if c["name"] not in named] + checks
+    api = FakeApi([author_record("code", 1)], checks)
+    return verdict_gate.collect(api, 582, HEAD, {"aasememam7800"},
+                                lands=lambda head, tip: (True, ""))
+
+
 class TheDecisionWaitsForTheChecks(unittest.TestCase):
 
     def test_a_running_shard_holds_the_code_verdict(self):
@@ -158,6 +179,54 @@ class TheDecisionWaitsForTheChecks(unittest.TestCase):
                          "the code verdict passed while a check was still running")
         self.assertIn("tests (shard 1 of 4)", layer["reason"],
                       "the reason does not name the check it is waiting for")
+
+    def test_a_running_shard_and_an_author_record_both_get_named(self):
+        """حاجتين واقفين على نفس الـhead: الاتنين بيتقالوا، والترتيب ثابت.
+
+        الـshard لسه شغال، والريكورد الوحيد من الكاتب - الحالتين حقيقيين في
+        نفس اللحظة. لو السبب قال واحدة بس، اللي بيقرا بيصلّحها ويكتشف التانية
+        بعدين: ينتظر الشارد فيلاقي الرفض، أو ينشر ريكورد ويلاقي الشارد لسه
+        شغال. الحالة دي بتتأكد إن الاتنين مذكورين، مش أنهي واحد أغلب.
+        """
+        result = decide_with_an_author_record([
+            check("tests (shard 1 of 4)", "in_progress"),
+        ])
+        layer = result["layers"]["code"]
+        self.assertFalse(layer["passed"], layer)
+        self.assertIn("tests (shard 1 of 4)", layer["reason"], layer["reason"])
+        self.assertIn("no reviewer record at this head", layer["reason"],
+                      layer["reason"])
+        self.assertLess(layer["reason"].index("tests (shard 1 of 4)"),
+                        layer["reason"].index("no reviewer record at this head"),
+                        "the running check has to come first: it is the one that "
+                        "resolves by itself")
+
+    def test_a_missing_required_check_is_not_reported_as_a_records_problem(self):
+        """فحص مطلوب ناقص وشارد لسه شغال: الاتنين فحوص، ومفيش كلمة عن الريكوردات.
+
+        الحالة اللي المراجع لقاها: الطبقة كانت مرفوضة لسبب فحوص، والضم لزق عليها
+        جملة «الريكوردات ما بتحكمش» - والريكوردات ما كانش فيها حاجة غلط. السبب
+        الغلط بيبعت اللي بيقرا يدوّر في المكان الغلط.
+
+        الفيكستشر هنا لازم يفرّق: كل فحص بـ`check_id` مختلف، لأن الفيكستشرات
+        اللي بتشارك id واحد بتتجمّع في الـdedupe، فالحالة ما بتتحققش أصلًا.
+        """
+        expected = list(verdict_gate.required_contexts()[0])
+        waiting, missing = expected[0], expected[1]
+        checks = [check(name, "completed", "success", check_id=100 + i)
+                  for i, name in enumerate(expected)
+                  if name not in (waiting, missing)]
+        checks.append(check(waiting, "in_progress", check_id=999))
+        api = FakeApi([record("code", 1)], checks)
+        result = verdict_gate.collect(api, 582, HEAD, {"aasememam7800"},
+                                      lands=lambda head, tip: (True, ""))
+        layer = result["layers"]["code"]
+        self.assertFalse(layer["passed"], layer)
+        self.assertIn(waiting, layer["reason"], layer["reason"])
+        self.assertIn(missing, layer["reason"], layer["reason"])
+        self.assertNotIn("the records do not decide the code layer", layer["reason"],
+                         "a check-side refusal was reported as a records problem: %s"
+                         % layer["reason"])
 
     def test_a_queued_check_holds_it_too(self):
         result = decide([check("build", "queued")])

@@ -712,6 +712,15 @@ def collect(api, number, head_sha, issuers, comments=None, lands=None,
     # شايف واحد وعشرين. الرقم بيتحسب هنا من اللي اتقرا، مش من اللي بيدخل التست.
     result["checks_seen"] = len(seen)
     code = result["layers"].get("code") or {}
+    # جملة الريكوردات، لو الطبقة كانت مرفوضة قبل ما نتكلم عن الفحوص.
+    #
+    # الفروع اللي تحت بتكتب `code["reason"]` بحقيقة من ناحية **الفحوص**، وبعدها
+    # الضم تحت. من غير السطر ده، الضم كان بيفترض إن أي سبب مش ناجح هو سبب
+    # ريكوردات، فكان بيلزق جملة «الريكوردات ما بتحكمش» على سبب فحوص - والمراجع
+    # لقاها على head فيه فحص مطلوب ناقص: الجملة قالت «الريكوردات ما بتحكمش» وهو
+    # ما كانش فيه حاجة غلط في الريكوردات. اللي بيتضم كسبب ريكوردات هو السطر ده
+    # بس؛ أي سبب تاني بيتضم كسبب فحوص، وكل واحد بيتقال بنوعه.
+    records_reason = None if code.get("passed") else code.get("reason")
     if required is not None:
         # A seam for the cases: the required set comes from the ruleset copy in
         # the tree, and a test cannot write that copy without becoming the
@@ -775,17 +784,36 @@ def collect(api, number, head_sha, issuers, comments=None, lands=None,
                 % (len(missing), len(expected), ", ".join(missing), len(seen),
                    set_stamp or "at an unknown time"))
             result["passed"] = False
-    if code.get("passed") and (pending or failed):
-        why = []
-        if pending:
-            why.append("%d check(s) on this head have not concluded yet: %s"
-                       % (len(pending), ", ".join(pending)))
-        if failed:
-            why.append("%d check(s) on this head concluded with a failure: %s"
-                       % (len(failed), ", ".join(failed)))
+    # كل الأسباب اللي واقفة، مش أول واحد بس.
+    #
+    # قبل كده، الشرط كان `code.get("passed")` - يعني لو الطبقة كانت مرفوضة
+    # أصلًا (مفيش ريكورد مراجع، مثلًا) والـshard لسه شغال، السبب كان بيقول
+    # الرفض بس. اللي بيقرا كان لازم يصلّح الأول عشان يكتشف التاني، والاتنين
+    # حقيقيين على نفس الـhead. الترتيب ثابت: الفحص اللي لسه شغال الأول لأنه
+    # بيتحل لوحده، وبعده الرفض اللي محتاج واحد يعمل حاجة.
+    why = []
+    if pending:
+        why.append("%d check(s) on this head have not concluded yet: %s"
+                   % (len(pending), ", ".join(pending)))
+    if failed:
+        why.append("%d check(s) on this head concluded with a failure: %s"
+                   % (len(failed), ", ".join(failed)))
+    if why:
+        check_reason = ("the code verdict cannot pass on an unfinished or "
+                        "failing set of checks - " + "; ".join(why))
+        # كل حقيقة بتتقال بنوعها، والترتيب مش ترتيب أهمية: الفحوص الأول لأنها
+        # بتتحل لوحدها، والريكوردات بعدها لأنها محتاجة واحد يعمل حاجة.
+        pieces = [check_reason]
+        earlier = code.get("reason")
+        if earlier and earlier != records_reason:
+            # سبب فحوص تاني (مجموعة مطلوبة ناقصة، أو context ما اتوسّعش، أو
+            # المجموعة ما اتقراتش): بيتقال كسبب فحوص، مش كسبب ريكوردات.
+            pieces.append(earlier)
+        if records_reason:
+            pieces.append("and the records do not decide the code layer either: %s"
+                          % records_reason)
         code["passed"] = False
-        code["reason"] = ("the code verdict cannot pass on an unfinished or "
-                               "failing set of checks - " + "; ".join(why))
+        code["reason"] = ". ".join(pieces)
         result["passed"] = False
     result["problems"] = problems
     result["pr"] = number
