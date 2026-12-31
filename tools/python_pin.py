@@ -55,15 +55,18 @@ def pins(folder=None):
     for path in sorted(list(folder.glob("*.yml")) + list(folder.glob("*.yaml"))):
         job, runner = "", ""
         for line in path.read_text(encoding="utf-8").splitlines():
+            # الكومنت بيتشال قبل أي مفتاح، مش بعده: `# runs-on: ubuntu-latest`
+            # فوق `runs-on: windows-latest` الحقيقي كان بيخلي job ويندوز يتقاس
+            # لينكس، والتثبيت يعدّي على إصدار ويندوز ما عندوش بناء ليه. الترتيب
+            # هو العيب، مش القراءة.
+            if line.strip().startswith("#"):
+                continue
             match = JOB.match(line)
             if match:
                 job, runner = match.group(1), ""
                 continue
             if "runs-on:" in line:
                 runner = line.split("runs-on:", 1)[1].strip().split()[0] if line.split("runs-on:", 1)[1].strip() else ""
-                continue
-            if line.strip().startswith("#"):
-                # سطر متعلّم عليه كومنت مش تثبيت، ومش عايزين قارئ يقراه كواحد.
                 continue
             if "python-version:" in line:
                 value = line.split("python-version:", 1)[1].strip().strip("'\"")

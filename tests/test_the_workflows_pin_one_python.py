@@ -107,6 +107,32 @@ class TheWorkflowsPinOnePython(unittest.TestCase):
         self.assertIn("x64", said, "the message does not name the architecture: %r" % (said,))
         self.assertIn("win32", said, "the message does not name the platform: %r" % (said,))
 
+    def test_a_commented_runner_below_the_real_one_does_not_decide_the_platform(self):
+        """الكومنت بيتشال قبل أي مفتاح، مش بعده.
+
+        `# runs-on: ubuntu-latest` تحت `runs-on: windows-latest` الحقيقي كان
+        بيغيّر المنصة لآخر سطر اتقري - فالـjob اتقاس لينكس - والتثبيت يعدّي على 3.11.18 اللي ويندوز ما عندوش
+        بناء ليه. الحالة بتقيس المنصة اللي اتقاست، والرفض اللي بيتبعها.
+        """
+        folder = tempfile.mkdtemp()
+        self.addCleanup(shutil.rmtree, folder, True)
+        with open(os.path.join(folder, "build.yml"), "w", encoding="utf-8") as handle:
+            handle.write("jobs:\n  build:\n    runs-on: windows-latest\n"
+                         "    # runs-on: ubuntu-latest  (an alternative kept for the day\n"
+                         "    # the image moves - not the runner this job uses)\n"
+                         "    steps:\n"
+                         "      - uses: actions/setup-python@v5\n        with:\n"
+                         "          python-version: '3.11.18'\n")
+        entries = python_pin.pins(folder)
+        self.assertEqual(1, len(entries), entries)
+        self.assertEqual("win32", python_pin.platform_for(entries[0][2]),
+                         "the commented runner decided the platform: %r" % (entries[0][2],))
+        code, lines = python_pin.check(fetch=lambda: MANIFEST, folder=folder)
+        self.assertEqual(1, code, lines)
+        said = " ".join(lines)
+        self.assertIn("win32", said,
+                      "the pin was checked against the wrong platform: %r" % (said,))
+
     def test_an_unrecognised_runner_is_named_rather_than_passed(self):
         """رسالة الحالة هي اللي بتتقاس، مش رمز الخروج.
 
