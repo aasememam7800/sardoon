@@ -1305,6 +1305,13 @@ def srt_time(seconds):
     return "%02d:%02d:%02d,%03d" % (hours, minutes, secs, millis)
 
 
+# هل بنطلب من الموديل ساعة كلمات؟ القرار ده في مكان واحد، والاتنين اللي
+# بيكتبوه في السجل بيقروه من هنا: سطر التشغيل وسطر البصمة. قبل كده سطر
+# البصمة كان مكتوب فيه «off» بالحرف من قرار قديم، فكان بيقول عكس اللي التشغيل
+# عمله في نفس الملف - وده اللي خلّى تشخيصين ياخدوا وقت في حاجة مش موجودة.
+WORD_TIMESTAMPS = True
+
+
 def fingerprint(rows, settings, duration=0):
     """بصمة التوقيت: سطر واحد بيخلّي أي تشغيلين قابلين للمقارنة.
 
@@ -1334,9 +1341,10 @@ def fingerprint(rows, settings, duration=0):
         last_end = float(rows[-1][1]) if rows else 0.0
         log("Cue fingerprint: %d cues, %d whole-second durations, %d zero-gap transitions, "
             "longest %.2f s, last cue ends %.2f s, media duration %.2f s, "
-            "compute_type=%s, word timestamps off"
+            "compute_type=%s, word timestamps %s"
             % (total, whole, zero_gap, longest, last_end, float(duration or 0),
-               model_args(settings).get("compute_type")))
+               model_args(settings).get("compute_type"),
+               "on" if WORD_TIMESTAMPS else "off"))
     except Exception:
         log("Could not compute the cue fingerprint:\n" + traceback.format_exc())
 
@@ -1899,11 +1907,19 @@ def burn_work_dir():
 
 
 def _remove_quietly(path):
+    """بيشيل الملف ويقول إنه شاله فعلًا.
+
+    النداء بيرجع True/False عشان اللي شال حاجة يقدر يقولها: محاولة كاملة
+    بتمسح الجزء اللي سابته المبتورة، والمسح من غير كلمة كان بيخلّي جملة
+    المحاولة الأولى («الملف الجزئي اتحفظ») تبقى غلط من غير ما حد يقول.
+    """
     try:
         if path and os.path.exists(path):
             os.remove(path)
+            return True
     except Exception:
         diag.swallowed()
+    return False
 
 
 # الحاويات اللي بنسيب فيها النسخة النضيفة، والكوديك اللي كل واحدة بتقبله
@@ -3019,11 +3035,12 @@ def _process_one(video, settings, job, on_status, on_progress, on_cue, work, bat
     # اللي في السجل كانت بتقيس السنّ على أقرب بداية كلمة من غير ما تقصّ النص
     # عندها، وده اللي طلّع 759 مللي؛ الطريقة اللي هنا بتقصّ النص والساعة مع
     # بعض، فالتوقيت والنص بيتحركوا مع بعض.
-    kwargs["word_timestamps"] = True
+    kwargs["word_timestamps"] = WORD_TIMESTAMPS
     if settings["language"] != "auto":
         kwargs["language"] = settings["language"]
-    log("Transcription timing: compute_type=%s, word timestamps on, vad=on"
-        % model_args(settings).get("compute_type"))
+    log("Transcription timing: compute_type=%s, word timestamps %s, vad=on"
+        % (model_args(settings).get("compute_type"),
+           "on" if WORD_TIMESTAMPS else "off"))
 
     transcript_path = os.path.join(work, "transcript.json")
     transcript_state = transcript_key(signature, offset, speech, settings)
@@ -3490,10 +3507,19 @@ def _process_one(video, settings, job, on_status, on_progress, on_cue, work, bat
         on_status(note)
     # محاولة كاملة بتشيل الجزء اللي سابته المحاولة المبتورة: ملفين، واحد
     # فيهم جزء، هو نفس العيب بشكل تاني.
+    replaced = []
     for stale in (os.path.join(OUT_DIR, name + ".partial.srt"),
                   os.path.join(OUT_DIR, name + ".partial.txt"),
                   os.path.join(OUT_DIR, name + ".partial.confidence.json")):
-        _remove_quietly(stale)
+        if _remove_quietly(stale):
+            replaced.append(os.path.basename(stale))
+    if replaced:
+        # المحاولة المبتورة قالت للشخص إن ملفها اتحفظ، والمحاولة الكاملة
+        # بتمسحه. اللي بيمسح حاجة وعد بيها لازم يقول إنه شالها.
+        said = msg("Replaced the partial from the earlier attempt: %s",
+                   ", ".join(sorted(replaced)))
+        log(render(said))
+        on_status(said)
     report(100, None, note)
     return srt_path, txt_path, extras, len(fixed_rows)
 
