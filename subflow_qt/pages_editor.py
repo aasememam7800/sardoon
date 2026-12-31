@@ -1065,7 +1065,10 @@ class EditorPage(QtWidgets.QWidget):
         try:
             target, _count = self.engine.export_subs(self.path, kind)
         except Exception as error:
-            self.status.setText(tr("export_failed") % str(error)[:160])
+            # نفس `_error_text` اللي الحفظ بيستخدمه: الملف ده كان بيترجم رفض
+            # الحفظ ويسيب رفض التصدير `str(error)` - «cue 1 at 60.00 s» من غير
+            # ما يقول إيه الغلط، وعلى بعد سطور من المسار الصح.
+            self.status.setText(tr("export_failed") % self._error_text(error)[:160])
             return
         self.status.setText(tr("editor_exported") % os.path.basename(target))
 

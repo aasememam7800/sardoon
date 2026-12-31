@@ -190,7 +190,10 @@ class ExportPage(QtWidgets.QWidget):
         def work(ctx):
             return self.engine.export_subs(path, kind)
 
-        self.runner.start(work, on_error=lambda error: str(error))
+        # الرسالة اللي الشخص بيقراها بتيجي من نفس المسار اللي مسارات تانية
+        # بتستخدمه: `friendly_error` بيعرف يترجم رفض المدى لجملة فيها رقم
+        # السطر ووقته، و`str(error)` كان بيطلع «cue 1 at 60.00 s» بس.
+        self.runner.start(work, on_error=lambda error: self.engine.friendly_error(error))
 
     def _on_status(self, text):
         self.status.setText(str(text))

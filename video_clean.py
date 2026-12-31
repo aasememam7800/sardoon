@@ -8605,6 +8605,11 @@ def duration_seconds(text):
 
 def friendly_engine_error(engine, error):
     """رسالة مفهومة بدل نص الخطأ الإنجليزي."""
+    if isinstance(error, qc.UnfillableSpan):
+        # الرفض ده مش من المحرك: بييجي من مستند الشخص نفسه وقت الدمج. قبل
+        # كده كان بيوصل «cue 1 at 60.00 s» على إنه فشل ترجمة، فالشخص بيدوّر
+        # على إعداد مش هو المشكلة.
+        return unfillable_span_message(error)
     text = str(error)
     if "cancel" in text.lower():
         return t("Cancelled.")

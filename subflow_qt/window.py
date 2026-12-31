@@ -2575,7 +2575,9 @@ class MainWindow(QtWidgets.QMainWindow):
             # واحد ويخلّي التاني غلط.
             report["folders"].append(folder)
         if "srt" in kinds:
-            self._note_export("srt", self._export_srt(entry), None)
+            # الدالة بترجّع (الملف، الخطأ): الرفض كان بيرجع `None` وبيتسجّل
+            # صيغة خلصت من غير اسم، فالسطر كان بيقول SRT لملف مش موجود.
+            self._note_export("srt", *self._export_srt(entry))
         for kind in ("vtt", "txt", "docx", "ass", "ssa", "pdf"):
             if kind in kinds:
                 self._export_as(kind)
@@ -2649,7 +2651,7 @@ class MainWindow(QtWidgets.QMainWindow):
                                   self.batch.preset.output_name(entry.path) + ".srt")
             rows = [[line.start, line.end, line.text] for line in self.lineset.lines]
             if not rows:
-                return
+                return None, None
             # الفولدر والتسمية الاتنين بيتكتبوا بإيد المستخدم، فممكن يجتمعوا على
             # ملف الترجمة اللي الشباك قاري منه: التصدير ساعتها بيمسح الملف
             # الأصلي بسطور الشباك، ومفيش نسخة تانية منه. بنرفض ونقول للمستخدم،
@@ -2659,8 +2661,9 @@ class MainWindow(QtWidgets.QMainWindow):
                 export_destination.check_folder(target, folder)
             except (export_destination.SourceIsTheDestination,
                     export_destination.OutsideTheFolder) as refused:
+                # الرسالة اتقالت هنا خلاص، فمفيش سبب تاني يتقال.
                 self._say_export_refused(refused)
-                return
+                return None, None
             os.makedirs(os.path.dirname(target) or ".", exist_ok=True)
             # السطور اللي بتتشارك هي اللي بتتكتب: المحجوب فيها مسافة، مش نص المصدر.
             # نفس القرار اللي الحرق بياخده، من نفس الدالة - وهي بترفض لو السجل ما بيوصفش الملف.
@@ -2668,7 +2671,7 @@ class MainWindow(QtWidgets.QMainWindow):
                 rows, blocked = self.engine.export_rows(self.lineset.path, rows)
             except RuntimeError as refused:
                 self._say_export_refused_text(str(refused))
-                return
+                return None, None
             self.engine.save_subs(target, rows)
             # السجل بيتكتب على السطور اللي اتكتبت فعلًا: علاماته بتتحسب من النص، فسجل
             # على النص قبل الحجب ما بيوصفش الملف الجديد، وكل حرق بعده كان هيرفضه.
@@ -2677,10 +2680,13 @@ class MainWindow(QtWidgets.QMainWindow):
                 self.workspace.lines.status_message(
                     tr("export_blocked_blanked") % len(blocked))
             entry.srt = target
-            return target
-        except Exception:
+            return target, None
+        except Exception as error:
+            # الفشل هنا كان بيتكتب في اللوج ويرجع None، واللي بيستقبل None
+            # بيسجّل الصيغة في `finished` - يعني الرفض كان بيتقال للشخص كأن
+            # الصيغة خلصت. السبب بيرجع دلوقتي مع الجملة المترجمة.
             self.engine.log_exception("exporting the srt failed")
-            return None
+            return None, self.engine.friendly_error(error)
 
     def _say_export_refused_text(self, text):
         """رفض من طبقة الحجب: الرسالة توصل زي رفض المسار، مش خطأ في اللوج.
