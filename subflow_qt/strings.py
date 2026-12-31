@@ -223,8 +223,13 @@ _TABLE = {
     "watch_activity_place": ("%s · %s", "%s · %s"),
     "start_no_files": ("مفيش ملفات في الطابور: ضيف ملف أو اسحبه على الشاشة.",
                        "No files in the queue: add one, or drop it on the window."),
-    "queue_clear_confirm": ("نشيل كل الملفات من الطابور؟ الملفات على الجهاز ما بتتمسحش.",
-                            "Remove every file from the queue? Files on disk are not deleted."),
+    # السؤال اللي الشخص بيخاف منه (ملفات الجهاز) واللي المسح بيعمله كمان
+    # (السطور اللي في المحرر): الجملة كانت بترد على الأول وبس، واللي مسح
+    # الطابور لقى المحرر فاضي من غير ما حد قاله.
+    "queue_clear_confirm": ("نشيل كل الملفات من الطابور، والسطور اللي في المحرر معاهم؟ "
+                            "الملفات على الجهاز ما بتتمسحش.",
+                            "Remove every file from the queue, and the lines shown in the "
+                            "editor with them? Files on disk are not deleted."),
     "queue_clear": ("مسح قائمة الانتظار", "Clear queue"),
     "queue_collapse": ("اطوِ", "Collapse"),
     "queue_expand": ("افتح", "Expand"),

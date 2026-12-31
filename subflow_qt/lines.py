@@ -182,7 +182,9 @@ class LineDelegate(QtWidgets.QStyledItemDelegate):
             painter.setPen(QtGui.QPen(QtGui.QColor(colors["line_selected_border"]), 1))
             painter.drawRoundedRect(QtCore.QRectF(rect), 9, 9)
         elif option.state & QtWidgets.QStyle.State_MouseOver:
-            painter.setBrush(QtGui.QColor("#161b20"))
+            # اللون من اللوحة زي الصف المختار فوق: الهيكس ده كان بيحوّل
+            # الصف اللي تحت المؤشر في الفاتح لشريط أسود والنص بيختفي جواه.
+            painter.setBrush(QtGui.QColor(colors["row_hover"]))
             painter.setPen(QtCore.Qt.NoPen)
             painter.drawRoundedRect(QtCore.QRectF(rect), 9, 9)
 
