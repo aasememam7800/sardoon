@@ -6,6 +6,7 @@ landed on main; `tools/main_red.py` decides whether main is *known* red. Both
 are pure enough to test without a network, which is the point: a guard whose
 rules cannot be exercised is a guard nobody can trust.
 """
+import json
 import os
 import re
 import sys
@@ -342,12 +343,119 @@ class BaselineTests(unittest.TestCase):
         self.assertEqual(list(ruleset_guard.EXPECTED_CONTEXTS), report["required"])
 
 
+class TheGuardIsRun(unittest.TestCase):
+    """الجارد لازم حاجة تشغّله، ومش فحص مطلوب بالغلط.
+
+    `tools/main_red.py` كان موجود وما فيش وركفلو بيشغّله، و`status` كانت بترجّع
+    صفر في كل الحالات - فمرتين: الجارد مش موجود، والجارد موجود ومش قادر يفشل.
+    """
+
+    ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+
+    def test_a_workflow_runs_the_guard_on_main(self):
+        path = os.path.join(self.ROOT, ".github", "workflows", "main-is-red.yml")
+        self.assertTrue(os.path.exists(path), "no workflow runs tools/main_red.py")
+        with open(path, encoding="utf-8") as handle:
+            text = handle.read()
+        self.assertIn("tools/main_red.py status", text,
+                      "the workflow does not run the guard's status command")
+        self.assertIn("branches: [main]", text,
+                      "the workflow does not run on pushes to main")
+
+    def test_plan_still_exits_zero_because_it_prints_a_plan(self):
+        """`plan` بتطبع خطة، مش حكم - فكود خروجها صفر مش دليل على main سليمة.
+
+        من غير الحالة دي، حد يخلّي `plan` ترجّع ١ عشان «تكون متسقة» بيعدّي كل
+        الحالات، والفرق بين الحكم والخطة بيضيع.
+        """
+        class Api(object):
+            def __init__(self):
+                pass
+
+            def tip(self, branch):
+                return "a" * 40
+
+            def check_runs(self, sha):
+                return []
+
+            def commit(self, sha):
+                return {"parents": [{"sha": "b" * 40}, {"sha": "c" * 40}],
+                        "commit": {"message": "Merge pull request #1 from x"}}
+
+        original = main_red.Api
+        try:
+            main_red.Api = lambda repo, token: Api()
+            with open(os.devnull, "w") as sink:
+                out, sys.stdout = sys.stdout, sink
+                try:
+                    code = main_red.main(["plan"])
+                finally:
+                    sys.stdout = out
+        finally:
+            main_red.Api = original
+        self.assertEqual(0, code, "plan exited non-zero, so it is being read as a verdict")
+
+    def test_the_guard_is_not_a_required_context(self):
+        """الفحص المطلوب قرار مالك المنتج، مش أثر جانبي لوركفلو جديد."""
+        with open(os.path.join(self.ROOT, ".github", "ruleset-baseline.json"),
+                  encoding="utf-8") as handle:
+            baseline = json.load(handle)
+        names = set(baseline.get("contexts") or [])
+        self.assertNotIn("main is not known red", names,
+                         "a new required context was added by this head")
+        self.assertTrue(names, "the baseline names no required contexts at all")
+
+
 class MainRedTests(unittest.TestCase):
     def runs(self, *entries):
         return [{"name": name, "conclusion": conclusion,
                  "started_at": "2026-12-19T05:0%d:00Z" % index,
                  "html_url": "https://example.invalid/%s" % name}
                 for index, (name, conclusion) in enumerate(entries)]
+
+    def test_the_command_fails_when_main_is_known_red(self):
+        """الجارد بيقول الحقيقة بكود الخروج، مش بس في اللوج.
+
+        قبل كده `status` كانت بترجّع صفر في كل الحالات، فوركفلو يشغّلها كان
+        هيبقى أخضر على main حمراء - والجارد اللي مش قادر يفشل هو نفس الغياب.
+        """
+        class Api(object):
+            def __init__(self, runs):
+                self._runs = runs
+
+            def tip(self, branch):
+                return "a" * 40
+
+            def required_contexts(self, branch):
+                return ["build"]
+
+            def check_runs(self, sha):
+                return self._runs
+
+        red = [{"name": "build", "conclusion": "failure",
+                "started_at": "2026-12-19T05:01:00Z"}]
+        green = [{"name": "build", "conclusion": "success",
+                  "started_at": "2026-12-19T05:01:00Z"}]
+        original = main_red.Api
+        try:
+            main_red.Api = lambda repo, token: Api(red)
+            with open(os.devnull, "w") as sink:
+                out, sys.stdout = sys.stdout, sink
+                try:
+                    code_red = main_red.main(["status"])
+                finally:
+                    sys.stdout = out
+            main_red.Api = lambda repo, token: Api(green)
+            with open(os.devnull, "w") as sink:
+                out, sys.stdout = sys.stdout, sink
+                try:
+                    code_green = main_red.main(["status"])
+                finally:
+                    sys.stdout = out
+        finally:
+            main_red.Api = original
+        self.assertEqual(1, code_red, "a red main exited zero, so nothing can fail on it")
+        self.assertEqual(0, code_green, "a green main exited non-zero")
 
     def test_a_green_main_is_not_red(self):
         result = main_red.evaluate(

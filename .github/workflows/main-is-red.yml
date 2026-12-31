@@ -1,0 +1,71 @@
+# main carries a verdict that says the head was judged; nothing says whether the
+# commit that landed is green. `tools/main_red.py` answers that question and
+# nothing ran it - a guard that exists and is not run is indistinguishable from
+# one that does not exist, which is the whole of row 188.
+#
+# This job is deliberately NOT a required context. Adding one is a ruleset
+# change and a ruleset change is the product owner's decision, not a side effect
+# of this head. What it does is report honestly on the commit that landed: if a
+# required context on main's tip concluded failure, this row goes red on main and
+# names the context and the revert. A green here means "main is not known red",
+# never "main was judged" - the verdict rows say that, and they are a different
+# question.
+name: Main is red
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  checks: read
+
+concurrency:
+  group: main-is-red
+  cancel-in-progress: true
+
+jobs:
+  main-is-red:
+    name: main is not known red
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.event.repository.default_branch }}
+          sparse-checkout: |
+            tools/main_red.py
+          sparse-checkout-cone-mode: false
+      - name: Is the tip of main known red?
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          GITHUB_REPOSITORY: ${{ github.repository }}
+        run: |
+          set -uo pipefail
+          # A missing interpreter or a crashed read is not a green: the exit
+          # status of the tool is the answer, and anything other than 0 or 1 is
+          # this job being broken rather than main being fine.
+          set +e
+          python3 tools/main_red.py status
+          code=$?
+          set -e
+          if [ "$code" -eq 0 ]; then
+            echo "main is not known red"
+            exit 0
+          fi
+          if [ "$code" -ne 1 ]; then
+            echo "::error::main-is-red: the check could not run (exit $code), so nothing is known about main. This is the guard being broken, not main being red."
+            exit 1
+          fi
+          {
+            echo "### main is known red"
+            python3 tools/main_red.py status || true
+            echo
+            echo "The commit that introduced it, and the revert command:"
+            echo '```'
+            python3 tools/main_red.py plan || true
+            echo '```'
+          } >> "$GITHUB_STEP_SUMMARY"
+          echo "::error::main-is-red: a required context on the tip of main concluded failure. The summary names it and gives the revert. This row is not required, so it blocks nothing - it is here so that main cannot be red with nobody saying so."
+          exit 1
