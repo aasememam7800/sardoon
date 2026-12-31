@@ -2587,14 +2587,16 @@ class MainWindow(QtWidgets.QMainWindow):
         self._export_report = None
         written = ", ".join(report["written"])
         folder = str(report["folder"] or "")
+        # كل فشل بيتقال، مش أول واحد: سطر بيسمّي فشل واحد وفيه اتنين هو نفس
+        # العيب اللي الصف ده بيتكلم عنه - سطر شكله كامل ومش كامل.
+        reasons = "; ".join("%s failed: %s" % (kind, reason)
+                            for kind, reason in report["failed"])
         if written and report["failed"]:
-            first_kind, reason = report["failed"][0]
-            text = tr("export_partial") % (written, folder, first_kind, reason)
+            text = tr("export_partial") % (written, folder, reasons)
         elif written:
             text = tr("export_wrote") % (written, folder)
         elif report["failed"]:
-            first_kind, reason = report["failed"][0]
-            text = tr("export_all_failed") % (first_kind, reason)
+            text = tr("export_all_failed") % reasons
         else:
             return
         self.workspace.lines.status_message(text)

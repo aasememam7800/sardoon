@@ -66,6 +66,27 @@ class TheExportNamesEveryFileItWrote(WorkspaceFixture, unittest.TestCase):
         self.assertIn("Wrote", text,
                       "the line does not say what was written: %r" % (text,))
 
+    def test_two_failures_are_both_named(self):
+        """سطر بيسمّي فشل واحد وفيه اتنين شكله كامل ومش كامل - نفس عيب الصف."""
+        window, folder = self.ready_window()
+        engine = window.engine
+        original = engine.export_subs
+
+        def failing(path, kind):
+            if kind in ("vtt", "docx"):
+                raise RuntimeError("boom-%s" % kind)
+            return original(path, kind)
+
+        engine.export_subs = failing
+        self.addCleanup(lambda: setattr(engine, "export_subs", original))
+        self.press_export(window, ("srt", "vtt", "docx"))
+        wait_until(self.app, lambda: "failed" in self.status_text(window), timeout=20)
+        text = self.status_text(window)
+        self.assertIn("VTT failed", text, "the first failure is not named: %r" % (text,))
+        self.assertIn("DOCX failed", text, "the second failure is dropped: %r" % (text,))
+        self.assertIn("Wrote", text,
+                      "the line reports failures and forgets what was written: %r" % (text,))
+
     def test_a_format_that_failed_is_said_out_loud_beside_the_one_that_worked(self):
         window, folder = self.ready_window()
         # الحرق بيفشل هنا لأن المحرك المزيّف ما بيعملش فيديو: اللي يهم هو إن
