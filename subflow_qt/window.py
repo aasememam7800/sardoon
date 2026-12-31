@@ -383,6 +383,10 @@ class MainWindow(QtWidgets.QMainWindow):
         # الأول. المؤقّت بيلمّهم: الحالة بتتحدّث كل مرة، والرسم مرة كل
         # PROGRESS_EMIT_MS على الأكثر.
         self._progress_index = None
+        # الملف اللي بيتشال بعد ما الشغل يقف (طلب سحب وهو شغال)، والوقت اللي
+        # حصل فيه آخر سحب: الاتنين للضغطة اللي بتيجي بعد السحب مباشرة.
+        self._drop_after_stop = None
+        self._last_removal_at = float("-inf")
         self._progress_emit = QtCore.QTimer(self)
         self._progress_emit.setSingleShot(True)
         self._progress_emit.setInterval(PROGRESS_EMIT_MS)
@@ -471,6 +475,7 @@ class MainWindow(QtWidgets.QMainWindow):
         ws.startRequested.connect(self.start_batch)
         ws.pauseRequested.connect(self.pause_batch)
         ws.redoRequested.connect(self.redo_file)
+        ws.removeFileRequested.connect(self.cancel_file)
         ws.cancelRequested.connect(self.cancel)
         ws.fileSelected.connect(self.show_file)
         ws.logRequested.connect(self.open_log)
@@ -1302,6 +1307,60 @@ class MainWindow(QtWidgets.QMainWindow):
             frame.setGeometry(self.rect())
             frame.raise_()
         frame.setVisible(bool(on))
+
+    def cancel_file(self, index):
+        """ملف واحد بيخرج من الطابور.
+
+        المستني بيتشال على طول. الشغال بيتوقف الأول - لأنه هو اللي بيتشال،
+        والإلغاء بيمشي على نفس الإشارة اللي زرار الإيقاف بيمشي عليها - وبعدين
+        بيتشال، والباقي بيكمّل زي ما هو.
+
+        الضغط تاني على نفس الصف مش بيشيل اللي جنبه: الملف اللي اتطلب خروجه
+        بيتعرف بنفسه، مش برقمه، فما فيش رقم قديم بيقع على ملف تاني.
+        """
+        entry = self.batch.files[index] if 0 <= index < len(self.batch.files) else None
+        if entry is None:
+            return False
+        if entry is self._drop_after_stop:
+            return False
+        # الضغطة اللي بتيجي بعد ما صف اتشال مش على الصف اللي كان تحت الإيد:
+        # اللي زحف مكانه ملف تاني، والهوية مش هتعرف تفرّق، فالوقت هو اللي
+        # بيفرّق. النافذة هي نافذة الدبل كليك بتاعة النظام نفسها - الضغطة
+        # التانية اللي جواها مش ضغطة على ملف، وسحب مقصود بعدها بيمشي عادي.
+        if (time.monotonic() - self._last_removal_at
+                < QtWidgets.QApplication.doubleClickInterval() / 1000.0):
+            return False
+        name = os.path.basename(entry.path)
+        if entry.state == RUNNING:
+            # الملف بيتسجّل قبل الإلغاء، وبعد الإلغاء بيتشال لو الشغل خلص في
+            # نفس النداء - الاتنين، عشان ما يبقاش فيه ترتيب لازم يتقال.
+            self._drop_after_stop = entry
+            self.cancel()
+            if not self.busy:
+                # الشغل خلص في نفس النداء: مفيش نهاية دفعة جاية تشيله.
+                self._drop_pending()
+        else:
+            self.batch.remove(index)
+            self._last_removal_at = time.monotonic()
+        self.workspace.lines.status_message(tr("queue_cancelled") % name)
+        self.workspace.refresh()
+        return True
+
+    def _drop_pending(self):
+        """يشيل الملف اللي اتطلب خروجه وهو شغال، بعد ما الشغل وقف.
+
+        بالهوية مش بالرقم: الرقم بيتغيّر لو الطابور اتحرك، واللي بيتشال هو
+        الملف اللي اتطلب، مش اللي وقع على الرقم ده.
+        """
+        drop, self._drop_after_stop = self._drop_after_stop, None
+        if drop is None:
+            return False
+        for position, entry in enumerate(self.batch.files):
+            if entry is drop:
+                self.batch.remove(position)
+                self._last_removal_at = time.monotonic()
+                return True
+        return False
 
     def clear_queue(self):
         """تفضي الطابور بسؤال: الملفات نفسها على الجهاز ما بتتمسحش."""
@@ -2377,6 +2436,8 @@ class MainWindow(QtWidgets.QMainWindow):
     def _on_all_done(self, cancelled, failures, successes, partials):
         self._flush_progress_now()
         self.busy = False
+        # ملف اتطلب يتشال وهو شغال: بيتشال دلوقتي، بعد ما الشغل وقف.
+        self._drop_pending()
         self._maybe_finish_pending_close()
         # الوقفة المؤقتة مش «تم»: الملف اللي ما اشتغلش بيفضل مستني، وإلا
         # كان هيتخطى في المرة الجاية على إنه خلص وهو ما اتعملش.

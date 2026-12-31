@@ -373,6 +373,10 @@ _TABLE = {
     "stage_position": ("مرحلة %d من %d", "stage %d of %d"),
     # النسبة والسرعة على صف شغال: رقمين من نفس القياس اللي بيتحرك بيه الشريط
     "percent_done": ("%s٪", "%s%%"),
+    "queue_cancel": ("اسحب", "Remove"),
+    "queue_cancel_tip": ("يشيل الملف ده من الطابور من غير ما يوقف الباقي",
+                         "Takes this file out of the queue without stopping the rest"),
+    "queue_cancelled": ("اتشال من الطابور: %s", "Taken out of the queue: %s"),
     "speed_x": ("×%s", "%s×"),
     "editor_more_hint": ("باقي أدوات المحرر: استبدال، قفل السطر، شيل كل الأقفال، حفظ باسم، التوقيت، المزامنة، الجودة — والاختصار مكتوب جنب كل واحدة.",
                         "The rest of the editor actions: replace, lock line, clear all locks, save as, timing, sync, quality — each with its shortcut."),

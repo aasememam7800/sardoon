@@ -290,6 +290,9 @@ class Workspace(QtWidgets.QWidget):
     startRequested = QtCore.Signal()
     pauseRequested = QtCore.Signal()
     redoRequested = QtCore.Signal(int)
+    # ملف واحد بيخرج من الطابور: الرقم هو اللي بيقول أنهي ملف. إشارة تانية
+    # غير cancelRequested، لأن دي بتوقف الشغل كله ومفيهاش رقم.
+    removeFileRequested = QtCore.Signal(int)
     cancelRequested = QtCore.Signal()
     fileSelected = QtCore.Signal(int)
     logRequested = QtCore.Signal(int)
@@ -355,6 +358,7 @@ class Workspace(QtWidgets.QWidget):
         self.queue.startRequested.connect(self.startRequested.emit)
         self.queue.pauseRequested.connect(self.pauseRequested.emit)
         self.queue.redoRequested.connect(self.redoRequested.emit)
+        self.queue.cancelRequested.connect(self.removeFileRequested.emit)
         self.queue.addRequested.connect(self.addFilesRequested.emit)
         self.queue.clearRequested.connect(self.clearQueueRequested.emit)
         self.queue.fileSelected.connect(self.fileSelected.emit)
