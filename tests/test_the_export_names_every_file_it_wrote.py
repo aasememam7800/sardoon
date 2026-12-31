@@ -121,6 +121,68 @@ class TheExportNamesEveryFileItWrote(WorkspaceFixture, unittest.TestCase):
             self.assertIn("Wrote", text,
                           "a failure replaced the news about what was written: %r" % (text,))
 
+    def test_a_second_export_does_not_drop_the_file_the_first_one_wrote(self):
+        """الزرار شغال طول ما فيه ملفات في الطابور، فضغطة تانية واردة.
+
+        العيب: التصدير الجديد كان بياخد مكان تقرير اللي لسه شغال، فالصيغة اللي
+        خلصت من الأول كانت بتعدّ في تقرير التاني وتقفله بدري، وسطرها كان بيرجع
+        لسطر الصيغة الواحدة ويغطّي على الملف اللي التصدير الأول كتبه.
+        """
+        window, folder = self.ready_window()
+        # الضغطتين ورا بعض من غير ما ندّي دورة أحداث للأولى: ده اللي بيحصل لما
+        # الشخص يدوس مرتين والتقرير لسه مفتوح. الحرق هنا هو اللي بيفضل شغال
+        # بعد الضغطة، وده اللي بيخلي التصديرين يتلاقوا في نفس التقرير.
+        window.export(["mp4"])
+        window.export(["srt"])
+        said = wait_until(self.app, lambda: ".srt" in self.status_text(window), timeout=20)
+        wait_until(self.app, lambda: ".mp4" in self.status_text(window), timeout=20)
+        text = self.status_text(window)
+        self.assertTrue(said, "the second export said nothing: %r" % (text,))
+        self.assertIn(".srt", text,
+                      "the second export dropped the subtitle it wrote: %r" % (text,))
+        self.assertIn(".mp4", text,
+                      "the second export dropped the file the first one wrote: %r" % (text,))
+
+    def test_a_format_that_finished_without_a_name_is_named_beside_the_files(self):
+        """صيغة خلصت من غير اسم ملف كانت بتختفي من سطر فيه ملفات اتكتبت.
+
+        الحالة دي بتوصل من المحرك لما التصدير يرجع من غير مسار، والصف بيقول
+        إن كل صيغة اتطلب منها حاجة بتتسمّى - مش اللي كتب ملف بس.
+        """
+        window, folder = self.ready_window()
+        window.export(["vtt", "srt"])
+        said = wait_until(self.app, lambda: ".srt" in self.status_text(window), timeout=20)
+        self.assertTrue(said, "the export said nothing: %r" % (self.status_text(window),))
+        wait_until(self.app, lambda: "VTT" in self.status_text(window), timeout=20)
+        text = self.status_text(window)
+        self.assertIn(".srt", text, "the file that was written is not named: %r" % (text,))
+        self.assertIn("VTT", text,
+                      "the format that finished is dropped from the line: %r" % (text,))
+
+    def test_a_burn_that_cannot_start_because_one_is_running_does_not_blame_the_video(self):
+        """الحرق ما بدأش لأن فيه حرق شغال، والسبب اللي بيتقال هو ده.
+
+        العيب: `burn_mp4` بترجع None من حاجز الشغل الواحد، والنداء فوقها كان
+        بيقراها زي False ويقول «مفيش فيديو مربوط بالملف» - والفيديو مربوط
+        والحرق شغال. سبب غلط جنب ملف اتكتب فعلًا، في السطر اللي موضوعه إنه ما
+        يقولش أقل من اللي يعرفه.
+        """
+        window, folder = self.ready_window()
+        # حالة حرق حقيقي: الزرار بيفضل شغال وهو بيحرق، والحالة دي بتفضل دقايق.
+        window.busy = True
+        self.addCleanup(lambda: setattr(window, "busy", False))
+        window.export(["mp4", "srt"])
+        self.app.processEvents()
+        said = wait_until(self.app, lambda: ".srt" in self.status_text(window), timeout=20)
+        text = self.status_text(window)
+        self.assertTrue(said, "the export said nothing about the subtitle: %r" % (text,))
+        self.assertIn("MP4 failed", text,
+                      "the burn that could not start is not named: %r" % (text,))
+        self.assertIn("already running", text,
+                      "the line does not say why the burn did not start: %r" % (text,))
+        self.assertNotIn("no video", text.lower(),
+                         "the line blames the video while the video is attached: %r" % (text,))
+
 
 if __name__ == "__main__":
     unittest.main()

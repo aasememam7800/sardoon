@@ -2558,16 +2558,35 @@ class MainWindow(QtWidgets.QMainWindow):
         # الصيغ التانية تبدأ والتقرير يقفل على ملف واحد - نفس العيب.
         asked = [kind for kind in ("srt", "vtt", "txt", "docx", "ass", "ssa", "pdf", "mp4")
                  if kind in kinds]
-        self._export_report = {"done": False, "pending": len(asked), "asked": list(asked),
-                               "written": [], "finished": [], "failed": [],
-                               "folder": self.batch.preset.out_dir or self.engine.output_dir()}
+        # تصدير جديد مش بيمسح التصدير اللي لسه شغال: لو خد مكانه، اللي خلص من
+        # الأول بيعدّ في تقرير التاني ويقفله بدري، والسطر بيطلع ناقص الملف اللي
+        # الأول كتبه - نفس عيب الصف على ضغطة تانية. الضغطة التانية بتزوّد على
+        # التقرير الشغال، والسطر بيتكتب لما الكل يخلص وباسم كل اللي خرج.
+        report = self._export_report
+        if report is None or report.get("done"):
+            report = self._export_report = {"done": False, "pending": 0, "asked": [],
+                                            "written": [], "finished": [], "failed": [],
+                                            "folders": []}
+        report["asked"].extend(asked)
+        report["pending"] += len(asked)
+        folder = self.batch.preset.out_dir or self.engine.output_dir()
+        if folder not in report["folders"]:
+            # الفولدر ممكن يتغيّر بين ضغطتين، والسطر بيعرضهم كلهم بدل ما يسمّي
+            # واحد ويخلّي التاني غلط.
+            report["folders"].append(folder)
         if "srt" in kinds:
             self._note_export("srt", self._export_srt(entry), None)
         for kind in ("vtt", "txt", "docx", "ass", "ssa", "pdf"):
             if kind in kinds:
                 self._export_as(kind)
         if "mp4" in kinds:
-            if not self.burn_mp4(entry, report=True):
+            # `None` مش `False`: الحرق ما بدأش لأن فيه حرق شغال. السبب القديم
+            # («مفيش فيديو مربوط») كان بيتقال والفيديو مربوط والحرق شغال -
+            # سبب غلط جنب ملف اتكتب فعلًا، في السطر اللي موضوعه ما يقولش أقل.
+            started = self.burn_mp4(entry, report=True)
+            if started is None:
+                self._note_export("mp4", None, tr("export_mp4_already_running"))
+            elif not started:
                 self._note_export("mp4", None, tr("export_mp4_not_started"))
         if self._export_report["pending"] <= 0:
             self._say_export_report()
@@ -2598,7 +2617,11 @@ class MainWindow(QtWidgets.QMainWindow):
         # SRT لوحده. العلامة بتقفله، والتصدير اللي بعده بيبدأ تقرير جديد.
         report["done"] = True
         written = ", ".join(report["written"])
-        folder = str(report["folder"] or "")
+        # الصيغة اللي خلصت من غير اسم ملف بتتسمّى في كل الحالات، مش في حالة
+        # «ما اتكتبش حاجة» بس: تصدير VTT وSRT كان بيسمّي الـSRT وبيسكت عن
+        # الـVTT - نفس السكوت اللي الصف ده بيتكلم عنه، بشكل تاني.
+        unnamed = ", ".join(report["finished"])
+        folder = ", ".join(str(path or "") for path in report.get("folders") or [])
         # كل فشل بيتقال، مش أول واحد: سطر بيسمّي فشل واحد وفيه اتنين هو نفس
         # العيب اللي الصف ده بيتكلم عنه - سطر شكله كامل ومش كامل.
         reasons = "; ".join("%s failed: %s" % (kind, reason)
@@ -2615,6 +2638,8 @@ class MainWindow(QtWidgets.QMainWindow):
             finished = ", ".join(report["finished"]) or ", ".join(
                 str(kind).upper() for kind in report.get("asked") or [])
             text = tr("export_nothing_written") % finished
+        if unnamed and (written or report["failed"]):
+            text = "%s\n%s" % (text, tr("export_finished_unnamed") % unnamed)
         self.workspace.lines.status_message(text)
 
     def _export_srt(self, entry):
@@ -3198,7 +3223,9 @@ class MainWindow(QtWidgets.QMainWindow):
         # الشغل الواحد بس: مفيش حرق تاني ولا دفعة جديدة وهو شغال،
         # وإلا cancel() كانت بترجع فورًا لأن busy ما اتظبطش
         if self.busy or (self._burn_runner is not None and self._burn_runner.is_running()):
-            return
+            # None مش False: اللي بينادي يقدر يقول السبب الصح - فيه حرق شغال -
+            # بدل ما يقول السبب اللي بيقال لما الحرق ما يقدرش يبدأ أصلًا.
+            return None
         if not preview:
             entry.pipeline.add(stage_defs.BURN)
             entry.pipeline.start(stage_defs.BURN)
