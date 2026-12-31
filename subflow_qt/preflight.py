@@ -859,6 +859,24 @@ class PreflightDialog(QtWidgets.QDialog):
         visible = max(1, min(int(rows) or 1, fits))
         return header + visible * row_height + 2
 
+    def _why_unknown(self, entry):
+        """ليه مدة الملف مش معروفة، بالكلام اللي البرنامج عارفه فعلًا.
+
+        الحالتين اللي بيتلخبطوا: ملف المحرك ما قدرش يقرا طوله، وملف لسه ما
+        اتقاسش. الأولى سببها على الملف نفسه (`entry.error`)، والتانية مالهاش
+        سبب - لسه ما حد سأل.
+        """
+        error = str(getattr(entry, "error", "") or "").strip()
+        if error:
+            return tr("length_unknown_because") + " " + error
+        return tr("length_unknown_not_read")
+
+    def _why_expected_unknown(self, entry):
+        """الوقت المتوقع مبني على الطول والنسبة، فالسبب واحد من الاتنين."""
+        if entry.duration <= 0:
+            return tr("expected_unknown_no_length")
+        return tr("expected_unknown_no_ratio")
+
     def refresh(self):
         self._sync_start_state()
         files = self.batch.files
@@ -876,6 +894,11 @@ class PreflightDialog(QtWidgets.QDialog):
             duration = QtWidgets.QTableWidgetItem(
                 bidi.duration(entry.duration) if entry.duration > 0 else tr("unknown_word"))
             duration.setTextAlignment(QtCore.Qt.AlignCenter)
+            # «مش معروف» لوحدها مش بتقول للناس ليه: ملف المحرك ما قدرش يقراه
+            # وملف لسه ما اتقاسش بيبانوا زي بعض، واللي بيقرا الصف مش عارف
+            # يستنى ولا يستبعد الملف.
+            if entry.duration <= 0:
+                duration.setToolTip(self._why_unknown(entry))
             self.table.setItem(row, 1, duration)
             # القايمة بتتعاد استخدامها، مش بتتعمل من جديد كل تحديث: عمل قايمة
             # جديدة كل مرة بيسيب القديمة معلّقة في الـ viewport عند (0,0) وبتترسم
@@ -910,6 +933,8 @@ class PreflightDialog(QtWidgets.QDialog):
             expected = QtWidgets.QTableWidgetItem(
                 bidi.duration(entry.expected) if entry.expected > 0 else tr("unknown_word"))
             expected.setTextAlignment(QtCore.Qt.AlignCenter)
+            if entry.expected <= 0:
+                expected.setToolTip(self._why_expected_unknown(entry))
             self.table.setItem(row, 3, expected)
         self._drop_orphan_combos()
         self._refresh_totals()
