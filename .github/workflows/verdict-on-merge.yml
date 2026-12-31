@@ -25,6 +25,20 @@ name: Verdict on the merge
 on:
   push:
     branches: [ main ]
+  # A manual run, so the artifact path can be proved on the real service before a
+  # merge depends on it. It carries the verdict for the head it is given, and the
+  # rows land on the commit it is dispatched at. Two runs are worth making: one
+  # against a head whose decision artifact exists, and one against a head with
+  # none - the second is the case that must print `nothing:` and exit 1, and it is
+  # the only way to see that path work on GitHub rather than in a fixture.
+  workflow_dispatch:
+    inputs:
+      head:
+        description: the pull request head whose verdict is carried
+        required: true
+      pr:
+        description: the pull request number, for the record
+        required: false
 
 permissions:
   contents: read
@@ -56,6 +70,15 @@ jobs:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
           set -euo pipefail
+          if [ "$GITHUB_EVENT_NAME" = "workflow_dispatch" ]; then
+            # تشغيل يدوي: الـhead بييجي كمدخل، والصفوف بتتكتب على الـcommit اللي
+            # اتعمل عليه التشغيل. الغرض إن مسار الـartifact يتجرّب على الخدمة
+            # نفسها قبل ما دمج يعتمد عليه.
+            echo "pr=${{ inputs.pr }}" >> "$GITHUB_OUTPUT"
+            echo "head=${{ inputs.head }}" >> "$GITHUB_OUTPUT"
+            echo "manual run: carrying the verdict for head ${{ inputs.head }}" >> "$GITHUB_STEP_SUMMARY"
+            exit 0
+          fi
           merged="$(gh api "repos/$GITHUB_REPOSITORY/commits/$GITHUB_SHA/pulls" \
                       --jq '.[0] | "\(.number) \(.head.sha)"' 2>/dev/null || true)"
           if [ -z "$merged" ]; then
@@ -83,6 +106,7 @@ jobs:
         with:
           sparse-checkout: |
             tools/carried_verdict.py
+            tools/pick_decision_artifact.py
           sparse-checkout-cone-mode: false
 
       - name: Carry the code verdict of the merged head
@@ -107,7 +131,45 @@ jobs:
             echo "::error::verdict/code: no evidence on main - the verdict on the merged head $HEAD is $found, not a pass; a merge without a passing verdict is a merge nobody's gate judged"
             exit 1
           fi
-          echo "verdict/code: pass, carried from the merged head $HEAD"
+          # النقل بقى بيسأل سؤال تاني: الحكم الأخضر ده موضوعه أنهي ريكورد؟
+          #
+          # البوابة بتحفظ `verdict-decision.json` لكل head، وفيه الـid اللي
+          # القرار اختاره ودوره. من غير السؤال ده، main كانت بتحمل "pass"
+          # وخلاص - وعلى #871 و#872 كان موضوعه بلوك الكاتب. لو الملف مش موجود
+          # أو مش مقروء، مفيش حاجة تتنقل: السكوت عن الدليل مش دليل.
+          # القائمة العامة للـartifacts فيها 19123 عنصر، و`per_page=100` بيقرا
+          # الأحدث بس - فالـartifact بتاع دمج حقيقي بيتلاقى لأنه دقايق قديم، وده
+          # حظ مش تصميم. بنقرا artifacts بتاعة التشغيل اللي عمل الفحص نفسه.
+          gh api "repos/$GITHUB_REPOSITORY/commits/$HEAD/check-runs?per_page=100" > check-runs.json
+          run_id="$(python3 tools/carried_verdict.py --name verdict/code --payload check-runs.json --print-run 2>/dev/null || true)"
+          if [ -z "${run_id:-}" ]; then
+            echo "::error::verdict/code: the verdict check run on head $HEAD names no workflow run, so the decision it rested on cannot be found. That is not a pass."
+            exit 1
+          fi
+          gh api "repos/$GITHUB_REPOSITORY/actions/runs/$run_id/artifacts" > artifacts.json
+          picked="$(python3 tools/pick_decision_artifact.py --head "$HEAD" --artifacts artifacts.json)"
+          case "$picked" in
+            "")
+              echo "::error::verdict/code: no decision was kept for head $HEAD, so what this green rests on is unknown. main carries a merge whose subject nobody can name, and that is not a pass."
+              exit 1
+              ;;
+          esac
+          rm -rf decision && mkdir decision
+          gh api "repos/$GITHUB_REPOSITORY/actions/artifacts/$picked/zip" > decision.zip
+          unzip -q decision.zip -d decision
+          counted="$(python3 tools/carried_verdict.py --name verdict/code \
+                       --artifacts artifacts.json \
+                       --decision decision/verdict-decision.json --head "$HEAD")"
+          case "$counted" in
+            counted\ *)
+              echo "verdict/code: $counted"
+              ;;
+            *)
+              echo "::error::verdict/code: $counted"
+              exit 1
+              ;;
+          esac
+          echo "verdict/code: pass, carried from the merged head $HEAD and resting on the record named above"
 
   verdict-readiness:
     name: verdict/readiness

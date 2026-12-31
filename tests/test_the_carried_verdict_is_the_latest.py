@@ -9,6 +9,7 @@
 import io
 import json
 import os
+import re
 import sys
 import unittest
 
@@ -116,3 +117,207 @@ class TheWorkflowAsksThatQuestion(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class TheCarryCopiesARecordNotAConclusion(unittest.TestCase):
+    """اللي بيتنقل هو الـid اللي القرار سمّاه، مش كلمة `pass`.
+
+    `pass` بيقول إن حاجة حكمت. الـid بيقول أنهي ريكورد حكم، واللي بيقرا يقدر
+    يروح يشوفه. والفرق مش شكلي: على #871 و#872 كان اللي بيتنقل حكم أخضر
+    وموضوعه بلوك الكاتب.
+    """
+
+    HEAD = "b" * 40
+
+    def artifacts(self, *names):
+        return [{"id": index, "name": name, "expired": False,
+                 "created_at": "2026-12-31T18:%02d:00Z" % index}
+                for index, name in enumerate(names, start=1)]
+
+    def test_the_artifact_named_for_this_head_is_the_one_picked(self):
+        picked = carried_verdict.artifact_for(
+            self.artifacts("verdict-decision-%s-1-1" % self.HEAD,
+                           "verdict-decision-%s-1-1" % ("c" * 40)),
+            self.HEAD)
+        self.assertEqual("verdict-decision-%s-1-1" % self.HEAD, picked["name"])
+
+    def test_an_expired_artifact_is_not_evidence(self):
+        artifacts = [{"id": 1, "name": "verdict-decision-%s-9-1" % self.HEAD,
+                      "expired": True, "created_at": "2026-12-31T18:00:00Z"}]
+        self.assertIsNone(carried_verdict.artifact_for(artifacts, self.HEAD))
+
+    def test_no_artifact_for_this_head_carries_nothing(self):
+        artifacts = self.artifacts("verdict-decision-%s-1-1" % ("c" * 40))
+        self.assertIsNone(carried_verdict.artifact_for(artifacts, self.HEAD))
+
+    def test_the_selected_record_is_what_is_read(self):
+        decision = {"layers": {"code": {"passed": True, "verdict": "approve",
+                                        "selected": {"comment_id": 8262340968,
+                                                     "role": "reviewer"}}}}
+        self.assertEqual({"comment_id": 8262340968, "role": "reviewer",
+                          "verdict": "approve"},
+                         carried_verdict.counted(decision))
+
+    def test_a_decision_that_names_no_record_carries_nothing(self):
+        decision = {"layers": {"code": {"passed": False, "reason": "..."}}}
+        self.assertIsNone(carried_verdict.counted(decision))
+
+    def _run(self, argv):
+        out, sys.stdout = sys.stdout, io.StringIO()
+        try:
+            code = carried_verdict.main(argv)
+            return code, sys.stdout.getvalue()
+        finally:
+            sys.stdout = out
+
+    def test_a_missing_artifact_exits_non_zero_and_says_so(self):
+        import tempfile
+        with tempfile.TemporaryDirectory() as folder:
+            artifacts = os.path.join(folder, "artifacts.json")
+            with open(artifacts, "w", encoding="utf-8") as handle:
+                json.dump({"artifacts": []}, handle)
+            code, printed = self._run(["--name", "verdict/code",
+                                       "--artifacts", artifacts,
+                                       "--decision", artifacts,
+                                       "--head", self.HEAD])
+        self.assertEqual(1, code, printed)
+        self.assertIn("nothing:", printed)
+        self.assertNotIn("pass", printed)
+
+    def test_the_counted_line_names_the_record_and_the_head(self):
+        import tempfile
+        with tempfile.TemporaryDirectory() as folder:
+            artifacts = os.path.join(folder, "artifacts.json")
+            decision = os.path.join(folder, "verdict-decision.json")
+            with open(artifacts, "w", encoding="utf-8") as handle:
+                json.dump({"artifacts": [
+                    {"id": 1, "expired": False,
+                     "name": "verdict-decision-%s-5-1" % self.HEAD,
+                     "created_at": "2026-12-31T18:00:00Z"}]}, handle)
+            with open(decision, "w", encoding="utf-8") as handle:
+                json.dump({"layers": {"code": {"selected": {
+                    "comment_id": 8262340968, "role": "reviewer"}}}}, handle)
+            code, printed = self._run(["--name", "verdict/code",
+                                       "--artifacts", artifacts,
+                                       "--decision", decision,
+                                       "--head", self.HEAD])
+        self.assertEqual(0, code, printed)
+        self.assertEqual("counted 8262340968 role reviewer on %s\n" % self.HEAD, printed)
+
+
+class TheArtifactIsPickedByHead(unittest.TestCase):
+    """`pick_decision_artifact` بيختار بالـhead، والمنتهي مش دليل."""
+
+    HEAD = "d" * 40
+
+    def setUp(self):
+        sys.path.insert(0, os.path.join(ROOT, "tools"))
+        import pick_decision_artifact
+        self.picker = pick_decision_artifact
+
+    def test_the_newest_for_this_head_wins(self):
+        listing = [{"id": 1, "name": "verdict-decision-%s-1-1" % self.HEAD,
+                    "created_at": "2026-12-31T18:00:00Z"},
+                   {"id": 2, "name": "verdict-decision-%s-1-2" % self.HEAD,
+                    "created_at": "2026-12-31T18:10:00Z"},
+                   {"id": 3, "name": "verdict-decision-%s-1-1" % ("e" * 40),
+                    "created_at": "2026-12-31T19:00:00Z"}]
+        self.assertEqual(2, self.picker.pick(listing, self.HEAD)["id"])
+
+    def test_another_heads_artifact_is_not_this_heads(self):
+        listing = [{"id": 3, "name": "verdict-decision-%s-1-1" % ("e" * 40),
+                    "created_at": "2026-12-31T19:00:00Z"}]
+        self.assertIsNone(self.picker.pick(listing, self.HEAD))
+
+    def test_an_expired_artifact_is_not_evidence(self):
+        listing = [{"id": 4, "name": "verdict-decision-%s-1-1" % self.HEAD,
+                    "expired": True, "created_at": "2026-12-31T19:00:00Z"}]
+        self.assertIsNone(self.picker.pick(listing, self.HEAD))
+
+
+class EveryWorkflowInvocationParses(unittest.TestCase):
+    """كل نداء للأداة في أي وركفلو لازم يعدّي على المحلّل.
+
+    على #877 نُشرت الأداة، وكل الحالات عدّت، وتشغيلين على GitHub وقعوا على
+    `error: the following arguments are required: --name` - لأن الحالات كانت
+    بتنادي الدوال وما بتناديش سطر الأوامر. الحالة دي بتقرا النداءات من ملفات
+    الوركفلو نفسها، فوركفلو جديد بعلم غلط بيفشل هنا بدل ما يفشل على main.
+    """
+
+    ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+    TOOL = "tools/carried_verdict.py"
+
+    def invocations(self):
+        """(ملف, سطر, argv) لكل نداء في .github/workflows."""
+        import glob
+        import shlex
+        found = []
+        for path in sorted(glob.glob(os.path.join(self.ROOT, ".github", "workflows", "*.yml"))):
+            with open(path, encoding="utf-8") as handle:
+                raw = handle.read().replace("\\\n", " ")
+            for number, line in enumerate(raw.splitlines(), start=1):
+                if self.TOOL not in line:
+                    continue
+                tail = line.split(self.TOOL, 1)[1]
+                if not tail.strip():
+                    # سطر في sparse-checkout: اسم الملف لوحده، مش نداء.
+                    continue
+                # اللي بعد الأداة في السطر: الأعلام، وبعدها ممكن قوس أو أنبوب.
+                # متغيّر الشِل بيتحوّل لحرف واحد قبل التقطيع، لأن `"$HEAD"`
+                # قوسين بيتقطّعوا عند أول قوس فالسطر يبان ناقص علم.
+                tail = re.sub(r"\$\{?[A-Za-z_][A-Za-z0-9_]*\}?", "x", tail)
+                # إعادة التوجيه و`|| true` مش أعلام: بتتشال قبل التقطيع، وإلا
+                # `2>/dev/null` بيتقطّع عند `>` ويسيب رقم كأنه positional.
+                tail = re.sub(r"\d?>\s*\S+", " ", tail)
+                tail = re.sub(r"\|\|.*$", " ", tail)
+                for stop in (')"', "|", ">"):
+                    if stop in tail:
+                        tail = tail.split(stop, 1)[0]
+                try:
+                    argv = shlex.split(tail)
+                except ValueError:
+                    argv = tail.split()
+                found.append((os.path.basename(path), number, argv))
+        return found
+
+    def test_the_invocations_were_found_at_all(self):
+        found = self.invocations()
+        self.assertTrue(found, "no carried_verdict.py invocation was found in any workflow")
+
+    def test_every_invocation_parses(self):
+        problems = []
+        for name, number, argv in self.invocations():
+            try:
+                carried_verdict.build_parser().parse_args(argv)
+            except SystemExit as error:
+                problems.append("%s:%d %s -> %s" % (name, number, " ".join(argv), error))
+        self.assertEqual([], problems, "a workflow invokes the tool in a way it refuses")
+
+    def test_the_parser_refuses_an_invocation_with_no_name(self):
+        """والحالة دي هي اللي كانت ناقصة: `--name` مطلوب فعلًا."""
+        with self.assertRaises(SystemExit):
+            carried_verdict.build_parser().parse_args(["--head", "a" * 40])
+
+
+class TheArtifactIsLookedForInTheRightRun(unittest.TestCase):
+    """الـartifact بيتلاقى من التشغيل اللي عمل الفحص، مش من آخر مية في الريبو.
+
+    القائمة العامة فيها 19123 artifact على الريبو ده، فـ`per_page=100` بيقرا
+    الأحدث بس. على دمج حقيقي الـartifact دقايق قديم فبيتلاقى - وده حظ. الحالة
+    دي بتثبت إن الرقم بيتقري من `details_url`، وإن الفحص اللي مالوش رابط
+    بيرجّع None بدل ما يخمّن.
+    """
+
+    def test_the_run_id_comes_from_the_check_runs_details_url(self):
+        runs = [{"name": "verdict/code", "conclusion": "success",
+                 "details_url": "https://github.com/o/r/actions/runs/53015067511/job/164162993900"}]
+        self.assertEqual(53015067511, carried_verdict.run_of(runs, "verdict/code"))
+
+    def test_a_check_run_with_no_url_is_not_guessed(self):
+        runs = [{"name": "verdict/code", "conclusion": "success"}]
+        self.assertIsNone(carried_verdict.run_of(runs, "verdict/code"))
+
+    def test_another_names_run_is_not_returned(self):
+        runs = [{"name": "verdict/readiness", "conclusion": "success",
+                 "details_url": "https://github.com/o/r/actions/runs/1/job/2"}]
+        self.assertIsNone(carried_verdict.run_of(runs, "verdict/code"))
