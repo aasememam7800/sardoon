@@ -22,16 +22,13 @@ from .preflight import PreflightDialog
 from . import stages as stage_defs
 from .state import (Batch, DONE, FAILED, REVIEW, RUNNING, WAITING, MIXED_SOURCE, LineSet,
                    MODE_TRANSCRIBE_TRANSLATE_BURN,
-                    MODE_TRANSCRIBE, MODE_TRANSCRIBE_TRANSLATE, MODE_TRANSLATE, load_lines)
+                    MODE_TRANSCRIBE, MODE_TRANSCRIBE_TRANSLATE, MODE_TRANSLATE, load_lines,
+                    to_run)
 from .strings import tr, language_name
 from .workspace import Workspace
 from .download_window import DownloadWindow
 from .watch_panel import WatchPanel
 from . import frozen
-
-# الملف اللي خلص خلاص — بيتمنع إنه يتعمل تاني، وبيفضل في القايمة معلّم بحالته.
-_FINISHED_STATES = tuple(state for state in filestate.ALL
-                         if state != filestate.FAILED)
 
 # الرسم أثناء التشغيل: مرة كل كده على الأكثر، مهما وصل من تقدّم.
 PROGRESS_EMIT_MS = 100
@@ -1399,6 +1396,17 @@ class MainWindow(QtWidgets.QMainWindow):
             return
         entry.state = WAITING
         entry.error = ""
+        # «إعادة» معناها «اعمل الشغل كله تاني»، فالملف بينسى اللي عمله: علامة
+        # «خلص» بقت بتتقرا من المخرجات، فلو المخرجات فضلت مكتوبة الملف بيرجع
+        # مستني وهو لسه عنده تفريغ وترجمة وحرق - والبدء بيتخطاه.
+        entry.srt = ""
+        entry.txt = ""
+        entry.translated = ""
+        entry.burned = ""
+        entry.rows = 0
+        entry.outputs = []
+        entry.phase = ""
+        entry.tail = {}
         self.batch.changed.emit()
         self.workspace.refresh_counts()
 
@@ -1552,7 +1560,7 @@ class MainWindow(QtWidgets.QMainWindow):
         # إعادة الملفات. الطابور بيفضل يعرف ده بعد ما البرنامج يتقفل
         # ويتفتح، لأن الحالة محفوظة مع الجلسة. اللي عايز ملف يتعمل تاني
         # بيدوس «إعادة».
-        files = [entry for entry in files if entry.state not in _FINISHED_STATES]
+        files = to_run(files, self.batch.mode)
         if not files:
             self.workspace.lines.status_message(tr("queue_all_done"))
             return False

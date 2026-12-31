@@ -8,6 +8,7 @@ import os
 
 from PySide6 import QtCore
 
+import filestate
 import langs
 
 from . import bidi, stages
@@ -26,6 +27,28 @@ MODE_TRANSCRIBE_TRANSLATE = "transcribe_translate"
 MODE_TRANSLATE = "translate"
 # التفريغ ← الترجمة ← الحرق في تشغيل واحد (زي «اعمل الخطوات الجاية» + الحرق في Tk)
 MODE_TRANSCRIBE_TRANSLATE_BURN = "transcribe_translate_burn"
+
+# الحالات اللي الطابور بيعتبرها خلصت: تم، محتاج مراجعة (الملف اتكتب بس محتاج
+# عين)، ومفيش كلام. القايمة القديمة كانت بتتبني من مفردات filestate
+# (done_without_translation، done_check_tail، ...) وبتتقارن بمفردات الشاشة
+# (review، done)، فاتطابق منهم اتنين بس - وكان صف المراجعة بيتعامل كإنه لسه
+# ما خلصش: مفيش «إعادة»، والبدء بيعيد تشغيله، ورسالة «كله خلص» ما بتظهرش.
+FINISHED = (DONE, REVIEW, filestate.NO_SPEECH)
+
+# الخطوات اللي كل وضع بيعملها. الوضع بيتقرا وقت البدء، والحالة كانت بتتحسب
+# من غير ما تقرا الوضع خالص - فملف اتعمل تفريغ لوحده كان بيمنع البدء في وضع
+# الترجمة والحرق، والترجمة ما بتشتغلش على الجهاز أبدًا.
+MODE_STEPS = {
+    MODE_TRANSCRIBE: ("transcribe",),
+    MODE_TRANSCRIBE_TRANSLATE: ("transcribe", "translate"),
+    MODE_TRANSLATE: ("translate",),
+    MODE_TRANSCRIBE_TRANSLATE_BURN: ("transcribe", "translate", "burn"),
+}
+
+
+def to_run(entries, mode):
+    """الملفات اللي الوضع ده لسه له شغل فيها، بالترتيب."""
+    return [entry for entry in entries if entry.owes(mode)]
 
 
 def confidence_level(value):
@@ -867,6 +890,34 @@ class BatchFile(object):
 
     def stage_message(self, value, rendered=""):
         return self.pipeline.apply_message(value, rendered)
+
+    @property
+    def steps_done(self):
+        """الخطوات اللي الملف خلصها فعلًا - من مخرجاته، مش من حالته.
+
+        الحالة بتقول «تم» أو «محتاج مراجعة»، ومش بتقول إيه اللي اتعمل: ملف
+        اتعمله تفريغ بس حالته «تم» في وضع التفريغ و«ناقص» في وضع الترجمة.
+        """
+        # الصف اللي لسه ما خلصش ما عملش حاجة، مهما كان فيه مسار مخرج: ملف
+        # مستني وبيشاور على SRT قديم مش ملف اتعمله تفريغ في التشغيل ده.
+        if self.state not in FINISHED:
+            return set()
+        done = set()
+        if self.srt or self.txt or int(self.rows or 0) or self.state == filestate.NO_SPEECH:
+            done.add("transcribe")
+        if self.translated:
+            done.add("translate")
+        if self.burned:
+            done.add("burn")
+        return done
+
+    def owes(self, mode):
+        """الوضع ده لسه محتاج من الملف ده حاجة؟ الفشل دايمًا محتاج."""
+        if self.state == FAILED:
+            return True
+        steps = MODE_STEPS.get(str(mode or ""), MODE_STEPS[MODE_TRANSCRIBE])
+        done = self.steps_done
+        return any(step not in done for step in steps)
 
     def state_key(self):
         """مفتاح الحالة اللي بيترجم لنص الشيب.

@@ -15,7 +15,7 @@ from PySide6 import QtCore, QtGui, QtWidgets
 
 from . import bidi, theme
 from .pipeline_view import StageList
-from .state import (DONE, FAILED, REVIEW, RUNNING, WAITING, MODE_TRANSCRIBE,
+from .state import (DONE, FAILED, FINISHED, REVIEW, RUNNING, WAITING, MODE_TRANSCRIBE,
                     MODE_TRANSCRIBE_TRANSLATE, MODE_TRANSLATE)
 import translate
 
@@ -23,8 +23,8 @@ from .strings import tr
 from . import widgets
 from .widgets import button, label
 
-# الملف اللي خلص خلاص: البدء بيتخطاه، و«إعادة» بترجّعه مستني.
-FINISHED_STATES = tuple(state for state in filestate.ALL if state != filestate.FAILED)
+# الملف اللي خلص خلاص: البدء بيتخطاه، و«إعادة» بترجّعه مستني. المفردات
+# بقت واحدة في state.py: تم، محتاج مراجعة، ومفيش كلام.
 
 # أرقام جسم الصف، مكتوبة مرة واحدة: _build بيبني بيها. لما كانت مكتوبة في الاتنين، أي تغيير في الهامش كان
 # بيسيب حساب القص غلط من غير ما حاجة تقول.
@@ -611,7 +611,12 @@ class QueueRow(QtWidgets.QFrame):
             self.meta.hide()
             self._set_text(self.retry, tr("retry"))
             self.retry.setVisible(failed)
-            self.redo.hide()
+            # صف المراجعة خلص شغله زي «تم» بالظبط: السبب والسجل بيفضلوا معروضين
+            # عشان الشخص يعرف يبص على إيه، و«إعادة» بتظهر معاهم لأن الشغل خلص
+            # والملف ينفع يتعمل تاني - كان بيقف من غير أي إجراء في إيده.
+            self._set_text(self.redo, tr("redo"))
+            self.redo.setToolTip(tr("redo_tip"))
+            self.redo.setVisible(self.entry.state in FINISHED)
         else:
             self.reason.hide()
             self.log_btn.hide()
@@ -619,7 +624,7 @@ class QueueRow(QtWidgets.QFrame):
             self.retry.hide()
             self._set_text(self.redo, tr("redo"))
             self.redo.setToolTip(tr("redo_tip"))
-            self.redo.setVisible(self.entry.state in FINISHED_STATES)
+            self.redo.setVisible(self.entry.state in FINISHED)
             self.meta.show()
         self._apply_height()          # سطر الأرقام بيزوّد طول الصف
         running = entry.state == RUNNING
@@ -1238,8 +1243,11 @@ class QueuePanel(QtWidgets.QWidget):
     def _apply_busy(self):
         files = len(self.batch.files)
         busy = self._busy
-        done = bool(self.batch.files) and all(entry.state in FINISHED_STATES
-                                              for entry in self.batch.files)
+        # «خلص» معناها إن الوضع المختار مالوش شغل في ولا ملف - مش إن كل ملف
+        # حالته في قايمة. الملف اللي اتعمله تفريغ بس لسه محتاج ترجمة وحرق لما
+        # الوضع يطلبهم، وده اللي كان بيقفل البدء على الترجمة العربية.
+        done = bool(self.batch.files) and not any(entry.owes(self.batch.mode)
+                                                  for entry in self.batch.files)
         self.start_btn.setEnabled(bool(files) and not busy and not done)
         if busy:
             self.start_btn.setToolTip(tr("why_start_busy"))
