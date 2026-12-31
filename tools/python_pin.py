@@ -27,15 +27,20 @@ WORKFLOWS = ROOT / ".github" / "workflows"
 MANIFEST_URL = "https://raw.githubusercontent.com/actions/python-versions/main/versions-manifest.json"
 FULL = re.compile(r"^(\d+)\.(\d+)\.(\d+)$")
 JOB = re.compile(r"^  ([A-Za-z0-9_-]+):\s*$")
-RUNNER_PLATFORM = {
-    "windows-latest": "win32", "windows-2022": "win32", "windows-2025": "win32",
-    "ubuntu-latest": "linux", "ubuntu-24.04": "linux", "ubuntu-22.04": "linux",
-    "macos-latest": "darwin", "macos-14": "darwin", "macos-15": "darwin",
-}
+# قاعدة بالبادئة، مش خريطة أسماء: خريطة من تسع تسميات بتتقادم أول ما job
+# يغيّر الـimage، والبادئة بتسيب الفشل الصريح في مكانه المفيد - تسمية مش
+# معروفة بتفشل، بدل ما تتضاف للخريطة وتنسى.
+RUNNER_PREFIXES = (("windows-", "win32"), ("ubuntu-", "linux"),
+                   ("linux-", "linux"), ("macos-", "darwin"))
+DEFAULT_ARCH = "x64"
 
 
 def platform_for(runner):
-    return RUNNER_PLATFORM.get(str(runner or "").strip().lower(), "")
+    label = str(runner or "").strip().lower()
+    for prefix, platform in RUNNER_PREFIXES:
+        if label.startswith(prefix):
+            return platform
+    return ""
 
 
 def pins(folder=None):
@@ -52,6 +57,9 @@ def pins(folder=None):
             if "runs-on:" in line:
                 runner = line.split("runs-on:", 1)[1].strip().split()[0] if line.split("runs-on:", 1)[1].strip() else ""
                 continue
+            if line.strip().startswith("#"):
+                # سطر متعلّم عليه كومنت مش تثبيت، ومش عايزين قارئ يقراه كواحد.
+                continue
             if "python-version:" in line:
                 value = line.split("python-version:", 1)[1].strip().strip("'\"")
                 found.append((path.name, job, runner, value))
@@ -59,7 +67,11 @@ def pins(folder=None):
 
 
 def manifest_table(manifest):
-    """{(platform, version)} من ملف actions/python-versions."""
+    """{(platform, arch, version)} من ملف actions/python-versions.
+
+    المعمارية جزء من المفتاح: بناء win32/arm64 مش بيغطي تثبيت على x64، وده نفس
+    الفشل اللي بدأ الصف ده، بفرق حقل واحد - والحقل موجود في الملف أصلًا.
+    """
     table = set()
     for row in manifest if isinstance(manifest, list) else []:
         version = str(row.get("version") or "")
@@ -67,15 +79,17 @@ def manifest_table(manifest):
             continue
         for item in row.get("files") or []:
             platform = str(item.get("platform") or "")
-            if platform:
-                table.add((platform, version))
+            arch = str(item.get("arch") or "")
+            if platform and arch:
+                table.add((platform, arch, version))
     return table
 
 
-def newest_for(platform, table, minor):
-    """أحدث patch لنفس الـminor على المنصة دي (مش أحدث إصدار عمومًا)."""
-    versions = [version for plat, version in table
-                if plat == platform and version.startswith(minor + ".")]
+def newest_for(platform, table, minor, arch=DEFAULT_ARCH):
+    """أحدث patch لنفس الـminor على (المنصة، المعمارية) دي."""
+    versions = [version for plat, file_arch, version in table
+                if plat == platform and file_arch == arch
+                and version.startswith(minor + ".")]
     if not versions:
         return ""
     return max(versions, key=lambda v: tuple(int(part) for part in v.split(".")))
@@ -99,7 +113,7 @@ def problems(entries, table):
             found.append("%s runs on %s, which has no python build in the manifest at all"
                          % (where, platform))
             continue
-        if (platform, value) not in table:
+        if (platform, DEFAULT_ARCH, value) not in table:
             found.append("%s pins %s, and there is no %s build of that patch - the newest "
                          "there is %s" % (where, value, platform, newest_for(platform, table, minor)))
             continue
