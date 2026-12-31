@@ -278,6 +278,13 @@ class CuePreviewPanel(QtWidgets.QFrame):
         for index, widget in enumerate(parts):
             self.head.removeWidget(widget)
             self.head.insertWidget(index, widget, 1 if widget is self.summary else 0)
+        # الحالة بتترسم من ناحية اللي هي بتاعته. الهيدر LTR مثبّت (عشان النص
+        # العربي ما يتقصّش في QToolButton)، واتجاه الويدجت لوحده مش كفاية:
+        # `QPainter.AlignLeading` هو `AlignLeft`، مش بيتقلب مع الاتجاه - فاللي
+        # بيحرّك النص فعلاً هو `alignment()` على اللابل نفسه.
+        self.summary.setAlignment(
+            (QtCore.Qt.AlignRight if rtl else QtCore.Qt.AlignLeft)
+            | QtCore.Qt.AlignVCenter)
         self.header_btn.set_chevron(self._chevron(self.header_btn.isChecked()))
 
     def _chevron(self, opened):
