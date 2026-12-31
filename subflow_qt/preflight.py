@@ -103,6 +103,20 @@ class ModeRow(QtWidgets.QWidget):
         self.retranslate()
 
 
+def show_path_from_root(field, path):
+    """المسار في الخانة من أوله، مش من آخره.
+
+    `QLineEdit` بيسكرول لآخر النص لما يكون أطول من الخانة، فاللي بيتعرض آخر
+    جزء من المسار (`rs/Maka po/Desktop` في تقرير 4.1.0) - والشاشة دي هي اللي
+    بيتأكد فيها الشخص إن الملف بيروح مكانه. المؤشر على أول النص بيخلي
+    المعروض يبدأ من الجذر، والمسار كامل في التلميح.
+    """
+    field.setText(str(path or ""))
+    field.setToolTip(str(path or ""))
+    if not field.hasFocus():
+        field.setCursorPosition(0)
+
+
 class PresetCard(QtWidgets.QFrame):
     """قالب العميل في نفس النافذة: الاسم، زوج اللغات، المحرك، الإخراج، التسمية."""
 
@@ -300,7 +314,7 @@ class PresetCard(QtWidgets.QFrame):
         _fill_target_languages(self.dst, preset.dst)
         # القايمة بتعرض المحرك اللي التشغيل هيمشي بيه فعلًا، مش افتراضي القالب
         _fill_engines(self.engine, self.batch, self.batch.run_engine())
-        self.out.setText(preset.out_dir)
+        show_path_from_root(self.out, preset.out_dir)
         self.naming.setText(preset.naming)
         _fill_styles(self.style, self.batch, preset.style)
         self._sync_side()
