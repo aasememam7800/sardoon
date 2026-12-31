@@ -384,7 +384,14 @@ class _TaskContext:
     def status(self, text):
         self._status.emit(_text(text))
 
-    def progress(self, percent, note="", busy=False, eta=None, speed=None):
+    def progress(self, percent, eta=None, note="", busy=False, speed=None):
+        """بنفس ترتيب المحرك: (نسبة، وقت، ملاحظة، بيلف، سرعة).
+
+        الترتيب هو العقد. لما كان (نسبة، ملاحظة، بيلف، وقت) - ترتيب أقدم من
+        ما المحرك بيبعته - الوقت كان بيدخل مكان الملاحظة، والملاحظة كانت
+        بتتقري كـ«الشريط بيلف»، فالصف يقول صفر وما يقولش فاضل كام. ده مسار
+        الحرق اليدوي بالظبط: المحرك بيمرّر ctx.progress على طول.
+        """
         self._progress.emit(Progress(int(percent or 0), eta, speed, _text(note), bool(busy)))
 
 

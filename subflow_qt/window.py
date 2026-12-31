@@ -1718,7 +1718,9 @@ class MainWindow(QtWidgets.QMainWindow):
                 # اتنين بس، فكل ملف في «ترجمة فقط» كان بيفشل بـTypeError قبل ما
                 # يترجم سطر واحد.
                 done, total = (args[-2], args[-1]) if len(args) >= 2 else (0, 0)
-                ctx.progress(done, total)
+                # العدد اللي خلص هو النسبة هنا؛ الإجمالي مكانه مش في خانة
+                # الوقت الفاضل - الوقت بالثواني مش عدد ملفات.
+                ctx.progress(done)
 
             translated = self.engine.translate_file(
                 source, preset.src, preset.dst, engine_name,
@@ -1727,6 +1729,11 @@ class MainWindow(QtWidgets.QMainWindow):
             return self._merged_translation(translated, source, preset.dst)
 
         self._runner = self._spawn_runner()
+        # الترجمة لوحدها شغل مش العامل بتاع الدفعة، وشريطها كان بيتبعت على
+        # إشارة محدش واصلها: الصف ما كانش بيتحرك خالص. نفس الوصلة اللي الحرق
+        # بيستخدمها، فالشكل واحد والترتيب واحد.
+        self._runner.progress.connect(
+            lambda progress, entry=entry: self._on_task_progress(entry, progress))
         self._runner.result.connect(lambda value, e=entry: self._translated(e, value))
         self._runner.failed.connect(lambda message, e=entry: self._translate_failed(e, message))
         self._runner.finished.connect(self._on_task_finished)
@@ -1991,8 +1998,8 @@ class MainWindow(QtWidgets.QMainWindow):
         entry.eta = _seconds(progress.eta)
         entry.speed = _seconds(progress.speed)
 
-    def _on_burn_progress(self, entry, progress):
-        """حرق من غير دفعة: بيحدّث صفّه هو، مش الصف الشغال في الطابور."""
+    def _on_task_progress(self, entry, progress):
+        """شغل مش العامل بتاع الدفعة (حرق، أو ترجمة فقط): بيحدّث صفّه هو."""
         if entry is None:
             return
         try:
@@ -3045,7 +3052,7 @@ class MainWindow(QtWidgets.QMainWindow):
         self._burn_runner = runner
         self.busy = True
         runner.progress.connect(
-            lambda progress, entry=entry: self._on_burn_progress(entry, progress))
+            lambda progress, entry=entry: self._on_task_progress(entry, progress))
         runner.result.connect(lambda target: self._burned(entry, target, preview))
         runner.failed.connect(lambda message: self._burn_failed(entry, message, preview))
         runner.cancelled.connect(lambda: self._burn_cancelled(entry, preview))

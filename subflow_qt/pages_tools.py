@@ -94,7 +94,9 @@ class _ToolPage(QtWidgets.QWidget):
         self.status = label("", "Status", wrap=True)
         self.bar = QtWidgets.QProgressBar()
         self.bar.setRange(0, 100)
-        self.bar.setTextVisible(False)
+        # نفس القاعدة اللي على شاشة التفريغ: شريط بيتحرك من غير رقم بيقول
+        # «فيه حاجة بتعمل»، مش «فاضل كام».
+        self.bar.setTextVisible(True)
         rl.addWidget(self.status)
         rl.addWidget(self.bar)
         row = QtWidgets.QHBoxLayout()
