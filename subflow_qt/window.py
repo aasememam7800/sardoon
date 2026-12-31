@@ -2533,6 +2533,13 @@ class MainWindow(QtWidgets.QMainWindow):
 
     # ---------- التصدير ----------
     def export(self, kinds):
+        """بيصدّر اللي الشخص طلبه، وبعدها بيقول له كل اللي خرج.
+
+        الشريط كان بيتكتب من كل صيغة لوحدها، فآخر صيغة تخلص هي اللي بتتكلم:
+        تصدير MP4 وSRT كان بيسيب سطر بيسمّي ملف واحد والثاني بيتلاقاه الشخص
+        بنفسه. الأرقام هنا بتتجمع، والسطر بيتكتب مرة واحدة في الآخر - بكل
+        الملفات اللي اتكتبت، وبأي صيغة فشلت ومعاها السبب.
+        """
         kinds = list(kinds or [])
         if not kinds:
             return
@@ -2542,13 +2549,55 @@ class MainWindow(QtWidgets.QMainWindow):
             # التصدير من غير ملف: نقولها بدل ما الزرار يبان إنه ما عملش حاجة
             self.workspace.lines.status_message(tr("editor_no_file"))
             return
+        # العدد بيتحسب قبل ما نبدأ: التصدير المتزامن (srt) بيخلص في نفس
+        # النداء، فلو زوّدنا العدد مع كل صيغة كان العدد رجع صفر قبل ما
+        # الصيغ التانية تبدأ والتقرير يقفل على ملف واحد - نفس العيب.
+        asked = [kind for kind in ("srt", "vtt", "txt", "docx", "ass", "ssa", "pdf", "mp4")
+                 if kind in kinds]
+        self._export_report = {"pending": len(asked), "written": [], "failed": [],
+                               "folder": self.batch.preset.out_dir or self.engine.output_dir()}
         if "srt" in kinds:
-            self._export_srt(entry)
+            self._note_export("srt", self._export_srt(entry), None)
         for kind in ("vtt", "txt", "docx", "ass", "ssa", "pdf"):
             if kind in kinds:
                 self._export_as(kind)
         if "mp4" in kinds:
-            self.burn_mp4(entry)
+            if not self.burn_mp4(entry, report=True):
+                self._note_export("mp4", None, tr("export_mp4_not_started"))
+        if self._export_report["pending"] <= 0:
+            self._say_export_report()
+
+    def _note_export(self, kind, target, error):
+        """صيغة خلصت: ملف اتكتب، أو فشلت ولها سبب. السطر بيتكتب لما ينتهي الكل."""
+        report = getattr(self, "_export_report", None)
+        if report is None:
+            return
+        if target:
+            report["written"].append(os.path.basename(str(target)))
+        if error:
+            report["failed"].append((str(kind).upper(), str(error)))
+        report["pending"] -= 1
+        if report["pending"] <= 0:
+            self._say_export_report()
+
+    def _say_export_report(self):
+        report = getattr(self, "_export_report", None)
+        if report is None:
+            return
+        self._export_report = None
+        written = ", ".join(report["written"])
+        folder = str(report["folder"] or "")
+        if written and report["failed"]:
+            first_kind, reason = report["failed"][0]
+            text = tr("export_partial") % (written, folder, first_kind, reason)
+        elif written:
+            text = tr("export_wrote") % (written, folder)
+        elif report["failed"]:
+            first_kind, reason = report["failed"][0]
+            text = tr("export_all_failed") % (first_kind, reason)
+        else:
+            return
+        self.workspace.lines.status_message(text)
 
     def _export_srt(self, entry):
         try:
@@ -2585,8 +2634,10 @@ class MainWindow(QtWidgets.QMainWindow):
                 self.workspace.lines.status_message(
                     tr("export_blocked_blanked") % len(blocked))
             entry.srt = target
+            return target
         except Exception:
             self.engine.log_exception("exporting the srt failed")
+            return None
 
     def _say_export_refused_text(self, text):
         """رفض من طبقة الحجب: الرسالة توصل زي رفض المسار، مش خطأ في اللوج.
@@ -2613,11 +2664,24 @@ class MainWindow(QtWidgets.QMainWindow):
             return self.engine.export_subs(path, kind)
 
         runner = self._spawn_runner()
-        # المستخدم لازم يعرف إن التصدير خلص أو فشل: مش سطر في السجل بس
-        runner.result.connect(lambda _value: self.workspace.lines.status_message(
-            tr("exported") % str(kind).upper()))
-        runner.failed.connect(lambda message: self.workspace.lines.status_message(
-            tr("export_failed") % self.engine.friendly_error(message)))
+        # المستخدم لازم يعرف إن التصدير خلص أو فشل: مش سطر في السجل بس.
+        # ولما يكون فيه تصدير متعدد شغال، النتيجة بتتجمع مع الباقي في سطر واحد
+        # بدل ما كل صيغة تكتب سطرها وتغطي على اللي قبلها.
+        def done(_value, kind=kind):
+            if getattr(self, "_export_report", None) is not None:
+                self._note_export(kind, _value if isinstance(_value, str) else None, None)
+            else:
+                self.workspace.lines.status_message(tr("exported") % str(kind).upper())
+
+        def failed(message, kind=kind):
+            if getattr(self, "_export_report", None) is not None:
+                self._note_export(kind, None, self.engine.friendly_error(message))
+            else:
+                self.workspace.lines.status_message(
+                    tr("export_failed") % self.engine.friendly_error(message))
+
+        runner.result.connect(done)
+        runner.failed.connect(failed)
         runner.start(work, on_error=lambda error: self.engine.friendly_error(error))
 
     def check_quality(self):
@@ -3086,7 +3150,7 @@ class MainWindow(QtWidgets.QMainWindow):
         self.batch.changed.emit()
         return target
 
-    def burn_mp4(self, entry, preview=False):
+    def burn_mp4(self, entry, preview=False, report=False):
         if entry is None:
             return False
         if not self._entry_video(entry):
@@ -3129,8 +3193,14 @@ class MainWindow(QtWidgets.QMainWindow):
         runner.result.connect(lambda target: self._burned(entry, target, preview))
         runner.failed.connect(lambda message: self._burn_failed(entry, message, preview))
         runner.cancelled.connect(lambda: self._burn_cancelled(entry, preview))
+        if report:
+            runner.result.connect(lambda target: self._note_export("mp4", target, None))
+            runner.failed.connect(lambda message: self._note_export(
+                "mp4", None, self.engine.friendly_error(message)))
+            runner.cancelled.connect(lambda: self._note_export("mp4", None, tr("cancelled")))
         runner.finished.connect(self._burn_finished)
         runner.start(work, on_error=lambda error: self.engine.friendly_error(error))
+        return True
 
     def _burn_failed(self, entry, message, preview):
         """فشل الحرق: المرحلة تتقفل فاشلة والسبب يوصل للمستخدم، مش للسجل بس."""
