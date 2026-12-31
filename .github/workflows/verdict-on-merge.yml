@@ -137,7 +137,16 @@ jobs:
           # القرار اختاره ودوره. من غير السؤال ده، main كانت بتحمل "pass"
           # وخلاص - وعلى #871 و#872 كان موضوعه بلوك الكاتب. لو الملف مش موجود
           # أو مش مقروء، مفيش حاجة تتنقل: السكوت عن الدليل مش دليل.
-          gh api "repos/$GITHUB_REPOSITORY/actions/artifacts?per_page=100" > artifacts.json
+          # القائمة العامة للـartifacts فيها 19123 عنصر، و`per_page=100` بيقرا
+          # الأحدث بس - فالـartifact بتاع دمج حقيقي بيتلاقى لأنه دقايق قديم، وده
+          # حظ مش تصميم. بنقرا artifacts بتاعة التشغيل اللي عمل الفحص نفسه.
+          gh api "repos/$GITHUB_REPOSITORY/commits/$HEAD/check-runs?per_page=100" > check-runs.json
+          run_id="$(python3 tools/carried_verdict.py --name verdict/code --payload check-runs.json --print-run 2>/dev/null || true)"
+          if [ -z "${run_id:-}" ]; then
+            echo "::error::verdict/code: the verdict check run on head $HEAD names no workflow run, so the decision it rested on cannot be found. That is not a pass."
+            exit 1
+          fi
+          gh api "repos/$GITHUB_REPOSITORY/actions/runs/$run_id/artifacts" > artifacts.json
           picked="$(python3 tools/pick_decision_artifact.py --head "$HEAD" --artifacts artifacts.json)"
           case "$picked" in
             "")

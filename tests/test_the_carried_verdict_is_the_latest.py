@@ -266,6 +266,10 @@ class EveryWorkflowInvocationParses(unittest.TestCase):
                 # متغيّر الشِل بيتحوّل لحرف واحد قبل التقطيع، لأن `"$HEAD"`
                 # قوسين بيتقطّعوا عند أول قوس فالسطر يبان ناقص علم.
                 tail = re.sub(r"\$\{?[A-Za-z_][A-Za-z0-9_]*\}?", "x", tail)
+                # إعادة التوجيه و`|| true` مش أعلام: بتتشال قبل التقطيع، وإلا
+                # `2>/dev/null` بيتقطّع عند `>` ويسيب رقم كأنه positional.
+                tail = re.sub(r"\d?>\s*\S+", " ", tail)
+                tail = re.sub(r"\|\|.*$", " ", tail)
                 for stop in (')"', "|", ">"):
                     if stop in tail:
                         tail = tail.split(stop, 1)[0]
@@ -293,3 +297,27 @@ class EveryWorkflowInvocationParses(unittest.TestCase):
         """والحالة دي هي اللي كانت ناقصة: `--name` مطلوب فعلًا."""
         with self.assertRaises(SystemExit):
             carried_verdict.build_parser().parse_args(["--head", "a" * 40])
+
+
+class TheArtifactIsLookedForInTheRightRun(unittest.TestCase):
+    """الـartifact بيتلاقى من التشغيل اللي عمل الفحص، مش من آخر مية في الريبو.
+
+    القائمة العامة فيها 19123 artifact على الريبو ده، فـ`per_page=100` بيقرا
+    الأحدث بس. على دمج حقيقي الـartifact دقايق قديم فبيتلاقى - وده حظ. الحالة
+    دي بتثبت إن الرقم بيتقري من `details_url`، وإن الفحص اللي مالوش رابط
+    بيرجّع None بدل ما يخمّن.
+    """
+
+    def test_the_run_id_comes_from_the_check_runs_details_url(self):
+        runs = [{"name": "verdict/code", "conclusion": "success",
+                 "details_url": "https://github.com/o/r/actions/runs/53015067511/job/164162993900"}]
+        self.assertEqual(53015067511, carried_verdict.run_of(runs, "verdict/code"))
+
+    def test_a_check_run_with_no_url_is_not_guessed(self):
+        runs = [{"name": "verdict/code", "conclusion": "success"}]
+        self.assertIsNone(carried_verdict.run_of(runs, "verdict/code"))
+
+    def test_another_names_run_is_not_returned(self):
+        runs = [{"name": "verdict/readiness", "conclusion": "success",
+                 "details_url": "https://github.com/o/r/actions/runs/1/job/2"}]
+        self.assertIsNone(carried_verdict.run_of(runs, "verdict/code"))

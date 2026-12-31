@@ -32,6 +32,32 @@ def latest(check_runs, name):
 ARTIFACT = "verdict-decision-"
 
 
+def run_of(check_runs, name):
+    """رقم التشغيل اللي عمل الفحص ده، من `details_url` بتاعه.
+
+    القائمة العامة للـartifacts فيها 19123 عنصر على الريبو ده، و`per_page=100`
+    بيقرا الأحدث بس - فالـartifact بتاع دمج حقيقي بيتلاقى لأنه دقايق قديم، وده
+    حظ مش تصميم. رقم التشغيل بيخلي السؤال محدد: artifacts بتاعة التشغيل اللي
+    عمل الفحص، مش آخر مية في الريبو.
+    """
+    for run in (check_runs or ()):
+        if run.get("name") != name:
+            continue
+        url = str(run.get("details_url") or "")
+        marker = "/actions/runs/"
+        if marker in url:
+            tail = url.split(marker, 1)[1]
+            digits = ""
+            for char in tail:
+                if char.isdigit():
+                    digits += char
+                else:
+                    break
+            if digits:
+                return int(digits)
+    return None
+
+
 def artifact_for(artifacts, head):
     """الـartifact اللي البوابة رفعته على الـhead ده، أو None.
 
@@ -79,12 +105,29 @@ def build_parser():
     parser.add_argument("--artifacts", help="a JSON file listing the run's artifacts")
     parser.add_argument("--decision", help="the downloaded verdict-decision.json")
     parser.add_argument("--head", help="the head the carry is for")
+    parser.add_argument("--print-run", action="store_true",
+                        help="print the workflow run that produced the check run")
     return parser
 
 
 def main(argv=None):
     parser = build_parser()
     args = parser.parse_args(argv)
+
+    if args.print_run:
+        # رقم التشغيل اللي عمل الفحص، عشان الوركفلو يجيب artifacts بتاعته هو.
+        payload = None
+        if args.payload:
+            try:
+                with open(args.payload, encoding="utf-8") as handle:
+                    payload = json.load(handle)
+            except (OSError, ValueError):
+                payload = None
+        run_id = run_of((payload or {}).get("check_runs") or (), args.name)
+        if run_id is None:
+            return 1
+        print(run_id)
+        return 0
 
     if args.artifacts or args.decision:
         # مسار النقل: الـid اللي القرار سمّاه، مش نتيجة.
