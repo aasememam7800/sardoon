@@ -14,7 +14,7 @@ ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 sys.path.insert(0, ROOT)
 sys.path.insert(0, os.path.join(ROOT, "tests"))
 
-from PySide6 import QtWidgets  # noqa: E402
+from PySide6 import QtCore, QtWidgets  # noqa: E402
 
 import i18n  # noqa: E402
 from subflow_qt import burn_text, media  # noqa: E402
@@ -34,6 +34,23 @@ class _Audio(object):
     def setMuted(self, value):
         self.muted = bool(value)
         self.log.append(("muted", self.muted))
+
+
+class _Sink(QtCore.QObject):
+    """مجرى كادر الفيديو: الكادر بيوصل على إشارة، بعد ما النداء يرجع."""
+
+    videoFrameChanged = QtCore.Signal(object)
+
+    def release(self):
+        self.videoFrameChanged.emit(object())
+
+
+class _Item(object):
+    def __init__(self, sink):
+        self._sink = sink
+
+    def videoSink(self):
+        return self._sink
 
 
 class _Player(object):
@@ -66,8 +83,11 @@ class ThePosterIsSilent(unittest.TestCase):
         self.addCleanup(surface.deleteLater)
         log = []
         audio = _Audio(log) if with_sound else None
+        sink = _Sink()
         surface.audio = audio
         surface.player = _Player(log, audio)
+        surface.video_item = _Item(sink)
+        surface.sink = sink
         return surface, log, audio
 
     def test_the_poster_is_taken_while_the_output_is_muted(self):
@@ -77,6 +97,10 @@ class ThePosterIsSilent(unittest.TestCase):
         self.assertEqual(1, len(plays), "the poster did not start the player: %r" % (log,))
         self.assertTrue(plays[0][1],
                         "the player started with the audio open: %r" % (log,))
+        # الكادر مش بيوصل جوّه النداء: القفل بيفضل لحد ما الباكند يبعته، وبعدها
+        # بس بيترجع زي ما كان.
+        self.assertTrue(audio.isMuted(), "the mute came off before any frame: %r" % (log,))
+        surface.sink.release()
         self.assertFalse(audio.isMuted(), "the mute was never put back: %r" % (log,))
 
     def test_a_surface_with_no_sound_device_still_takes_its_poster(self):
@@ -88,6 +112,7 @@ class ThePosterIsSilent(unittest.TestCase):
         surface, log, audio = self.surface()
         audio.setMuted(True)
         surface.show_poster()
+        surface.sink.release()
         self.assertTrue(audio.isMuted(), "the poster unmuted an output the person had muted")
 
 
