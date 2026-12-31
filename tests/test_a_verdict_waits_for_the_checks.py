@@ -196,6 +196,11 @@ class TheDecisionWaitsForTheChecks(unittest.TestCase):
         self.assertIn("tests (shard 1 of 4)", layer["reason"], layer["reason"])
         self.assertIn("no reviewer record at this head", layer["reason"],
                       layer["reason"])
+        # والحالة الموجبة: الشرط بيظهر لما الريكوردات تكون هي المشكلة فعلًا. من
+        # غير السطر ده، تعطيل الـcapture ما بيكسرش أي حالة - الفشل المغلق بيسيب
+        # الجملة صح، فالشرط بيختفي من غير ما حد ياخد باله.
+        self.assertIn("the records do not decide the code layer, which needs a person",
+                      layer["reason"], layer["reason"])
         self.assertLess(layer["reason"].index("tests (shard 1 of 4)"),
                         layer["reason"].index("no reviewer record at this head"),
                         "the running check has to come first: it is the one that "
