@@ -198,12 +198,12 @@ class _ToolPage(QtWidgets.QWidget):
     def _on_status(self, text):
         self.status.setText(text)
 
-    def _on_progress(self, percent, note, busy):
-        if busy:
+    def _on_progress(self, progress):
+        if progress.indeterminate:
             self.bar.setRange(0, 0)
         else:
             self.bar.setRange(0, 100)
-            self.bar.setValue(max(0, min(100, percent)))
+            self.bar.setValue(max(0, min(100, progress.percent)))
 
     def _on_result(self, value):
         raise NotImplementedError

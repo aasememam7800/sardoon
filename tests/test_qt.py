@@ -147,7 +147,8 @@ class FakeEngine(object):
     def friendly_error(self, error):
         return "Problem: %s" % error
 
-    def auto_after(self, video, srt, settings, on_status, job=None, progress=None):
+    def auto_after(self, video, srt, settings, on_status, job=None, progress=None,
+                   on_engine=None, on_progress=None):
         """الخطوات اللي بعد التفريغ (ترجمة/حرق) — نفس توقيع المحرك."""
         if not settings.get("auto_flow"):
             return {"srt": srt, "lines": 0, "translated": "", "burned": "", "notes": []}
@@ -530,7 +531,7 @@ class FakeEngine(object):
     def font_for_srt(self, path):
         return "Arial"
 
-    def burn(self, video, srt, job, on_status, style, top=False):
+    def burn(self, video, srt, job, on_status, style, top=False, on_progress=None):
         self.burned.append((video, srt, style, top))
         mode = self.behavior.get("burn", "ok")
         if mode == "fail":
@@ -547,7 +548,8 @@ class FakeEngine(object):
             raise self.Cancelled()
         return os.path.join(self.tmp, "burned.mp4")
 
-    def preview_burn(self, video, srt, job, on_status, style, top=False, seconds=30):
+    def preview_burn(self, video, srt, job, on_status, style, top=False, seconds=30,
+                     on_progress=None):
         self.previews.append((video, srt, seconds))
         return os.path.join(self.tmp, "preview.mp4")
 

@@ -53,7 +53,8 @@ class StartCardEngineTest(WorkspaceFixture, unittest.TestCase):
         seen = []
         real_auto = engine.auto_after
 
-        def watch(video_path, srt, settings, on_status, job=None, progress=None):
+        def watch(video_path, srt, settings, on_status, job=None, progress=None,
+                  on_engine=None, on_progress=None):
             seen.append(dict(settings))
             return {"srt": srt, "lines": 0, "translated": srt, "burned": "",
                     "notes": [], "errors": [], "state": "done",
@@ -142,7 +143,8 @@ class StartCardEngineTest(WorkspaceFixture, unittest.TestCase):
         self.assertEqual(card.engine.currentData(), "google",
                          "the card shows an engine the run will not use")
         seen = []
-        engine.auto_after = lambda v, s, settings, status, job=None, progress=None: (
+        engine.auto_after = lambda v, s, settings, status, job=None, progress=None, \
+            on_engine=None, on_progress=None: (
             seen.append(dict(settings)) or
             {"srt": s, "lines": 0, "translated": s, "burned": "", "notes": [],
              "errors": [], "state": "done", "already_in": "", "engine": "google"})
@@ -191,7 +193,8 @@ class StartCardEngineTest(WorkspaceFixture, unittest.TestCase):
         window.add_paths([make_video(folder, "a.mp4"), make_video(folder, "b.mp4")])
         window.batch.mode = MODE_TRANSCRIBE_TRANSLATE
 
-        def stop(video_path, srt, settings, on_status, job=None, progress=None):
+        def stop(video_path, srt, settings, on_status, job=None, progress=None,
+                 on_engine=None, on_progress=None):
             # زي المحرك الحقيقي: التشغيل بيوصل خطوة الترجمة الأول، وبعدها
             # بيكتشف إن المحرك مش قادر، فالمفروض المرحلة اللي تفشل هي الترجمة
             on_status("Translating...")

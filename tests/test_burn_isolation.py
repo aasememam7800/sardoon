@@ -408,7 +408,7 @@ class PreviewBurnHasItsOwnFolder(BurnIsolation):
         seen = {}
         barrier = threading.Barrier(2, timeout=30)
 
-        def fake_run_cmd(command, job, cwd=None):
+        def fake_run_cmd(command, job, cwd=None, on_line=None, **_rest):
             # الاتنين واقفين هنا في نفس الوقت: ده اللي بيخلي السؤال عن
             # التشارك سؤال حقيقي مش تخمين.
             barrier.wait()

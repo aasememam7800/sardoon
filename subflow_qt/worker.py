@@ -1,5 +1,6 @@
 # -*- coding: utf-8 -*-
 """شغل التفريغ في خيط لوحده. كل التواصل مع الواجهة بإشارات (thread-safe)."""
+import collections
 import os
 import secrets
 import threading
@@ -15,6 +16,13 @@ from translate import EngineNotAvailable
 
 from .folder_watch import check_input
 from .strings import tr
+
+
+# اللي بيتحرك في الشريط: النسبة، والوقت الباقي بالثواني، والسرعة (ثانية عمل
+# لكل ثانية وقت)، والملاحظة، وهل الشريط بيلف. الوقت بالثواني مش جملة: اللي
+# بيعرضه هو اللي بيصيغه، والمكان اللي بياخد رقم يقدر يعرضه - واللي بياخد
+# جملة بيرميها، وده اللي كان بيخلي «فاضل كذا» ما توصلش للطابور ولا مرة.
+Progress = collections.namedtuple("Progress", "percent eta speed note indeterminate")
 
 
 # دالة عرض الرسائل، بتتسجّل من الخيط الرئيسي وقت إنشاء النافذة.
@@ -116,7 +124,7 @@ class MemoryIOWorker(QtCore.QObject):
 
 class TranscribeWorker(QtCore.QObject):
     status = QtCore.Signal(str)
-    progress = QtCore.Signal(int, object, str, bool)   # نسبة، وقت متبقي، ملاحظة، شريط بيلف
+    progress = QtCore.Signal(object)   # Progress: نسبة، وقت متبقي بالثواني، سرعة، ملاحظة، شريط بيلف
     file_started = QtCore.Signal(int, int, str)
     # إجابة ffprobe للملف قبل ما يبدأ: فيديو، إسفيديو، ولا مش معروف (None).
     # بتوصل قبل file_started عشان خطة المراحل تتبني على اللي اتقاس.
@@ -231,6 +239,10 @@ class TranscribeWorker(QtCore.QObject):
                     self.message.emit(_video, value, rendered)
                     self.status.emit(rendered)
 
+                def on_progress(percent, eta, note="", busy=False, speed=None):
+                    self.progress.emit(Progress(int(percent or 0), eta, speed,
+                                                _text(note), bool(busy)))
+
                 try:
                     if self.watch_signature is not None:
                         if not self._still_ready(video):
@@ -244,9 +256,7 @@ class TranscribeWorker(QtCore.QObject):
                         if not self._still_ready(video):
                             break  # Preflight may have taken time; don't read a changed copy.
                     srt, txt, extras, rows = engine.process_one(
-                        video, settings, self.job, on_status,
-                        lambda percent, eta, note, busy=False: self.progress.emit(
-                            int(percent or 0), eta, _text(note), bool(busy)),
+                        video, settings, self.job, on_status, on_progress,
                         on_cue=lambda start, end, text, path=video: self._cue(path, start, end, text),
                         batch=batch)
                     if (self.watch_signature is not None and (rows or srt)
@@ -297,7 +307,8 @@ class TranscribeWorker(QtCore.QObject):
                         # نفس ترتيب تاب التفريغ في Tk: ترتيب السطور، وبعدين ترجمة، وبعدين حرق
                         try:
                             info["auto"] = engine.auto_after(
-                                video, srt, settings, on_status, self.job)
+                                video, srt, settings, on_status, self.job,
+                                on_progress=on_progress)
                         except engine.Cancelled:
                             cancelled = True
                             engine.log("Cancelled: " + video)
@@ -373,13 +384,13 @@ class _TaskContext:
     def status(self, text):
         self._status.emit(_text(text))
 
-    def progress(self, percent, note="", busy=False):
-        self._progress.emit(int(percent or 0), _text(note), bool(busy))
+    def progress(self, percent, note="", busy=False, eta=None, speed=None):
+        self._progress.emit(Progress(int(percent or 0), eta, speed, _text(note), bool(busy)))
 
 
 class _TaskObject(QtCore.QObject):
     status = QtCore.Signal(str)
-    progress = QtCore.Signal(int, str, bool)
+    progress = QtCore.Signal(object)
     result = QtCore.Signal(object)
     failed = QtCore.Signal(str)
     cancelled = QtCore.Signal()
@@ -440,7 +451,7 @@ class TaskRunner(QtCore.QObject):
     """بيشغّل دالة واحدة في خيط. إشارات: status/progress/result/failed/cancelled ثم finished."""
 
     status = QtCore.Signal(str)
-    progress = QtCore.Signal(int, str, bool)
+    progress = QtCore.Signal(object)
     result = QtCore.Signal(object)
     failed = QtCore.Signal(str)
     cancelled = QtCore.Signal()

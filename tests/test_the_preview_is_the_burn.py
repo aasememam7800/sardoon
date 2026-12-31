@@ -56,7 +56,7 @@ class ThePreviewIsTheBurn(unittest.TestCase):
         video_clean.audio_codecs = lambda path: None
         video_clean.burn_stream_maps = lambda path: []
 
-        def fake_run(command, job, cwd=None):
+        def fake_run(command, job, cwd=None, on_line=None, **_rest):
             self.calls.append(list(command))
             io.open(command[-1], "wb").write(b"burned")
 
@@ -246,7 +246,7 @@ class TheQtPreviewIsTheBurn(unittest.TestCase):
         video_clean.OUT_DIR = os.path.join(self.folder, "out")
         video_clean.WORK_DIR = os.path.join(self.folder, "work")
 
-        def fake_run(command, job, cwd=None):
+        def fake_run(command, job, cwd=None, on_line=None, **_rest):
             self.calls.append(list(command))
             io.open(command[-1], "wb").write(b"burned")
 

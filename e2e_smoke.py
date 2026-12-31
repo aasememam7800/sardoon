@@ -1060,7 +1060,7 @@ def collect(context):
         # بيرمي TypeError، فبنمرّرها على vc.render اللي بيعرف الشكلين.
         print("status: %s" % vc.render(text))
 
-    def progress(percent, eta=None, note="", busy=False):
+    def progress(percent, eta=None, note="", busy=False, speed=None):
         if percent is not None:
             print("progress: %s%%" % int(percent))
 

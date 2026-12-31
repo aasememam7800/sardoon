@@ -340,7 +340,7 @@ class ProcessOneCompletenessTests(unittest.TestCase):
             return self.vc.process_one(
                 self.video, settings, job,
                 self.statuses.append,
-                lambda percent, eta, note, busy: self.progress.append(percent))
+                lambda percent, eta, note, busy, speed=None: self.progress.append(percent))
 
     def _confidence(self, name="clip"):
         path = os.path.join(self.vc.OUT_DIR, name + ".confidence.json")

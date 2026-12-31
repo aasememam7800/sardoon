@@ -66,7 +66,7 @@ class TheBurnReadsTheSyncedFile(unittest.TestCase):
                 handle.write(SRT.replace("00:00:01,000", "00:00:01,400"))
             return target
 
-        def fake_burn(video, srt, job, on_status, style, top=False):
+        def fake_burn(video, srt, job, on_status, style, top=False, on_progress=None):
             self.burned_from.append(srt)
             return os.path.join(self.folder, "clip_subtitled.mp4")
 
@@ -333,7 +333,7 @@ class TheTkChainRunsTheSameDecision(unittest.TestCase):
                 handle.write(SRT.replace("00:00:01,000", "00:00:01,400"))
             return target
 
-        def fake_burn(video, srt, job, on_status, style=None, top=False):
+        def fake_burn(video, srt, job, on_status, style=None, top=False, on_progress=None):
             self.burned_from.append(srt)
             return burned
 

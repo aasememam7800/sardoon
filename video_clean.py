@@ -1092,6 +1092,78 @@ def _say(on_status, note):
         diag.swallowed()
 
 
+class FFmpegProgress:
+    """تقدّم ffmpeg من -progress pipe:1: الثواني المنجزة والسرعة، من غير رقم مخترع.
+
+    ffmpeg بيكتب بلوك من الأسطر - out_time_us، out_time، speed - وبيسده بسطر
+    progress. البلوك هو اللي بيتقرا مش السطر: النسبة اللي بتتحسب من out_time
+    لوحدها بتوصل قبل speed، فتقدير الوقت الباقي بيبقى قسمة على سرعة لسه ما
+    اتقاستش. الشريط بيتحرك على بلوك مقفول، ومعه وقت وسرعة من نفس اللحظة.
+    """
+
+    def __init__(self, total_seconds=0.0):
+        self.total = max(0.0, float(total_seconds or 0.0))
+        self.done = 0.0
+        self.speed = None
+
+    def feed(self, line):
+        """سطر من ffmpeg → True لما البلوك يقفل وفيه وقت مقروء."""
+        text = str(line or "").strip()
+        if not text or "=" not in text:
+            return False
+        key, _, value = text.partition("=")
+        value = value.strip()
+        if key in ("out_time_us", "out_time_ms"):
+            try:
+                self._advance(int(value or 0) / 1000000.0)
+            except ValueError:
+                return False
+            return False
+        if key == "out_time":
+            seconds = parse_time(value)
+            if seconds is not None:
+                self._advance(seconds)
+            return False
+        if key == "speed":
+            self.speed = parse_speed(value)
+            return False
+        return key == "progress" and self.done > 0.0
+
+    def _advance(self, seconds):
+        """الوقت بيتقدّم بس. سطر مقطوع (خط أنبوب اتقطع في نصه) بييجي رقم صغير
+        شكله سليم - `out_time_us=2500` هو 0.0025 ثانية - والشريط كان بيرجع
+        لورا لحد ما السطر الكامل يوصل. ffmpeg ما بيرجعش، فالقراءة كمان ما ترجعش.
+        """
+        self.done = max(self.done, max(0.0, float(seconds)))
+
+    def share(self):
+        """النسبة من طول الخطوة، أو None لو طولها مش معروف."""
+        if self.total <= 0.0:
+            return None
+        return max(0.0, min(1.0, self.done / self.total))
+
+    def remaining(self):
+        """الثواني الباقية من السرعة المقاسة، أو None لو مفيش قياس."""
+        if self.total <= 0.0 or not self.speed or self.speed <= 0.0:
+            return None
+        return max(0.0, (self.total - self.done) / self.speed)
+
+
+def parse_speed(value):
+    """speed=1.23x من ffmpeg → 1.23؛ N/A أو أي حاجة مش رقم → None."""
+    text = str(value or "").strip().lower().rstrip("x").strip()
+    try:
+        speed = float(text)
+    except ValueError:
+        return None
+    return speed if speed > 0.0 else None
+
+
+def ffmpeg_progress_cmd(cmd):
+    """نفس أمر ffmpeg ومعاه -progress pipe:1، فالتقدّم ييجي أرقام على الـstdout."""
+    return [cmd[0], "-progress", "pipe:1", "-nostats"] + list(cmd[1:])
+
+
 def run_cmd(cmd, job=None, cwd=None, on_line=None, tick=None, tick_every=1.0, timeout=None,
             env=None, idle_timeout=DEFAULT_IDLE_TIMEOUT, on_status=None):
     """يشغّل أمر من غير نافذة سوداء، وبيقبل الإلغاء.
@@ -2708,9 +2780,13 @@ def _process_one(video, settings, job, on_status, on_progress, on_cue, work, bat
     started = time.time()
     total_seconds = duration_seconds(probe_video(video)[1]) or 0
 
-    def report(percent, eta=None, note=""):
-        """نسبة معروفة، ومعاها وقت متبقي بس لو النسبة دي مقاسة فعلاً."""
-        on_progress(percent, eta, note, False)
+    def report(percent, eta=None, note="", speed=None):
+        """نسبة معروفة، ومعاها وقت متبقي وسرعة بس لو النسبة دي مقاسة فعلاً.
+
+        الوقت بالثواني، مش جملة: اللي بيعرض هو اللي بيصيغه، والمكان اللي
+        بيستقبل رقم بيقدر يعرضه، واللي بيستقبل جملة بيرميها.
+        """
+        on_progress(percent, eta, note, False, speed)
 
     def working(percent, note):
         """خطوة مش معروف طولها: الشريط بيلف وبنعدّ اللي عدّى، من غير رقم كدّاب."""
@@ -2721,23 +2797,15 @@ def _process_one(video, settings, job, on_status, on_progress, on_cue, work, bat
         if not total_seconds:
             with Ticker(working, low, note):
                 return run_cmd(cmd, job, on_status=on_status)
-        state = {"t0": time.time()}
+        tracker = FFmpegProgress(total_seconds)
 
         def on_line(text):
-            line = str(text).strip()
-            if line.startswith("out_time_us=") or line.startswith("out_time_ms="):
-                done = int(line.split("=", 1)[1] or 0) / 1000000.0
-            elif line.startswith("out_time="):
-                done = parse_time(line.split("=", 1)[1])
-                if done is None:
-                    return
-            else:
+            if not tracker.feed(text):
                 return
-            share = max(0.0, min(1.0, done / float(total_seconds)))
-            report(int(low + (high - low) * share), None, note)
+            share = tracker.share() or 0.0
+            report(int(low + (high - low) * share), tracker.remaining(), note, tracker.speed)
 
-        progress_cmd = [cmd[0], "-progress", "pipe:1", "-nostats"] + list(cmd[1:])
-        return run_cmd(progress_cmd, job, on_line=on_line, on_status=on_status)
+        return run_cmd(ffmpeg_progress_cmd(cmd), job, on_line=on_line, on_status=on_status)
 
     if reused and os.path.exists(wav):
         on_status(msg("The extracted audio is from an earlier attempt, continuing from there"))
@@ -3170,9 +3238,8 @@ def _process_one(video, settings, job, on_status, on_progress, on_cue, work, bat
             elapsed = max(0.001, time.time() - transcribe_started)
             rate = segment.end / elapsed
             left = int(max(0, (duration - segment.end) / rate)) if rate > 0 else None
-            report(14 + int(81 * share),
-                   human_seconds(left) if left is not None else None,
-                   msg("Finished %d%% of the audio", int(share * 100)))
+            report(14 + int(81 * share), left,
+                   msg("Finished %d%% of the audio", int(share * 100)), rate)
 
     rows = saving.rows
     # الإشارات هي قايمة السجل نفسها: سطر بسطر، من أول صف لآخره. مفيش لزق هنا،
@@ -3630,7 +3697,7 @@ def claim_output(path):
     raise RuntimeError(t("Could not find a free name for the output file: ") + path)
 
 
-def burn_subs(video, srt_path, job, on_status, style="", top=False):
+def burn_subs(video, srt_path, job, on_status, style="", top=False, on_progress=None):
     """بيحرق الترجمة على الفيديو. خطوة اختيارية بعد ما الترجمة تخلص.
 
     الملف اللي بيوصل للمستخدم بيتكتب باسم مؤقت وينتقل لاسمه النهائي بعد
@@ -3640,11 +3707,12 @@ def burn_subs(video, srt_path, job, on_status, style="", top=False):
     نفس الوقت مش بيلمسه.
     """
     with burn_work_dir() as burn_dir:
-        return _burn_subs(video, srt_path, job, on_status, burn_dir, style, top)
+        return _burn_subs(video, srt_path, job, on_status, burn_dir, style, top,
+                          on_progress=on_progress)
 
 
 def _burn_subs(video, srt_path, job, on_status, burn_dir, style="", top=False, preview=False,
-                seconds=30):
+                seconds=30, on_progress=None):
     ffmpeg = tool_path("ffmpeg")
     if not ffmpeg:
         raise RuntimeError(t("ffmpeg is not in PATH"))
@@ -3678,7 +3746,22 @@ def _burn_subs(video, srt_path, job, on_status, burn_dir, style="", top=False, p
         log("Burning: the source audio (%s) cannot play inside an MP4, so it is re-encoded to AAC"
             % ", ".join(sorted(set(name or "?" for name in codecs))))
     maps = burn_stream_maps(video)
-    on_status(msg("Burning the subtitles into the video (re-encode, takes time)"))
+    burn_note = msg("Burning the subtitles into the video (re-encode, takes time)")
+    on_status(burn_note)
+    # الحرق إعادة ترميز على الـCPU: ملف 38 ثانية بياخد سبع دقايق. طوله معروف
+    # من الملف نفسه، فبنقرا تقدّم ffmpeg بدل ما الشريط يفضل واقف على صفر.
+    length = duration_seconds(probe_video(video)[1]) or 0.0
+    if preview:
+        length = min(length, float(seconds)) if length else float(seconds)
+    tracker = FFmpegProgress(length)
+
+    def on_line(text):
+        if on_progress is None or not tracker.feed(text):
+            return
+        share = tracker.share()
+        if share is None:
+            return
+        on_progress(int(share * 100), tracker.remaining(), burn_note, False, tracker.speed)
 
     def burn_cmd(audio):
         return [
@@ -3698,8 +3781,9 @@ def _burn_subs(video, srt_path, job, on_status, burn_dir, style="", top=False, p
         ] + audio + [temp]
 
     try:
-        run_cmd(burn_cmd(["-c:a", "copy"] if copy_audio
-                         else ["-c:a", "aac", "-b:a", "160k"]), job, cwd=burn_dir)
+        run_cmd(ffmpeg_progress_cmd(burn_cmd(["-c:a", "copy"] if copy_audio
+                                             else ["-c:a", "aac", "-b:a", "160k"])),
+                job, cwd=burn_dir, on_line=on_line)
     except Cancelled:
         # زي الفرعين التانيين: الملف الناقص بيبان كأنه ناتج جاهز، فبنمسحه
         _remove_quietly(temp)
@@ -3712,7 +3796,8 @@ def _burn_subs(video, srt_path, job, on_status, burn_dir, style="", top=False, p
         # بعض الأصوات (pcm وwma مثلًا) مينفعش تتنسخ جوّه mp4: نحوّلها لـaac ونحاول تاني
         log("Burning with the original audio failed, retrying with AAC audio:\n" + traceback.format_exc())
         try:
-            run_cmd(burn_cmd(["-c:a", "aac", "-b:a", "160k"]), job, cwd=burn_dir)
+            run_cmd(ffmpeg_progress_cmd(burn_cmd(["-c:a", "aac", "-b:a", "160k"])),
+                    job, cwd=burn_dir, on_line=on_line)
         except Cancelled:
             _remove_quietly(temp)
             raise
@@ -5821,7 +5906,7 @@ class App:
                     srt_path, txt_path, extras, lines = process_one(
                         video, self.settings, self.job,
                         lambda text: self.ui(lambda t=text: self.set_status(t)),
-                        lambda percent, eta, note, busy=False: self.ui(
+                        lambda percent, eta, note, busy=False, speed=None: self.ui(
                             lambda p=percent, e=eta, n=note, b=busy: self.show_progress(p, e, n, b)))
                 except Cancelled:
                     self.cancelled = True

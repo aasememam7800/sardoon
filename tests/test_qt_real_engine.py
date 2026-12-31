@@ -382,7 +382,7 @@ class RealEngine(unittest.TestCase):
         engine.detected_language = lambda: "ar"
         self.addCleanup(setattr, engine, "detected_language", real_detected)
 
-        def fake_burn(video, srt, job, on_status, style, top=False):
+        def fake_burn(video, srt, job, on_status, style, top=False, on_progress=None):
             seen["burn"] = (video, srt, top)
             return "/tmp/out/burned.mp4"
 

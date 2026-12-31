@@ -649,6 +649,11 @@ class QueueRow(QtWidgets.QFrame):
         entry = self.entry
         bits = []
         if entry.state == RUNNING:
+            # النسبة والسرعة والوقت الباقي: التلاتة من نفس القياس، واللي
+            # بيتحرك من غير رقم بيبان زي ما هو واقف.
+            bits.append(tr("percent_done") % bidi.number("%d" % int(entry.progress or 0)))
+            if entry.speed:
+                bits.append(tr("speed_x") % bidi.number("%.1f" % entry.speed))
             if entry.eta:
                 bits.append(tr("eta_left") % bidi.duration(entry.eta))
             # المدة الكاملة بتشيل مكان "فاضل": الراوينج بيشيل الاتنين مع بعض
