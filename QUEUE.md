@@ -1,6 +1,6 @@
 # The queue
 
-Baseline as it stands: **`3ca18920`**, from run **52976559168** - a `workflow_dispatch` against `ref: main` at that commit, whose two legs (Whisper small CPU, Demucs 0 and Demucs 1) both concluded `success`. **On the merge commit itself, not on a tree match:** a green on a head whose tree object equals the merge's is evidence about the same bytes and not about the merge, which is why `b3fd1eab` is named as the tree-equivalent evidence for `2ef4d639` rather than as that commit's own result. The earlier line here cited `166e9d33` and had drifted twice; the run id is written beside the number so the next reader can check it instead of inheriting it.
+Baseline as it stands: **`4d09f87d73d71951c043c77f9ac9a617d2a2e2ef`**, from run **52993867261** - a `workflow_dispatch` against `ref: main` at that commit, whose two legs both concluded `success`: Whisper small CPU Demucs 0, job **164082987823**, green at 15:54:58Z, and Demucs 1, job **164082987445**, green at 16:01:20Z. **On the merge commit itself, not on a tree match:** a green on a head whose tree object equals the merge's is evidence about the same bytes and not about the merge. `3ca18920` was the previous exact-merge reference (run `52976559168`, jobs `164025153714` and `164025153441`) and `2ef4d639` the one before it, whose audio evidence was the tree-equivalent `b3fd1eab`. The line cited `166e9d33` before that and had drifted twice; the run id is written beside the number so the next reader can check it instead of inheriting it.
 175. An exported cue can claim a span its text cannot fill, and the refusal that catches it is turned into a sentence a person can read on four routes out of nine. **The row's own opening sentence was wrong and is replaced here:** it said the check is called at `video_clean.py:3061` and nowhere else, and was written from a grep for `spans_its_text_cannot_fill`. The export calls `refuse_unfillable_spans` - same job, one name over - so a search for one name concluded a capability was absent while it was wired. That is the mirror of the pin guard, where a check that read a string concluded a repository was pinned: both are a conclusion drawn from the shape of a name instead of from the behaviour. **The call sites, measured on `3ca18920`:** the check itself at `video_clean.py:3384` and `video_clean.py:5409` (the translated rows, from row 160's work), and the gate `qc.refuse_unfillable_spans` at `engine.py:2065` (save), `engine.py:2333` (export, before `_write_export` at `2288-2312`), `video_clean.py:6565` (Tk save) and `video_clean.py:6601` (Tk export, before the writers at `6615-6623`). **Nine interface routes reach `export_subs` or `save_subs`; four show the reason sentence and five do not.** Right: `window.py:2707` (via `friendly_error`), `pages_editor.py:440` (`_write` via `_error_text`), and the two Tk routes, which `showwarning` `unfillable_span_message`. Wrong: `pages_editor.py:1066` (`str(error)`, ten lines from the `_error_text` its own save path uses), `pages_export.py:191` (`on_error=lambda error: str(error)`), `state.py:572` and `:739` (`saveFailed.emit(str(error))`, received at `window.py:526` as `tr("save_failed") % str(message)` - the autosave path, where nobody is looking at the file). **And two are worse than bare:** `window.py:2672` (`_export_srt`) logged the failure and returned `None`, which its caller fed to `_note_export` - filing the format under the ones that finished, so a refusal was reported to the person as a format that completed; and `pages_tools.py:795` (the merge write, unguarded at `editor_document.py:429`) propagated into `friendly_engine_error`, which did not know the exception and showed `"cue 1 at 60.00 s"` as an engine failure, sending the person to change a setting that is not the problem. **The fix is the four routes themselves, not a funnel:** a helper module was written first and deleted before merge, because no route imported it - the only importer was the test, so the sentence "the routes go through them" was true of nothing, which is this row's own defect one level up, in the change written to close it. What ships: `pages_editor.py:1066` translates with the `_error_text` its own save path already used, `pages_export.py:191` hands `friendly_error` to the runner, `state.py:572` and `:739` emit the translated sentence on `saveFailed`, `_export_srt` returns `(file, reason)` and its caller hands both to `_note_export`, and `friendly_engine_error` learns the exception first so a refusal in the merge is not read as an engine failure. The structural case is the guard and it is the only mechanism of the three that has caught anything: it asserts the population it walked is not empty, then that no call site of `export_subs` or `save_subs` in `subflow_qt/` can show a raw exception. **The within-cap half is withdrawn, and the measurement is why:** on `tests/fixtures/long_tr_acceptance_571.srt` (571 cues, arabic limits) span minus needed has a median of 0.65 s, p90 1.58 s, max 11.75 s; a 0.5 s tolerance flags 63% of the file, 1 s 28%, 2 s 6%, 3.5 s 2%, and the existing 7.0 s cap 0.3%. Hold time is not a defect, so every tolerance on `needed` measures legitimate hold plus estimate error and can only stop flagging normal cues by widening until it flags nothing. The extreme case the cap does catch is real in that file - two cues over 7 s, one 11.75 s past what its text needs - and the refusal stays, because a card dead on screen is not a file to deliver. **QUEUED**
 
 ## The four he called stability
@@ -54,11 +54,15 @@ This pair of rules governs how a head is called ready and how the order moves; n
 
 **And the record has to say what the row is about, which is the same rule said about a different word.** A result produced on a pull request binds to the pull request's head, not to the merge commit, so it cannot answer "what does main measure" - the question the merge commit asks. Where a commit has no row, the record says there is no row for that commit; an empty cell and a green cell are different claims, and the one that says nothing is the one that gets read as fine.
 
-Baseline as it stands, corrected on 31 December: the reference is `2ef4d639`, whose board is 29 results with no failures, with audio evidence on the tree-equivalent `b3fd1eab`. The earlier line here cited `166e9d33`, which was two merges stale. **`3ca18920` becomes the exact-merge reference only when its own dispatch completes and is recorded** - not by inheritance from a tree match, because a tree match is evidence about the same bytes and not about the merge commit, which is the same mistake as a green from the wrong tree one level out.
+Baseline, the same statement as the top of this file, kept here so the two cannot disagree: **`4d09f87d`** is the measured reference, run `52993867261`, Demucs 0 job `164082987823` green 15:54:58Z and Demucs 1 job `164082987445` green 16:01:20Z, both on the merge commit itself. `2ef4d639` is what the reference was before that, and its audio evidence was the tree-equivalent `b3fd1eab` - a tree match answers "does this tree behave", not "did this commit pass". `3ca18920` (run `52976559168`) was the first exact-merge reference. **This paragraph and the one at the top are one fact in two places; if they ever disagree, the top of the file is the one that is read.**
 
 **Rule six, 31 December 2026, learned by mutation:** where two branches can both fail, a case asserts the **message**, not the exit code. A mutation that deleted the absent-version branch left every case green, because a neighbouring branch returns the same code and the case only read the code. The code says something failed; the sentence says what, and only the sentence can tell a deleted branch from a working one.
 
 **Rule seven, 31 December 2026, from the reviewer's read of #869:** a case that asserts an empty list of offenders must first assert that the population it searched was not empty. **The case that taught it** collects every call site of `export_subs`/`save_subs` in `subflow_qt/` that can show a raw exception and asserts the list is empty - and pointing the walk at a name nothing has left every case green, so a rename or a refactor moves the calls and the check turns itself off while the suite reports it passing. **So the assertion comes in two parts and the first one is the population:** the case fails with "the walk found no call site of export_subs or save_subs in subflow_qt, so the names it looks for have moved and this case is checking nothing" before it may pass on an empty list - and the red message counts both sides, "these N of M call sites", so a reader can tell zero offenders out of nine from zero out of zero, and the mutation that proves it is the one that pointed the walk at a name nothing has - the case must go red. **It is the fifth form of one thing today:** `os.kill(pid, 0)` asserted on Windows, where it can never return true; a check that passes when it cannot read its own source; an echoed `runs-on:` that satisfied a runner assertion; the batch line asserted against an empty batch; and now a walk over nothing. Every one is a case whose population could be zero and whose assertion was written as though it could not be.
+
+**And the sentence that stops the next one is not about the diff, it is about the signal:** a rejected push on a branch under review is a stop signal, not a merge problem. A non-fast-forward there means someone else owns the movement of that head, and pulling their commit in to make room is the mistake - not because the diff is wrong but because it answers the wrong question. The rejection asked "whose head is this", and the reply was "let me make my push work".
+
+**Rule eight, 31 December 2026, learned twice in one evening:** a rebase takes the changes, not the tree. Applying a head to a new base is `git rebase` or a cherry-pick of its commits - never `git checkout <head> -- .`, which is the wholesale-side resolution one level up: it puts back files the base has moved on and deletes cases the base has gained. What caught the first attempt at rebasing the geometry head was the lost-name inventory, finding a lost name on a rebase where nobody looks for one. And the companion rule, from the same evening: a verdict block must be run through `tools/verdict_record.py` before it is posted, and a fresh author block is posted on every head that moves, because the gate judges the layer on the block about the head it is judging and ignores the rest.
 
 ## NOW - the repair queue
 
@@ -428,3 +432,157 @@ Two rules follow for the items with a Windows half, the uninstall in CI and the 
 109. A batch run starts over an edit that was never written, because `start_batch` calls `lineset.flush()` and ignores what it returned. The single-run path and the switch path both refuse in that situation - `leave_current` asks `has_unsaved()` and then returns `flush()` - so the batch was the one route that ran over the file on disk while reporting that it had started. **Fixed in the same head:** `start_batch` asks `has_unsaved()` before flushing and refuses, naming the reason on the status line, when an edit exists and the write did not happen. A clean editor still starts, because a `flush()` that returns false with nothing to write is not a failure. `tests/test_a_run_refuses_an_unwritten_edit.py` holds four cases and asserts the surface a person reads: the file on disk is unchanged and the engine was never called on refusal, a run whose edit does write still starts, a batch over a **clean** editor still starts and reaches the engine - that is the case that holds `and unwritten`, because `flush()` returns false when there is nothing to write and a guard without it would refuse every ordinary run - and the refusal's own sentence reaches the status line, so a silent refusal cannot pass as a named one. Red first, one at a time: without the guard the refusal case fails, without `and unwritten` the clean-editor case fails, and without the status line the sentence case fails. **CLOSED, 30 December.**
 
 101. Four of the eight audio formats the app offers have never been through the pipeline, and the state they stand in is exactly the one the item was opened about: accepted by the extension list. `video_clean.AUDIO_EXTS` offers `.mp3`, `.wav`, `.m4a`, `.aac`, `.flac`, `.ogg`, `.opus` and `.wma` (`video_clean.py:200`), and `tests/test_audio_input_formats.py` proves three of them end to end through the real `process_one` - mp3, m4a and flac - asserting the SRT cue and the TXT transcript, the audio the transcriber is handed, its decoded length, and that no step logged a failure; wav has always worked. **`.aac`, `.ogg`, `.opus` and `.wma` have never been decoded by it**, and the file's fourth case walks all eight through the gate, which is not a substitute for any of them. The fix is a continuation of that file rather than a new subject: add the four to `FORMATS` with the encoder each needs, and `_through_process_one` does the rest, because it already asserts every surface a person reads. **QUEUED**
+
+176. two build ids were seen for one archive, and the platform claim was tested and withdrawn. Two values were
+observed for the ocr r69 archive: `1.0.0+29be41d3d848` from gate 1.4.9's recomputation on Windows, and
+`1.0.0+fe5e13c16934` from the same archive extracted on Linux with the engine's own `docs.build_id`. The first
+reading of that was "the build id is platform-dependent", and it did not reproduce. The manifest that had been
+committed said `1.0.0+0b21f3ec3998` while the tree it described produced `1.0.0+7eee4eeef419` on the machine that cut
+it, and the Windows runner computed the same `7eee4eeef419` from the same tree. The cause was ordering rather than
+the platform: `tests/` is one of ocr's declared shipped paths, so the manifest was regenerated and then
+`tests/test_defects.py` was edited afterwards, leaving the committed copy one edit behind. Regenerated after the
+edit, both machines agree exactly. So a consistent tree gives the same build id on Linux and Windows, and what
+survives is only the observation that two values were seen for r69. The open question, which is a hypothesis and
+not a finding: what the Windows extraction of the archive adds to the hashed set - an extra file, a line ending, a
+path - and it is not a row until someone diffs the extracted tree against the archive's declared `shipped_paths` on
+both platforms. QUEUED, as a question rather than a defect.
+
+*Note on the reversal, kept deliberately:* this row was sent as the strongest of the three on the claim that the
+build id is platform-dependent, and the person who made the claim went looking for the evidence and withdrew it
+before it reached this file. A row that records its own correction is worth more than one that was right the first
+time by luck, and the mechanism it caught - a shipped path edited after the manifest was generated - is a real
+defect in the packing order whatever the platform does.
+
+177. a field that does not apply is null with no entry saying so (`c04_not_applicable`, ocr 1.0.0).
+Cost, tolerance and samples are null on every language's `costs[0]`, with no `not_applicable {field, reason}`
+beside them. The contract asks for the entry or the value and the cut supplies neither - rule c04 says every
+null in either document is listed in that document's `not_applicable` with a non-empty reason, and that a
+null with no entry is a failure. What closes it: either the values, or an entry per null naming the
+field and why it does not apply, in the packed manifest the cut ships. QUEUED
+
+178. free text in fields the free-text list does not name (`c20_free_text`, tts 0.4.0).
+`manifest.frame_region.values[0].cost.unit` holds "ms per 10 s ..." and
+`capabilities.languages[N].quality.measured_on_note` holds prose, and neither field is in `free_text.json` -
+rule R22: only the fields in that list may carry free text. Two fixes we can make: the unit expressed in
+a form the contract names, and the note moved to a field that is allowed to carry prose. One decision that
+is his, not an edit of ours: extending `free_text.json` would make the document valid, but R22 defines the
+list as closed and the layer's tests read it as such, so a new entry changes the contract for every engine
+that ships against it. This row does not propose that change; it records that the two fixes above close the
+finding and that the third route exists only by his decision. QUEUED
+
+Not found: the `DECISIONS.md` dated today that main pointed at for the classification standard is not in
+`aasememam7800/subflow-engines` on main, on `feat/language-declaration-2026-12-31` or on
+`fix/ocr-merge-readiness` (no such path in any of the three trees). The rule text these rows are written to
+is `conformance/RULES.md` (R22, R23, c04) at the engines tip.
+
+179. The remote carries only branches that still mean something. **Before deleting any branch, read `docs/branches-that-stay.md`; a branch on that list holds evidence for a defect that is still open, and deleting it turns the defect into a rumour.** Then the row's order is cause, evidence, sweep. **The cause:** nothing in the workflows pushes a branch - a grep over `.github/workflows` for `git push`, `create-ref` and `refs/heads/trial` returns nothing - so the trial refs come from the working loop, and nothing retires a ref when its pull request merges or its trial is abandoned. The durable fix is that a trial ref is either the pull request's head and dies with the merge, or is deleted by the loop that made it. **The evidence, and it points the other way from the title:** 203 heads at 18:52 on 24 December, 527 after the 28 December pass that deleted 294 in one go, and at least 300 on 31 December (read across three pages of 100, the third page full, so a floor rather than a total). The pass has not made the remote smaller; it has made it smaller than it would have been, and **a sweep that runs while the cause runs is a sweep that never finishes**. **The sweep, as what happens until the cause is fixed:** the test is reachability, not pull-request state - a merged pull request whose branch has a commit that never landed is the case that matters - so anything with an unmerged commit stays, anything a held branch still tracks stays, anything whose name marks it rather than names a line of work stays, and no measurement ever pushes a probe ref to the user's origin. **QUEUED.**
+
+180. a state write is lost when the replace fails, and nothing in the app notices (engines, `tts-engine`).
+A thread died inside `state.py:268 update -> os.replace(tmp, self.path)` with `PermissionError: [WinError 5] Access
+is denied`, surfacing as `state_unwritable: ...state.json could not be written`, and its last five writes went
+nowhere: tts-engine job `164068645184`, `tests/test_r2.py:541`, "5 of 50 updates were lost: ['left_20'..'left_24']".
+The defect is the person's, not the test's: in the app nothing counts writes, so a settings change, a
+translation-memory entry or a state update is lost silently - the interface shows the old value, or shows the new
+one and forgets it - and the store exists precisely to prevent that. The shape is concurrent writers against one
+file with no serialisation of the replace, the same family as the atomic-write row and cross-referenced there.
+And Windows is only the symptom: `os.replace` onto a path another thread is replacing is a race everywhere;
+Windows turns it into an error where Linux gives last-writer-wins, which loses a write just as quietly. A fix
+written for `WinError 5` alone would leave the race in place on Linux and the row would close on a passing test.
+What closes it: one writer at a time per store - a lock around read-modify-replace, or a single writer thread
+that owns the file - with a case that runs concurrent updates and counts them, and a case that makes the replace
+fail and shows the caller told rather than the thread dying. QUEUED.
+
+181. the burn draws a mixed Arabic, Latin and digit line 9% wider than Qt lays it out, and 14% shorter
+(measured on the real Windows display, and not explained yet). The same string and the same font, drawn by the app
+and by Qt's own layout, do not come out the same size: ink width 577 against 530, ink height 18 against 21,
+3368 ink pixels against 3268, from the two pictures in run `52992648329` on a probe branch off `09376ec0` (deleted
+after the read). The shape of that difference is the finding, and it is why this row does not yet claim the app
+overflows anything: wider and shorter at once is not what a larger size does and not what per-run shaping does.
+Three candidates, and the first step is to explain the height, not to fix the width:
+
+- a different size reaching the painter - `paint_size` against what the layout was computed with; but a larger
+  size would make the line both wider and taller, and it is not taller;
+- the app shaping each run separately so the Arabic and Latin advances do not add up the way one shaping pass
+  does - which would explain wider without changing the height, and why it is this line and not a single-script one;
+- the two pictures were not captured under the same conditions - a different widget height, a different vertical
+  alignment, or the reference drawn into a box of a different size. That is the one that predicts wider *and*
+  shorter, and it would mean there is no overflow at all.
+
+The lead to test first, measured by the probe and not yet followed: the job's own log says `font family used:
+Liberation Sans` on a Windows runner, so the family the burn asks for is not the one Windows resolves to, and every
+metric in both pictures is a substituted font's metric. Liberation Sans is a Latin family, so an Arabic line drawn
+through it resolves per run - which is exactly a mechanism that moves width and height in different directions and
+would explain why the mixed line and not a single-script one. It may also be more than a metric discrepancy: if
+the burn asks for a family that is not there and gets a Latin substitute for Arabic text, that is the wrong typeface
+on the person's screen for the language they are subtitling. That is a possibility the font test settles, and this
+row does not claim it until the test does. Cross-referenced with the type-scale row, whose requirement is an
+Arabic family that renders on Windows either bundled or guaranteed present: this measurement is the same requirement
+seen from the other side, and neither should close without the other.
+
+Read this row with 182: the case that should have caught this is the case 182 fixes, so the two are a defect and
+the broken instrument that missed it rather than a defect and a tidiness item. QUEUED.
+
+182. the mixed-line case compares two drawings that are not the same size, so it cannot tell a correct line from
+an overlapped one. `tests/test_qt_burn_text.py:115` aligns the app's drawing and Qt's reference on the leftmost ink
+and then compares every pixel with a 5% tolerance. With a 9% scale difference between them, most of the ink lands in
+the wrong place however correct the word order is, and the case reports 78% and says "the words are printed over
+each other" - a diagnosis its own pictures do not support, since the app's line reads correctly end to end. It is
+the vacuous case in its other form: one asserts nothing because it found nothing, this one asserts wrongly because
+it normalised the wrong thing, and it has been red on main while reporting a defect that is not there. What
+closes it: it compares like with like - the same size and the same baseline - or it compares a property that
+survives a scale difference, and it is mutated with a genuinely overlapped line to prove it can still fail. The
+pictures from run `52992648329` are the fixture evidence for what "like with like" has to mean. QUEUED.
+
+183. a packed archive is not byte-reproducible, so the digest in the record is a fact about a job rather than a
+property of the tree (engines). Two packs of an identical tree produced different bytes: the tts zip's sha moved
+from `1fb033c5` to `4ec657bd` while its build id stayed `0.4.0+b1ad55ddd02f`. The packer's zip carries the checkout's
+mtimes, so the same tree produces a different archive on every pack. This is a supply-chain defect, not a note about
+the packer: nobody can verify a shipped archive by re-packing the tree it claims to come from, because the number
+they get is different and has to be explained to them - a value that looks like evidence and cannot be checked, which
+is the class this queue is made of. The record currently quotes the line from the job whose bytes are in `packages/`,
+which is honest and is a workaround: the digest is a receipt for one job, not a claim about the tree, and the
+record should keep that sentence until this closes. What closes it: a deterministic archive - fixed mtimes,
+entries in a sorted order, a fixed compression level - so two packs of one tree produce the same bytes and the digest
+becomes checkable by anyone. Standard, and small. Cross-referenced with the dependency-hash row, since both are
+about an artefact being what it says it is. QUEUED.
+
+184. the protection is right and its cost is measurable: every merge invalidates every other open head (a decision
+for him, not a change for us). The rule - 20 of 20 required checks expected on the current base - means each merge
+forces a recut of every other head, and each recut costs a full row set. Counted on 31 December, which is the evidence
+rather than an impression: three merges and roughly fifteen heads - #867 five including two rebases, #869 six,
+#870 five, #871 three, and every one of #871's three carried the same thirty added lines. The rows were re-run,
+re-recorded and re-gated each time, and the gate's own cost was most of the afternoon. The protection is not the
+defect: a head built on a stale base can silently revert what landed under it, which is exactly what the stale recut
+did this morning. The question is whether there is a cheaper way to keep it, and the two candidate answers are a merge
+queue - heads enter it, the queue tests them merged in order, they land without anyone rebasing - or accepting that a
+busy afternoon costs a row set per head. This row does not propose one: a merge queue changes how every head in
+the repository is judged. HIS DECISION.
+
+Row 122 gains the clean baseline. No block was edited tonight: every verdict comment on these heads has
+`updated_at == created_at`, so the declared-versus-published gap the gate reported is introduced by an edit and is
+absent from a fresh post. The fix has a clean case to preserve.
+
+185. the sentence the person reads tells them the blocked lines are marked in the editor, and nothing marks them.
+`subflow_qt/strings.py:645` - `"translate_blocked_cues": ("%d سطر فضل من غير ترجمة ومحتاج تصليح (متعلّم في المحرر).", ...)`
+- "N lines were left untranslated and need repair (marked in the editor)" - is the sentence `pages_tools.py:747`
+puts in front of the person on the merge page. Nothing marks them: the flag is bookkept at
+`editor_document.py:83` (`self.blocked`, read at `:102`), carried per line through `state.py:84`, `:96`, `:135`,
+`:324`, and its only UI reader is `pages_editor.py:452` - `if self._records_edits() or self.document.blocked():`, a
+condition on whether to record edits. There is no painting in `lines.py`, none in the cue preview, none in
+`pages.py`, and no delegate that could. So the person is told, in the language they read, to look somewhere where
+nothing is, and they cannot tell whether the app is broken or they are.
+
+The row's original premise is false and is recorded as such: "nothing consumes it" was wrong - the merge page
+consumes it, `pages_tools.py:742-751` shows the count and a copied/deleted breakdown from
+`translation_qa.blocked_reason_counts`. What is broken is the last mile and the sentence that points at it.
+
+Two halves to the fix, and the first is the one that makes an existing string honest: mark a blocked line where a
+person would recognise it as marked - in the list and in the preview - so the sentence becomes true; then surface the
+reason itself rather than only a count.
+
+Why this row matters beyond itself: it is the first instance we have found where the claim reaches the user, in
+the interface, rather than a check, a docstring or a gate. That makes the class not only a maintenance problem: the
+same defect that produced the vacuous case and the funnel module also ships promises, and the person it fails cannot
+tell whether the app is broken or they are. QUEUED.
+
+186. One type scale, named roles rather than a size per screen, and an Arabic family that renders on Windows. The interface has to use one fixed scale with named roles, an Arabic family that renders on Windows either bundled or guaranteed present, spacing and line lengths comfortable for long reading, and every interactive control showing its five states. **The requirement is currently unmet on the platform that ships, measured rather than argued:** dispatched run `52992648329` on the real Windows display printed `font family used: Liberation Sans` - a Latin family - for an Arabic line, so the text a person subtitles in is drawn through a substitute. The same measurement is row 181's lead for why a mixed Arabic, Latin and digit line comes out 9% wider and 14% shorter than Qt's layout, and the two rows are cross-referenced both ways: neither closes without the other. It sits before the trial build, in the interface block. **QUEUED.**
