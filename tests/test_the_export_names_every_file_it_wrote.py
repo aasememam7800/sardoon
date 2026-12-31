@@ -66,6 +66,27 @@ class TheExportNamesEveryFileItWrote(WorkspaceFixture, unittest.TestCase):
         self.assertIn("Wrote", text,
                       "the line does not say what was written: %r" % (text,))
 
+    def test_a_single_subtitle_export_does_not_fall_over(self):
+        """أشهر تصدير: SRT لوحده.
+
+        العيب اللي الحالة دي بتمسكه: التصدير المتزامن بيخلص جوه `export()`،
+        فالتقرير كان بيتشالش وهو بيتقفل، والنداء اللي فوقه كان لسه بيقراه -
+        `TypeError: 'NoneType' object is not subscriptable`. إصلاح بيحتفظ
+        بحالة بين النداءات وبعدين بيقراها بعد ما مسحها هو نفس عيب العدّ
+        أثناء الشغل: الميكانيزم شكله بيمسك وهو ماسك حاجة فاضية.
+        """
+        window, folder = self.ready_window()
+        # النداء المباشر، مش ضغطة الزرار: الاستثناء جوه slot بتبلعه Qt، فالحالة
+        # كانت بتعدّي وهي بتقع - وده اللي خلّى العيب يوصل للريموت.
+        window.export(["srt"])
+        self.app.processEvents()
+        said = wait_until(self.app, lambda: ".srt" in self.status_text(window), timeout=20)
+        text = self.status_text(window)
+        self.assertTrue(said, "exporting one subtitle said nothing: %r" % (text,))
+        self.assertIn(".srt", text)
+        self.assertTrue([name for name in os.listdir(folder) if name.endswith(".srt")],
+                        "the subtitle was not written")
+
     def test_two_failures_are_both_named(self):
         """سطر بيسمّي فشل واحد وفيه اتنين شكله كامل ومش كامل - نفس عيب الصف."""
         window, folder = self.ready_window()

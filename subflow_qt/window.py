@@ -432,6 +432,10 @@ class MainWindow(QtWidgets.QMainWindow):
         # عند انتهاء المهلة، لأن اللي مالوش حد يجاوب مايتسألش.
         self._close_asked_by_a_person = False
         self._close_saved = False
+        # تقرير التصدير: من غير قيمة هنا، كل قارئ كان بيسأل `getattr` عن
+        # وجوده - وده اللي `test_no_getattr_self` بيرفضه، وهو محق: الافتراضي
+        # في getattr تعريف تاني للحالة الأولية، والاتنين بيفترقوا.
+        self._export_report = None
         # الطابور بيتحفظ أثناء الشغل كمان، مش عند القفل بس: القفل مرتب
         # (بياخد أول ضغطة)، والانهيار أو القتل أو قطع الكهرباء مش مرتب. من
         # غير ده، كل اللي في الطابور والسطور بيضيع مع أول انهيار.
@@ -2554,7 +2558,7 @@ class MainWindow(QtWidgets.QMainWindow):
         # الصيغ التانية تبدأ والتقرير يقفل على ملف واحد - نفس العيب.
         asked = [kind for kind in ("srt", "vtt", "txt", "docx", "ass", "ssa", "pdf", "mp4")
                  if kind in kinds]
-        self._export_report = {"pending": len(asked), "written": [], "failed": [],
+        self._export_report = {"done": False, "pending": len(asked), "written": [], "failed": [],
                                "folder": self.batch.preset.out_dir or self.engine.output_dir()}
         if "srt" in kinds:
             self._note_export("srt", self._export_srt(entry), None)
@@ -2569,8 +2573,8 @@ class MainWindow(QtWidgets.QMainWindow):
 
     def _note_export(self, kind, target, error):
         """صيغة خلصت: ملف اتكتب، أو فشلت ولها سبب. السطر بيتكتب لما ينتهي الكل."""
-        report = getattr(self, "_export_report", None)
-        if report is None:
+        report = self._export_report
+        if report is None or report.get("done"):
             return
         if target:
             report["written"].append(os.path.basename(str(target)))
@@ -2581,10 +2585,13 @@ class MainWindow(QtWidgets.QMainWindow):
             self._say_export_report()
 
     def _say_export_report(self):
-        report = getattr(self, "_export_report", None)
-        if report is None:
+        report = self._export_report
+        if report is None or report.get("done"):
             return
-        self._export_report = None
+        # التقرير ما بيتشالش هنا: اللي أنهى الشغل مش مالك عمره، والنداء اللي
+        # فوقه لسه بيقراه بعد النداء ده - وده اللي عمل TypeError على تصدير
+        # SRT لوحده. العلامة بتقفله، والتصدير اللي بعده بيبدأ تقرير جديد.
+        report["done"] = True
         written = ", ".join(report["written"])
         folder = str(report["folder"] or "")
         # كل فشل بيتقال، مش أول واحد: سطر بيسمّي فشل واحد وفيه اتنين هو نفس
@@ -2670,13 +2677,13 @@ class MainWindow(QtWidgets.QMainWindow):
         # ولما يكون فيه تصدير متعدد شغال، النتيجة بتتجمع مع الباقي في سطر واحد
         # بدل ما كل صيغة تكتب سطرها وتغطي على اللي قبلها.
         def done(_value, kind=kind):
-            if getattr(self, "_export_report", None) is not None:
+            if self._export_report is not None and not self._export_report.get("done"):
                 self._note_export(kind, _value if isinstance(_value, str) else None, None)
             else:
                 self.workspace.lines.status_message(tr("exported") % str(kind).upper())
 
         def failed(message, kind=kind):
-            if getattr(self, "_export_report", None) is not None:
+            if self._export_report is not None and not self._export_report.get("done"):
                 self._note_export(kind, None, self.engine.friendly_error(message))
             else:
                 self.workspace.lines.status_message(
