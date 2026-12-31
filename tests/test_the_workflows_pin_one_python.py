@@ -133,6 +133,30 @@ class TheWorkflowsPinOnePython(unittest.TestCase):
         self.assertIn("win32", said,
                       "the pin was checked against the wrong platform: %r" % (said,))
 
+    def test_a_runner_named_inside_a_run_step_is_not_the_runner(self):
+        """`run: echo "runs-on: ubuntu-24.04"` جوه step مش runner.
+
+        القارئ النصي كان بياخد آخر سطر فيه `runs-on:` في الملف، فالـecho ده كان
+        بيقلب job ويندوز لينكس - والتثبيت بيعدّي على 3.11.9 اللي موجود للاتنين،
+        فالإجابة الغلط بتبقى خضرا. البنيان بيفرّق بين مفتاح ونص.
+        """
+        folder = tempfile.mkdtemp()
+        self.addCleanup(shutil.rmtree, folder, True)
+        with open(os.path.join(folder, "build.yml"), "w", encoding="utf-8") as handle:
+            handle.write("jobs:\n  build:\n    runs-on: windows-latest\n    steps:\n"
+                         "      - name: say it\n"
+                         "        run: 'echo \"runs-on: ubuntu-24.04\"'\n"
+                         "      - uses: actions/setup-python@v5\n        with:\n"
+                         "          python-version: '3.11.9'\n")
+        entries = python_pin.pins(folder)
+        self.assertEqual(1, len(entries), entries)
+        self.assertEqual("win32", python_pin.platform_for(entries[0][2]),
+                         "the echoed string decided the platform: %r" % (entries[0][2],))
+        code, lines = python_pin.check(fetch=lambda: MANIFEST, folder=folder)
+        self.assertEqual(0, code, lines)
+        self.assertIn("win32", " ".join(lines),
+                      "the pin was checked against the wrong platform: %r" % (lines,))
+
     def test_an_unrecognised_runner_is_named_rather_than_passed(self):
         """رسالة الحالة هي اللي بتتقاس، مش رمز الخروج.
 
