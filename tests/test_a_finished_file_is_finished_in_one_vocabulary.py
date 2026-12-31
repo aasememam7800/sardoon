@@ -26,7 +26,10 @@ from PySide6 import QtWidgets  # noqa: E402
 import i18n  # noqa: E402
 from subflow_qt import state  # noqa: E402
 from subflow_qt.queue import QueueRow  # noqa: E402
+from subflow_qt.preflight import PreflightDialog  # noqa: E402
 from subflow_qt.state import BatchFile  # noqa: E402
+from qt_teardown import destroy  # noqa: E402
+from test_qt import WorkspaceFixture, wait_until  # noqa: E402
 
 
 def transcribed(path="one.mp4"):
@@ -105,6 +108,51 @@ class TheReviewRowOffersItsOwnAction(unittest.TestCase):
     def test_a_done_row_still_offers_redo(self):
         row = self.row(transcribed())
         self.assertFalse(row.redo.isHidden(), "a done row lost Redo")
+
+
+class TheScreenStartsTheWorkTheModeOwes(WorkspaceFixture, unittest.TestCase):
+    """الشاشة، مش الدالة: البدء بيتضغط ويشتغل.
+
+    الحاجتين اللي بيتحرسوا هنا هما بالظبط اللي بيتشالوا لو الحدّاد رجع:
+    زرار البدء في الطابور بيتقفل لما كل صف «خلص»، والنافذة بتفلتر الملفات
+    بقايمة حالات بدل ما تسأل الوضع. الاتنين عدّوا من غير ما حد يشوفهم لأن
+    الحالات اللي كانت موجودة بتسأل الدوال لوحدها.
+    """
+
+    def transcribed(self, window, name="one.mp4"):
+        folder, paths = self.files(name)
+        window.add_paths(paths)
+        window.batch.mode = state.MODE_TRANSCRIBE
+        self.assertTrue(window.start_batch(), "the first run did not start")
+        self.assertTrue(wait_until(self.app, lambda: not window.is_busy(), timeout=20))
+        entry = window.batch.files[0]
+        self.assertEqual(state.DONE, entry.state)
+        return entry
+
+    def test_the_queue_start_is_live_when_the_mode_still_owes_work(self):
+        _engine, window = self.make(behavior={})
+        self.transcribed(window)
+        window.batch.mode = state.MODE_TRANSCRIBE_TRANSLATE_BURN
+        window.batch.changed.emit()
+        button = window.workspace.queue.start_btn
+        self.assertTrue(button.isEnabled(),
+                        "the queue's Start is dead although the mode still owes a translation "
+                        "and a burn")
+
+    def test_the_before_you_start_screen_starts_the_run_the_mode_owes(self):
+        engine, window = self.make(behavior={})
+        self.transcribed(window)
+        dialog = PreflightDialog(window.batch, window)
+        self.addCleanup(destroy, dialog)
+        # النافذة بتبني الحوار ده في open_preflight وبتوصّل الإشارة دي، وبعدها
+        # بتستدعي exec() اللي بيقف - فالحالة بتبنيه وبتوصّل نفس السطر.
+        dialog.startRequested.connect(lambda: window.start_batch())
+        dialog.modes.select(state.MODE_TRANSCRIBE_TRANSLATE_BURN)
+        dialog._start()
+        self.assertTrue(wait_until(self.app, lambda: len(engine.calls) >= 2, timeout=20),
+                        "the run the mode owed never reached the engine: the finished row was "
+                        "dropped instead of started")
+        self.assertTrue(wait_until(self.app, lambda: not window.is_busy(), timeout=20))
 
 
 if __name__ == "__main__":

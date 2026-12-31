@@ -1396,17 +1396,9 @@ class MainWindow(QtWidgets.QMainWindow):
             return
         entry.state = WAITING
         entry.error = ""
-        # «إعادة» معناها «اعمل الشغل كله تاني»، فالملف بينسى اللي عمله: علامة
-        # «خلص» بقت بتتقرا من المخرجات، فلو المخرجات فضلت مكتوبة الملف بيرجع
-        # مستني وهو لسه عنده تفريغ وترجمة وحرق - والبدء بيتخطاه.
-        entry.srt = ""
-        entry.txt = ""
-        entry.translated = ""
-        entry.burned = ""
-        entry.rows = 0
-        entry.outputs = []
-        entry.phase = ""
-        entry.tail = {}
+        # مفيش مخرجات بتتمسح هنا: علامة «خلص» بتتقرا من الحالة الأولى، والصف
+        # المستني مالوش خطوات خلصت مهما كانت المسارات القديمة مكتوبة عليه -
+        # والبدء نفسه بيفضّي المخرجات لكل ملف بيشغله.
         self.batch.changed.emit()
         self.workspace.refresh_counts()
 
