@@ -88,6 +88,25 @@ class TheWorkflowsPinOnePython(unittest.TestCase):
         self.assertEqual(1, code, lines)
         self.assertIn("darwin", " ".join(lines), lines)
 
+    def test_a_patch_built_only_for_another_architecture_is_refused_by_name(self):
+        """الـpatch اللي موجود، بس ببناء معماري تاني، مش تثبيت شغّال.
+
+        ده اللي حصل فعلًا: القايمة فيها 3.11.18 لـ linux، والقاعدة على
+        (platform, arch) هي اللي بتفرّق بين «الـpatch مش موجود» و«موجود لمعمارية
+        تانية» - والرسالة لازم تقول المعمارية والـpatch، مش الكود بس.
+        """
+        arm_only = [
+            {"version": "3.11.18", "files": [{"platform": "win32", "arch": "arm64"},
+                                             {"platform": "linux", "arch": "x64"}]},
+        ]
+        folder = self._workflows([("build.yml", "windows-latest", "3.11.18")])
+        code, lines = python_pin.check(fetch=lambda: arm_only, folder=folder)
+        self.assertEqual(1, code, lines)
+        said = " ".join(lines)
+        self.assertIn("3.11.18", said, "the message does not name the patch: %r" % (said,))
+        self.assertIn("x64", said, "the message does not name the architecture: %r" % (said,))
+        self.assertIn("win32", said, "the message does not name the platform: %r" % (said,))
+
     def test_an_unrecognised_runner_is_named_rather_than_passed(self):
         """رسالة الحالة هي اللي بتتقاس، مش رمز الخروج.
 

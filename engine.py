@@ -1432,9 +1432,11 @@ def _document_blocked(srt, rows):
         return [], ""
     if len(document.cues) != len(rows):
         return [], "the record beside the file describes a different number of lines"
+    # الفهرس اللي بره الملف اتشال من هنا: الحجب علامة على السطر نفسه، فمفيش
+    # صيغة تكتب فهرس مش موجود، والفحص اللي فوقه بيساوي الطولين. الحالة اللي
+    # كانت بتسمّي سطر مش موجود بقت من «المستند مش من صيغتنا» (editor_document)،
+    # والسبب اللي بيطلع ساعتها هو «المستند مش مقروء».
     for index in blocked:
-        if not (0 <= index < len(rows)):
-            return [], "the record names a line this file does not have"
         if document.cues[index].mark != _edoc.digest(rows[index][2]):
             return [], "the record does not describe this file any more"
     return blocked, ""
@@ -1743,10 +1745,15 @@ def auto_after(video, srt, settings, on_status, job=None, progress=None,
     if why:
         # الحجب موجود ومش قابل للتطبيق: ما نعرفش أنهي سطور محجوبة، فما نحرقش.
         # الحراق بيرفض بعد كده بنفسه، لكن المسار ده هو اللي محدش بيبص عليه.
-        # نفس الرمز اللي الحرق الفاشل بيسيبه: الملف خلص من غير حرق، والسبب
-        # هو اللي بيفرّق الحالتين. الحالة موجودة في الشجرة، فما فيش حالة
-        # جديدة بتتضاف وما فيش مستهلك بيتغيّر.
-        note(AUTO_NOTE_BURN, step=AUTO_NOTE_TRANSLATE, error=why)
+        if runplan.burns(settings, has_video_now):
+            # نفس الرمز اللي الحرق الفاشل بيسيبه: الملف خلص من غير حرق، والسبب
+            # هو اللي بيفرّق الحالتين.
+            note(AUTO_NOTE_BURN, step=AUTO_NOTE_TRANSLATE, error=why)
+        else:
+            # الحرق مقفول: مفيش حرق كان هيحصل، فالملف مش ناقصه حرق. السبب
+            # بيتسجّل في التقرير، والملف ما بيتعلّمش «تم من غير حرق» على حرق
+            # محدش طلبه - وإلا دفعة كاملة كانت بتاخد جملة «ناقصة».
+            out["errors"].append({"step": AUTO_NOTE_TRANSLATE, "message": str(why)[:300]})
         return finish()
     if blocked:
         out["blocked_cues"] = [place + 1 for place in blocked]

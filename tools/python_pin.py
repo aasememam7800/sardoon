@@ -91,9 +91,14 @@ def manifest_table(manifest):
 
 
 def newest_for(platform, table, minor, arch=DEFAULT_ARCH):
-    """أحدث patch لنفس الـminor على (المنصة، المعمارية) دي."""
+    """أحدث patch لنفس الـminor على (المنصة، المعمارية) دي.
+
+    `arch=None` معناها أي معمارية: الفرق بين «المنصة ما عندهاش الـminor ده»
+    و«عنده بس ببناء معمارية تانية» فرق في التشخيص، والاتنين كانوا بيرجّعوا نفس
+    الجملة قبل كده.
+    """
     versions = [version for plat, file_arch, version in table
-                if plat == platform and file_arch == arch
+                if plat == platform and (arch is None or file_arch == arch)
                 and version.startswith(minor + ".")]
     if not versions:
         return ""
@@ -114,17 +119,20 @@ def problems(entries, table):
                          "cannot be checked" % (where, runner or "?"))
             continue
         minor = ".".join(value.split(".")[:2])
-        if not newest_for(platform, table, minor):
+        if not newest_for(platform, table, minor, arch=None):
             found.append("%s runs on %s, which has no python build in the manifest at all"
                          % (where, platform))
             continue
         arch = arch_for(runner)
         if (platform, arch, value) not in table:
-            found.append("%s pins %s, and there is no %s/%s build of that patch - the newest "
-                         "there is %s" % (where, value, platform, arch,
-                                          newest_for(platform, table, minor, arch)))
+            found.append("%s pins %s, and the manifest has no %s %s build of that patch - "
+                         "the newest %s %s patch there is %s"
+                         % (where, value, platform, arch, platform, arch,
+                            newest_for(platform, table, minor, arch)))
             continue
-        newest = newest_for(platform, table, minor, arch)
+        # الـpatch المثبّت نفسه موجود للـarch، فأكيد فيه patch في نفس الـminor -
+        # والـ`or value` بيمنع انهيار لو القايمة اتغيّرت تحت الفحص.
+        newest = newest_for(platform, table, minor, arch) or value
         if tuple(int(p) for p in value.split(".")) < tuple(int(p) for p in newest.split(".")):
             found.append("%s pins %s while %s has %s, so the pin is ageing"
                          % (where, value, platform, newest))

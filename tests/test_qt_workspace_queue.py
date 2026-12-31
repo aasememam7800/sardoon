@@ -58,6 +58,46 @@ class WorkspaceTest(WorkspaceFixture, unittest.TestCase):
                       "the summary does not count the two files that finished partially: %r"
                       % said)
 
+    def test_a_batch_with_the_burn_off_counts_every_file_done(self):
+        """دفعة كلها وقفت على مستند مش مقروء والحرق مقفول: السطر يقول تم ٢، من غير حرق ٠.
+
+        الصف بيتكلم عن دفعة، واللي كان بيغلط هو سطر الحالات: كل ملف كان بيتعلّم
+        «تم من غير حرق» على حرق محدش طلبه، فالدفعة كلها كانت بتاخد جملة ناقصة.
+        اللي بيتأكد هنا هو السطر كامل - مش غياب الجملة، لأن سطر فاضي كمان
+        ملهوش الجملة.
+        """
+        from unittest.mock import patch
+        import engine as engine_module
+        import filestate
+        from subflow_qt.pages import TranscribePage
+        from subflow_qt.strings import tr
+        folder, (a, b) = self.files("a.mp4", "b.mp4")
+        states = []
+        for video in (a, b):
+            srt = os.path.join(folder, os.path.basename(video) + ".srt")
+            with open(srt, "w", encoding="utf-8") as handle:
+                handle.write("1\n00:00:00,000 --> 00:00:01,000\nhello\n")
+            with open(engine_module._edoc.sidecar_path(srt), "w", encoding="utf-8") as handle:
+                handle.write("{not json")
+            with patch.object(engine_module, "translate_file", return_value=(srt, 0, 0)), \
+                 patch.object(engine_module, "has_video_stream", return_value=True), \
+                 patch.object(engine_module, "detected_language", return_value="en"), \
+                 patch.object(engine_module, "burn", return_value="out.mp4"):
+                out = engine_module.auto_after(video, srt,
+                                               {"auto_flow": True, "auto_translate_to": "ar",
+                                                "language": "en", "auto_burn": False},
+                                               lambda *args: None)
+            states.append(out["state"])
+        self.assertEqual([filestate.DONE, filestate.DONE], states,
+                         "a stopped file with the burn off did not end done: %r" % (states,))
+        page = TranscribePage(FakeEngine(), FakeEngine().load_settings())
+        self.addCleanup(destroy, page)
+        page.queue = [a, b]
+        page._states = {a: states[0], b: states[1]}
+        self.assertEqual(tr("state_counts") % (2, 0, 0, 0, 0, 0, 0), page._counts_line(),
+                         "the batch's own count line still reports a burn nobody asked for: %r"
+                         % (page._counts_line(),))
+
     def test_the_partial_count_comes_from_the_signal_not_a_second_count(self):
         """الرقم مصدره واحد: الإشارة اللي الـworker بعتها، مش إعادة حساب هنا.
 
