@@ -131,3 +131,33 @@ def test_a_signing_credential_fails_instead_of_pretending():
         "the credential branch does not exit non-zero")
     assert "Get-AuthenticodeSignature" not in branch, (
         "the credential branch verifies a signature that no step creates")
+
+
+def test_an_unexpected_status_stops_the_step_instead_of_passing_it():
+    """الحالة اللي مش NotSigned مش نتيجة عدّت: بتتعدّ، والخطوة بتفشل بسببها.
+
+    الخمس حالات اللي قبل دي بتقيس الكلام: اسم الخطوة، جمل التنبيه، وجود
+    `Get-AuthenticodeSignature`، واشتراط `'NotSigned'`. مفيش واحدة فيهم
+    بتلمس العدّاد ولا الخروج، فحذف الفرع اللي بيتعامل مع الحالة غير المتوقعة
+    كان بيسيب الخمسة خضر. الحالة دي بتربط الاتنين بالحالة نفسها: عدّاد بيزيد
+    جوّه الفرع اللي بيقارن الحالة، وخروج مشروط بالعدّاد. لو الفرع اتشال -
+    أو العدّاد اتشال - الخطوة بترجع أخضر على ملف حالتها مش NotSigned،
+    والحالة دي بتفشل.
+    """
+    step = _step()
+    counter = re.search(r"^\s*\$(not_\w+)\s*=\s*0\s*$", step, re.MULTILINE)
+    assert counter, (
+        "the step has no counter for artefacts whose status is not NotSigned, "
+        "so an unexpected status cannot stop it")
+    name = counter.group(1)
+    assert re.search(r"if \(\$sig\.Status -ne 'NotSigned'\)\s*\{\s*\$%s\+\+\s*\}" % name, step), (
+        "the counter is not guarded by the status comparison: it would count "
+        "artefacts whose status nobody read, or count nothing at all")
+    guard = re.search(r"if \(\$%s -gt 0\)\s*\{(.*?)\n\s*\}" % name, step, re.DOTALL)
+    assert guard, (
+        "the counter is never read, so counting an unexpected status changes "
+        "nothing about the step's result")
+    assert re.search(r"^\s*exit 1\s*$", guard.group(1), re.MULTILINE), (
+        "the step counts an unexpected status and then passes anyway")
+    assert "Write-Error" in guard.group(1), (
+        "the step exits without saying which status was unexpected")
