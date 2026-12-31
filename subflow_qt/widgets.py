@@ -77,7 +77,11 @@ class ElidedLabel(QtWidgets.QLabel):
         painter = QtGui.QPainter(self)
         painter.setPen(self.palette().color(QtGui.QPalette.WindowText))
         shown = self.shown()
-        painter.drawText(self.rect(), QtCore.Qt.AlignVCenter | QtCore.Qt.AlignLeading, shown)
+        # `AlignLeading` في QPainter هو `AlignLeft` نفسه - مش بيتقلب مع اتجاه
+        # الويدجت. اللي بيحدد الناحية هو `alignment()`، والافتراضي شمال زي ما
+        # كان، فأي قارئ بيحط `AlignRight` بياخدها.
+        align = self.alignment() & QtCore.Qt.AlignHorizontal_Mask
+        painter.drawText(self.rect(), QtCore.Qt.AlignVCenter | align, shown)
 
 
 class PathPicker(QtWidgets.QFrame):
