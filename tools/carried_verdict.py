@@ -65,13 +65,25 @@ def counted(decision, layer="code"):
             "verdict": entry.get("verdict") or None}
 
 
-def main(argv=None):
+def build_parser():
+    """المحلّل في مكان واحد، عشان أي حد يقدر يمتحنه من غير ما يشغّل الأداة.
+
+    الحالة اللي كانت ناقصة: الحالات كلها بتنادي الدوال، وما فيش حالة بتنادي
+    سطر الأوامر. فعلم مطلوب زي `--name` كان ممكن يغيب من وركفلو وكل الحالات
+    تعدّي - وده حصل على #877: تشغيلين على GitHub وقعوا على
+    `error: the following arguments are required: --name`.
+    """
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--name", required=True, help="the check name to carry")
     parser.add_argument("--payload", help="a JSON file with check_runs; stdin by default")
     parser.add_argument("--artifacts", help="a JSON file listing the run's artifacts")
     parser.add_argument("--decision", help="the downloaded verdict-decision.json")
     parser.add_argument("--head", help="the head the carry is for")
+    return parser
+
+
+def main(argv=None):
+    parser = build_parser()
     args = parser.parse_args(argv)
 
     if args.artifacts or args.decision:

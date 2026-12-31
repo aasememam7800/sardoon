@@ -9,6 +9,7 @@
 import io
 import json
 import os
+import re
 import sys
 import unittest
 
@@ -232,3 +233,63 @@ class TheArtifactIsPickedByHead(unittest.TestCase):
         listing = [{"id": 4, "name": "verdict-decision-%s-1-1" % self.HEAD,
                     "expired": True, "created_at": "2026-12-31T19:00:00Z"}]
         self.assertIsNone(self.picker.pick(listing, self.HEAD))
+
+
+class EveryWorkflowInvocationParses(unittest.TestCase):
+    """كل نداء للأداة في أي وركفلو لازم يعدّي على المحلّل.
+
+    على #877 نُشرت الأداة، وكل الحالات عدّت، وتشغيلين على GitHub وقعوا على
+    `error: the following arguments are required: --name` - لأن الحالات كانت
+    بتنادي الدوال وما بتناديش سطر الأوامر. الحالة دي بتقرا النداءات من ملفات
+    الوركفلو نفسها، فوركفلو جديد بعلم غلط بيفشل هنا بدل ما يفشل على main.
+    """
+
+    ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+    TOOL = "tools/carried_verdict.py"
+
+    def invocations(self):
+        """(ملف, سطر, argv) لكل نداء في .github/workflows."""
+        import glob
+        import shlex
+        found = []
+        for path in sorted(glob.glob(os.path.join(self.ROOT, ".github", "workflows", "*.yml"))):
+            with open(path, encoding="utf-8") as handle:
+                raw = handle.read().replace("\\\n", " ")
+            for number, line in enumerate(raw.splitlines(), start=1):
+                if self.TOOL not in line:
+                    continue
+                tail = line.split(self.TOOL, 1)[1]
+                if not tail.strip():
+                    # سطر في sparse-checkout: اسم الملف لوحده، مش نداء.
+                    continue
+                # اللي بعد الأداة في السطر: الأعلام، وبعدها ممكن قوس أو أنبوب.
+                # متغيّر الشِل بيتحوّل لحرف واحد قبل التقطيع، لأن `"$HEAD"`
+                # قوسين بيتقطّعوا عند أول قوس فالسطر يبان ناقص علم.
+                tail = re.sub(r"\$\{?[A-Za-z_][A-Za-z0-9_]*\}?", "x", tail)
+                for stop in (')"', "|", ">"):
+                    if stop in tail:
+                        tail = tail.split(stop, 1)[0]
+                try:
+                    argv = shlex.split(tail)
+                except ValueError:
+                    argv = tail.split()
+                found.append((os.path.basename(path), number, argv))
+        return found
+
+    def test_the_invocations_were_found_at_all(self):
+        found = self.invocations()
+        self.assertTrue(found, "no carried_verdict.py invocation was found in any workflow")
+
+    def test_every_invocation_parses(self):
+        problems = []
+        for name, number, argv in self.invocations():
+            try:
+                carried_verdict.build_parser().parse_args(argv)
+            except SystemExit as error:
+                problems.append("%s:%d %s -> %s" % (name, number, " ".join(argv), error))
+        self.assertEqual([], problems, "a workflow invokes the tool in a way it refuses")
+
+    def test_the_parser_refuses_an_invocation_with_no_name(self):
+        """والحالة دي هي اللي كانت ناقصة: `--name` مطلوب فعلًا."""
+        with self.assertRaises(SystemExit):
+            carried_verdict.build_parser().parse_args(["--head", "a" * 40])

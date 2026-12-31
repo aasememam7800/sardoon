@@ -148,7 +148,8 @@ jobs:
           rm -rf decision && mkdir decision
           gh api "repos/$GITHUB_REPOSITORY/actions/artifacts/$picked/zip" > decision.zip
           unzip -q decision.zip -d decision
-          counted="$(python3 tools/carried_verdict.py --artifacts artifacts.json \
+          counted="$(python3 tools/carried_verdict.py --name verdict/code \
+                       --artifacts artifacts.json \
                        --decision decision/verdict-decision.json --head "$HEAD")"
           case "$counted" in
             counted\ *)
