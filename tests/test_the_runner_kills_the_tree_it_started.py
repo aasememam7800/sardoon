@@ -50,6 +50,21 @@ def _alive(pid):
     return state != "Z"
 
 
+def _wait_alive(pid, seconds=10.0):
+    """بيستنى العملية تبان حية، وبيقول إنه شافها.
+
+    على ويندوز العملية اللي لسه بتتولّد ما بتبانش في `tasklist` في نفس اللحظة،
+    فالحالة كانت بتفشل في فرضها هي - مش في القتل اللي بتقيسه. اللي يهم إنها
+    اتشافت حية مرة واحدة: من غير كده الحالة ممكن تعدّي لأن العملية ماتت لوحدها.
+    """
+    deadline = time.time() + seconds
+    while time.time() < deadline:
+        if _alive(pid):
+            return True
+        time.sleep(0.2)
+    return False
+
+
 def _wait_gone(pid, seconds=10.0):
     deadline = time.time() + seconds
     while time.time() < deadline:
@@ -77,7 +92,11 @@ class RunnerKillTests(unittest.TestCase):
         with open(pidfile) as handle:
             grandchild = int(handle.read().strip())
         self.assertTrue(_wait_gone(proc.pid), "the parent never exited, so this is not the case")
-        self.assertTrue(_alive(grandchild), "the grandchild never started")
+        # بتتشاف حية الأول، وبعدين تتقتل: الحالة اللي بتعدّي لأن العملية ماتت
+        # لوحدها مش حالة على القتل.
+        self.assertTrue(_wait_alive(grandchild),
+                        "the grandchild never appeared, so this case proves nothing about "
+                        "the stop")
         vc._kill_or_say(proc)
         self.assertTrue(_wait_gone(grandchild),
                         "the grandchild survived the runner's stop: the stop killed nothing "
