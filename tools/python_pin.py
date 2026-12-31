@@ -16,6 +16,10 @@
 - قايمة ما اتقرتش = فشل، مش نجاح: تثبيت محدش عارف هو ورا ولا لأ هو تثبيت متقادم.
 """
 import argparse
+try:
+    import yaml
+except ImportError:  # الحارس الأول للناس اللي بتشغّله بإيدها: يقول إيه الناقص
+    yaml = None
 import json
 import re
 import sys
@@ -48,26 +52,42 @@ def arch_for(runner):
     return "arm64" if "arm" in str(runner or "").strip().lower() else DEFAULT_ARCH
 
 
+class PinError(Exception):
+    """ملف workflow ما اتقريش: التثبيت مش مقروء، وده مش نجاح."""
+
+
 def pins(folder=None):
-    """(الملف، الـjob، الـrunner، الإصدار) لكل python-version في الـworkflows."""
+    """(الملف، الـjob، الـrunner، الإصدار) لكل python-version في الـworkflows.
+
+    **بنيان YAML، مش نص:** القارئ النصي كان بياخد آخر `runs-on:` في الملف، فأي
+    سطر فيه الكلمة - كومنت تحت الـrunner الحقيقي، أو `run: echo "runs-on: ..."`
+    جوه step - كان بيقلب المنصة من غير ما حد ياخد باله. ده كان بيدي إجابة غلط
+    بصمت، وده أخطر من رفض. الـparser بيفرّق بين مفتاح و نص.
+    """
     folder = Path(folder or WORKFLOWS)
     found = []
     for path in sorted(list(folder.glob("*.yml")) + list(folder.glob("*.yaml"))):
-        job, runner = "", ""
-        for line in path.read_text(encoding="utf-8").splitlines():
-            match = JOB.match(line)
-            if match:
-                job, runner = match.group(1), ""
+        try:
+            document = yaml.safe_load(path.read_text(encoding="utf-8")) or {}
+        except yaml.YAMLError as error:
+            raise PinError("%s is not readable YAML: %s" % (path.name, error))
+        jobs = document.get("jobs") if isinstance(document, dict) else None
+        if not isinstance(jobs, dict):
+            continue
+        for name, job in jobs.items():
+            if not isinstance(job, dict):
                 continue
-            if "runs-on:" in line:
-                runner = line.split("runs-on:", 1)[1].strip().split()[0] if line.split("runs-on:", 1)[1].strip() else ""
-                continue
-            if line.strip().startswith("#"):
-                # سطر متعلّم عليه كومنت مش تثبيت، ومش عايزين قارئ يقراه كواحد.
-                continue
-            if "python-version:" in line:
-                value = line.split("python-version:", 1)[1].strip().strip("'\"")
-                found.append((path.name, job, runner, value))
+            runner = job.get("runs-on")
+            if isinstance(runner, (list, tuple)):
+                runner = runner[0] if runner else ""
+            for step in job.get("steps") or []:
+                if not isinstance(step, dict):
+                    continue
+                with_ = step.get("with")
+                if not isinstance(with_, dict) or "python-version" not in with_:
+                    continue
+                found.append((path.name, str(name), str(runner or ""),
+                              str(with_["python-version"]).strip()))
     return found
 
 
@@ -154,7 +174,13 @@ def read_manifest(fetch=None):
 
 def check(fetch=None, folder=None):
     """(رمز الخروج، السطور اللي تتطبع)."""
-    entries = pins(folder)
+    if yaml is None:
+        return 1, ["PyYAML is not installed, so the workflows cannot be read - "
+                   "a pin that cannot be read is not a current pin"]
+    try:
+        entries = pins(folder)
+    except PinError as error:
+        return 1, ["%s - a pin that cannot be read is not a current pin" % (error,)]
     if not entries:
         return 1, ["no workflow asks for a Python version, so there is no pin to check"]
     manifest, why = read_manifest(fetch)

@@ -107,6 +107,56 @@ class TheWorkflowsPinOnePython(unittest.TestCase):
         self.assertIn("x64", said, "the message does not name the architecture: %r" % (said,))
         self.assertIn("win32", said, "the message does not name the platform: %r" % (said,))
 
+    def test_a_commented_runner_below_the_real_one_does_not_decide_the_platform(self):
+        """الكومنت بيتشال قبل أي مفتاح، مش بعده.
+
+        `# runs-on: ubuntu-latest` تحت `runs-on: windows-latest` الحقيقي كان
+        بيغيّر المنصة لآخر سطر اتقري - فالـjob اتقاس لينكس - والتثبيت يعدّي على 3.11.18 اللي ويندوز ما عندوش
+        بناء ليه. الحالة بتقيس المنصة اللي اتقاست، والرفض اللي بيتبعها.
+        """
+        folder = tempfile.mkdtemp()
+        self.addCleanup(shutil.rmtree, folder, True)
+        with open(os.path.join(folder, "build.yml"), "w", encoding="utf-8") as handle:
+            handle.write("jobs:\n  build:\n    runs-on: windows-latest\n"
+                         "    # runs-on: ubuntu-latest  (an alternative kept for the day\n"
+                         "    # the image moves - not the runner this job uses)\n"
+                         "    steps:\n"
+                         "      - uses: actions/setup-python@v5\n        with:\n"
+                         "          python-version: '3.11.18'\n")
+        entries = python_pin.pins(folder)
+        self.assertEqual(1, len(entries), entries)
+        self.assertEqual("win32", python_pin.platform_for(entries[0][2]),
+                         "the commented runner decided the platform: %r" % (entries[0][2],))
+        code, lines = python_pin.check(fetch=lambda: MANIFEST, folder=folder)
+        self.assertEqual(1, code, lines)
+        said = " ".join(lines)
+        self.assertIn("win32", said,
+                      "the pin was checked against the wrong platform: %r" % (said,))
+
+    def test_a_runner_named_inside_a_run_step_is_not_the_runner(self):
+        """`run: echo "runs-on: ubuntu-24.04"` جوه step مش runner.
+
+        القارئ النصي كان بياخد آخر سطر فيه `runs-on:` في الملف، فالـecho ده كان
+        بيقلب job ويندوز لينكس - والتثبيت بيعدّي على 3.11.9 اللي موجود للاتنين،
+        فالإجابة الغلط بتبقى خضرا. البنيان بيفرّق بين مفتاح ونص.
+        """
+        folder = tempfile.mkdtemp()
+        self.addCleanup(shutil.rmtree, folder, True)
+        with open(os.path.join(folder, "build.yml"), "w", encoding="utf-8") as handle:
+            handle.write("jobs:\n  build:\n    runs-on: windows-latest\n    steps:\n"
+                         "      - name: say it\n"
+                         "        run: 'echo \"runs-on: ubuntu-24.04\"'\n"
+                         "      - uses: actions/setup-python@v5\n        with:\n"
+                         "          python-version: '3.11.9'\n")
+        entries = python_pin.pins(folder)
+        self.assertEqual(1, len(entries), entries)
+        self.assertEqual("win32", python_pin.platform_for(entries[0][2]),
+                         "the echoed string decided the platform: %r" % (entries[0][2],))
+        code, lines = python_pin.check(fetch=lambda: MANIFEST, folder=folder)
+        self.assertEqual(0, code, lines)
+        self.assertIn("win32", " ".join(lines),
+                      "the pin was checked against the wrong platform: %r" % (lines,))
+
     def test_an_unrecognised_runner_is_named_rather_than_passed(self):
         """رسالة الحالة هي اللي بتتقاس، مش رمز الخروج.
 
@@ -133,6 +183,17 @@ class TheWorkflowsPinOnePython(unittest.TestCase):
                          "an arm runner was checked against an x64 build: %r" % (lines,))
         self.assertIn("arm64", " ".join(lines),
                       "the failure does not name the architecture: %r" % (lines,))
+
+    def test_a_missing_parser_is_a_sentence_not_a_traceback(self):
+        """اللي ما اتقراش ما بيتقالش عنه تمام - وده يشمل الحاجة اللي بتقرا."""
+        folder = self._workflows([("build.yml", "ubuntu-24.04", "3.11.18")])
+        original = python_pin.yaml
+        python_pin.yaml = None
+        self.addCleanup(setattr, python_pin, "yaml", original)
+        code, lines = python_pin.check(fetch=lambda: [], folder=folder)
+        self.assertEqual(1, code, lines)
+        self.assertIn("PyYAML", " ".join(lines),
+                      "the failure does not say what is missing: %r" % (lines,))
 
     def test_an_unreadable_manifest_is_not_a_pass(self):
         folder = self._workflows([("build.yml", "windows-latest", "3.11.9")])
