@@ -1187,7 +1187,7 @@ def burn_style(font_size, color_label, position, outline, font=""):
     return _vc.burn_style(font_size, hex_color, position, outline, font or "Arial")
 
 
-def burn(video, srt, job, on_status, style, top=False):
+def burn(video, srt, job, on_status, style, top=False, on_progress=None):
     """top=True بتحط الترجمة فوق: المحرك بيعملها بعلامة {\an8} جوه كل سطر.
 
     النسخة اللي السطور المحجوبة فيها فاضية بتتعمل هنا وبتتمسح هنا في finally:
@@ -1195,7 +1195,8 @@ def burn(video, srt, job, on_status, style, top=False):
     """
     source, temp, _reason = burn_source(srt)
     try:
-        return _vc.burn_subs(video, source, job, on_status, style, top=bool(top))
+        return _vc.burn_subs(video, source, job, on_status, style, top=bool(top),
+                             on_progress=on_progress)
     finally:
         _discard(temp)
 
@@ -1542,7 +1543,7 @@ def _engine_stop_message(chosen, problem, fallback=""):
 
 
 def auto_after(video, srt, settings, on_status, job=None, progress=None,
-               on_engine=None):
+               on_engine=None, on_progress=None):
     """الخطوات اللي بعد التفريغ لما «الخطوات الجاية» شغالة: ترتيب السطور، ترجمة، حرق.
 
     نفس ترتيب تاب التفريغ في Tk: الترتيب بيحصل دايمًا، والترجمة والحرق بس لو
@@ -1770,7 +1771,8 @@ def auto_after(video, srt, settings, on_status, job=None, progress=None,
         try:
             out["burned"] = burn(video, burn_srt, job, on_status,
                                  auto_style(settings, burn_srt),
-                                 top=str(settings.get("position", "Bottom")).lower() == "top")
+                                 top=str(settings.get("position", "Bottom")).lower() == "top",
+                                 on_progress=on_progress)
             _vc.log("Burning finished: " + out["burned"])
         except _vc.Cancelled:
             raise
@@ -2353,7 +2355,8 @@ def font_for_srt(path):
         return "Arial"
 
 
-def preview_burn(video, srt, job, on_status, style, top=False, seconds=30):
+def preview_burn(video, srt, job, on_status, style, top=False, seconds=30,
+                 on_progress=None):
     """أول 30 ثانية بس، من نفس التنفيذ اللي الحرق النهائي بيستخدمه.
 
     المعاينة دي هي اللي النافذة في Qt بتنادي عليها، وكانت تنفيذ تاني للحرق:
@@ -2369,7 +2372,8 @@ def preview_burn(video, srt, job, on_status, style, top=False, seconds=30):
     try:
         with _vc.burn_work_dir() as burn_dir:
             return _vc._burn_subs(video, source, job, on_status, burn_dir, style,
-                                  top=bool(top), preview=True, seconds=seconds)
+                                  top=bool(top), preview=True, seconds=seconds,
+                                  on_progress=on_progress)
     finally:
         _discard(temp)
 

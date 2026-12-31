@@ -51,7 +51,7 @@ def _stub_modules(calls, cuda=False):
         return srt, srt[:-4] + ".txt", [], 2
 
     def auto_after(media, srt, settings, on_status=None, job=None, progress=None,
-                   on_engine=None):
+                   on_engine=None, on_progress=None):
         calls["auto_after"].append(dict(settings))
         if on_engine:
             on_engine("argos")

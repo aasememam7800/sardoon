@@ -371,6 +371,9 @@ _TABLE = {
     "editor_more": ("المزيد", "More"),
     "editor_find_replace": ("دوّر / استبدال", "Find / Replace"),
     "stage_position": ("مرحلة %d من %d", "stage %d of %d"),
+    # النسبة والسرعة على صف شغال: رقمين من نفس القياس اللي بيتحرك بيه الشريط
+    "percent_done": ("%s٪", "%s%%"),
+    "speed_x": ("×%s", "%s×"),
     "editor_more_hint": ("باقي أدوات المحرر: استبدال، قفل السطر، شيل كل الأقفال، حفظ باسم، التوقيت، المزامنة، الجودة — والاختصار مكتوب جنب كل واحدة.",
                         "The rest of the editor actions: replace, lock line, clear all locks, save as, timing, sync, quality — each with its shortcut."),
     "run_after_title": ("بعد التشغيل", "After a run"),

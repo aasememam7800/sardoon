@@ -840,6 +840,8 @@ class BatchFile(object):
         self.state = WAITING
         self.progress = 0
         self.eta = ""
+        # السرعة المقاسة (ثانية عمل لكل ثانية وقت). صفر = ما اتقاستش.
+        self.speed = 0.0
         self.duration = 0.0
         self.size = 0
         self.language = ""

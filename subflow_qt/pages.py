@@ -9,7 +9,7 @@ from shiboken6 import isValid
 import filestate
 import i18n
 import memory_io
-from . import motion
+from . import bidi, motion
 from .strings import tr
 from .widgets import button, card, label
 from .worker import (MemoryIOWorker, TranscribeWorker, _text, release_thread,
@@ -165,7 +165,9 @@ class TranscribePage(QtWidgets.QWidget):
         self.status = label("", "Status", wrap=True)
         self.bar = QtWidgets.QProgressBar()
         self.bar.setRange(0, 100)
-        self.bar.setTextVisible(False)
+        # الرقم على الشريط: الشريط اللي بيتحرك من غير رقم بيقول «فيه حاجة
+        # بتعمل»، مش «فاضل كام».
+        self.bar.setTextVisible(True)
         self.eta = label("", "Muted")
         rl.addWidget(self.status)
         self.save_status = label("", "Warn", wrap=True)
@@ -677,17 +679,19 @@ class TranscribePage(QtWidgets.QWidget):
         super().resizeEvent(event)
         self._fit_result_text()
 
-    def _on_progress(self, percent, eta, note, indeterminate):
-        if indeterminate:
+    def _on_progress(self, progress):
+        if progress.indeterminate:
             self.bar.setRange(0, 0)
         else:
             self.bar.setRange(0, 100)
-            motion.progress(self.bar, max(0, min(100, percent)))
+            motion.progress(self.bar, max(0, min(100, progress.percent)))
         parts = []
-        if note:
-            parts.append(note)
-        if eta:
-            parts.append(tr("remaining") % _text(eta))
+        if progress.note:
+            parts.append(progress.note)
+        if progress.eta:
+            parts.append(tr("remaining") % bidi.duration(progress.eta))
+        if progress.speed:
+            parts.append(tr("speed_x") % bidi.number("%.1f" % progress.speed))
         self.eta.setText("  \u00b7  ".join(parts))
 
     def _on_file_started(self, index, total, name):

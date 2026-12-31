@@ -192,7 +192,7 @@ class ABlockedLineNeverReachesTheBurn(BlockedLineBase):
         target, _count, _blocked = self.translate()
         seen = []
 
-        def fake_burn(video, srt, job, on_status, style, top=False):
+        def fake_burn(video, srt, job, on_status, style, top=False, on_progress=None):
             with open(srt, encoding="utf-8") as handle:
                 seen.append((srt, handle.read()))
             return "out.mp4"
@@ -726,7 +726,7 @@ class TheAutomaticTidyKeepsTheBlock(BlockedLineBase):
 
         seen = []
 
-        def fake_burn(video, srt, job, on_status, style, top=False):
+        def fake_burn(video, srt, job, on_status, style, top=False, on_progress=None):
             with open(srt, encoding="utf-8") as handle:
                 seen.append(handle.read())
             return "out.mp4"

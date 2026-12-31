@@ -12,6 +12,10 @@ from test_qt import (FakeEngine, HAVE_QT, WorkspaceFixture, destroy, make_srt, m
 if HAVE_QT:
     from test_qt import QtCore, QtWidgets
 
+# بعد test_qt: هو اللي بيحط جذر المستودع على المسار، فالاستيراد قبله كان
+# بيخلي الملف ما يشتغلش لوحده (python3 tests/...) ويشتغل تحت الـrunner بس.
+from subflow_qt import worker  # noqa: E402
+
 LONG_NAME = "a-long-subtitle-name-for-the-guard-" + "x" * 60 + ".mp4"
 
 
@@ -583,7 +587,7 @@ class ProgressRefreshTest(WorkspaceFixture, unittest.TestCase):
         window.batch.fileChanged.connect(seen.append)
         ticks = 200
         for step in range(ticks):
-            window._on_progress(step % 100, 12.0, "step", False)
+            window._on_progress(worker.Progress(step % 100, 12.0, None, "step", False))
         # اللي اتجمع بيتكتب بعد المؤقّت، مش في كل تيك
         end = time.time() + 1.0
         while time.time() < end:

@@ -165,6 +165,14 @@ class SettingsDialog(_BusyPageDialog):
     """نافذة الإعدادات: نفس القفل، والاسم لسه بيفرق عند اللي بيقرا الكود."""
 
 
+def _seconds(value):
+    """رقم من اللي وصل: رقم، أو نص رقمي، أو صفر - وقت بالثواني أو سرعة."""
+    try:
+        return float(value) if value else 0.0
+    except (TypeError, ValueError):
+        return 0.0
+
+
 def _delivery_ready(report):
     """فحص التسليم: True عدّى، False فشل، None ما قدرناش نفحص.
 
@@ -1381,6 +1389,8 @@ class MainWindow(QtWidgets.QMainWindow):
             entry.state = WAITING
             entry.error = ""
             entry.progress = 0
+            entry.eta = 0.0
+            entry.speed = 0.0
             self.batch.changed.emit()
             self.start_batch([index])
 
@@ -1612,6 +1622,8 @@ class MainWindow(QtWidgets.QMainWindow):
         for entry in files:
             entry.state = RUNNING
             entry.progress = 0
+            entry.eta = 0.0
+            entry.speed = 0.0
             entry.error = ""
             entry.outputs = []
             entry.plan(settings, self.batch.mode, None)
@@ -1656,6 +1668,8 @@ class MainWindow(QtWidgets.QMainWindow):
         for entry in files:
             entry.state = RUNNING
             entry.progress = 0
+            entry.eta = 0.0
+            entry.speed = 0.0
         self.batch.changed.emit()
         self.busy = True
         self._translate_queue = list(files)
@@ -1958,21 +1972,37 @@ class MainWindow(QtWidgets.QMainWindow):
         if entry is not None:
             entry.eta = entry.eta
 
-    def _on_progress(self, percent, eta, note, indeterminate):
+    def _on_progress(self, progress):
         entry = self._running_entry()
         if entry is None:
             return
-        entry.progress = 0 if indeterminate else max(0, min(100, int(percent)))
-        try:
-            entry.eta = float(eta) if eta else 0.0
-        except (TypeError, ValueError):
-            entry.eta = 0.0
         index = self.batch.files.index(entry)
+        self._apply_progress(entry, progress)
         self._progress_index = index
         if not self._progress_emit.isActive():
             self._progress_emit.start()
         if self.batch.current() is entry:
             self.workspace.waveform.set_position(0)
+
+    @staticmethod
+    def _apply_progress(entry, progress):
+        """اللي وصل من الشريط بيتحط على الصف: نسبة، وقت بالثواني، سرعة."""
+        entry.progress = 0 if progress.indeterminate else max(0, min(100, int(progress.percent)))
+        entry.eta = _seconds(progress.eta)
+        entry.speed = _seconds(progress.speed)
+
+    def _on_burn_progress(self, entry, progress):
+        """حرق من غير دفعة: بيحدّث صفّه هو، مش الصف الشغال في الطابور."""
+        if entry is None:
+            return
+        try:
+            index = self.batch.files.index(entry)
+        except ValueError:
+            return
+        self._apply_progress(entry, progress)
+        self._progress_index = index
+        if not self._progress_emit.isActive():
+            self._progress_emit.start()
 
     def _flush_progress(self):
         """آخر حالة اتجمعت بتوصل مرة واحدة. مفيش إسقاط: المؤقّت بيتقرأ من
@@ -2998,8 +3028,10 @@ class MainWindow(QtWidgets.QMainWindow):
             job = self.engine.new_job()
             job["cancel"] = ctx.cancel
             if preview:
-                return self.engine.preview_burn(video, srt, job, ctx.status, burn_style, top)
-            return self.engine.burn(video, srt, job, ctx.status, burn_style, top)
+                return self.engine.preview_burn(video, srt, job, ctx.status, burn_style, top,
+                                                on_progress=ctx.progress)
+            return self.engine.burn(video, srt, job, ctx.status, burn_style, top,
+                                    on_progress=ctx.progress)
 
         # الشغل الواحد بس: مفيش حرق تاني ولا دفعة جديدة وهو شغال،
         # وإلا cancel() كانت بترجع فورًا لأن busy ما اتظبطش
@@ -3012,6 +3044,8 @@ class MainWindow(QtWidgets.QMainWindow):
         runner = self._spawn_runner()
         self._burn_runner = runner
         self.busy = True
+        runner.progress.connect(
+            lambda progress, entry=entry: self._on_burn_progress(entry, progress))
         runner.result.connect(lambda target: self._burned(entry, target, preview))
         runner.failed.connect(lambda message: self._burn_failed(entry, message, preview))
         runner.cancelled.connect(lambda: self._burn_cancelled(entry, preview))
