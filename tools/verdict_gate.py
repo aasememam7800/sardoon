@@ -721,6 +721,9 @@ def collect(api, number, head_sha, issuers, comments=None, lands=None,
     # ما كانش فيه حاجة غلط في الريكوردات. اللي بيتضم كسبب ريكوردات هو السطر ده
     # بس؛ أي سبب تاني بيتضم كسبب فحوص، وكل واحد بيتقال بنوعه.
     records_reason = None if code.get("passed") else code.get("reason")
+    # والجملة اللي كانت بتقول إن الطبقة ناجحة، عشان ما تتضمّش كأنها سبب رفض:
+    # الضم تحت بيلزق أي سبب تاني، وجملة النجاح كانت هتتحول لسبب فشل.
+    passing_reason = code.get("reason") if code.get("passed") else None
     if required is not None:
         # A seam for the cases: the required set comes from the ruleset copy in
         # the tree, and a test cannot write that copy without becoming the
@@ -800,20 +803,24 @@ def collect(api, number, head_sha, issuers, comments=None, lands=None,
                    % (len(failed), ", ".join(failed)))
     if why:
         check_reason = ("the code verdict cannot pass on an unfinished or "
-                        "failing set of checks - " + "; ".join(why))
+                        "failing set of checks, checks first because they clear "
+                        "on their own - " + "; ".join(why))
         # كل حقيقة بتتقال بنوعها، والترتيب مش ترتيب أهمية: الفحوص الأول لأنها
         # بتتحل لوحدها، والريكوردات بعدها لأنها محتاجة واحد يعمل حاجة.
         pieces = [check_reason]
         earlier = code.get("reason")
-        if earlier and earlier != records_reason:
+        if earlier and earlier != records_reason and earlier != passing_reason:
             # سبب فحوص تاني (مجموعة مطلوبة ناقصة، أو context ما اتوسّعش، أو
             # المجموعة ما اتقراتش): بيتقال كسبب فحوص، مش كسبب ريكوردات.
             pieces.append(earlier)
         if records_reason:
-            pieces.append("and the records do not decide the code layer either: %s"
-                          % records_reason)
+            pieces.append("and the records do not decide the code layer, which "
+                          "needs a person: %s" % records_reason)
+        # جملة واحدة، مش خيوط ملزوقة: كل حاجة بعد النقطة بتبدأ بحرف كبير، والقواعد
+        # اللي بتعدي على السبب بتقرا نص واحد. الترتيب مش ترتيب أهمية - الفحوص
+        # بتتحل لوحدها، والريكوردات محتاجة واحد يعمل حاجة.
         code["passed"] = False
-        code["reason"] = ". ".join(pieces)
+        code["reason"] = ". ".join(piece[:1].upper() + piece[1:] for piece in pieces)
         result["passed"] = False
     result["problems"] = problems
     result["pr"] = number

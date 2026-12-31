@@ -196,6 +196,11 @@ class TheDecisionWaitsForTheChecks(unittest.TestCase):
         self.assertIn("tests (shard 1 of 4)", layer["reason"], layer["reason"])
         self.assertIn("no reviewer record at this head", layer["reason"],
                       layer["reason"])
+        # والحالة الموجبة: الشرط بيظهر لما الريكوردات تكون هي المشكلة فعلًا. من
+        # غير السطر ده، تعطيل الـcapture ما بيكسرش أي حالة - الفشل المغلق بيسيب
+        # الجملة صح، فالشرط بيختفي من غير ما حد ياخد باله.
+        self.assertIn("the records do not decide the code layer, which needs a person",
+                      layer["reason"], layer["reason"])
         self.assertLess(layer["reason"].index("tests (shard 1 of 4)"),
                         layer["reason"].index("no reviewer record at this head"),
                         "the running check has to come first: it is the one that "
@@ -227,6 +232,19 @@ class TheDecisionWaitsForTheChecks(unittest.TestCase):
         self.assertNotIn("the records do not decide the code layer", layer["reason"],
                          "a check-side refusal was reported as a records problem: %s"
                          % layer["reason"])
+
+    def test_the_approval_sentence_is_not_joined_as_a_refusal(self):
+        """جملة النجاح ما بتتحولش لسبب فشل.
+
+        لما الريكوردات تكون ناجحة، `code["reason"]` في وقت الضم هي جملة
+        الموافقة. الضم كان بيلزقها كأنها حقيقة من ناحية الفحوص، فالسطر يطلع
+        `... tests (shard 1 of 4). Approve verdict from ...` - جملة غلط بشكل
+        جديد، والمراجع كان هيلاقيها بعدين.
+        """
+        result = decide([check("tests (shard 1 of 4)", "in_progress")])
+        reason = result["layers"]["code"]["reason"]
+        self.assertIn("tests (shard 1 of 4)", reason, reason)
+        self.assertNotIn("approve verdict from", reason.lower(), reason)
 
     def test_a_queued_check_holds_it_too(self):
         result = decide([check("build", "queued")])
