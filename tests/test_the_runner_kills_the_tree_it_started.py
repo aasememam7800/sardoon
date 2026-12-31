@@ -37,17 +37,12 @@ PARENT_EXITS_FIRST = (
 )
 
 
-def _alive(pid):
-    try:
-        os.kill(pid, 0)
-    except OSError:
-        return False
-    try:
-        with open("/proc/%d/stat" % pid, "r") as handle:
-            state = handle.read().split(") ", 1)[1].split(" ", 1)[0]
-    except (OSError, IndexError):
-        return False
-    return state != "Z"
+# القارئ اللي بيسأل «العملية لسه شغالة؟» موجود في الشجرة مرة واحدة بالفعل،
+# وبيفرّق ويندوز: `tasklist` هناك، و`/proc` هنا. النسخة المحلية كانت بتسأل
+# `os.kill(pid, 0)` و`/proc` على كل حال - على ويندوز مفيش `/proc`، فالقارئ
+# كان بيرجع False لأي رقم، و`os.kill` نفسه بيقتل العملية اللي بيسأل عنها.
+# فالحالة كانت بتفشل في فرضها على ويندوز، وأسوأ من كده كانت بتقتل اللي بتقيسه.
+from test_a_command_cannot_run_forever import alive as _alive  # noqa: E402
 
 
 def _wait_alive(pid, seconds=10.0):
