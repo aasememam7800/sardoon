@@ -104,6 +104,17 @@ class TheWorkflowsPinOnePython(unittest.TestCase):
         self.assertIn("self-hosted-runner", said,
                       "the message does not name the label it could not place: %r" % (said,))
 
+    def test_a_runner_that_asks_for_arm_is_checked_against_arm_builds(self):
+        """الليبل اللي بيقول arm بيتقاس على بناء arm64، مش على x64."""
+        folder = self._workflows([("build.yml", "windows-11-arm", "3.11.20")])
+        manifest = [{"version": "3.11.20",
+                     "files": [{"platform": "win32", "arch": "x64"}]}]
+        code, lines = python_pin.check(fetch=lambda: manifest, folder=folder)
+        self.assertEqual(1, code,
+                         "an arm runner was checked against an x64 build: %r" % (lines,))
+        self.assertIn("arm64", " ".join(lines),
+                      "the failure does not name the architecture: %r" % (lines,))
+
     def test_an_unreadable_manifest_is_not_a_pass(self):
         folder = self._workflows([("build.yml", "windows-latest", "3.11.9")])
 

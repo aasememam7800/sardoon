@@ -43,6 +43,11 @@ def platform_for(runner):
     return ""
 
 
+def arch_for(runner):
+    """arm64 لو الليبل بيقول arm، وإلا x64: نفس قاعدة البادئة، مش جدول تسميات."""
+    return "arm64" if "arm" in str(runner or "").strip().lower() else DEFAULT_ARCH
+
+
 def pins(folder=None):
     """(الملف، الـjob، الـrunner، الإصدار) لكل python-version في الـworkflows."""
     folder = Path(folder or WORKFLOWS)
@@ -113,11 +118,13 @@ def problems(entries, table):
             found.append("%s runs on %s, which has no python build in the manifest at all"
                          % (where, platform))
             continue
-        if (platform, DEFAULT_ARCH, value) not in table:
-            found.append("%s pins %s, and there is no %s build of that patch - the newest "
-                         "there is %s" % (where, value, platform, newest_for(platform, table, minor)))
+        arch = arch_for(runner)
+        if (platform, arch, value) not in table:
+            found.append("%s pins %s, and there is no %s/%s build of that patch - the newest "
+                         "there is %s" % (where, value, platform, arch,
+                                          newest_for(platform, table, minor, arch)))
             continue
-        newest = newest_for(platform, table, minor)
+        newest = newest_for(platform, table, minor, arch)
         if tuple(int(p) for p in value.split(".")) < tuple(int(p) for p in newest.split(".")):
             found.append("%s pins %s while %s has %s, so the pin is ageing"
                          % (where, value, platform, newest))
