@@ -316,6 +316,7 @@ class QueueRow(QtWidgets.QFrame):
     logRequested = QtCore.Signal(int)
     retryRequested = QtCore.Signal(int)
     redoRequested = QtCore.Signal(int)
+    cancelRequested = QtCore.Signal(int)
     expandedChanged = QtCore.Signal(int, bool)
     openRequested = QtCore.Signal(str)
 
@@ -444,6 +445,12 @@ class QueueRow(QtWidgets.QFrame):
         self.log_btn.setFixedHeight(20)
         self.log_btn.clicked.connect(lambda: self.logRequested.emit(self.index))
         self.log_btn.hide()
+        # «اسحب من الطابور»: ملف واحد بيخرج من الطابور من غير ما الدفعة كلها
+        # تتوقف وتتفضّى. الشغال بيتوقف لأنه هو اللي بيتمسح، والباقي بيكمّل.
+        self.cancel_btn = button("", "Mini")
+        self.cancel_btn.setFixedHeight(20)
+        self.cancel_btn.clicked.connect(lambda: self.cancelRequested.emit(self.index))
+        self.cancel_btn.hide()
         self.expand_btn = _ChevronButton()
         self.expand_btn.setToolTip(tr("stages_word"))
         self.expand_btn.clicked.connect(self.toggle_expanded)
@@ -455,7 +462,8 @@ class QueueRow(QtWidgets.QFrame):
         actions = QtWidgets.QHBoxLayout()
         actions.setContentsMargins(0, 0, 0, 0)
         actions.setSpacing(2)
-        for widget in (self.retry, self.redo, self.log_btn, self.expand_btn):
+        for widget in (self.retry, self.redo, self.log_btn, self.cancel_btn,
+                       self.expand_btn):
             actions.addWidget(widget, 0, QtCore.Qt.AlignTop)
         self._hold_button_widths()
         actions.addStretch(1)
@@ -626,6 +634,9 @@ class QueueRow(QtWidgets.QFrame):
             self.redo.setToolTip(tr("redo_tip"))
             self.redo.setVisible(self.entry.state in FINISHED)
             self.meta.show()
+        self._set_text(self.cancel_btn, tr("queue_cancel"))
+        self.cancel_btn.setToolTip(tr("queue_cancel_tip"))
+        self.cancel_btn.setVisible(entry.state in (WAITING, RUNNING))
         self._apply_height()          # سطر الأرقام بيزوّد طول الصف
         running = entry.state == RUNNING
         self.progress.setVisible(running)
@@ -753,7 +764,7 @@ class QueueRow(QtWidgets.QFrame):
         في الصف الفاشل بيتخطى FAILED_HEIGHT، وكان بياكل من ارتفاع المراحل
         فيتقص آخر سطر فيها."""
         text = 0
-        for widget in (self.name, self.meta, self.reason, self.cues):
+        for widget in (self.name, self.meta, self.reason, self.cues, self.cancel_btn):
             if not widget.isHidden():
                 # سطر واحد بارتفاع الخط الحالي، مش height() اللي بيرجّع قياس
                 # الليبل قبل أي layout (وده اللي عمل صف بـ970 بكسل).
@@ -794,7 +805,7 @@ class QueueRow(QtWidgets.QFrame):
         # بيدي الليبل أقل من سطر، وآخر جزء من الحروف بيتقص - وده اللي الأرقام
         # المثبّتة كانت بتخبّيه، مش بتمنعه. بيتحسب كل مرة الارتفاع بيتحسب،
         # فالخط الجديد (لغة أو مقاس مستخدم) بيوصله.
-        for widget in (self.name, self.meta, self.reason, self.cues):
+        for widget in (self.name, self.meta, self.reason, self.cues, self.cancel_btn):
             line = widget.fontMetrics().height() + 1
             if widget.minimumHeight() != line:
                 widget.setMinimumHeight(line)
@@ -921,6 +932,7 @@ class QueuePanel(QtWidgets.QWidget):
     logRequested = QtCore.Signal(int)
     retryRequested = QtCore.Signal(int)
     redoRequested = QtCore.Signal(int)
+    cancelRequested = QtCore.Signal(int)
 
     def __init__(self, batch, parent=None):
         super().__init__(parent)
@@ -1350,6 +1362,7 @@ class QueuePanel(QtWidgets.QWidget):
         row.logRequested.connect(self.logRequested.emit)
         row.retryRequested.connect(self.retryRequested.emit)
         row.redoRequested.connect(self.redoRequested.emit)
+        row.cancelRequested.connect(self.cancelRequested.emit)
         row.expandedChanged.connect(self._on_expanded)
         row.openRequested.connect(self._on_open)
 
