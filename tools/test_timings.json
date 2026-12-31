@@ -247,6 +247,7 @@
     "tests/test_the_upgrade_repairs_a_pinned_package.py",
     "tests/test_the_version_can_be_offered_as_an_update.py",
     "tests/test_the_wave_is_computed_off_the_ui_thread.py",
+    "tests/test_the_workflows_pin_one_python.py",
     "tests/test_the_word_clock_is_asked_for.py",
     "tests/test_the_word_clock_reaches_the_finished_subtitle.py",
     "tests/test_the_word_timestamps_checkbox_is_gone.py",
