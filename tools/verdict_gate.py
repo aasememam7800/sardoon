@@ -775,17 +775,32 @@ def collect(api, number, head_sha, issuers, comments=None, lands=None,
                 % (len(missing), len(expected), ", ".join(missing), len(seen),
                    set_stamp or "at an unknown time"))
             result["passed"] = False
-    if code.get("passed") and (pending or failed):
-        why = []
-        if pending:
-            why.append("%d check(s) on this head have not concluded yet: %s"
-                       % (len(pending), ", ".join(pending)))
-        if failed:
-            why.append("%d check(s) on this head concluded with a failure: %s"
-                       % (len(failed), ", ".join(failed)))
-        code["passed"] = False
-        code["reason"] = ("the code verdict cannot pass on an unfinished or "
-                               "failing set of checks - " + "; ".join(why))
+    # كل الأسباب اللي واقفة، مش أول واحد بس.
+    #
+    # قبل كده، الشرط كان `code.get("passed")` - يعني لو الطبقة كانت مرفوضة
+    # أصلًا (مفيش ريكورد مراجع، مثلًا) والـshard لسه شغال، السبب كان بيقول
+    # الرفض بس. اللي بيقرا كان لازم يصلّح الأول عشان يكتشف التاني، والاتنين
+    # حقيقيين على نفس الـhead. الترتيب ثابت: الفحص اللي لسه شغال الأول لأنه
+    # بيتحل لوحده، وبعده الرفض اللي محتاج واحد يعمل حاجة.
+    why = []
+    if pending:
+        why.append("%d check(s) on this head have not concluded yet: %s"
+                   % (len(pending), ", ".join(pending)))
+    if failed:
+        why.append("%d check(s) on this head concluded with a failure: %s"
+                   % (len(failed), ", ".join(failed)))
+    if why:
+        check_reason = ("the code verdict cannot pass on an unfinished or "
+                        "failing set of checks - " + "; ".join(why))
+        if code.get("passed"):
+            code["passed"] = False
+            code["reason"] = check_reason
+        else:
+            # الحالتين بيتقالوا مع بعض: سبب الفحوصات الأول، وبعده سبب الريكوردات.
+            # الفاصل بيقول إن التاني لسه واقف - مش بديل للأول.
+            code["reason"] = ("%s. And the records do not decide the code layer "
+                              "either: %s" % (check_reason, code.get("reason") or
+                                              "the gate gave no reason"))
         result["passed"] = False
     result["problems"] = problems
     result["pr"] = number
