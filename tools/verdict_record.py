@@ -61,7 +61,11 @@ LAYERS = ("code", "readiness")
 # الـreadiness مرآة لحكم الكود: بتتنشر منه، وما بتحكمش.
 DECIDING_LAYERS = ("code",)
 
-VERDICTS = ("approve", "reject")
+# Three outcomes at decision time, and the third is a state of its own rather
+# than a spelling of one of the other two: no eligible reviewer record exists on
+# this head. It is named for the fact, never for the absence - `skipped` and
+# `pending` both invite a consumer to read absence as fine.
+VERDICTS = ("approve", "reject", "no_reviewer_record")
 
 BEGIN = "<!-- subflow-verdict"
 END = "-->"
@@ -1056,6 +1060,27 @@ def evaluate(candidates, ctx):
             continue
         chosen = valid[-1]
         record = chosen["record"]
+        # The record that decides a layer has to declare the reviewer role. An
+        # author-side record is the change's own account of itself, and until
+        # 31 December it decided the code layer whenever the reviewer had not
+        # spoken yet: #871 and #872 both merged with `verdict/code` naming the
+        # author's block. `independence_problem` already refuses exactly this,
+        # by name, before reading a word of prose; the merge path did not ask it.
+        declared_role = str(record.get("role") or "").strip().lower()
+        if declared_role != "reviewer":
+            result["layers"][layer] = {
+                "passed": False,
+                "verdict": "no_reviewer_record",
+                "reason": ("no reviewer record at this head: the newest countable record "
+                           "is comment %s, whose declared role is %r, and a record that "
+                           "does not declare the reviewer role cannot decide the %s layer"
+                           % (chosen.get("comment_id"), record.get("role") or None, layer)),
+                "chosen": None,
+                "refused": refused,
+                "records": records,
+            }
+            _note_uncounted(result["layers"][layer], layer, refused, None, ctx)
+            continue
         # الرفض اللي لسه واقف: ريكورد مقروء بيقول reject على نفس الـhead، وما
         # جهش بعده ريكورد بيسحبه بالاسم. الأحدث بيفوز على الأقدم، لكن الرفض
         # ما بيتلغيش بالسكوت - لازم حد يقول إنه اتسحب.

@@ -256,7 +256,7 @@ def _review_record():
         # under test: it must carry a verdict on this head, and it must not
         # itself be a candidate for the pull request being decided.
         "schema": "subflow.verdict/v1", "pr": 999, "layer": "code",
-        "verdict": "approve", "issuer": "aasememam7800",
+        "verdict": "approve", "role": "reviewer", "issuer": "aasememam7800",
         "issued_at": "2026-12-19T20:00:00Z", "head_sha": HEAD,
         "base_sha": BASE, "scope": "the independent review this record rests on",
         "evidence": ["read the change"], "not_tested": ["the windowed layer"],
@@ -303,7 +303,7 @@ class UnreadableBlocks(unittest.TestCase):
         """#536: بلوك مش مقروء بيسقّط الطبقة اللي بيسميها، مش بيتخطاها."""
         rec = {
             "schema": "subflow.verdict/v1", "pr": 173, "layer": "code",
-            "verdict": "approve", "issuer": "aasememam7800",
+            "verdict": "approve", "role": "reviewer", "issuer": "aasememam7800",
             "issued_at": "2026-12-19T21:09:00Z", "head_sha": HEAD,
             "base_sha": BASE, "scope": "engine.py", "evidence": ["7/7 checks"],
             "not_tested": [],
@@ -325,7 +325,7 @@ class UnreadableBlocks(unittest.TestCase):
     def test_a_broken_block_naming_no_layer_fails_both(self):
         rec = {
             "schema": "subflow.verdict/v1", "pr": 173, "layer": "code",
-            "verdict": "approve", "issuer": "aasememam7800",
+            "verdict": "approve", "role": "reviewer", "issuer": "aasememam7800",
             "issued_at": "2026-12-19T21:09:00Z", "head_sha": HEAD,
             "base_sha": BASE, "scope": "engine.py", "evidence": ["7/7 checks"],
             "not_tested": [],
@@ -348,7 +348,7 @@ class UnreadableBlocks(unittest.TestCase):
     def test_a_verdict_issued_on_another_base_does_not_bind(self):
         rec = {
             "schema": "subflow.verdict/v1", "pr": 173, "layer": "code",
-            "verdict": "approve", "issuer": "aasememam7800",
+            "verdict": "approve", "role": "reviewer", "issuer": "aasememam7800",
             "issued_at": "2026-12-19T21:09:00Z", "head_sha": HEAD,
             "base_sha": "11684516eb1e28fd5b4bd7db620d66defad88f0e",
             "scope": "engine.py", "evidence": ["7/7 checks"],
@@ -540,7 +540,7 @@ class WhichLayerABrokenBlockBelongsTo(unittest.TestCase):
 def code_record(**overrides):
     rec = {
         "schema": "subflow.verdict/v1", "pr": 173, "layer": "code",
-        "verdict": "approve", "issuer": "aasememam7800",
+        "verdict": "approve", "role": "reviewer", "issuer": "aasememam7800",
         "issued_at": "2026-12-19T21:09:00Z", "head_sha": HEAD,
         "base_sha": BASE, "scope": "engine.py", "evidence": ["7/7 checks"],
         "not_tested": [],
@@ -623,7 +623,7 @@ class AUnexpandedRequiredContext(unittest.TestCase):
     def records(self):
         code = {
             "schema": "subflow.verdict/v1", "pr": 173, "layer": "code",
-            "verdict": "approve", "issuer": "aasememam7800",
+            "verdict": "approve", "role": "reviewer", "issuer": "aasememam7800",
             "issued_at": "2026-12-19T21:09:00Z", "head_sha": HEAD,
             "base_sha": BASE, "scope": "engine.py", "evidence": ["7/7 checks"],
             "not_tested": [],
@@ -780,7 +780,7 @@ class ARecordHasToSayWhoSaysIt(unittest.TestCase):
     def record(self, layer="code"):
         return {
             "schema": "subflow.verdict/v1", "pr": 173, "layer": layer,
-            "verdict": "approve", "issuer": "aasememam7800",
+            "verdict": "approve", "role": "reviewer", "issuer": "aasememam7800",
             "issued_at": "2026-12-19T21:09:00Z", "head_sha": HEAD,
             "base_sha": BASE, "scope": "engine.py", "evidence": ["7/7 checks"],
             "not_tested": [],
