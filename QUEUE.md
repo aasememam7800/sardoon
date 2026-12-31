@@ -115,6 +115,8 @@ This pair of rules governs how a head is called ready and how the order moves; n
 
 91. The monitor reports a head as waiting when nothing can end the wait. Measured on 30 December: a head was reported as waiting on a record for eight minutes while its base was another branch's branch, not main, and a retarget alone starts nothing because the workflows list no `edited` type - so the state the monitor reported had no event that could change it. **QUEUED**
 
+**Today's case, 31 December:** #862's branch was cut from the closed #861 head rather than from main, and the reviewer refused it as a base that will never merge. Two people noticed - the reviewer, and the queue itself before retargeting - and the monitor did not, because the monitor has no check for it. The same wake reported the head as waiting on a reviewer whose objection was about the base, which is exactly the shape this row names.
+
 **The shape, written from the behaviour rather than the incident.** A monitor must not report a wait when the head's base is not main, or when the event that happened started no run at all. Both are the same claim in different clothes: the monitor says "waiting" without checking that anything was asked and that anything can answer.
 
 That is the same class as the rest of the night - a claim about state that nothing checks - and it sits beside the absent rows and the cancellations, which are the other two places where a report was believed without the mechanism behind it.
