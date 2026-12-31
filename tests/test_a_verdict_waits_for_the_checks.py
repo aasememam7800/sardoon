@@ -42,7 +42,7 @@ TRIAL = "34b2ea27c1e0a039314e35aedce623d98f643ae3"
 def record(layer, comment_id):
     payload = {
         "schema": "subflow.verdict/v1", "pr": 582, "layer": layer,
-        "verdict": "approve", "issuer": "aasememam7800",
+        "verdict": "approve", "role": "reviewer", "issuer": "aasememam7800",
         "issued_at": "2026-12-26T16:40:00Z", "head_sha": HEAD,
         "base_sha": BASE, "tested_merge_sha": TRIAL,
         "scope": "the guards bundle", "evidence": ["129 tests pass"],
@@ -69,7 +69,7 @@ def review_comment(comment_id=99):
     """A code record that declares an independent reviewer, for citations."""
     payload = {
         "schema": "subflow.verdict/v1", "pr": 582, "layer": "code",
-        "verdict": "approve", "issuer": "aasememam7800",
+        "verdict": "approve", "role": "reviewer", "issuer": "aasememam7800",
         "issued_at": "2026-12-26T15:00:00Z", "head_sha": HEAD,
         "base_sha": BASE, "tested_merge_sha": TRIAL,
         "scope": "the independent review this record rests on",

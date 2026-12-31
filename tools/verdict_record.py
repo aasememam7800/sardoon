@@ -61,7 +61,17 @@ LAYERS = ("code", "readiness")
 # الـreadiness مرآة لحكم الكود: بتتنشر منه، وما بتحكمش.
 DECIDING_LAYERS = ("code",)
 
+# Three outcomes at decision time, and the third is a state of its own rather
+# than a spelling of one of the other two: no eligible reviewer record exists on
+# this head. It is named for the fact, never for the absence - `skipped` and
+# `pending` both invite a consumer to read absence as fine.
 VERDICTS = ("approve", "reject")
+
+# والثالثة مش في `VERDICTS` عن قصد. `VERDICTS` هي المجموعة اللي بلوك منشور
+# بيتفحص عليها، و`no_reviewer_record` حالة قرار مش ادّعاء: لو دخلت المجموعة،
+# أي حد يقدر ينشر بلوك بيقولها، والـgate كان هيحكم عليه بنفس جملة الرفض -
+# يعني طريقة جديدة للكذب على البوابة. الحالة بتتعرض في نتيجة الطبقة بس.
+NO_REVIEWER_RECORD = "no_reviewer_record"
 
 BEGIN = "<!-- subflow-verdict"
 END = "-->"
@@ -1026,6 +1036,7 @@ def evaluate(candidates, ctx):
                 if len({cand["record"]["verdict"] for cand in tied}) > 1:
                     result["layers"][layer] = {
                         "passed": False,
+                        "verdict": NO_REVIEWER_RECORD,
                         "reason": ("two records on this head share a publication "
                                    "second and disagree: comments %s. An "
                                    "ambiguous state has no verdict, and picking "
@@ -1043,11 +1054,20 @@ def evaluate(candidates, ctx):
                 # records that already say the same thing, and nothing else.
                 tied_ids = {cand.get("comment_id") for cand in tied}
         if not valid:
+            # الحالة التالتة بتحصل مرة واحدة في مكانين، فبتتقال بصيغة واحدة:
+            # مفيش ريكورد مراجع على الـhead. قبل كده، الـhead الفاضي كان بيرجّع
+            # `verdict: None` بجملة تانية، فاللي بيقرا كان بيشوف حالتين حيث
+            # فيه حالة واحدة. (`refused` لسه بيتقال تحت، عشان السبب يفضل مقروء.)
             result["layers"][layer] = {
                 "passed": False,
-                "reason": "no valid %s verdict for head %s" % (layer, ctx["head_sha"][:7])
+                "verdict": NO_REVIEWER_RECORD,
+                "reason": ("no reviewer record at this head: no countable record was "
+                           "found on it, so nothing declares the reviewer role and the "
+                           "%s layer has no verdict" % layer)
                           if not refused else
-                          "no %s verdict binds this pull request" % layer,
+                          ("no reviewer record at this head: %d record(s) on it were "
+                           "read and refused, so nothing declares the reviewer role and "
+                           "the %s layer has no verdict" % (len(refused), layer)),
                 "chosen": None,
                 "refused": refused,
                 "records": records,
@@ -1056,6 +1076,27 @@ def evaluate(candidates, ctx):
             continue
         chosen = valid[-1]
         record = chosen["record"]
+        # The record that decides a layer has to declare the reviewer role. An
+        # author-side record is the change's own account of itself, and until
+        # 31 December it decided the code layer whenever the reviewer had not
+        # spoken yet: #871 and #872 both merged with `verdict/code` naming the
+        # author's block. `independence_problem` already refuses exactly this,
+        # by name, before reading a word of prose; the merge path did not ask it.
+        declared_role = str(record.get("role") or "").strip().lower()
+        if declared_role != "reviewer":
+            result["layers"][layer] = {
+                "passed": False,
+                "verdict": NO_REVIEWER_RECORD,
+                "reason": ("no reviewer record at this head: the newest countable record "
+                           "is comment %s, whose declared role is %r, and a record that "
+                           "does not declare the reviewer role cannot decide the %s layer"
+                           % (chosen.get("comment_id"), record.get("role") or None, layer)),
+                "chosen": None,
+                "refused": refused,
+                "records": records,
+            }
+            _note_uncounted(result["layers"][layer], layer, refused, None, ctx)
+            continue
         # الرفض اللي لسه واقف: ريكورد مقروء بيقول reject على نفس الـhead، وما
         # جهش بعده ريكورد بيسحبه بالاسم. الأحدث بيفوز على الأقدم، لكن الرفض
         # ما بيتلغيش بالسكوت - لازم حد يقول إنه اتسحب.
@@ -1063,6 +1104,7 @@ def evaluate(candidates, ctx):
         if standing is not None:
             result["layers"][layer] = {
                 "passed": False,
+                "verdict": "reject",
                 "reason": ("a rejection on this head is not withdrawn: comment %s "
                            "%s, declared at %s, published at %s. A later approval "
                            "that does not name it does not clear it - a withdrawal "
@@ -1095,6 +1137,10 @@ def evaluate(candidates, ctx):
                         if chosen.get("comment_at") else "an unknown time")
         result["layers"][layer] = {
             "passed": record["verdict"] == "approve",
+            # الطبقة بتقول حكمها في حقل، مش في جملة بس: قبل كده الحقل كان
+            # موجود على الحالة التالتة لوحدها، فاللي بيقرا المهيكل كان بيشوف
+            # `no_reviewer_record` وما يشوفش حاجة للـapprove ولا للـreject.
+            "verdict": record["verdict"],
             "reason": ("%s verdict from %s, declared at %s, published at %s, comment %s"
                        % (record["verdict"], record["issuer"],
                           record["issued_at"], published_at,

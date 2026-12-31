@@ -32,6 +32,10 @@ def record(**overrides):
         "pr": 173,
         "layer": "code",
         "verdict": "approve",
+        # The role the record declares. Without it a fixture is an author
+        # record by the old default, and the suite never built the case the
+        # reader exists for: a reviewer record on the head.
+        "role": "reviewer",
         "issuer": "aasememam7800",
         "issued_at": "2026-12-19T21:21:36Z",
         "head_sha": HEAD,
@@ -733,12 +737,22 @@ class IndependenceTests(unittest.TestCase):
 
 
 class EvaluateTests(unittest.TestCase):
-    def test_no_verdict_at_all_fails_both_layers(self):
+    def test_no_verdict_at_all_is_the_third_state_named_the_same_way(self):
+        """الـhead الفاضي والحالة التالتة بيقولوا الحقيقة دي بنفس الصيغة.
+
+        قبل كده، الـhead اللي مفيش عليه ريكورد كان بيرجّع `verdict: None` بجملة
+        "no valid code verdict"، والـhead اللي عليه بلوك كاتب كان بيرجّع
+        `no_reviewer_record` - حالتين في الكود لحقيقة واحدة. المراجع قراها على
+        #873: "the third outcome is one state; the code has two renderings of it,
+        and only one of them is named."
+        """
         result = vr.evaluate([], ctx())
         self.assertFalse(result["passed"])
         self.assertFalse(result["layers"]["code"]["passed"])
         self.assertFalse(result["layers"]["readiness"]["passed"])
-        self.assertIn("no valid code verdict", result["layers"]["code"]["reason"])
+        self.assertEqual("no_reviewer_record", result["layers"]["code"]["verdict"])
+        self.assertIn("no reviewer record at this head",
+                      result["layers"]["code"]["reason"])
 
     def test_a_code_verdict_does_not_need_a_readiness_record(self):
         """الحكم بيتقرر على طبقة الكود. الطبقة التانية لسه بتتحسب وبتتقرا.
@@ -1154,3 +1168,81 @@ class TwoRecordsInTheSamePublicationSecond(unittest.TestCase):
             ctx(comment_at=NOW))
         self.assertTrue(result["layers"]["code"]["passed"],
                         result["layers"]["code"].get("reason"))
+
+
+class TheAuthorIsNotTheReview(unittest.TestCase):
+    """ريكورد المؤلف مش حكم. الحالة اللي ما كانش فيه حد يبنيها.
+
+    لحد 31 ديسمبر مفيش ريكورد في الملف ده كان بيعلن دوره، فكل الحالات كانت
+    ريكوردات مؤلف بالافتراضي القديم - والقارئ اللي بيفضّل ريكورد المراجع
+    لما يلاقيه ما اتجربش ولا مرة على هيد فيه ريكورد مراجع. على #871 و#872
+    الحكم اتاخد على بلوك المؤلف لأن المراجع ما كانش اتكلم لسه.
+    """
+
+    def test_an_author_record_alone_is_not_a_code_verdict(self):
+        result = vr.evaluate([candidate(record(role="author"))], ctx())
+        code = result["layers"]["code"]
+        self.assertFalse(code["passed"], "an author's own block passed the code layer")
+        self.assertEqual(code["verdict"], "no_reviewer_record",
+                         "the third state is not named for the fact it is")
+        self.assertIsNone(code["chosen"], "a record was chosen as the verdict")
+        self.assertIn("no reviewer record at this head", code["reason"])
+        self.assertIn("comment 1", code["reason"], "the refusal does not name the record")
+        self.assertIn("'author'", code["reason"],
+                      "the refusal does not name the role it refused")
+        self.assertFalse(result["passed"])
+
+    def test_a_record_with_no_role_at_all_is_refused_rather_than_assumed(self):
+        rec = record()
+        del rec["role"]
+        code = vr.evaluate([candidate(rec)], ctx())["layers"]["code"]
+        self.assertFalse(code["passed"],
+                         "a record that declares no role was decided as a reviewer's")
+        self.assertEqual(code["verdict"], "no_reviewer_record")
+        self.assertIn("None", code["reason"])
+
+    def test_a_reviewer_record_still_decides_the_layer(self):
+        """الرفض ما بيبلعش الحالة اللي القارئ موجود عشانها."""
+        code = vr.evaluate([candidate(record(role="reviewer"))], ctx())["layers"]["code"]
+        self.assertTrue(code["passed"], code.get("reason"))
+        self.assertNotEqual(code.get("verdict"), "no_reviewer_record")
+
+    def test_a_reviewer_record_beside_an_author_block_still_decides(self):
+        """بلوك المؤلف موجود - زي ما بيحصل دايمًا - والحكم للمراجع."""
+        result = vr.evaluate([candidate(record(role="author"), comment_id=1),
+                              candidate(record(role="reviewer"), comment_id=2)],
+                             ctx())
+        self.assertTrue(result["layers"]["code"]["passed"],
+                        result["layers"]["code"].get("reason"))
+        chosen = result["layers"]["code"]["chosen"]
+        chosen_id = chosen.get("comment_id") if isinstance(chosen, dict) else chosen
+        self.assertEqual(chosen_id, 2, "the deciding record is not the reviewer's")
+
+
+class TheThirdStateIsAnOutcomeNotAClaim(unittest.TestCase):
+    """الحالة التالتة بتتعرض في نتيجة الطبقة، وما بتنشرش كبلوك.
+
+    `VERDICTS` هي المجموعة اللي بلوك منشور بيتفحص عليها. لو الحالة التالتة
+    دخلتها، أي حد يقدر ينشر بلوك بيقول `no_reviewer_record`، والـgate كان
+    بيحكم عليه بنفس جملة الرفض - يعني طريقة جديدة للكذب على البوابة. المراجع
+    سمّاها gap B على #873.
+    """
+
+    def test_a_posted_block_cannot_declare_the_third_state(self):
+        self.assertNotIn("no_reviewer_record", vr.VERDICTS,
+                         "the third state became something a person can post")
+        with self.assertRaises(vr.VerdictError):
+            vr.validate(record(verdict="no_reviewer_record"))
+
+    def test_the_decision_still_reports_the_third_state(self):
+        result = vr.evaluate([], ctx())
+        self.assertEqual("no_reviewer_record", result["layers"]["code"]["verdict"])
+
+    def test_every_branch_names_its_verdict(self):
+        """الطبقة بتقول حكمها في حقل على كل مسار، مش على مسار واحد بس."""
+        approved = vr.evaluate([candidate(record())], ctx())
+        self.assertEqual("approve", approved["layers"]["code"]["verdict"])
+        rejected = vr.evaluate([candidate(record(verdict="reject"))], ctx())
+        self.assertEqual("reject", rejected["layers"]["code"]["verdict"])
+        empty = vr.evaluate([], ctx())
+        self.assertEqual("no_reviewer_record", empty["layers"]["code"]["verdict"])

@@ -94,18 +94,21 @@ def _fixture(*specs):
     return candidates, ctx
 
 
-def test_the_live_author_record_is_the_one_named_not_the_superseded_one():
+def test_the_live_author_record_is_named_and_refused_not_the_superseded_one():
+    """الأحدث من ريكوردات الكاتب هو اللي بيتقال، وما بيحكمش.
+
+    الطبقة بترفض، والسبب بيسمّي الأحدث (LIVE) مش اللي اتسبق (SUPERSEDED) - لو
+    سمّى القديم كان اللي بيقرا هيدوّر على بلوك مش هو اللي وقف الطبقة.
+    """
     candidates, ctx = _fixture((None, SUPERSEDED, EARLY), (None, LIVE, LATE))
     result = vr.evaluate(candidates, ctx)
     layer = result["layers"]["code"]
-    assert layer["passed"] is True, layer["reason"]
-    assert layer["chosen"]["comment_id"] == LIVE, layer
+    assert layer["passed"] is False, layer
+    assert layer["verdict"] == "no_reviewer_record", layer
     assert "comment %d" % LIVE in layer["reason"], layer["reason"]
     assert str(SUPERSEDED) not in layer["reason"], layer["reason"]
-    assert layer["selected"] == {"comment_id": LIVE, "role": "author",
-                                 "issuer": "aasememam7800",
-                                 "declared_at": "2026-12-28T17:44:00Z",
-                                 "published_at": "2026-12-28T17:44:10Z"}, layer
+    assert layer["chosen"] is None, layer
+    assert layer["records"] == {"author": LIVE, "reviewer": None}, layer["records"]
 
 
 def test_the_reviewer_record_is_named_when_it_is_the_one_that_decides():
@@ -120,7 +123,7 @@ def test_the_reviewer_record_is_named_when_it_is_the_one_that_decides():
 
 
 def test_a_rejection_names_the_comment_that_refused():
-    candidates, ctx = _fixture((None, 9101, LATE, "reject"))
+    candidates, ctx = _fixture(("reviewer", 9101, LATE, "reject"))
     result = vr.evaluate(candidates, ctx)
     layer = result["layers"]["code"]
     assert layer["passed"] is False, layer
@@ -138,7 +141,7 @@ def test_a_layer_with_no_record_names_none_and_invents_no_id():
 
 
 def test_the_decision_file_carries_the_selected_record():
-    candidates, ctx = _fixture((None, LIVE, LATE))
+    candidates, ctx = _fixture(("reviewer", LIVE, LATE))
     result = vr.evaluate(candidates, ctx)
     result.setdefault("problems", [])
     path = os.path.join(tempfile.mkdtemp(), "decision.json")
