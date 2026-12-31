@@ -22,16 +22,13 @@ from .preflight import PreflightDialog
 from . import stages as stage_defs
 from .state import (Batch, DONE, FAILED, REVIEW, RUNNING, WAITING, MIXED_SOURCE, LineSet,
                    MODE_TRANSCRIBE_TRANSLATE_BURN,
-                    MODE_TRANSCRIBE, MODE_TRANSCRIBE_TRANSLATE, MODE_TRANSLATE, load_lines)
+                    MODE_TRANSCRIBE, MODE_TRANSCRIBE_TRANSLATE, MODE_TRANSLATE, load_lines,
+                    to_run)
 from .strings import tr, language_name
 from .workspace import Workspace
 from .download_window import DownloadWindow
 from .watch_panel import WatchPanel
 from . import frozen
-
-# الملف اللي خلص خلاص — بيتمنع إنه يتعمل تاني، وبيفضل في القايمة معلّم بحالته.
-_FINISHED_STATES = tuple(state for state in filestate.ALL
-                         if state != filestate.FAILED)
 
 # الرسم أثناء التشغيل: مرة كل كده على الأكثر، مهما وصل من تقدّم.
 PROGRESS_EMIT_MS = 100
@@ -1399,6 +1396,9 @@ class MainWindow(QtWidgets.QMainWindow):
             return
         entry.state = WAITING
         entry.error = ""
+        # مفيش مخرجات بتتمسح هنا: علامة «خلص» بتتقرا من الحالة الأولى، والصف
+        # المستني مالوش خطوات خلصت مهما كانت المسارات القديمة مكتوبة عليه -
+        # والبدء نفسه بيفضّي المخرجات لكل ملف بيشغله.
         self.batch.changed.emit()
         self.workspace.refresh_counts()
 
@@ -1552,7 +1552,7 @@ class MainWindow(QtWidgets.QMainWindow):
         # إعادة الملفات. الطابور بيفضل يعرف ده بعد ما البرنامج يتقفل
         # ويتفتح، لأن الحالة محفوظة مع الجلسة. اللي عايز ملف يتعمل تاني
         # بيدوس «إعادة».
-        files = [entry for entry in files if entry.state not in _FINISHED_STATES]
+        files = to_run(files, self.batch.mode)
         if not files:
             self.workspace.lines.status_message(tr("queue_all_done"))
             return False
@@ -2130,8 +2130,10 @@ class MainWindow(QtWidgets.QMainWindow):
         entry.eta = 0.0
         info = dict(info or {})
         auto = info.get("auto") or {}
-        if auto.get("translated"):
-            entry.translated = auto["translated"]
+        # الحقل بيتكتب في كل تشغيل، مش لما المحرك يبلّغ بترجمة: تشغيل تفريغ
+        # بعد تشغيل فيه ترجمة كان بيسيب مسار الترجمة القديم على الصف، فالصف
+        # بيدّعي ترجمة لنص مش موجود والبدء بيتقفل على تمريرة ترجمة للنص الجديد.
+        entry.translated = str(auto.get("translated") or "")
         low = 0
         # ملف من غير كلام بييجي بـsrt فاضي: قرايته بترمي FileNotFoundError على
         # مسار فاضي، وكانت بتتسجل في السجل كأن فيه عطل والتشغيل يكمل «تم».
@@ -2170,9 +2172,10 @@ class MainWindow(QtWidgets.QMainWindow):
         # بيقول كده بدل ما الشاشة تتجمّد عشان رقم تخميني.
         # الحرق التلقائي كان بيسيب أثر ناقص: مفيش entry.burned، ولا فحص تسليم،
         # ولا ذاكرة آخر تشغيل — يعني نفس الفتحة اللي شيلناها من الحرق اليدوي.
+        # ونفس الحكاية للحرق: اللي ما اتحرقش في التشغيل ده مش محروق.
         burned = str(auto.get("burned") or "")
+        entry.burned = burned
         if burned:
-            entry.burned = burned
             try:
                 entry.outputs = self.engine.outputs_for(entry.path, srt or entry.srt,
                                                         txt or entry.txt,

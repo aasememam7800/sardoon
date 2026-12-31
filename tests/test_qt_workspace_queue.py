@@ -178,14 +178,23 @@ class WorkspaceTest(WorkspaceFixture, unittest.TestCase):
 
     def test_rows_show_the_real_state_with_the_reason_and_the_log(self):
         engine, window = self.make()
-        window.add_paths([make_video(None, "one.mp4"), make_video(None, "two.mp4")])
+        window.add_paths([make_video(None, "one.mp4"), make_video(None, "two.mp4"),
+                          make_video(None, "three.mp4")])
         window.batch.set_state(0, "failed", error="bad audio track")
         window.batch.set_state(1, "review", low=9, rows=412)
+        window.batch.set_state(2, "done")
         self.app.processEvents()
         rows = window.workspace.queue.rows
-        # الارتفاع بقى من قياسات الخط مش من أرقام مثبّتة (17/17/22/18)، فالصف
-        # الفاشل لازم يبقى أطول من العادي، وكل ليبل لازم ياخد سطر بارتفاع خطه.
-        self.assertGreater(rows[0].height(), rows[1].height())
+        # الارتفاع بيتحسب من أعلى عنصر في الصف، والصف الفاشل لازم يبقى على
+        # الأقل بطول الصف العادي اللي خلص - مش أقصر منه - وسببُه لازم ياخد
+        # سطر كامل بارتفاع خطه. المقارنة القديمة كانت فاشل مقابل مراجعة،
+        # ولما المراجعة خدت «إعادة» بتاعتها بقى الاتنين بنفس الارتفاع، فبقى
+        # الفرق بيتقاس على السبب نفسه بدل ما يتحسب من الفرق بين صفين.
+        self.assertGreaterEqual(rows[0].height(), rows[2].height())
+        from subflow_qt import queue as queue_mod
+        self.assertGreaterEqual(rows[0].height(), queue_mod.FAILED_HEIGHT)
+        self.assertGreaterEqual(rows[0].reason.height(),
+                                rows[0].reason.fontMetrics().height())
         for row in rows:
             for widget in (row.name, row.meta):
                 self.assertGreaterEqual(widget.height(),
@@ -193,6 +202,9 @@ class WorkspaceTest(WorkspaceFixture, unittest.TestCase):
         self.assertIn("bad audio track", rows[0].reason.text())
         self.assertTrue(rows[0].retry.isVisible())
         self.assertIn("9", rows[1].chip.text())
+        # صف المراجعة: عدّاده اللي جنبه، و«إعادة» اللي بقى ليه.
+        self.assertTrue(rows[1].redo.isVisible(),
+                        "a review row has no action of its own")
 
     def test_full_run_two_files_reports_progress_and_finishes(self):
         engine, window = self.make()
