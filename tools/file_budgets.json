@@ -7,5 +7,9 @@
  "tests/test_qt_close_lock.py": {
   "basis": "32.0 s for 18 tests, offscreen on one CPU, measured on 2026-01-01 twice on this box; the display run on Windows is slower per case because every case builds a real MainWindow and waits on a real worker, and the job's own ceiling is thirty minutes. 240 s fails a hang long before the job is killed, and it is the same number the layout guard carries for the same reason: a hang must be reported as a timed-out file rather than as a job that ran out.",
   "seconds": 240
+ },
+ "tests/test_the_dialog_probes_answer.py": {
+  "basis": "68.6 s for 2 cases offscreen on one CPU, measured on 1 January 2027, and killed at 140.1 s on windows-latest under load on #905 (job 164550873506) - the file builds the seven dialogs and presses every probe in them, so its cost is the dialogs rather than the cases. 240 s is its own measurement with room for a loaded runner, the same number and the same reason the layout guard and the close-lock module carry: a hang must be reported as a timed-out file rather than as a job that ran out.",
+  "seconds": 240
  }
 }
