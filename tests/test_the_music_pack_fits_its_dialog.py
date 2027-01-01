@@ -61,15 +61,39 @@ class TheMusicPackFitsItsDialogTest(unittest.TestCase):
             "dialog is off the screen" % (dialog.height(), CAP_HEIGHT))
 
     def test_the_page_still_scrolls_inside_the_dialog(self):
-        """السقف مش قصّ: اللي مش داخل لازم يتوصل له بالتمرير."""
+        """السقف مش قصّ: الصفحة كلها، والزرار اللي بيعمل الشغل، لازم يكونوا جواها.
+
+        الفحص الأول كان بيسأل «فيه منطقة تمرير ووراها ويدجت» - وسؤال زي ده
+        بيفضل أخضر لو الكروت اتشالت من الصفحة خلاص، يعني سقف بيتحقق بقصّ
+        المحتوى يعدّي. السؤال الصح هو: الزرار اللي الصفحة معمولة عشانه موجود،
+        وجوّه اللي بيتزحلق، واللي بيتزحلق أطول من اللي بيبان.
+        """
+        from subflow_qt.pages_music import MusicPage
         window = self.make()
         dialog = window._music_dialog()
         dialog.show()
         self.app.processEvents()
+        page = dialog.findChild(MusicPage)
+        self.assertIsNotNone(page, "the dialog has no music page in it at all")
         scrolls = dialog.findChildren(QtWidgets.QScrollArea)
         self.assertTrue(scrolls, "the page has no scroll area, so a capped dialog cuts it")
-        self.assertTrue(any(area.widget() is not None for area in scrolls),
-                        "the scroll area is empty, so nothing is reachable by scrolling")
+        area = scrolls[0]
+        inside = area.widget()
+        self.assertIsNotNone(inside, "the scroll area is empty, so nothing is reachable")
+        self.assertTrue(
+            page.isAncestorOf(page.action_btn) or page is page.action_btn,
+            "the music page lost its action button, so the dialog is a card with no way "
+            "to do the thing it exists for")
+        self.assertTrue(
+            inside.isAncestorOf(page.action_btn),
+            "the action button is outside the scroll area, so a capped dialog can cut the "
+            "one control the page is for")
+        self.assertGreater(
+            area.verticalScrollBar().maximum(), 0,
+            "nothing scrolls: the dialog is not showing a page taller than its box, so "
+            "this case is not measuring the cap it claims to measure")
+
+
 
 
 if __name__ == "__main__":
