@@ -57,6 +57,9 @@ class TheTableSaysWhatWasMeasured(unittest.TestCase):
         self.assertIsNone(row["peak_mb"], row)
         self.assertTrue(row.get("reason"),
                         "the child failed and its reason was thrown away")
+        self.assertIn("Traceback", row["reason"],
+                      "only one line of the child's stderr was kept, so the diagnosis "
+                      "is a guess: %r" % (row["reason"],))
 
 
 class TheRunFailsWhenTheTableIsNones(unittest.TestCase):

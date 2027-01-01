@@ -101,16 +101,11 @@ def run_one_in_child(model_name, media):
     # العملية قتلت نفسها أو النواة قتلتها: مفيش سطر، ومفيش أثر للذروة - فالسطر
     # بيبقى None، والسبب اللي العملية قالته بيتحفظ جنبه. سبب مبلوع بيسيب
     # جدولًا كله Nones من غير جملة واحدة تقول ليه.
-    reason = ""
-    for line in reversed((finished.stderr or "").splitlines()):
-        line = line.strip()
-        if line.startswith("{"):
-            try:
-                return json.loads(line)
-            except ValueError:
-                continue
-        if line and not reason:
-            reason = line
+    # السبب بيتحفظ كامل: سطر واحد بيقول إن فيه خطأ، والـtraceback بيقول فين.
+    # اللي بيتحفظ هو آخر ٢٥ سطر من stderr - الـtraceback كله - لأن سطر واحد
+    # بيخلّي التشخيص تخمينًا.
+    tail = [line.rstrip() for line in (finished.stderr or "").splitlines() if line.strip()]
+    reason = "\n".join(tail[-25:])
     return {"model": model_name, "clip_seconds": 0.0, "wall_seconds": 0.0,
             "peak_mb": None, "returncode": finished.returncode, "reason": reason}
 
