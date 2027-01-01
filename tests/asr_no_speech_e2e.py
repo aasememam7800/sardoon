@@ -240,10 +240,12 @@ class NoSpeechPipelineTests(unittest.TestCase):
         الحالة اسمها. فالحالة بتقبل الاثنين، وبتقرا الملف اللي اتحفظ في
         الحالتين: النهائي لو الشغل كمّل، والجزئي لو وقف.
 
-        الحراسة بتاعة قرار الذيل مكانها
-        `tests/test_a_truncated_transcript_is_named_partial.py`، بموديل
-        متظاهر بيرجّع اللي القرار بيتوقف عليه بالظبط، فهي ما اتشالتش من هنا -
-        هي ما كانتش هنا.
+        وقفة الفراغ (ثقب داخلي أو فراغ ما اتقاسش) هي كمان وقفة اكتمال،
+        والحالة بتقرا الملف المحفوظ فيها زي وقفة الذيل. الحراسة بتاعة قرار
+        الذيل مكانها `tests/test_a_truncated_transcript_is_named_partial.py`،
+        والحراسة بتاعة الفراغ مكانها `tests/test_every_gap_is_checked.py`،
+        بموديل متظاهر بيرجّع اللي القرار بيتوقف عليه بالظبط - فهي ما اتشالتش
+        من هنا، هي ما كانتش هنا.
         """
         try:
             srt, _, _, count, _, _ = self._run("acceptance-noise.mp4")
@@ -253,7 +255,9 @@ class NoSpeechPipelineTests(unittest.TestCase):
             message = str(stopped)
             if ("words after the last line" not in message
                     and "could not be measured" not in message
-                    and "Could not tell whether" not in message):
+                    and "Could not tell whether" not in message
+                    and "has a hole between" not in message
+                    and "has a gap between" not in message):
                 raise
             srt = self._saved_srt("acceptance-noise.mp4")
             count = len(self.subtitles.read_subs(srt))
