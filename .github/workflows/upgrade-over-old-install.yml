@@ -181,8 +181,10 @@ jobs:
           if ($LASTEXITCODE -ne 0) { Write-Error 'the old tree dependencies did not install'; exit 1 }
           # The old spec expects ffmpeg beside it, the same way this tree's does.
           New-Item -ItemType Directory -Force -Path old\build\tools | Out-Null
-          Copy-Item build\tools\ffmpeg.exe old\build\tools\ -Force
-          Copy-Item build\tools\ffprobe.exe old\build\tools\ -Force
+          # Everything the new build put there, not just the two binaries: the old
+          # spec also wants the licence text beside them, and naming files one by
+          # one is how the first run of this path failed on a missing LICENSE.
+          Copy-Item build\tools\* old\build\tools\ -Force
           Push-Location old
           try {
             python -m PyInstaller --noconfirm --clean subflow_qt.spec
