@@ -115,6 +115,21 @@ jobs:
       pr: ${{ steps.base.outputs.pr }}
       head: ${{ steps.base.outputs.head }}
     steps:
+      # The tool below is the one the case covers, so the job runs the same
+      # code the case drives rather than a copy of it written into YAML. Only
+      # that file is checked out: the base job needs no tree, and a job that
+      # checks out everything to run one script is a job that runs someone
+      # else's code to answer its own question.
+      # A full checkout, not a sparse one: a sparse checkout in this job is
+      # indistinguishable from the gate's own checkout to the guard that
+      # checks the gate's checkout fetches what it imports, and the guard is
+      # right to be suspicious of a checkout that carries the gate's name but
+      # not the gate. This job runs one small script; it does not need a
+      # sparse block to keep it small.
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.event.repository.default_branch }}
+
       - name: Resolve the base ref this gate must run from
         id: base
         env:
@@ -188,15 +203,23 @@ jobs:
               # الـmerge commit. الحكم اللي اتحكم على الـhead هو الدليل الوحيد
               # اللي موجود، فبنجيبه من الـmerge commit نفسه.
               ref="$(jq -r .repository.default_branch "$GITHUB_EVENT_PATH")"
-              merged="$(gh api "repos/$GITHUB_REPOSITORY/commits/$GITHUB_SHA/pulls" \
-                          --jq '.[0] | "\(.number) \(.head.sha)"' 2>/dev/null || true)"
-              if [ -z "$merged" ]; then
-                echo "::notice::this push is not a merged pull request, so there is no head whose verdict could be carried; nothing is claimed about it"
+              # الارتباط بياخد ثانية أو اتنين بعد الدمج: السؤال مرة واحدة
+              # كان بيرجّع قايمة فاضية، والخطوة تكتب مخرجات فاضية وتخرج
+              # بصفر، والطبقتين تنشر فشل من غير هيد - و`rerun-failed-jobs`
+              # بيعيد الطبقتين بس. `tools/merge_association.py` بيسأل تاني،
+              # وبيفرّق «الكوميت مش دمج» عن «الارتباط لسه ما لحقش» بعدد
+              # الآباء، وبيفشل هنا بدل ما ينشر فراغ.
+              pair="$(python3 tools/merge_association.py "$GITHUB_SHA")" || {
+                echo "::error::the merge association could not be established, so this job stops here rather than publishing empty pr= and head= for the layers to judge"
+                exit 1
+              }
+              if [ -z "$pair" ]; then
+                echo "::notice::this push is a single-parent commit, so it is not a merged pull request; nothing is claimed about it"
                 echo "skip=true" >> "$GITHUB_OUTPUT"
                 exit 0
               fi
-              echo "pr=${merged%% *}" >> "$GITHUB_OUTPUT"
-              echo "head=${merged##* }" >> "$GITHUB_OUTPUT"
+              echo "pr=${pair%% *}" >> "$GITHUB_OUTPUT"
+              echo "head=${pair##* }" >> "$GITHUB_OUTPUT"
               ;;
             *)
               ref="$(jq -r .pull_request.base.ref "$GITHUB_EVENT_PATH")"
