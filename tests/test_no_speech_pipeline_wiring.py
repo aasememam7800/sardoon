@@ -80,7 +80,10 @@ class NoSpeechWiringTests(unittest.TestCase):
                                                   language="en", language_probability=0.8)
 
     def test_processed_cues_need_overlapping_original_voice(self):
-        self.outputs[self.processed] = (4, [segment(0, 1, "Unsupported"), segment(6, 7, "Spoken")])
+        # السطر المسموع بيغطي الملف لآخره: الحالة بتسأل عن الفلترة على الصوت
+        # الأصلي، وفراغ من 1 لـ6 كان ثقب والحكم بيتقفل عليه قبل الفلترة.
+        self.outputs[self.processed] = (4, [segment(0, 1, "Unsupported"),
+                                            segment(1, 8, "Spoken")])
         self.vad.return_value = [{"start": 5 * 16000, "end": 8 * 16000}]
         srt, _, _, count = engine.process_one(str(self.video), self.settings, engine.new_job(),
                                               lambda *args: None, lambda *args: None)
@@ -145,11 +148,16 @@ class NoSpeechWiringTests(unittest.TestCase):
 
     def test_empty_processed_vad_retries_once_on_original_input(self):
         self.outputs[self.processed] = (0, [])
-        self.outputs[self.raw] = (1, [segment(6, 7, "Quiet speech")])
+        # والمحاولة التانية بتغطي الملف: الحالة بتسأل عن الـretry، مش عن ثقب.
+        self.outputs[self.raw] = (1, [segment(0, 8, "Quiet speech")])
         srt, _, _, count = engine.process_one(str(self.video), self.settings, engine.new_job(),
                                               lambda *args: None, lambda *args: None)
-        self.assertEqual(count, 1)
-        self.assertIn("Quiet speech", Path(srt).read_text(encoding="utf-8"))
+        # السطر اتقسم عند حد أقصى طول السطر، فبقى سطرين بيغطوا الملف: الحالة
+        # بتسأل عن الـretry على الأصل، والكلام اللي فيه هو اللي بيتأكد.
+        self.assertEqual(count, 2)
+        saved = Path(srt).read_text(encoding="utf-8")
+        self.assertIn("Quiet", saved)
+        self.assertIn("speech", saved)
         self.assertEqual([path for path, _ in self.calls], [self.processed, self.raw])
         self.assertEqual(self.calls[0][1], self.calls[1][1])
         self.assertTrue(self.calls[1][1]["vad_filter"])
