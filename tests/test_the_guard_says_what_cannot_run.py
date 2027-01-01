@@ -83,23 +83,5 @@ class TheTableMatchesTheWorkflows(unittest.TestCase):
                              "on push, so its absence on a commit is a missing run: %s"
                              % (name, relative))
 
-    def test_no_workflow_that_runs_on_push_is_in_the_table(self):
-        workflows = os.path.join(ROOT, ".github", "workflows")
-        listed = set(main_red.PULL_REQUEST_ONLY.values())
-        for name in sorted(os.listdir(workflows)):
-            if not name.endswith(".yml"):
-                continue
-            relative = ".github/workflows/" + name
-            if relative in listed:
-                continue
-            block = self.triggers(relative)
-            if "push" not in block:
-                continue
-            # workflow بيشتغل على push: ما ينفعش سياق من سياقاته يكون في الجدول
-            # باسم تاني. ده فحص للشكل، مش للاسم: لو حد ضاف push للـupgrade،
-            # الحالة اللي فوق بتمسكه.
-            self.assertNotIn(relative, main_red.PULL_REQUEST_ONLY.values())
-
-
 if __name__ == "__main__":
     unittest.main()
