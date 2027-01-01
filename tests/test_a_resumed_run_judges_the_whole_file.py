@@ -135,5 +135,28 @@ class TheJudgementUsesThatList(unittest.TestCase):
                          "the judgement must be handed the whole file, not the tail")
 
 
+def test_two_interruptions_leave_a_hole_and_the_file_is_not_complete():
+    """وقفتين ورا بعض بيسيبوا فراغ في نص الملف وذيل نضيف - والحكم مايقولش «سليم».
+
+    المحاولة الأولى وقفت عند 40 ثانية، والتانية كمّلت من 80 لآخر الملف: الذيل
+    مقفول لآخر ثانية، فالحكم بالنسبة بيقول «سليم»، والكلام اللي بين 40 و80 مش
+    موجود في الملف ولا في أي حاجة بتقول إنه ناقص. ده اللي كان بيعدّي.
+    """
+    rows = [(0.0, 40.0, "a"), (80.0, 120.0, "b")]
+    result = qc.transcription_completeness(rows, 120.0)
+    assert result["tail_gap"] == 0.0, "the fixture is no longer a clean tail"
+    assert result["verdict"] == "hole", (
+        "a file with a hole in the middle still reads %r" % (result["verdict"],))
+    assert result["hole"]["checked"] is False, result["hole"]
+    assert result["hole"]["start"] == 40.0 and result["hole"]["end"] == 80.0, result["hole"]
+
+
+def test_a_covered_file_with_a_clean_tail_is_still_ok():
+    """الحد التاني: ملف متغطي لآخره مش بيتحمر بسبب القاعدة الجديدة."""
+    rows = [(0.0, 40.0, "a"), (40.0, 120.0, "b")]
+    result = qc.transcription_completeness(rows, 120.0)
+    assert result["verdict"] == "ok", result
+    assert "hole" not in result, result
+
 if __name__ == "__main__":
     unittest.main()

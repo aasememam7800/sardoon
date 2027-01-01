@@ -2055,7 +2055,7 @@ def transcribed_output_name(name, verdict):
     الاسم هو اللي بيقراه الشخص في الفولدر، فالحكم لازم يوصله من غير إعادة
     حساب: نفس القاعدة اللي في اسم الترجمة، على نفس الحكم اللي القرار قاله.
     """
-    partial = ".partial" if str(verdict or "") in ("truncated", "unknown") else ""
+    partial = ".partial" if str(verdict or "") in ("truncated", "unknown", "hole") else ""
     return "%s%s.srt" % (name, partial)
 
 
@@ -2068,7 +2068,7 @@ def translated_output_name(name, target, offenders=0, verdict=""):
     """
     # والحكم على التغطية بيدخل الاسم زي `.partial` في التفريغ: ملف الترجمة اللي
     # صفوفه وقفت بدري مش ناتج نضيف، والاسم هو اللي بيقراه الشخص في الفولدر.
-    partial = ".partial" if str(verdict or "") in ("truncated", "unknown") else ""
+    partial = ".partial" if str(verdict or "") in ("truncated", "unknown", "hole") else ""
     return "%s_%s%s%s.srt" % (name, target, ".flagged" if offenders else "", partial)
 
 
@@ -2865,6 +2865,18 @@ COMPLETENESS_TAIL_WORDS_LEFT = (
     "The transcript covers %.1f s of a %.1f s file, and there are words after the "
     "last line that were not transcribed. The partial subtitle was saved; check the "
     "file, and run it again if it should have more.")
+# الثقب غير الذيل: كلام اتقاس في فراغ داخلي، أو فراغ طويل ما اتقاسش خالص.
+# الملف موجود ومفيهوش الكلام اللي في النص، فالحكم مش «سليم» والملف بيتسمّى
+# جزئي - والكلمتين مختلفتين حسب ما اتقاس ولا لأ، لأن «فيه كلام» و«ما اتقاسش»
+# حاجتين مختلفتين، واللي بيقرا لازم يعرف هو في أنهي واحدة.
+COMPLETENESS_HOLE_WITH_SPEECH = (
+    "The transcript has a hole between %.1f s and %.1f s of a %.1f s file: there is "
+    "speech there that was not transcribed. The partial subtitle was saved; run the "
+    "file again to fill it.")
+COMPLETENESS_HOLE_UNMEASURED = (
+    "The transcript has a gap between %.1f s and %.1f s of a %.1f s file that could "
+    "not be checked for speech, so the file cannot be called complete. The partial "
+    "subtitle was saved; run the file again.")
 # نقطة القطع اللي الذيل بيتقاس بيها: بتتظاهر في الاختبار عشان الخطوة دي
 # لوحدها هي اللي الـharness مش قادر يعملها، والباقي كود البرنامج.
 _slice_for_tail = qc.slice_audio
@@ -3636,6 +3648,18 @@ def _process_one(video, settings, job, on_status, on_progress, on_cue, work, bat
             "Could not tell whether the transcript covers the whole file: the "
             "media duration could not be measured. The partial subtitle was "
             "saved; run the file again."))
+    if completeness["verdict"] == "hole":
+        # ثقب في نص الملف: الكلام اللي في النص مش موجود، والحكم ما يقدرش يقول
+        # إن الملف كامل. الملف الجزئي بيتحفظ، والكاش بيتشال زي المبتور، والجملة
+        # بتقول النطاق - لأن «فيه ثقب» من غير مكانه مش معلومة تنفع حد.
+        _remove_quietly(transcript_path)
+        _save_checkpoint(video, settings, rows, signals=signals)
+        hole = completeness.get("hole") or {}
+        arguments = (hole.get("start") or 0.0, hole.get("end") or 0.0,
+                     completeness["duration"])
+        if hole.get("checked"):
+            raise RuntimeError(t(COMPLETENESS_HOLE_WITH_SPEECH) % arguments)
+        raise RuntimeError(t(COMPLETENESS_HOLE_UNMEASURED) % arguments)
     if completeness["verdict"] == "truncated":
         # الملفات الجزئية محفوظة للفحص، لكن الشغل لا ينتهي "done" ولا
         # يمر لترجمة/حرق. وكاش التفريغ بيتشال: المحاولة اللي بعده كانت

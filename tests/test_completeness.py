@@ -43,7 +43,15 @@ def _fake_model(seconds):
 
 
 def rows_ending_at(end):
-    return [(0.0, 5.0, "a"), (end - 5.0, end, "b")]
+    """ملف مغطّى لآخر سطر: سطور متلاصقة، فالذيل وحده هو اللي بيتقاس.
+
+    الشكل القديم كان سطرين - (0,5) و(end-5,end) - وبينهم فراغ من 5 لـend-5.
+    الحالات اللي بتستعمله بتسأل عن الذيل، وكانت بتسأل عنه على ملف نصه مش
+    موجود من غير ما حد يقصد: الشكل ده بقى «ثقب»، والحكم عليه بقى `hole`.
+    """
+    if end <= 10.0:
+        return [(0.0, end, "a")]
+    return [(0.0, 5.0, "a"), (5.0, end - 5.0, "b"), (end - 5.0, end, "c")]
 
 
 class CompletenessVerdictTests(unittest.TestCase):
@@ -264,7 +272,9 @@ class CompletenessVerdictTests(unittest.TestCase):
             qc.transcription_completeness([], 600.0)["verdict"], "unknown")
 
     def test_unsorted_rows_use_max_end(self):
-        rows = [(500.0, 598.0, "b"), (0.0, 5.0, "a")]
+        # السطور مش مرتبة ومفيش بينها فراغ: الحالة بتسأل عن `max end`،
+        # وفراغ داخلي كان هيبقى ثقب والحكم عليه مش «سليم».
+        rows = [(500.0, 598.0, "b"), (0.0, 500.0, "a")]
         result = qc.transcription_completeness(rows, 600.0)
         self.assertEqual(result["verdict"], "ok")
         self.assertEqual(result["last_end"], 598.0)
@@ -313,8 +323,15 @@ class ProcessOneCompletenessTests(unittest.TestCase):
 
     def _run(self, last_end, duration=1200.0, segments=None):
         if segments is None:
-            segments = [_segment(0.0, 5.0, "hello"),
-                        _segment(last_end - 5.0, last_end, "world")]
+            # سطور بتغطي الملف لآخر سطر: الحالات دي بتسأل عن الذيل، وفراغ
+            # داخلي كان هيبقى ثقب والحكم بيتقفل عليه.
+            segments = [_segment(0.0, 5.0, "hello")]
+            start = 5.0
+            while start < last_end - 5.0:
+                stop = min(start + 30.0, last_end - 5.0)
+                segments.append(_segment(start, stop, "middle"))
+                start = stop
+            segments.append(_segment(last_end - 5.0, last_end, "world"))
         info = types.SimpleNamespace(
             duration=duration, language="en", language_probability=0.99)
 
@@ -376,20 +393,30 @@ class ProcessOneCompletenessTests(unittest.TestCase):
         music = _segment(1193.0, 1198.0, "invented")
         music.no_speech_prob, music.avg_logprob = 0.703, -0.920
         speech = _segment(0.0, 5.0, "spoken")
-        srt_path, _, _, count = self._run(1198.0, segments=[speech, music])
-        self.assertEqual(count, 1)
+        # ونص الملف متغطي: الحالة بتسأل عن الذيل المرفوض، وفراغ من 5 لـ1193
+        # كان ثقب والحكم بيتقفل عليه قبل ما نوصل للذيل.
+        middle = [_segment(start, min(start + 30.0, 1193.0), "spoken")
+                  for start in range(5, 1193, 30)]
+        srt_path, _, _, count = self._run(1198.0, segments=[speech] + middle + [music])
+        # الوسط بقى 40 سطر متغطي، والذيل المرفوض لسه مش فيهم: العدد بقى 41.
+        self.assertEqual(count, 41)
         with open(srt_path, encoding="utf-8") as handle:
             srt = handle.read()
         self.assertIn("spoken", srt)
         self.assertNotIn("invented", srt)
         confidence = self._confidence()
-        self.assertEqual(confidence["total"], 1)
+        # 41 سطر: الوسط المتغطي بقى 40، والذيل المرفوض لسه بره.
+        self.assertEqual(confidence["total"], 41)
         self.assertEqual(confidence["segments"][0]["no_speech_prob"], 0.01)
         self.assertEqual(confidence["completeness"]["last_end"], 1198.0)
         self.assertEqual(self.statuses[-1], ("Skipped %d likely non-speech cue(s)", (1,)))
 
     def test_complete_transcript_returns_and_reports_100(self):
-        srt_path, txt_path, extras, count = self._run(1198.0)
+        # سطرين متلاصقين بيغطوا الملف: الحالة بتسأل عن الحكم والتقرير، والعدد
+        # 2 كان على الشكل القديم اللي كان سايب فراغ في نص الملف.
+        srt_path, txt_path, extras, count = self._run(
+            1198.0, segments=[_segment(0.0, 599.0, "hello"),
+                              _segment(599.0, 1198.0, "world")])
         self.assertTrue(os.path.exists(srt_path))
         self.assertEqual(count, 2)
         self.assertIn(100, self.progress)

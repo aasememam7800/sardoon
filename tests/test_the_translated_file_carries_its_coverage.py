@@ -44,8 +44,10 @@ class TheTranslatedFileCarriesItsCoverageTest(unittest.TestCase):
     def test_the_verdict_is_available_on_translated_rows(self):
         """الصفوف المترجمة بتتحكم بنفس الحكم: صف واحد على ٦٠ ثانية مقطوع."""
         short = qc.transcription_completeness([[0.0, 5.0, u"نص"]], 60.0)
+        # ملف مغطّى: السطور متلاصقة، فالفراغ الداخلي مش هو اللي بيتحكم عليه هنا -
+        # الثقب ليه حالته في tests/test_a_resumed_run_judges_the_whole_file.py.
         full = qc.transcription_completeness(
-            [[0.0, 5.0, u"نص"], [50.0, 58.0, u"نص"]], 60.0)
+            [[0.0, 5.0, u"نص"], [5.0, 50.0, u"نص"], [50.0, 58.0, u"نص"]], 60.0)
         self.assertEqual(short["verdict"], "truncated")
         self.assertEqual(full["verdict"], "ok")
 
@@ -83,7 +85,8 @@ class TheTranslatedFileCarriesItsCoverageTest(unittest.TestCase):
 
     def test_a_translation_that_covers_the_media_is_not_partial(self):
         name, verdict, _coverage = video_clean.translated_output(
-            "clip", "ar", 0, [[0.0, 5.0, u"نص"], [50.0, 58.0, u"نص"]], 60.0)
+            "clip", "ar", 0,
+            [[0.0, 5.0, u"نص"], [5.0, 50.0, u"نص"], [50.0, 58.0, u"نص"]], 60.0)
         self.assertEqual("ok", verdict)
         self.assertEqual("clip_ar.srt", name)
 

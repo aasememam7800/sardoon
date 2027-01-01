@@ -1056,6 +1056,9 @@ def transcription_completeness(rows, duration, audio="",
     tail_speech = None
     gap_seconds_examined = 0.0
     gap_seconds_not_examined = 0.0
+    # الفراغات اللي كان ممكن يكون فيها كلام وما اتقاسوش: مش قصيرة، ولسه
+    # مفيش قياس عليها. دول اللي الحكم بيتقفل عليهم.
+    gaps_unmeasured = []
     # اللي أقصر من الأرضية ما بيتقاسش أبدًا - لا دلوقتي ولا في أي وقت تاني -
     # فالوقت اللي فيه بيتحسب «ما اتفحصش» حتى لو مفيش صوت هنا.
     for start, end in _gaps(rows, total):
@@ -1081,6 +1084,11 @@ def transcription_completeness(rows, duration, audio="",
             if spoken is None:
                 # سؤال اتسأل وما اتجاوبش: الوقت ده ما اتفحصش، ومش دليل على حاجة.
                 gap_seconds_not_examined += end - start
+                if tail is None or abs(start - tail[0]) > 1e-6 or abs(end - tail[1]) > 1e-6:
+                    # الذيل مش ثقب: هو اللي الحكم النسبي بيتكلم عنه، والتفريغ
+                    # المنفصل للذيل هو اللي بيحكم عليه. الثقب هو الفراغ اللي
+                    # بين سطرين، أو اللي قبل أول سطر.
+                    gaps_unmeasured.append((start, end))
                 continue
             spoken = max(0.0, float(spoken))
             gap_seconds_examined += end - start
@@ -1092,6 +1100,31 @@ def transcription_completeness(rows, duration, audio="",
                 # التقرير بيقول إنه مش الذيل، عشان اللي بيقرا يعرف إن الملف
                 # ما اتوقفش بسببه.
                 gaps_with_speech.append((start, end, spoken))
+    else:
+        # مفيش صوت يتقاس خالص: كل فراغ طويل بما يكفي إنه يشيل سطر هو فراغ ما
+        # اتفحصش، ومش دليل على إنه فاضي.
+        for start, end in _gaps(rows, total):
+            if end - start < min_speech:
+                continue
+            if tail is not None and abs(start - tail[0]) < 1e-6 and abs(end - tail[1]) < 1e-6:
+                # الذيل بيتحكم عليه بالنسبة وبتفريغ الذيل، مش بقاعدة الثقب.
+                continue
+            gaps_unmeasured.append((start, end))
+    # الثقب غير الذيل: كلام اتقاس في فراغ داخلي معناه كلام مش موجود في الملف.
+    # الحكم كان بيطلع «سليم» عليه لأن النسبة بتشوف آخر سطر بس، والملف الناقص
+    # من نصه كان بيتسلّم كامل. والفراغ اللي ما اتقاسش بيتقفل عليه كمان: الغياب
+    # مش دليل على إن مفيش كلام، والحكم على ملف ما اتفحصش مش «سليم».
+    hole = None
+    if gaps_with_speech:
+        widest = max(gaps_with_speech, key=lambda span: span[2])
+        hole = {"start": round(widest[0], 3), "end": round(widest[1], 3),
+                "seconds": round(widest[2], 3), "checked": True}
+    elif gaps_unmeasured:
+        first = gaps_unmeasured[0]
+        hole = {"start": round(first[0], 3), "end": round(first[1], 3),
+                "seconds": round(first[1] - first[0], 3), "checked": False}
+    if hole is not None and verdict != "truncated":
+        verdict = "hole"
     # الحكم بالنسبة بيتقال هنا وخلاص: مفيش تنزيل ومفيش ترقية من صوت الذيل.
     # قياس الطاقة مش بيفرّق الكلام عن الضجة، وأي قرار بيتبني عليه بيبقى قرارًا
     # على قياس مش على السؤال. اللي بيفرّق هو تفريغ الذيل نفسه، وده بيحصل عند
@@ -1120,6 +1153,8 @@ def transcription_completeness(rows, duration, audio="",
                                       else round(tail_speech, 3))}
     if speech_coverage is not None:
         result["speech_coverage"] = round(speech_coverage, 4)
+    if hole is not None:
+        result["hole"] = hole
     if gaps_with_speech:
         loudest = max(gaps_with_speech, key=lambda span: span[2])
         result["speech_gap"] = {"start": round(loudest[0], 3), "end": round(loudest[1], 3),
