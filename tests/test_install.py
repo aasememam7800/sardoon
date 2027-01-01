@@ -142,6 +142,50 @@ class InstallTest(unittest.TestCase):
         not_deleted = [name for name in modules if name not in deleted]
         self.assertEqual(not_deleted, [], "uninstall.bat does not delete: " + ", ".join(not_deleted))
 
+    def test_the_engines_package_is_copied_as_a_directory_and_imports_from_the_copy(self):
+        """`engine_link` is a package directory, and a file list cannot carry it.
+
+        The failure this catches is the quiet one. `setup.bat` copies `subflow_qt/`
+        by directory and every root module by name, so a package directory that
+        neither names ships as nothing - and the app does not stop at an import:
+        it starts, and the engines page answers `engines_layer_missing` on an
+        installed build. So the directory is in the copy list, the uninstaller
+        removes it, and the copy imports.
+        """
+        setup = _read("setup.bat")
+        copied_dirs = re.findall(r'xcopy[^\n]*"%SRC%([^"%]+)"', setup)
+        self.assertIn("engine_link", copied_dirs,
+                      "setup.bat does not copy engine_link as a directory, so an "
+                      "installed build has no engines layer to import")
+        self.assertIn("subflow_qt", copied_dirs)
+
+        uninstall = _read("uninstall.bat")
+        self.assertIn('rmdir /s /q "%DEST%\\engine_link"', uninstall,
+                      "uninstall.bat leaves engine_link behind")
+
+        dest = tempfile.mkdtemp()
+        try:
+            for files in _setup_bat_lists():
+                for name in files:
+                    source = os.path.join(ROOT, name)
+                    if os.path.isfile(source):
+                        shutil.copy2(source, os.path.join(dest, name))
+            for name in copied_dirs:
+                source = os.path.join(ROOT, name)
+                if os.path.isdir(source):
+                    shutil.copytree(source, os.path.join(dest, name))
+            probe = ("import engine_bridge, engine_link;"
+                     "from engine_link import link, router;"
+                     "print(engine_link.__name__)")
+            done = subprocess.run([sys.executable, "-c", probe], cwd=dest,
+                                  capture_output=True, text=True, timeout=180)
+            self.assertEqual(done.returncode, 0,
+                             "the tree setup.bat would install cannot import the "
+                             "engines layer: %s" % (done.stderr or done.stdout)[-800:])
+            self.assertIn("engine_link", done.stdout)
+        finally:
+            shutil.rmtree(dest, ignore_errors=True)
+
     def test_the_copy_list_and_the_verify_list_carry_the_same_files(self):
         """قايمة النسخ وقايمة التحقق لازم يكونوا نفس الملفات بالظبط.
 

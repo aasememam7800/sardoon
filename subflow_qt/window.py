@@ -314,6 +314,7 @@ class MainWindow(QtWidgets.QMainWindow):
         self.startup_notice = notice
         self._download_bytes = None
         self._drop_frame = None
+        self._engines = None
         self._engine_stopped = False
         self._last_verdict_cues = ""
         self._last_verdict_detail = ""
@@ -3629,7 +3630,7 @@ class MainWindow(QtWidgets.QMainWindow):
         الصفحة بتاخد الطبقة كـكائن، فالحوار اللي بيتقاس في الفحص هو نفسه اللي
         بيتفتح للشخص - مش نسخة تانية بسلوك تاني.
         """
-        dialog = getattr(self, "_engines", None)
+        dialog = self._engines
         if dialog is not None:
             return dialog
         from .engines_page import EnginesPage
