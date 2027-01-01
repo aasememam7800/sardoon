@@ -1,0 +1,11 @@
+{
+  "_what": "Peak resident memory per model, measured as the decoding process's own VmHWM, never the parent's and never the box's. qc.MODEL_PEAK_MB is the highest number here for each model, and a case asserts that, so a new box moves the table rather than sitting beside it.",
+  "measurements": [
+    {"box": "sandbox, 1.9 GB, one vCPU, 25 s clip, int8, killed at the top", "date": "2027-01-01",
+     "small": 618, "medium": 1589, "large-v3": 1855,
+     "note": "large-v3 did not finish here: 1855 MB is where the kernel killed it, exit 137, so this box's number for it is a kill point and not a peak"},
+    {"box": "GitHub Actions ubuntu-latest, 25 s synthesized clip, int8, all three completed", "date": "2027-01-01",
+     "small": 798, "medium": 1950, "large-v3": 5713,
+     "note": "run 53187852492, job 164706130704, wall 8.2 s / 22.4 s / 89.4 s; every model completed, so each number is a peak"}
+  ]
+}

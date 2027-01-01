@@ -1177,18 +1177,15 @@ def transcription_completeness(rows, duration, audio="",
     return result
 
 
-# أقصى ذاكرة مقاسة لكل موديل: صندوق 1.9 جيجا، واحد vCPU، مقطع 25 ثانية،
-# int8، والرقم هو VmHWM بتاع العملية اللي فرّغت - مش بتاع الأب ولا بتاع
-# الصندوق كله. اللي مش في الجدول ما اتقاسش: غيابه معناه «مش عارفين»، ومش
-# «صفر»، وموديل مش مقاس ما بيتوقفش بسببه.
+# أقصى ذاكرة مقاسة لكل موديل، والرقم هو **أعلى** قياس على أي صندوق - مش
+# قياس صندوق واحد. الملف `tools/model_peak_measurements.json` شايل كل قياس
+# واسم الصندوق اللي جه منه، والحالة بتتأكد إن الجدول هنا = أعلى رقم هناك،
+# فصندوق تالت يتضاف ما بيعديش من غير ما الرقم يتحرك.
 MODEL_PEAK_MB = {
-    "small": 618,
-    "medium": 1589,
-    # large-v3 ما خلّصش على الصندوق ده: النواة قتلته عند 1855 ميجا (خروج 137)،
-    # فالرقم أرضية - أعلى حاجة اتشافت قبل القتل، مش ذروة.
-    "large-v3": 1855,
+    "small": 798,
+    "medium": 1950,
+    "large-v3": 5713,
 }
-MODEL_PEAK_FLOOR = ("large-v3",)
 
 
 def _windows_available_mb(ctypes_module=None):
@@ -1264,8 +1261,7 @@ def memory_refusal(quality, available_mb=None):
         return None
     if available_mb >= need:
         return None
-    return {"model": quality, "needs_mb": need, "free_mb": available_mb,
-            "floor": quality in MODEL_PEAK_FLOOR}
+    return {"model": quality, "needs_mb": need, "free_mb": available_mb}
 
 
 def apply_confidence(project_segments, signals):
