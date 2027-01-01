@@ -15,10 +15,11 @@ repository so the app can import it in a frozen build.
   the same warranty paragraph as `formats-engine/LICENSE`, `ocr-engine/LICENSE`
   and `tts-engine/LICENSE` in the engines repository. It was not inherited from
   upstream, because upstream states none, so the next reader should not take it
-  as something the source declared. The engines' notices end with a paragraph
-  sending third-party components to their own licences; this copy imports only
-  the Python standard library, so that paragraph has nothing to point at here,
-  and the shipping inventory at the root of this tree carries the entry.
+  as something the source declared. The notice is reproduced whole, unmodified:
+  the file its third-party paragraph names, `THIRD_PARTY.md`, is the engines
+  repository's own, and this copy imports only the Python standard library, so
+  it has no third-party components of its own to list. The shipping inventory at
+  the root of this tree carries the entry.
 
 Do not edit these files: a change belongs upstream, and a local edit makes this
 copy something other than the layer the engines were measured against. The
