@@ -98,6 +98,7 @@ class Api(object):
         # endpoint because a stubbed curl was the only thing in the way.
         self.base_url = base_url or os.environ.get("GITHUB_API_URL") or API
         self._commit_cache = {}
+        self._committed_cache = {}
 
     def _request(self, method, path, payload=None):
         url = path if path.startswith("http") else self.base_url + path
@@ -161,6 +162,14 @@ class Api(object):
             info = self.get("/repos/%s/commits/%s" % (self.repo, sha))
             self._commit_cache[sha] = [p["sha"] for p in info.get("parents", [])]
         return self._commit_cache[sha]
+
+    def head_committed_at(self, sha):
+        """When the head commit itself was made, or None when it cannot be read."""
+        if sha not in self._committed_cache:
+            info = self.get("/repos/%s/commits/%s" % (self.repo, sha))
+            stamp = ((info.get("commit") or {}).get("committer") or {}).get("date")
+            self._committed_cache[sha] = aware(stamp) if stamp else None
+        return self._committed_cache[sha]
 
     def pulls_for_commit(self, sha):
         data = self.get("/repos/%s/commits/%s/pulls" % (self.repo, sha))
@@ -661,6 +670,7 @@ def collect(api, number, head_sha, issuers, comments=None, lands=None,
                     "comment_id": comment.get("id"),
                     "author": (comment.get("user") or {}).get("login", ""),
                     "comment_at": aware(comment.get("created_at")),
+                    "head_committed_at": api.head_committed_at(head_sha),
                     "url": comment.get("html_url"),
                 })
     ctx = {
@@ -691,6 +701,7 @@ def collect(api, number, head_sha, issuers, comments=None, lands=None,
               "author": (comment.get("user") or {}).get("login", "")})
             for comment in comments if comment.get("id")),
         "comment_at": aware(pull.get("created_at")),
+        "head_committed_at": api.head_committed_at(head_sha),
         # وقت الدمج، لو الـPR مدموج: عشان ريكورد بيقول إنه اتكتب قبل الدمج
         # ووصل بعده (أو العكس) يتقال بالاسم، بالوقتين والدمج، في إشارة ليها مفتاحها.
         "merged_at": aware(pull.get("merged_at")),

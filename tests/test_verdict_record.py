@@ -24,6 +24,9 @@ BASE = "7dd8fe87258b8b79c9e80b0875e59d739bb7fac6"
 MERGE = "4f8f87a91b60e1d5394dcc12990f9789f89b9a33"
 OTHER = "11684516eb1e28fd5b4bd7db620d66defad88f0e"
 NOW = datetime.datetime(2026, 12, 19, 21, 21, 36, tzinfo=datetime.timezone.utc)
+# الكوميت اللي الريكورد بيحكم عليه اتعمل قبل ما الريكورد يتكتب، وهو الترتيب
+# الطبيعي: الكود الأول وبعده الحكم.
+COMMITTED_AT = datetime.datetime(2026, 12, 19, 20, 0, 0, tzinfo=datetime.timezone.utc)
 
 
 def record(**overrides):
@@ -80,6 +83,9 @@ def ctx(**overrides):
         "merge_parents": {MERGE: [BASE, HEAD]},
         "author": "aasememam7800",
         "comment_at": NOW,
+        # الوقت اللي الكوميت نفسه اتعمل فيه. None يعني الفحص ما اشتغلش، زي
+        # أي حالة قديمة كتبت الـctx من غير المفتاح ده.
+        "head_committed_at": COMMITTED_AT,
         "issuers": {"aasememam7800"},
     }
     base.update(overrides)
@@ -259,6 +265,58 @@ class BindingTests(unittest.TestCase):
                             author="random-user")
         self.assertFalse(verdict["ok"])
         self.assertIn("not on the verdict issuer list", verdict["reason"])
+
+    def test_a_record_issued_before_its_head_commit_existed_is_refused(self):
+        """ريكورد ميقدرش يحكم على كود ما كانش موجود وقت ما اتكتب."""
+        verdict = self.bind(record(issued_at="2026-12-19T19:59:30Z"),
+                            head_committed_at=COMMITTED_AT)
+        self.assertFalse(verdict["ok"])
+        self.assertIn("before the head commit", verdict["reason"])
+        # الوقتين لازم يكونوا في الرفض: رفض بيسمّي وقت واحد مش ممكن يتأكد منه
+        # اللي بيقراه.
+        self.assertIn("2026-12-19T19:59:30Z", verdict["reason"])
+        self.assertIn(COMMITTED_AT.strftime("%Y-%m-%dT%H:%M:%SZ"), verdict["reason"])
+
+    def test_one_second_before_the_commit_passes_and_two_are_refused(self):
+        """التسامح ثانية واحدة، والحافتين هما اللي بيثبّتوا الرقم.
+
+        لو التسامح اتضيّق لصفر، الريكورد اللي على الثانية بالظبط بيترفض؛ ولو
+        اتوسّع، اللي على ثانيتين بيعدّي. من غير الحافتين الرقم ثابت في الكود
+        ومحدش بيمسكه، وأول حد بيشيله مش هيلاقي حالة بتعض.
+        """
+        one = (COMMITTED_AT - datetime.timedelta(seconds=1)).strftime("%Y-%m-%dT%H:%M:%SZ")
+        two = (COMMITTED_AT - datetime.timedelta(seconds=2)).strftime("%Y-%m-%dT%H:%M:%SZ")
+        self.assertTrue(
+            self.bind(record(issued_at=one), head_committed_at=COMMITTED_AT)["ok"],
+            "a record one second before its commit was refused: the slack is narrower than "
+            "the clock it exists for")
+        verdict = self.bind(record(issued_at=two), head_committed_at=COMMITTED_AT)
+        self.assertFalse(verdict["ok"], "a record two seconds before its commit passed")
+        self.assertIn("before the head commit", verdict["reason"])
+
+    def test_a_commit_time_that_cannot_be_read_does_not_refuse_a_record(self):
+        """الغياب مش رفض: الفحص على ريكورد بيقول وقت، مش على إن وقت الكوميت موجود.
+
+        الرفض هنا معناه إن أي تعطّل في قراءة الكوميت بيقفل كل دمج، وده أسوأ من
+        فحص ما اشتغلش: اللي بيقفل الدنيا بسبب حاجة مش مقروءة بيعلّم الناس
+        إنهم يعدّوا من الفحص. الاختيار مقصود - الفتح عند الغياب - والحالة دي
+        هي اللي بتمنع إنه يتقلب في يوم من الأيام من غير ما حد ياخد باله.
+        """
+        verdict = self.bind(record(), head_committed_at=None)
+        self.assertTrue(verdict["ok"], verdict.get("reason"))
+
+    def test_a_record_issued_in_the_same_second_as_its_head_commit_is_not_refused(self):
+        """نفس الثانية مش «قبل»: الساعتين ساعة واحدة، والتسامح ثانية واحدة."""
+        verdict = self.bind(record(issued_at=COMMITTED_AT.strftime("%Y-%m-%dT%H:%M:%SZ")),
+                            head_committed_at=COMMITTED_AT)
+        self.assertTrue(verdict["ok"], verdict.get("reason"))
+
+    def test_a_record_stamped_to_the_minute_is_not_refused_for_the_missing_seconds(self):
+        """وقت أقل دقة مش وقت سابق: 20:00:00 قصاد كوميت 20:00:30."""
+        later = COMMITTED_AT + datetime.timedelta(seconds=30)
+        verdict = self.bind(record(issued_at="2026-12-19T20:00:00Z"),
+                            head_committed_at=later)
+        self.assertTrue(verdict["ok"], verdict.get("reason"))
 
     def test_a_time_ahead_of_the_comment_is_refused(self):
         verdict = self.bind(record(issued_at="2026-12-19T23:00:00Z"))

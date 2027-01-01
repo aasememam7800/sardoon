@@ -58,12 +58,20 @@ def _record(comment_id, created, *, reviewer=True, verdict="approve", head=HEAD,
 class _Api(object):
     """أقل واجهة اللي `recheck` بيقرا منها: البول ريكوست، والتعليقات، والـtip."""
 
+    def head_committed_at(self, sha):
+        # The head commit is older than every record these cases build, so the
+        # issued-at binding is not the fact under test here - except in the one
+        # case that moves it forward to watch the gate hand it over.
+        return verdict_gate.aware(self._committed_at)
+
     repo = "aasememam7800/sardoon"
 
-    def __init__(self, comments, head=HEAD, base=BASE):
+    def __init__(self, comments, head=HEAD, base=BASE,
+                 committed_at="2020-01-01T00:00:00Z"):
         self._comments = comments
         self._head = head
         self._base = base
+        self._committed_at = committed_at
 
     def pull(self, number):
         return {"number": number, "head": {"sha": self._head},
@@ -143,6 +151,32 @@ def test_a_record_that_declares_a_review_passes_the_recheck():
     assert ok, reason
     assert record["role"] == "reviewer", (
         "the fixture's record is no longer the reviewer's form: %r" % record["role"])
+
+
+def test_the_gate_hands_the_head_commit_time_to_the_binding():
+    """البوابة بتوصّل وقت الكوميت للفحص - وده ادعاء تاني غير إن الفحص بيرفض.
+
+    `bind()` بيثبت إن ريكورد سبق الكوميت بيترفض. الملف ده بيثبت إن البوابة
+    بتسلّم الوقت اللي بيخلي الرفض ممكن أصلًا: الريكورد الحقيقي زي ما الـAPI
+    رجّعه، وفيك بيفتكر إن الكوميت اتعمل في 2030. من غير الحالة دي السطر اللي
+    بيسلّم الوقت في `collect()` مالوش حالة، وشيله بيسيب المجموعة خضرا - اتقاس
+    على 24 ملف بيفتحوا `verdict_record` أو `verdict_gate`: 463 pass بالسطر
+    ومن غيره. القاعدة متثبتة، والتوصيل كان مش متثبت.
+    """
+    header, body, record = _real_record()
+    comment_id = int(header.split("comment id: ")[1].splitlines()[0])
+    captured = header.split("created at: ")[1].splitlines()[0].strip()
+    head, base = record["head_sha"], record["base_sha"]
+    api = _Api([_comment(comment_id, body, created=captured)], head=head, base=base,
+               committed_at="2030-01-01T00:00:00Z")
+    number = record["pr"]
+    with _gate_inputs():
+        ok, reason = verdict_gate.recheck(api, number, {"aasememam7800"}, head_sha=head)
+    assert not ok, "the gate passed a record that predates the commit it judges"
+    assert "before the head commit" in reason, reason
+    # الوقتين في الرفض، وإلا اللي بيقراه مش قادر يتأكد من واحد منهم.
+    assert record["issued_at"] in reason, reason
+    assert "2030-01-01T00:00:00Z" in reason, reason
 
 
 def test_a_newer_record_that_contradicts_the_decision_is_refused_and_named():

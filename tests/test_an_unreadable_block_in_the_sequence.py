@@ -47,6 +47,11 @@ def review_comment():
 
 
 class FakeApi(object):
+
+    def head_committed_at(self, sha):
+        # The head commit is older than every record these cases build, so the
+        # issued-at binding is not the fact under test here.
+        return verdict_gate.aware("2020-01-01T00:00:00Z")
     repo = "aasememam7800/sardoon"
 
     def __init__(self, comments):
