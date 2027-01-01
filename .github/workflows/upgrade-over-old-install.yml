@@ -8,12 +8,15 @@ name: Upgrade over an old install
 # This job installs the release a person would actually download, changes what a person
 # would have changed, installs this branch's installer over it, and looks at what is left.
 #
-# The "before" is the published release v4.0.0 and not a commit built here, because the
-# question is what happens to an install that exists in the world - built from the same
-# bytes a person gets, checked against the hash GitHub records for the asset. Building the
-# old commit proved the tree could be built, which no user does.
+# The "before" was the published release v4.0.0, downloaded and checked against the hash
+# GitHub recorded for the asset. That release was deleted on the owner's instruction on
+# 1 January 2027, so the before-build is now built from the tag v4.0.0, which is immutable
+# and points at the same commit the asset was built from. The identity this job checks is
+# the tag, the version and the product name; the bytes are checked against the hash the
+# build itself recorded, because a rebuild cannot reproduce the deleted asset's sha256 -
+# Inno stamps the compile into the installer.
 #
-# v4.0.0 is the only published release, so this is "upgrade from the only shipped release"
+# v4.0.0 is the only tag this job knows, so this is "upgrade from the only shipped release"
 # and says so rather than implying a history it does not have. When a second release exists,
 # the pin moves and this sentence moves with it.
 #
@@ -28,8 +31,9 @@ name: Upgrade over an old install
 # back to the base commit without changing what this job claims to test.
 #
 # It is a required check on main. It used to say it could not be one because it built twice
-# and was slow; it no longer builds the old version at all, so what is left is one build of
-# this branch plus two installs.
+# and was slow. It builds the old version again since the release was deleted, but that
+# build is cached on the tag, so the cost is one Windows build the first time and a cache
+# restore after it.
 
 on:
   # Runs on every pull request. The path filter that used to be here made this
@@ -134,35 +138,98 @@ jobs:
           Remove-Item ffmpeg.zip -Force
           Remove-Item ffmpeg-tmp -Recurse -Force
 
-      # ---- the "before" state: the release a person downloads ----
-      - name: Download the shipped release and check its hash
+      # ---- the "before" state: the old build, built from the tag ----
+      # The release asset this job used to download was deleted on the owner's
+      # instruction on 1 January 2027. The tag it was published from is
+      # immutable, so the before-build is built from `v4.0.0` instead: a release
+      # object can be removed from under a check, a tag cannot, and the commit
+      # it points at is the same commit the asset was built from.
+      #
+      # The bytes are not the deleted asset's bytes and cannot be: Inno Setup
+      # stamps the compile into the installer, so a rebuild of the same tree is
+      # a different file with a different sha256. The identity this job checks
+      # is therefore the tag, the version and the product - and the bytes are
+      # checked against the hash the build itself recorded, so a corrupted cache
+      # is caught rather than trusted.
+      - name: Check out the old tag
+        uses: actions/checkout@v4
+        with:
+          ref: v4.0.0
+          path: old
+          fetch-depth: 1
+
+      - name: Restore the old installer if this tag has been built before
+        id: old-cache
+        uses: actions/cache@v4
+        with:
+          path: old-installer
+          key: old-installer-v4.0.0-built-from-tag
+
+      - name: Build the old installer from the tag
+        if: steps.old-cache.outputs.cache-hit != 'true'
         shell: pwsh
         run: |
           $ErrorActionPreference = 'Stop'
-          # v4.0.0 is the only published release: the pre-rename SubFlow 4 build. The pin is
-          # the asset's sha256 as GitHub records it for the release, so the bytes are checked
-          # and not just the URL.
-          $tag = 'v4.0.0'
-          $asset = 'SubFlow4_Setup_v4.0.0.exe'
-          $sha = '6ce619dc9acd366c6acfe6c7873b0496152b0d32767b7c2bbb03301634316218'
-          # The repository this run is in, not a written name: a renamed repository
-          # would otherwise make this step fetch from a place that does not exist.
-          $url = "https://github.com/$env:GITHUB_REPOSITORY/releases/download/$tag/$asset"
-          "before_release=$tag before_asset=$asset before_sha256=$sha"
-          Invoke-WebRequest -Uri $url -OutFile $asset -UseBasicParsing -TimeoutSec 900
+          if (-not (Test-Path 'old\subflow_qt.spec')) {
+            Write-Error 'the tag v4.0.0 is missing or its Qt spec is not there, so there is no old build to upgrade over. This is a failure, not a skip: a job that goes green by finding nothing tests nothing.'
+            exit 1
+          }
+          # The old tree's own dependencies. It predates the hash-pinned lock
+          # this tree uses, so it is installed without --require-hashes; the
+          # build is cached after the first run, so this cost is paid once.
+          python -m pip install --disable-pip-version-check -r old\requirements.txt -r old\requirements-qt.txt -r old\requirements-build.txt
+          if ($LASTEXITCODE -ne 0) { Write-Error 'the old tree dependencies did not install'; exit 1 }
+          # The old spec expects ffmpeg beside it, the same way this tree's does.
+          New-Item -ItemType Directory -Force -Path old\build\tools | Out-Null
+          Copy-Item build\tools\ffmpeg.exe old\build\tools\ -Force
+          Copy-Item build\tools\ffprobe.exe old\build\tools\ -Force
+          Push-Location old
+          try {
+            python -m PyInstaller --noconfirm --clean subflow_qt.spec
+            if ($LASTEXITCODE -ne 0) { Write-Error 'the old exe did not build'; exit 1 }
+            if (-not (Test-Path 'dist\SubFlow4\SubFlow4.exe')) { Write-Error 'the old build produced no dist\SubFlow4\SubFlow4.exe'; exit 1 }
+            if (-not (Test-Path 'C:\Program Files (x86)\Inno Setup 6\ISCC.exe')) { choco install innosetup --no-progress -y }
+            & 'C:\Program Files (x86)\Inno Setup 6\ISCC.exe' '/DMyAppVersion=4.0.0' installer_qt.iss
+            if ($LASTEXITCODE -ne 0) { Write-Error 'the old installer did not build'; exit 1 }
+            New-Item -ItemType Directory -Force -Path ..\old-installer | Out-Null
+            Copy-Item 'dist\SubFlow4_Setup_v4.0.0.exe' ..\old-installer\ -Force
+            # The hash this build produced, so a cache that is corrupted or
+            # swapped is caught by the next run rather than trusted.
+            $built = (Get-FileHash '..\old-installer\SubFlow4_Setup_v4.0.0.exe' -Algorithm SHA256).Hash.ToLower()
+            Set-Content -Path '..\old-installer\BUILT-SHA256.txt' -Value $built -Encoding ascii
+            "old installer built: $built"
+          } finally {
+            Pop-Location
+          }
+
+      - name: The old installer is the build this job upgrades over
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $asset = 'old-installer\SubFlow4_Setup_v4.0.0.exe'
+          if (-not (Test-Path $asset)) {
+            Write-Error "no old installer: $asset is missing and the cache did not have it. This is a failure, not a skip."
+            exit 1
+          }
+          if (-not (Test-Path 'old-installer\BUILT-SHA256.txt')) {
+            Write-Error 'the old installer has no recorded hash beside it, so nothing can tell a good cache from a bad one'
+            exit 1
+          }
+          $recorded = (Get-Content 'old-installer\BUILT-SHA256.txt' -Raw).Trim().ToLower()
           $actual = (Get-FileHash $asset -Algorithm SHA256).Hash.ToLower()
-          if ($actual -ne $sha) {
-            Write-Error "the shipped release's hash changed: $actual is not $sha"
+          if ($actual -ne $recorded) {
+            Write-Error "the old installer does not match the hash it was built with: $actual is not $recorded - the cache is wrong, and a wrong cache must be caught rather than installed"
             exit 1
           }
-          # The premise, asserted rather than assumed: the asset has to be the pre-rename
-          # product. A Mihbar installer here would be the "after" state and every assertion
-          # below would compare Mihbar with Mihbar and pass while testing nothing.
-          if ($asset -notmatch '^SubFlow4_Setup_v') {
-            Write-Error "the pinned asset is not the old product: $asset"
-            exit 1
-          }
-          Add-Content -Path $env:GITHUB_ENV -Value "BASE_VERSION=$($tag.TrimStart('v'))"
+          # The identity the deleted asset's hash used to stand for. The hash
+          # itself cannot be reproduced by a rebuild - Inno stamps the compile -
+          # so the facts that are checked are the ones a rebuild can be held to.
+          $version = (Select-String -Path old\video_clean.py -Pattern 'APP_VERSION\s*=\s*"([^"]+)"' | Select-Object -First 1).Matches[0].Groups[1].Value
+          if ($version -ne '4.0.0') { Write-Error "the old tree is version $version, not 4.0.0"; exit 1 }
+          if ($asset -notmatch 'SubFlow4_Setup_v4\.0\.0\.exe$') { Write-Error "the old installer is not the pre-rename product: $asset"; exit 1 }
+          "old_installer_sha256=$actual"
+          "the deleted release asset was pinned at 6ce619dc9acd366c6acfe6c7873b0496152b0d32767b7c2bbb03301634316218; a rebuild is a different file by construction, so this run's bytes are recorded above rather than compared to it"
+          Add-Content -Path $env:GITHUB_ENV -Value "BASE_VERSION=4.0.0"
           Add-Content -Path $env:GITHUB_ENV -Value "BASE_SETUP=$(Resolve-Path $asset)"
 
       # ---- this branch's installer ----
