@@ -52,8 +52,21 @@ def sources():
                 continue
 
 
-def without_definitions(text):
-    """نفس النص من غير سطور تعريف المفاتيح، عشان «مقروء» ما تبقاش «معرّف»."""
+TABLE_FILE = os.path.join(ROOT, "subflow_qt", "strings.py")
+
+
+def without_definitions(text, path=None):
+    """نفس النص من غير سطور تعريف المفاتيح، عشان «مقروء» ما تبقاش «معرّف».
+
+    التعريف سطر في جدول النصوص نفسه، مش أي مدخل dict في أي ملف. الفلتر الأول
+    كان بيشيل كل سطر بادئ بأربع مسافات وشكله `"name":`، فشال كمان
+    `    "state_locked": "engines_busy",` في engine_bridge.py - وده استعمال
+    للمفتاح مش تعريف ليه، فالمفتاحين `engines_busy` و`engines_timed_out`
+    اتحسبوا ميتين وهما بيوصلوا الشاشة عن طريق خريطة أكواد المشاكل. الفلتر
+    بيتشال في strings.py بس، وباقي الشجرة بتتقري زي ما هي.
+    """
+    if path is not None and os.path.abspath(path) != os.path.abspath(TABLE_FILE):
+        return text
     return "\n".join(line for line in text.split("\n")
                       if not DEFINITION.match(line))
 
@@ -144,7 +157,7 @@ class EveryKeyResolves(unittest.TestCase):
                          % (stale,))
 
     def test_every_key_in_the_table_is_read_somewhere(self):
-        text = "\n".join(without_definitions(blob) for _path, blob in sources())
+        text = "\n".join(without_definitions(blob, path) for path, blob in sources())
         prefixes = set()
         for path, blob in sources():
             if not path.endswith(".py"):
