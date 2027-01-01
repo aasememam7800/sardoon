@@ -8,7 +8,9 @@
 import importlib.util
 import os
 import sys
+import tempfile
 import unittest
+from unittest import mock
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 SPEC = importlib.util.spec_from_file_location(
@@ -53,6 +55,28 @@ class TheTableSaysWhatWasMeasured(unittest.TestCase):
         row = peak_memory.run_one_in_child("no-such-model-xyz", "/dev/null")
         self.assertEqual("no-such-model-xyz", row["model"])
         self.assertIsNone(row["peak_mb"], row)
+        self.assertTrue(row.get("reason"),
+                        "the child failed and its reason was thrown away")
+
+
+class TheRunFailsWhenTheTableIsNones(unittest.TestCase):
+    """القرار لازم يكون موصولًا بالخروج، مش مكتوبًا في دالة حد بينادي عليها."""
+
+    def run_main(self, peak):
+        rows = [{"model": name, "clip_seconds": 0.0, "wall_seconds": 0.0, "peak_mb": peak}
+                for name in ("small", "medium")]
+        with tempfile.NamedTemporaryFile(suffix=".wav") as media:
+            with mock.patch.object(peak_memory, "run_one_in_child",
+                                   side_effect=lambda name, path: rows[("small", "medium").index(name)]):
+                return peak_memory.main(["--media", media.name,
+                                         "--models", "small", "medium"])
+
+    def test_main_exits_non_zero_when_a_model_measured_nothing(self):
+        self.assertEqual(1, self.run_main(None),
+                         "a table of Nones exited zero, so nothing downstream can see it")
+
+    def test_main_exits_zero_when_every_model_has_a_number(self):
+        self.assertEqual(0, self.run_main(1589))
 
 
 class TheWorkflowIsOneJobOnOneRunner(unittest.TestCase):
@@ -72,6 +96,21 @@ class TheWorkflowIsOneJobOnOneRunner(unittest.TestCase):
 
     def test_it_uploads_the_table_even_when_a_model_could_not_be_measured(self):
         self.assertIn("if: always()", self.text)
+
+    def test_a_none_table_fails_the_job(self):
+        """الأنبوبة بتاخد حالة tee، فمن غير pipefail الجدول الكله None بيبقى أخضر."""
+        self.assertIn("set -o pipefail", self.text,
+                      "the step pipes the measurement into tee without pipefail, so the "
+                      "module's non-zero exit is discarded and a None table is a green job")
+
+    def test_the_decoder_versions_are_pinned_and_printed(self):
+        self.assertIn("faster-whisper==1.2.1", self.text)
+        self.assertIn("ctranslate2==4.9.3", self.text)
+        self.assertIn("faster_whisper.__version__", self.text)
+
+    def test_the_clip_is_filled_with_speech_rather_than_capped(self):
+        """`-t 25` على تسجيل خمس ثواني بيسيب خمس ثواني، والرقم بيتقري كأنه 25."""
+        self.assertIn("-stream_loop", self.text)
 
 
 if __name__ == "__main__":

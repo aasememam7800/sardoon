@@ -11,8 +11,12 @@ and the number that matters is the child process's own high-water mark
 
 It prints one line per model - model, clip seconds, wall seconds, peak MB - and
 exits non-zero if any peak is None, because a table of Nones is the thing this
-exists to stop producing. A model the machine cannot hold is a result too: the
-kernel kills the child and the peak reached before the kill is what is printed.
+exists to stop producing.
+
+A model the machine cannot hold is a result too, and the row says so with None
+in the peak column and the child's own last line kept beside it: a killed child
+prints nothing, so there is no watermark to report, and the reason the decoder
+gave is the only thing that turns a None into a fact a person can act on.
 """
 import argparse
 import json
@@ -94,8 +98,10 @@ def run_one_in_child(model_name, media):
                 return json.loads(line)
             except ValueError:
                 continue
-    # العملية قتلت نفسها أو النواة قتلتها: السطر اللي فيه اللي اتشاف قبل القتل
-    # بيتقرا من stderr، ولو مفيش، الموديل ده peak بتاعه None - مش صفر.
+    # العملية قتلت نفسها أو النواة قتلتها: مفيش سطر، ومفيش أثر للذروة - فالسطر
+    # بيبقى None، والسبب اللي العملية قالته بيتحفظ جنبه. سبب مبلوع بيسيب
+    # جدولًا كله Nones من غير جملة واحدة تقول ليه.
+    reason = ""
     for line in reversed((finished.stderr or "").splitlines()):
         line = line.strip()
         if line.startswith("{"):
@@ -103,8 +109,10 @@ def run_one_in_child(model_name, media):
                 return json.loads(line)
             except ValueError:
                 continue
+        if line and not reason:
+            reason = line
     return {"model": model_name, "clip_seconds": 0.0, "wall_seconds": 0.0,
-            "peak_mb": None, "returncode": finished.returncode}
+            "peak_mb": None, "returncode": finished.returncode, "reason": reason}
 
 
 def main(argv=None):
@@ -127,6 +135,9 @@ def main(argv=None):
     rows = [run_one_in_child(name, args.media) for name in args.models]
     for row in rows:
         print(table_line(row))
+    for row in rows:
+        if row.get("peak_mb") is None and row.get("reason"):
+            print("%s: %s" % (row["model"], row["reason"]), file=sys.stderr)
     if args.json_out:
         with open(args.json_out, "w", encoding="utf-8") as handle:
             json.dump(rows, handle, indent=1)
