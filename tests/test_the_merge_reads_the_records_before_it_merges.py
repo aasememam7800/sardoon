@@ -58,6 +58,11 @@ def _record(comment_id, created, *, reviewer=True, verdict="approve", head=HEAD,
 class _Api(object):
     """أقل واجهة اللي `recheck` بيقرا منها: البول ريكوست، والتعليقات، والـtip."""
 
+    def head_committed_at(self, sha):
+        # The head commit is older than every record these cases build, so the
+        # issued-at binding is not the fact under test here.
+        return verdict_gate.aware("2020-01-01T00:00:00Z")
+
     repo = "aasememam7800/sardoon"
 
     def __init__(self, comments, head=HEAD, base=BASE):
