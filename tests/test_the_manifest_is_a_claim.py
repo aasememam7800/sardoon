@@ -299,3 +299,40 @@ class EveryPromiseNamesAControl(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class ARunInventedPathIsNotAFact(unittest.TestCase):
+    """The stabiliser has to recognise the shape a path takes on every platform.
+
+    The measured tooltip of the output box is the folder the run will write to,
+    so it is different on every machine. Recording it verbatim made --check fail
+    on every second run, which is why the field is stabilised at all. The
+    stabiliser was written with a pattern whose backslashes were doubled, so the
+    Windows alternative could never match a real Windows path: the field was
+    stabilised on Linux and a literal machine path on Windows, and a manifest can
+    only hold one. These three inputs are the shapes a run actually produces, and
+    the last one is the case that would have caught it on Linux, where the bug was
+    invisible because Linux was the branch that worked.
+    """
+
+    def stable(self, text):
+        import control_manifest_paths
+        return control_manifest_paths.stable(text)
+
+    def test_a_posix_temp_path_is_stabilised(self):
+        self.assertEqual(self.stable("/tmp/subflow-asr-abc123/out"), "<tmp>/out")
+
+    def test_a_windows_user_temp_path_is_stabilised(self):
+        self.assertEqual(
+            self.stable(r"C:\Users\runneradmin\AppData\Local\Temp\tmpabc123\out"),
+            "<tmp>/out")
+
+    def test_the_windows_work_folder_is_stabilised(self):
+        self.assertEqual(self.stable(r"D:\a\sardoon\sardoon\out"), "<tmp>/out")
+
+    def test_a_folder_a_person_chose_is_left_alone(self):
+        """The stabiliser is for paths the run invents, not for paths a person set."""
+        self.assertEqual(self.stable(r"C:\Program Files\Sardoon\out"),
+                         r"C:\Program Files\Sardoon\out")
+        self.assertEqual(self.stable("/home/aasem/subtitles/out"),
+                         "/home/aasem/subtitles/out")

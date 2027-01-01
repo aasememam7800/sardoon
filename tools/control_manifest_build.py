@@ -22,6 +22,9 @@ import os
 import re
 import sys
 
+# Qt-free on purpose: the case that covers it has to run where there is no PySide6.
+from control_manifest_paths import stable as _stable  # noqa: E402
+
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 sys.path.insert(0, ROOT)
 sys.path.insert(0, os.path.join(ROOT, "tests"))
@@ -50,19 +53,6 @@ def _kind(widget):
     if isinstance(widget, QtWidgets.QTableWidget):
         return "display"
     return "button"
-
-
-TEMP = re.compile(r"(/tmp/[A-Za-z0-9_.-]+|[A-Za-z]:\\\\Users\\\\[^\\\\]+\\\\AppData\\\\Local\\\\Temp\\\\[A-Za-z0-9_.-]+)")
-
-
-def _stable(text):
-    """A path the run invents is not a fact about the control, so it is not recorded.
-
-    The output box's tooltip is the folder it will write to, which is a fresh temp
-    directory every run: measuring it verbatim made --check fail on every second
-    run and would have taught everyone to ignore the check.
-    """
-    return TEMP.sub("<tmp>", text)
 
 
 def measure():
