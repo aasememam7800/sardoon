@@ -206,9 +206,18 @@ class EveryUnavailableControlSaysWhy(WalkMixin, WorkspaceFixture, unittest.TestC
             _engine, window = self.make(lang=lang)
             self.app.processEvents()
             found = walk(window)
+            # A menu item is a QAction, not a QWidget: it has no isEnabledTo and no
+            # place in a window's tree. It answers the same question with its own
+            # two facts, so it is asked rather than skipped.
+            def unavailable_with_no_reason(widget):
+                if isinstance(widget, QtWidgets.QWidget):
+                    off = widget.isVisible() and not widget.isEnabledTo(window)
+                else:
+                    off = widget.isVisible() and not widget.isEnabled()
+                return off and not (widget.toolTip() or "").strip()
+
             silent = sorted(key for key, widget in found.items()
-                            if widget.isVisible() and not widget.isEnabledTo(window)
-                            and not (widget.toolTip() or "").strip())
+                            if unavailable_with_no_reason(widget))
             self.assertEqual(silent, [],
                              "%s: controls unavailable with no reason a person can read: %r"
                              % (lang, silent))

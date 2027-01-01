@@ -1,0 +1,751 @@
+{
+ "table": [
+  {
+   "audit_name": "ws.preset_chip",
+   "key": "window.workspace.preset_chip",
+   "file": "window.py",
+   "function": "eventFilter",
+   "line": "987"
+  },
+  {
+   "audit_name": "ws.mode_chip",
+   "key": "window.workspace.mode_chip",
+   "file": "window.py",
+   "function": "eventFilter",
+   "line": "987"
+  },
+  {
+   "audit_name": "ws.settings_btn",
+   "key": "window.workspace.settings_btn",
+   "file": "window.py",
+   "function": "open_settings",
+   "line": "336"
+  },
+  {
+   "audit_name": "ws.tools.fix_btn",
+   "key": "window.workspace.tools.fix_btn",
+   "file": "statusstrip.py",
+   "function": "fix",
+   "line": "105"
+  },
+  {
+   "audit_name": "ws.queue.clear_btn",
+   "key": "window.workspace.queue.clear_btn",
+   "file": "statusstrip.py",
+   "function": "fix",
+   "line": "105"
+  },
+  {
+   "audit_name": "ws.queue.add_btn",
+   "key": "window.workspace.queue.add_btn",
+   "file": "statusstrip.py",
+   "function": "fix",
+   "line": "105"
+  },
+  {
+   "audit_name": "ws.queue.start_btn",
+   "key": "window.workspace.queue.start_btn",
+   "file": "window.py",
+   "function": "start_batch",
+   "line": "1605"
+  },
+  {
+   "audit_name": "ws.queue.pause_btn",
+   "key": "window.workspace.queue.pause_btn",
+   "file": "window.py",
+   "function": "start_batch",
+   "line": "1605"
+  },
+  {
+   "audit_name": "ws.lines.undo_btn",
+   "key": "window.workspace.lines.undo_btn",
+   "file": "workspace.py",
+   "function": "_undo",
+   "line": "666"
+  },
+  {
+   "audit_name": "ws.lines.redo_btn",
+   "key": "window.workspace.lines.redo_btn",
+   "file": "workspace.py",
+   "function": "_undo",
+   "line": "666"
+  },
+  {
+   "audit_name": "ws.lines.filters.buttons['all']",
+   "key": "window.workspace.lines.filters.buttons['all']",
+   "file": "lines.py",
+   "function": "<lambda>",
+   "line": "373"
+  },
+  {
+   "audit_name": "ws.lines.filters.buttons['low']",
+   "key": "window.workspace.lines.filters.buttons['low']",
+   "file": "lines.py",
+   "function": "<lambda>",
+   "line": "373"
+  },
+  {
+   "audit_name": "ws.lines.filters.buttons['flagg",
+   "key": "window.workspace.lines.filters.buttons['flagged']",
+   "file": "lines.py",
+   "function": "<lambda>",
+   "line": "373"
+  },
+  {
+   "audit_name": "ws.lines.tool_buttons['add']",
+   "key": "window.workspace.lines.tool_buttons['add'][0]",
+   "file": "lines.py",
+   "function": "<lambda>",
+   "line": "909"
+  },
+  {
+   "audit_name": "ws.lines.tool_buttons['merge'",
+   "key": "window.workspace.lines.tool_buttons['merge'][0]",
+   "file": "lines.py",
+   "function": "<lambda>",
+   "line": "909"
+  },
+  {
+   "audit_name": "ws.lines.tool_buttons['split']",
+   "key": "window.workspace.lines.tool_buttons['split'][0]",
+   "file": "lines.py",
+   "function": "<lambda>",
+   "line": "909"
+  },
+  {
+   "audit_name": "ws.lines.tool_buttons['find']",
+   "key": "window.workspace.lines.tool_buttons['find'][0]",
+   "file": "lines.py",
+   "function": "<lambda>",
+   "line": "909"
+  },
+  {
+   "audit_name": "ws.lines.tool_buttons['saveas",
+   "key": "window.workspace.lines.tool_buttons['saveas'][0]",
+   "file": "lines.py",
+   "function": "<lambda>",
+   "line": "909"
+  },
+  {
+   "audit_name": "ws.lines.more_btn",
+   "key": "window.workspace.lines.more_btn",
+   "file": "window.py",
+   "function": "eventFilter",
+   "line": "987"
+  },
+  {
+   "audit_name": "ws.lines.shift_box",
+   "key": "window.workspace.lines.shift_box",
+   "file": "window.py",
+   "function": "eventFilter",
+   "line": "987"
+  },
+  {
+   "audit_name": "ws.lines.shift_apply",
+   "key": "window.workspace.lines.shift_apply",
+   "file": "lines.py",
+   "function": "shift_all",
+   "line": "1026"
+  },
+  {
+   "audit_name": "ws.lines.find_field",
+   "key": "window.workspace.lines.find_field",
+   "file": "lines.py",
+   "function": "shift_all",
+   "line": "1026"
+  },
+  {
+   "audit_name": "ws.lines.replace_field",
+   "key": "window.workspace.lines.replace_field",
+   "file": "lines.py",
+   "function": "shift_all",
+   "line": "1026"
+  },
+  {
+   "audit_name": "ws.lines.find_next_btn",
+   "key": "window.workspace.lines.find_next_btn",
+   "file": "lines.py",
+   "function": "find_next",
+   "line": "1162"
+  },
+  {
+   "audit_name": "ws.lines.replace_one_btn",
+   "key": "window.workspace.lines.replace_one_btn",
+   "file": "lines.py",
+   "function": "replace_one",
+   "line": "1170"
+  },
+  {
+   "audit_name": "ws.lines.replace_all_btn",
+   "key": "window.workspace.lines.replace_all_btn",
+   "file": "lines.py",
+   "function": "replace_all",
+   "line": "1179"
+  },
+  {
+   "audit_name": "ws.lines.preview.header_btn",
+   "key": "window.workspace.lines.preview.header_btn",
+   "file": "cuepreview_panel.py",
+   "function": "set_op",
+   "line": ""
+  },
+  {
+   "audit_name": "ws.lines.preview.retry_btn",
+   "key": "window.workspace.lines.preview.retry_btn",
+   "file": "cuepreview_panel.py",
+   "function": "render",
+   "line": ""
+  },
+  {
+   "audit_name": "ws.lines.preview.pick_btn",
+   "key": "window.workspace.lines.preview.pick_btn",
+   "file": "cuepreview_panel.py",
+   "function": "render",
+   "line": ""
+  },
+  {
+   "audit_name": "ws.lines.preview.render_btn",
+   "key": "window.workspace.lines.preview.render_btn",
+   "file": "cuepreview_panel.py",
+   "function": "render",
+   "line": ""
+  },
+  {
+   "audit_name": "ws.lines.strip_undo",
+   "key": "window.workspace.lines.strip_undo",
+   "file": "workspace.py",
+   "function": "_undo",
+   "line": "666"
+  },
+  {
+   "audit_name": "ws.player.follow_btn",
+   "key": "window.workspace.player.follow_btn",
+   "file": "media.py",
+   "function": "_on_follow",
+   "line": "604"
+  },
+  {
+   "audit_name": "ws.player.play_btn",
+   "key": "window.workspace.player.play_btn",
+   "file": "media.py",
+   "function": "_on_follow",
+   "line": "604"
+  },
+  {
+   "audit_name": "ws.detail.flag_btn",
+   "key": "window.workspace.detail.flag_btn",
+   "file": "media.py",
+   "function": "<lambda>",
+   "line": "1053"
+  },
+  {
+   "audit_name": "ws.detail.from_edit",
+   "key": "window.workspace.detail.from_edit",
+   "file": "media.py",
+   "function": "<lambda>",
+   "line": "1068"
+  },
+  {
+   "audit_name": "ws.detail.to_edit",
+   "key": "window.workspace.detail.to_edit",
+   "file": "media.py",
+   "function": "<lambda>",
+   "line": "1069"
+  },
+  {
+   "audit_name": "ws.burn_panel.auto_font",
+   "key": "window.workspace.burn_panel.auto_font",
+   "file": "burnpanel.py",
+   "function": "_on_auto_font",
+   "line": ""
+  },
+  {
+   "audit_name": "ws.burn_panel.size",
+   "key": "window.workspace.burn_panel.size",
+   "file": "burnpanel.py",
+   "function": "<lambda>",
+   "line": "150"
+  },
+  {
+   "audit_name": "ws.burn_panel.color",
+   "key": "window.workspace.burn_panel.color",
+   "file": "burnpanel.py",
+   "function": "<lambda>",
+   "line": "150"
+  },
+  {
+   "audit_name": "ws.burn_panel.pos",
+   "key": "window.workspace.burn_panel.pos",
+   "file": "burnpanel.py",
+   "function": "<lambda>",
+   "line": "150"
+  },
+  {
+   "audit_name": "ws.burn_panel.outline",
+   "key": "window.workspace.burn_panel.outline",
+   "file": "burnpanel.py",
+   "function": "<lambda>",
+   "line": "150"
+  },
+  {
+   "audit_name": "ws.burn_panel.font",
+   "key": "window.workspace.burn_panel.font",
+   "file": "burnpanel.py",
+   "function": "<lambda>",
+   "line": "150"
+  },
+  {
+   "audit_name": "ws.burn_panel.recheck_btn",
+   "key": "window.workspace.burn_panel.recheck_btn",
+   "file": "window.py",
+   "function": "recheck_last_bur",
+   "line": ""
+  },
+  {
+   "audit_name": "ws.burn_panel.subtitle_edit_",
+   "key": "window.workspace.burn_panel.subtitle_edit_btn",
+   "file": "window.py",
+   "function": "open_in_subtitle_",
+   "line": ""
+  },
+  {
+   "audit_name": "ws.burn_panel.preview_btn",
+   "key": "window.workspace.burn_panel.preview_btn",
+   "file": "window.py",
+   "function": "<lambda>",
+   "line": "485"
+  },
+  {
+   "audit_name": "ws.burn_panel.burn_btn",
+   "key": "window.workspace.burn_panel.burn_btn",
+   "file": "workspace.py",
+   "function": "<lambda>",
+   "line": "400"
+  },
+  {
+   "audit_name": "ws.export_bar.checks['mp4']",
+   "key": "window.workspace.export_bar.checks['mp4']",
+   "file": "workspace.py",
+   "function": "_refresh_label",
+   "line": ""
+  },
+  {
+   "audit_name": "ws.export_bar.checks['srt']",
+   "key": "window.workspace.export_bar.checks['srt']",
+   "file": "workspace.py",
+   "function": "_refresh_label",
+   "line": ""
+  },
+  {
+   "audit_name": "ws.export_bar.checks['vtt']",
+   "key": "window.workspace.export_bar.checks['vtt']",
+   "file": "workspace.py",
+   "function": "_refresh_label",
+   "line": ""
+  },
+  {
+   "audit_name": "ws.export_bar.checks['txt']",
+   "key": "window.workspace.export_bar.checks['txt']",
+   "file": "workspace.py",
+   "function": "_refresh_label",
+   "line": ""
+  },
+  {
+   "audit_name": "ws.export_bar.checks['docx']",
+   "key": "window.workspace.export_bar.checks['docx']",
+   "file": "workspace.py",
+   "function": "_refresh_label",
+   "line": ""
+  },
+  {
+   "audit_name": "ws.export_bar.checks['ass']",
+   "key": "window.workspace.export_bar.checks['ass']",
+   "file": "workspace.py",
+   "function": "_refresh_label",
+   "line": ""
+  },
+  {
+   "audit_name": "ws.export_bar.checks['ssa']",
+   "key": "window.workspace.export_bar.checks['ssa']",
+   "file": "workspace.py",
+   "function": "_refresh_label",
+   "line": ""
+  },
+  {
+   "audit_name": "ws.export_bar.checks['pdf']",
+   "key": "window.workspace.export_bar.checks['pdf']",
+   "file": "workspace.py",
+   "function": "_refresh_label",
+   "line": ""
+  },
+  {
+   "audit_name": "ws.export_bar.options.chang",
+   "key": "window.workspace.export_bar.options.change_btn",
+   "file": "window.py",
+   "function": "choose_output",
+   "line": "33"
+  },
+  {
+   "audit_name": "ws.export_bar.options.go_bt",
+   "key": "window.workspace.export_bar.options.go_btn",
+   "file": "window.py",
+   "function": "eventFilter",
+   "line": "987"
+  },
+  {
+   "audit_name": "ws.export_bar.export_btn",
+   "key": "window.workspace.export_bar.export_btn",
+   "file": "workspace.py",
+   "function": "_export",
+   "line": "219"
+  },
+  {
+   "audit_name": "ws.export_bar.stop_btn",
+   "key": "window.workspace.export_bar.stop_btn",
+   "file": "window.py",
+   "function": "cancel",
+   "line": "1982"
+  },
+  {
+   "audit_name": "ws.export_bar.last_run_btn",
+   "key": "window.workspace.export_bar.last_run_btn",
+   "file": "window.py",
+   "function": "cancel",
+   "line": "1982"
+  },
+  {
+   "audit_name": "ws.export_bar.setup_btn",
+   "key": "window.workspace.export_bar.setup_btn",
+   "file": "window.py",
+   "function": "open_setup",
+   "line": "3409"
+  },
+  {
+   "audit_name": "ws.export_bar.log_btn",
+   "key": "window.workspace.export_bar.log_btn",
+   "file": "workspace.py",
+   "function": "<lambda>",
+   "line": "414"
+  },
+  {
+   "audit_name": "ws.export_bar.style_btn",
+   "key": "window.workspace.export_bar.style_btn",
+   "file": "workspace.py",
+   "function": "_toggle_burn_",
+   "line": ""
+  },
+  {
+   "audit_name": "ws.media_toggle",
+   "key": "window.workspace.media_toggle",
+   "file": "workspace.py",
+   "function": "<lambda>",
+   "line": "478"
+  },
+  {
+   "audit_name": "ws.queue.collapse_btn",
+   "key": "window.workspace.queue.collapse_btn",
+   "file": "workspace.py",
+   "function": "<lambda>",
+   "line": "478"
+  }
+ ],
+ "raw_only": [
+  {
+   "audit_name": "burn.auto_font",
+   "key": "burn.auto_font"
+  },
+  {
+   "audit_name": "burn.burn_btn",
+   "key": "burn.burn_btn"
+  },
+  {
+   "audit_name": "burn.color",
+   "key": "burn.color"
+  },
+  {
+   "audit_name": "burn.font",
+   "key": "burn.font"
+  },
+  {
+   "audit_name": "burn.outline",
+   "key": "burn.outline"
+  },
+  {
+   "audit_name": "burn.pos",
+   "key": "burn.pos"
+  },
+  {
+   "audit_name": "burn.preview_btn",
+   "key": "burn.preview_btn"
+  },
+  {
+   "audit_name": "burn.recheck_btn",
+   "key": "burn.recheck_btn"
+  },
+  {
+   "audit_name": "burn.size",
+   "key": "burn.size"
+  },
+  {
+   "audit_name": "burn.subtitle_edit_btn",
+   "key": "burn.subtitle_edit_btn"
+  },
+  {
+   "audit_name": "download.change_btn",
+   "key": "download.change_btn"
+  },
+  {
+   "audit_name": "download.stop_btn",
+   "key": "download.stop_btn"
+  },
+  {
+   "audit_name": "log.close_btn",
+   "key": "log.close_btn"
+  },
+  {
+   "audit_name": "log.copy_btn",
+   "key": "log.copy_btn"
+  },
+  {
+   "audit_name": "log.folder_btn",
+   "key": "log.folder_btn"
+  },
+  {
+   "audit_name": "music.action_btn",
+   "key": "music.action_btn"
+  },
+  {
+   "audit_name": "music.demucs_cb",
+   "key": "music.demucs_cb"
+  },
+  {
+   "audit_name": "preflight.cancel_btn",
+   "key": "preflight.cancel_btn"
+  },
+  {
+   "audit_name": "preflight.close_btn",
+   "key": "preflight.close_btn"
+  },
+  {
+   "audit_name": "preflight.modes.buttons['tra",
+   "key": "preflight.modes.buttons['transcribe']"
+  },
+  {
+   "audit_name": "preflight.preset_card.cloud_c",
+   "key": "preflight.preset_card.cloud_chip"
+  },
+  {
+   "audit_name": "preflight.preset_card.cloud_chip",
+   "key": "preflight.preset_card.cloud_chip"
+  },
+  {
+   "audit_name": "preflight.preset_card.device",
+   "key": "preflight.preset_card.device"
+  },
+  {
+   "audit_name": "preflight.preset_card.downlo",
+   "key": "preflight.preset_card.download_btn"
+  },
+  {
+   "audit_name": "preflight.preset_card.dst",
+   "key": "preflight.preset_card.dst"
+  },
+  {
+   "audit_name": "preflight.preset_card.engine",
+   "key": "preflight.preset_card.engine"
+  },
+  {
+   "audit_name": "preflight.preset_card.local_c",
+   "key": "preflight.preset_card.local_chip"
+  },
+  {
+   "audit_name": "preflight.preset_card.local_chip",
+   "key": "preflight.preset_card.local_chip"
+  },
+  {
+   "audit_name": "preflight.preset_card.music_",
+   "key": "preflight.preset_card.music_btn"
+  },
+  {
+   "audit_name": "preflight.preset_card.name",
+   "key": "preflight.preset_card.name"
+  },
+  {
+   "audit_name": "preflight.preset_card.naming",
+   "key": "preflight.preset_card.naming"
+  },
+  {
+   "audit_name": "preflight.preset_card.out",
+   "key": "preflight.preset_card.out"
+  },
+  {
+   "audit_name": "preflight.preset_card.quality",
+   "key": "preflight.preset_card.quality"
+  },
+  {
+   "audit_name": "preflight.preset_card.src",
+   "key": "preflight.preset_card.src"
+  },
+  {
+   "audit_name": "preflight.preset_card.style",
+   "key": "preflight.preset_card.style"
+  },
+  {
+   "audit_name": "preflight.start_btn",
+   "key": "preflight.start_btn"
+  },
+  {
+   "audit_name": "preflight.table",
+   "key": "preflight.table"
+  },
+  {
+   "audit_name": "settings.audio_cb",
+   "key": "settings.audio_cb"
+  },
+  {
+   "audit_name": "settings.clean_cb",
+   "key": "settings.clean_cb"
+  },
+  {
+   "audit_name": "settings.dark_cb",
+   "key": "settings.dark_cb"
+  },
+  {
+   "audit_name": "settings.deepl_edit",
+   "key": "settings.deepl_edit"
+  },
+  {
+   "audit_name": "settings.denoise_cb",
+   "key": "settings.denoise_cb"
+  },
+  {
+   "audit_name": "settings.font_box",
+   "key": "settings.font_box"
+  },
+  {
+   "audit_name": "settings.gcloud_edit",
+   "key": "settings.gcloud_edit"
+  },
+  {
+   "audit_name": "settings.glossary_export_btn",
+   "key": "settings.glossary_export_btn"
+  },
+  {
+   "audit_name": "settings.glossary_import_btn",
+   "key": "settings.glossary_import_btn"
+  },
+  {
+   "audit_name": "settings.lang_box",
+   "key": "settings.lang_box"
+  },
+  {
+   "audit_name": "settings.model_by_language",
+   "key": "settings.model_by_language_cb"
+  },
+  {
+   "audit_name": "settings.online_cb",
+   "key": "settings.online_cb"
+  },
+  {
+   "audit_name": "settings.open_after_cb",
+   "key": "settings.open_after_cb"
+  },
+  {
+   "audit_name": "settings.precise_cb",
+   "key": "settings.precise_cb"
+  },
+  {
+   "audit_name": "settings.quality_box",
+   "key": "settings.quality_box"
+  },
+  {
+   "audit_name": "settings.reading_pass_cb",
+   "key": "settings.reading_pass_cb"
+  },
+  {
+   "audit_name": "settings.skip_silence_cb",
+   "key": "settings.skip_silence_cb"
+  },
+  {
+   "audit_name": "settings.tm_clear_btn",
+   "key": "settings.tm_clear_btn"
+  },
+  {
+   "audit_name": "settings.tm_export_btn",
+   "key": "settings.tm_export_btn"
+  },
+  {
+   "audit_name": "settings.tm_import_btn",
+   "key": "settings.tm_import_btn"
+  },
+  {
+   "audit_name": "settings.update_cb",
+   "key": "settings.update_cb"
+  },
+  {
+   "audit_name": "translate.cancel_btn",
+   "key": "translate.cancel_btn"
+  },
+  {
+   "audit_name": "translate.download_btn",
+   "key": "translate.download_btn"
+  },
+  {
+   "audit_name": "translate.engine_box",
+   "key": "translate.engine_box"
+  },
+  {
+   "audit_name": "translate.from_box",
+   "key": "translate.from_box"
+  },
+  {
+   "audit_name": "translate.go_burn_btn",
+   "key": "translate.go_burn_btn"
+  },
+  {
+   "audit_name": "translate.keep_edited_box",
+   "key": "translate.keep_edited_box"
+  },
+  {
+   "audit_name": "translate.open_btn",
+   "key": "translate.open_btn"
+  },
+  {
+   "audit_name": "translate.picker.button",
+   "key": "translate.picker.button"
+  },
+  {
+   "audit_name": "translate.start_btn",
+   "key": "translate.start_btn"
+  },
+  {
+   "audit_name": "translate.swap_btn",
+   "key": "translate.swap_btn"
+  },
+  {
+   "audit_name": "translate.to_box",
+   "key": "translate.to_box"
+  },
+  {
+   "audit_name": "translate.use_last_btn",
+   "key": "translate.use_last_btn"
+  },
+  {
+   "audit_name": "watch.activity_button",
+   "key": "window.watch.activity_button"
+  },
+  {
+   "audit_name": "watch.choose",
+   "key": "window.watch.choose"
+  },
+  {
+   "audit_name": "watch.disable",
+   "key": "window.watch.disable"
+  },
+  {
+   "audit_name": "watch.period",
+   "key": "window.watch.period"
+  }
+ ],
+ "note": "The audit reports 140 rows and its own arithmetic is 119 driven + 21 not (locked with a stated reason, or read on commit). The table below carries the 64 rows whose evidence the extractor could pair (ws. identifiers only); raw_only carries 74 more names recovered from the audit's raw section 4, which the table could not represent - dialogs, the watch panel and the rest. The union is 136 distinct controls: four of the 140 do not survive the PDF's bidi mangling, so 136 is a floor on the audit's coverage and not a disagreement with its 119."
+}
