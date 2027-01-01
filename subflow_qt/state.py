@@ -651,6 +651,9 @@ class LineSet(QtCore.QObject):
         op = self._undo.pop()
         self._apply(op, forward=False)
         self._redo.append(op)
+        # التراجع تعديل زي أي تعديل: من غير العلامة دي الحفظ التلقائي بيعدّي،
+        # والملف بيفضل بالنص اللي قبل التراجع، والتصدير والحرق بياخدوه.
+        self._dirty = True
         self._timer.start()
         self.changed.emit()
         return True
@@ -661,6 +664,7 @@ class LineSet(QtCore.QObject):
         op = self._redo.pop()
         self._apply(op, forward=True)
         self._undo.append(op)
+        self._dirty = True
         self._timer.start()
         self.changed.emit()
         return True
