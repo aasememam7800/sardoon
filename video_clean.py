@@ -3503,9 +3503,16 @@ def _process_one(video, settings, job, on_status, on_progress, on_cue, work, bat
     # المحاولة المكمّلة بتفرّغ الذيل بس، فالحكم على `decoded_rows` لوحده
     # معناه إن نص الملف ما اتقاسش. السطور المحفوظة من المحاولة اللي قبلها
     # بتتحسب مع الجديدة، والحكم بيبقى على الملف.
+    # الطول بيتقاس مرة واحدة، من التراك اللي التفريغ طالع منه فعلًا. ديموكس
+    # بيرجّع تراك أطول من الملف (بيحشو لآخر مقطع كامل)، و`info.duration` بيقيس
+    # التراك المحشو، فالحكم كان بيقارن امتدادات من تراك بطول امتدادات ملف تاني:
+    # 28.0 من الـprobe مقابل 31.0 من التفريغ على نفس البايتات. الفرق ده لوحده
+    # بيولّد فراغ في الحشو أو بيخفيه. الرقم اللي بيتقاس هنا هو رقم التراك اللي
+    # الامتدادات طالعة منه، فالفراغ اللي بيفضل بعد كده فراغ في صوت حقيقي.
+    decoded_seconds = duration_seconds(probe_video(asr_track)[1]) or 0
     completeness = qc.transcription_completeness(
         completeness_rows(saving.saved_rows, decoded_rows),
-        duration or total_seconds, audio=asr_track, model=model)
+        decoded_seconds or duration or total_seconds, audio=asr_track, model=model)
     # الحكم قال «مبتور» بالنسبة. قبل ما نوقف الملف، بنسأل السؤال اللي القرار
     # بيتوقف عليه فعلًا: فيه كلام في الذيل ما اتفرّغش؟ بنفرّغ الذيل لوحده -
     # نفس الموديل على مدى أقصر، ثواني - لأن ده اللي بيفرّق الكلام عن الضجة.

@@ -42,6 +42,21 @@ def crash_rows(failed):
     return rows
 
 
+STOP_KINDS = (("has a hole between", "hole"),
+              ("has a gap between", "gap"),
+              ("words after the last line", "tail"),
+              ("could not be measured", "unmeasured"),
+              ("Could not tell whether", "unknown"))
+
+
+def stop_kind(message):
+    """نوع وقفة الاكتمال اللي وقفت الملف، بكلمة واحدة تتقرا في اللوج."""
+    for phrase, kind in STOP_KINDS:
+        if phrase in message:
+            return kind
+    return "other"
+
+
 class NoSpeechPipelineTests(unittest.TestCase):
     @classmethod
     def setUpClass(cls):
@@ -240,10 +255,12 @@ class NoSpeechPipelineTests(unittest.TestCase):
         الحالة اسمها. فالحالة بتقبل الاثنين، وبتقرا الملف اللي اتحفظ في
         الحالتين: النهائي لو الشغل كمّل، والجزئي لو وقف.
 
-        الحراسة بتاعة قرار الذيل مكانها
-        `tests/test_a_truncated_transcript_is_named_partial.py`، بموديل
-        متظاهر بيرجّع اللي القرار بيتوقف عليه بالظبط، فهي ما اتشالتش من هنا -
-        هي ما كانتش هنا.
+        وقفة الفراغ (ثقب داخلي أو فراغ ما اتقاسش) هي كمان وقفة اكتمال،
+        والحالة بتقرا الملف المحفوظ فيها زي وقفة الذيل. الحراسة بتاعة قرار
+        الذيل مكانها `tests/test_a_truncated_transcript_is_named_partial.py`،
+        والحراسة بتاعة الفراغ مكانها `tests/test_every_gap_is_checked.py`،
+        بموديل متظاهر بيرجّع اللي القرار بيتوقف عليه بالظبط - فهي ما اتشالتش
+        من هنا، هي ما كانتش هنا.
         """
         try:
             srt, _, _, count, _, _ = self._run("acceptance-noise.mp4")
@@ -253,13 +270,30 @@ class NoSpeechPipelineTests(unittest.TestCase):
             message = str(stopped)
             if ("words after the last line" not in message
                     and "could not be measured" not in message
-                    and "Could not tell whether" not in message):
+                    and "Could not tell whether" not in message
+                    and "has a hole between" not in message
+                    and "has a gap between" not in message):
                 raise
+            self._say_which_branch("acceptance-noise.mp4", stopped)
             srt = self._saved_srt("acceptance-noise.mp4")
             count = len(self.subtitles.read_subs(srt))
+        else:
+            self._say_which_branch("acceptance-noise.mp4")
         self.assertGreater(count, 0)
         self.assertEqual(self.vc.LAST_DETECTED, "ar")
         self.assertRegex(Path(srt).read_text(encoding="utf-8"), r"[\u0600-\u06ff]")
+
+    def _say_which_branch(self, media, stopped=None):
+        """الحالة بتقول مشيت ولا وقفت، وليه - السطر ده هو اللي بيجاوب السؤال.
+
+        الحالة بتقبل الحالتين، وده معناه إن ثقب على مسار ديموكس كان بيعدّي
+        كنجاح من غير ما حد يشوفه. السطر ده بيخلي اللوج يقول أي فرع اتمشى،
+        فالثقب يبان كحقيقة بدل ما يكون غير مرئي.
+        """
+        if stopped is None:
+            print("%s: completed" % media)
+        else:
+            print("%s: stopped, %s" % (media, stop_kind(str(stopped))))
 
     def _saved_srt(self, media):
         """الملف اللي اتحفظ: النهائي لو الشغل كمّل، والجزئي لو الحكم وقّفه."""

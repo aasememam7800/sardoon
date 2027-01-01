@@ -144,6 +144,57 @@ class CompletenessOnTheAudioUsed(unittest.TestCase):
                          % (seen[0], transcribed))
         self.assertNotEqual(os.path.abspath(seen[0]), os.path.abspath(denoised))
 
+    # ---------- 4. الطول اللي الحكم بيقيس بيه
+
+    def test_the_length_is_the_one_the_timestamps_came_from(self):
+        """الملف أطول من صوته، والتراك المحشو أطول منه: الحكم على طول التراك.
+
+        ده شكل ملف السوق: حاوية 6 ثواني وصوت 2. ديموكس بيرجّع تراك محشو لآخر
+        مقطع كامل، والموديل بيقول على الطول ده. لو الحكم أخد 6، فراغ في الحشو
+        بيتحسب فراغ في الملف - والحكم على حاجة الشخص مش سامعها.
+        """
+        clip = os.path.join(self.home, "long-container.mp4")
+        subprocess.run([self.ffmpeg, "-y", "-loglevel", "error",
+                        "-f", "lavfi", "-i", "testsrc=size=320x180:rate=15:duration=6",
+                        "-f", "lavfi", "-i", "sine=frequency=440:duration=2",
+                        "-c:v", "libx264", "-pix_fmt", "yuv420p", "-c:a", "aac",
+                        clip], check=True)
+
+        class PaddedModel(object):
+            """موديل بيلاقي كلام في أول ثانية وبيقول طول التراك المحشو."""
+
+            def __init__(self, *args, **kwargs):
+                pass
+
+            def transcribe(self, path, **kwargs):
+                info = types.SimpleNamespace(duration=6.0, language="en",
+                                             language_probability=0.9,
+                                             duration_after_vad=1.0)
+                return [FakeSegment(0.0, 1.0, "hello there")], info
+
+        fake = types.SimpleNamespace(WhisperModel=PaddedModel)
+        real = sys.modules.get("faster_whisper")
+        sys.modules["faster_whisper"] = fake
+        self.addCleanup(lambda: sys.modules.__setitem__("faster_whisper", real)
+                        if real is not None else sys.modules.pop("faster_whisper", None))
+
+        seen = []
+        real_check = qc.transcription_completeness
+
+        def spy(rows, duration, audio="", **kwargs):
+            seen.append(float(duration))
+            return real_check(rows, duration, audio="", **kwargs)
+
+        with mock.patch.object(qc, "transcription_completeness", side_effect=spy):
+            video_clean.process_one(clip, dict(self.settings, denoise=False), self.job,
+                                    self._status, lambda *args: None)
+
+        self.assertTrue(seen, "the completeness check never ran")
+        self.assertLess(float(seen[0]), 4.0,
+                        "the completeness check measured %.1f s - the container's "
+                        "length, not the decoded audio's - so a gap in the padding "
+                        "counts as a gap in the file" % float(seen[0]))
+
     # ---------- 2 و3. الفشل بيتقال
 
     def test_a_failed_denoise_is_said_out_loud(self):

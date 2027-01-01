@@ -9,9 +9,16 @@
 الحالتين هنا: العامل بيسجّل نوع الاستثناء مع التفاصيل، والـe2e بيفرّق بيه
 بين انهيار وحكم - والحالتين لسه بتحمر، بس بتقول السبب الحقيقي.
 """
+import contextlib
+import io
 import os
+import pathlib
 import sys
+import shutil
+import tempfile
+import types
 import unittest
+from unittest import mock
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 sys.path.insert(0, ROOT)
@@ -98,6 +105,88 @@ class TheCallSiteRefusesACrash(unittest.TestCase):
         with self.assertRaises(AssertionError) as caught:
             case._assert_no_speech(failed=verdict)
         self.assertNotIn("this is a crash, not speech", str(caught.exception))
+
+
+class TheAcceptanceFallbackReadsOnlyCompletenessStops(unittest.TestCase):
+    """الفرع اللي بيقرا الملف الجزئي مش بيبلع وقفة تانية.
+
+    حالة السوق في `asr_no_speech_e2e` بتقبل وقفة الاكتمال وبتقرا الملف اللي
+    اتحفظ، وأي وقفة تانية المفروض تطلع زي ما هي. الملف ده مش `test_*.py`،
+    فالشظايا مش بتجمعه - يعني الجملة دي كانت مكتوبة من غير حاجة بتحمر لو بقت
+    غلط، وهي الفرع اللي بيقرر إذا كان فشل حقيقي بيتبلع.
+    """
+
+    def instance(self):
+        from asr_no_speech_e2e import NoSpeechPipelineTests
+        return NoSpeechPipelineTests("test_acceptance_noisy_market_keeps_real_arabic_speech")
+
+    def test_a_refusal_that_is_not_a_completeness_stop_comes_out_as_itself(self):
+        case = self.instance()
+        case.out = pathlib.Path(self.home) / "out"
+        case.out.mkdir(parents=True, exist_ok=True)
+        boom = RuntimeError("the model failed to load")
+        with mock.patch.object(case, "_run", side_effect=boom):
+            with self.assertRaises(RuntimeError) as caught:
+                case.test_acceptance_noisy_market_keeps_real_arabic_speech()
+        self.assertIs(caught.exception, boom,
+                      "the case swallowed a refusal that was not a completeness stop")
+
+    def test_the_acceptance_case_says_which_branch_it_took(self):
+        """السطر اللي بيقول الحالة مشيت ولا وقفت لازم يتطبع، والا السؤال بيضيع.
+
+        الحالة بتقبل الحالتين، فثقب على مسار ديموكس كان بيعدّي كنجاح من غير ما
+        حد يشوفه. السطر ده هو اللي بيخلي اللوج يقول أي فرع اتمشى - والحالة دي
+        بتحمر لو السطر اتشال.
+        """
+        case = self.instance()
+        case.out = pathlib.Path(self.home) / "out"
+        case.out.mkdir(parents=True, exist_ok=True)
+        stopped = RuntimeError(
+            "The transcript has a hole between 25.3 s and 28.6 s of a 28.0 s file: "
+            "there is speech there that was not transcribed.")
+        case.vc = types.SimpleNamespace(LAST_DETECTED="ar")
+        case.subtitles = types.SimpleNamespace(read_subs=lambda path: [1])
+        saved = case.out / "acceptance-noise.partial.srt"
+        saved.write_text("1\n00:00:00,000 --> 00:00:01,000\nمرحبا\n", encoding="utf-8")
+        buffer = io.StringIO()
+        with mock.patch.object(case, "_run", side_effect=stopped):
+            with contextlib.redirect_stdout(buffer):
+                case.test_acceptance_noisy_market_keeps_real_arabic_speech()
+        self.assertIn("acceptance-noise.mp4: stopped, hole", buffer.getvalue(),
+                      "the case did not say which branch it took: %r" % buffer.getvalue())
+
+    def test_the_acceptance_case_says_completed_when_it_completes(self):
+        case = self.instance()
+        case.out = pathlib.Path(self.home) / "out"
+        case.out.mkdir(parents=True, exist_ok=True)
+        srt = case.out / "acceptance-noise.srt"
+        srt.write_text("1\n00:00:00,000 --> 00:00:01,000\nمرحبا\n", encoding="utf-8")
+        case.vc = types.SimpleNamespace(LAST_DETECTED="ar")
+        case.subtitles = types.SimpleNamespace(read_subs=lambda path: [1])
+        buffer = io.StringIO()
+        with mock.patch.object(case, "_run", return_value=(str(srt), None, None, 1, None, None)):
+            with contextlib.redirect_stdout(buffer):
+                case.test_acceptance_noisy_market_keeps_real_arabic_speech()
+        self.assertIn("acceptance-noise.mp4: completed", buffer.getvalue())
+
+    def test_a_completeness_stop_is_read_from_the_saved_file(self):
+        case = self.instance()
+        case.out = pathlib.Path(self.home) / "out"
+        case.out.mkdir(parents=True, exist_ok=True)
+        saved = os.path.join(case.out, "acceptance-noise.partial.srt")
+        io.open(saved, "w", encoding="utf-8").write(
+            "1\n00:00:00,000 --> 00:00:01,000\nمرحبا\n")
+        stopped = RuntimeError(
+            "The transcript has a hole between 25.3 s and 28.6 s of a 28.0 s file: "
+            "there is speech there that was not transcribed.")
+        case.vc = types.SimpleNamespace(LAST_DETECTED="ar")
+        case.subtitles = types.SimpleNamespace(read_subs=lambda path: [1])
+        with mock.patch.object(case, "_run", side_effect=stopped):
+            case.test_acceptance_noisy_market_keeps_real_arabic_speech()
+
+    def setUp(self):
+        self.home = tempfile.mkdtemp(prefix="acceptance-fallback-")
+        self.addCleanup(shutil.rmtree, self.home, True)
 
 
 if __name__ == "__main__":
