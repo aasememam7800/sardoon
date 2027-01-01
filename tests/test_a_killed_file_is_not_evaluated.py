@@ -100,6 +100,23 @@ class AKilledFileIsNotAEvaluatedOne(unittest.TestCase):
         self.assertIn("not evaluated", text.lower(),
                       "the workflow never says a killed file was not evaluated")
 
+    def test_the_killed_file_reaches_the_check_run_as_an_annotation(self):
+        """الاسم لازم يوصل للـcheck run، مش للوج بس.
+
+        الخطوة بتكتب جملتها في اللوج وفي ملخص الخطوة، والاتنين مش مقروءين للي
+        عنده الشيك بس - والـannotation هي اللي بتوصل للصفحة. على #905 الشارد 4
+        بقى أحمر مرتين والـcheck run قال «Process completed with exit code 1»
+        وبس، والملف اللي اتقتل ماكانش فيه. الحالة دي بتمسك السطر اللي بيبعته.
+        """
+        text = WORKFLOW.read_text(encoding="utf-8")
+        self.assertIn("::error file={0}", text,
+                      "the killed file never reaches the check run as an annotation")
+        # والرسالة لازم تقول الحد اللي اتضرب والثواني اللي عدّت، وإلا اللي
+        # بيقرا الشيك بيعرف اسم الملف ومش بيعرف ليه.
+        self.assertIn("per-file budget after", text)
+        self.assertIn("$item.budget", text)
+        self.assertIn("$item.seconds", text)
+
     def test_the_budgets_file_records_a_basis_for_every_number(self):
         path = HERE / "tools" / "file_budgets.json"
         self.assertTrue(path.exists(), "there is no tools/file_budgets.json")

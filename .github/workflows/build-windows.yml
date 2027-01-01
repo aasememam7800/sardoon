@@ -417,6 +417,11 @@ jobs:
           $lines = @()
           foreach ($item in $data.not_evaluated) {
             $lines += ("NOT EVALUATED: {0} was killed at its {1}s per-file budget after {2}s. Nothing in it was evaluated, so no assertion in it failed - this shard is red because its work did not finish." -f $item.file, $item.budget, $item.seconds)
+            # السطر اللي فوق بيروح للوج وملخص الخطوة، والاتنين مش مقروءين للي
+            # عنده الـcheck run بس. الـannotation هي اللي بتوصل للصفحة، وواحدة
+            # لكل ملف اتقتل - بالاسم والحد، عشان الأحمر ده يتشخّص من الشيك
+            # نفسه بدل ما حد يفتح لوج مش قادر يفتحه.
+            Write-Host ("::error file={0},title=Not evaluated::{1} was killed at its {2}s per-file budget after {3}s, so nothing in it was evaluated and no assertion in it failed. This shard is red because its work did not finish." -f $item.file, $item.file, $item.budget, $item.seconds)
           }
           $text = ($lines -join "`n")
           Write-Host $text
