@@ -142,7 +142,12 @@ jobs:
         shell: bash
         run: |
           python -m pip install --upgrade pip
-          python -m pip install "faster-whisper==1.2.1" "ctranslate2==4.9.3" pyarrow huggingface_hub
+          # av is pinned for the reason requirements.txt:7 gives: faster-whisper
+          # 1.2.1 calls av.open(..., metadata_errors="ignore") and av 19 removed
+          # that keyword, so this path fails at the decode on any runner that
+          # resolved a newer av.
+          python -m pip install "faster-whisper==1.2.1" "ctranslate2==4.9.3" pyarrow \
+            "av==18.1.1" huggingface_hub
 
       - name: Fetch the pinned model revision
         shell: bash
