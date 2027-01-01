@@ -698,6 +698,177 @@ def model_cached(quality):
         return False
 
 
+MODEL_REPO_PREFIX = "Systran/faster-whisper-"
+# نفس الملفات اللي faster-whisper بيطلبها. التنزيل بتاعنا لازم يوصّل نفس
+# المجموعة، مش مجموعة قريبة منها، وإلا الموديل ينزل ناقص والمكتبة ترجع تنزّله.
+MODEL_ALLOW_PATTERNS = ("config.json", "preprocessor_config.json", "model.bin",
+                        "tokenizer.json", "vocabulary.*")
+
+
+def is_local_model(chosen):
+    """الموديل اللي جاي مسار على القرص، مش اسم ننزّله.
+
+    المسار فيه `/` زي اسم المستودع بالظبط، فمن غير التمييز ده `snapshot_download`
+    بياخد `/home/.../subflow-whisper-small` على إنه repo id ويرفضه، والشغل
+    بيقف عند أول تفريغ. الاختبارات بتدي الموديل كده، وكذلك أي حد بيشير لمجلد.
+    """
+    try:
+        return os.path.isdir(str(chosen)) or os.path.isfile(str(chosen))
+    except Exception:
+        return False
+
+
+def model_repo(chosen):
+    """اسم المستودع اللي الموديل بيتنزّل منه."""
+    name = str(chosen)
+    if "/" in name:
+        return name
+    return MODEL_REPO_PREFIX + MODEL_FOLDERS.get(name, name)
+
+
+def model_files(repo):
+    """(اسم، حجم) لكل ملف في المستودع، من غير تنزيل. [] لو مش عارف."""
+    try:
+        import fnmatch
+        from huggingface_hub import HfApi
+        info = HfApi().model_info(repo, files_metadata=True)
+        out = []
+        for sibling in (getattr(info, "siblings", None) or []):
+            name = getattr(sibling, "rfilename", "") or ""
+            if not any(fnmatch.fnmatch(name, pattern) for pattern in MODEL_ALLOW_PATTERNS):
+                continue
+            size = getattr(sibling, "size", None)
+            if size:
+                out.append((name, int(size)))
+        return out
+    except Exception:
+        diag.swallowed()
+        return []
+
+
+def _hub_folder(repo):
+    return os.path.join(os.path.expanduser("~"), ".cache", "huggingface", "hub",
+                        "models--" + str(repo).replace("/", "--"))
+
+
+def model_downloaded_bytes(repo):
+    """البايتات اللي على القرص للمستودع ده، والملف اللي بيتنزّل دلوقتي.
+
+    faster-whisper بينزّل بـtqdm مقفول (`tqdm_class=disabled_tqdm`)، فمفيش
+    callback بيطلع منه. اللي بيزيد على القرص هو الحقيقة، والملف اللي لسه
+    `.incomplete` هو اللي بيتنزّل دلوقتي.
+    """
+    blobs = os.path.join(_hub_folder(repo), "blobs")
+    total = 0
+    current = ""
+    largest = -1
+    try:
+        for name in os.listdir(blobs):
+            path = os.path.join(blobs, name)
+            try:
+                size = os.path.getsize(path)
+            except OSError:
+                continue
+            total += size
+            if name.endswith(".incomplete") and size > largest:
+                largest = size
+                current = name[:-len(".incomplete")]
+    except OSError:
+        return 0, ""
+    return total, current
+
+
+def _hub_available():
+    """هل عميل الـhub موجود؟ من غيره التطبيق مش قادر ينزّل بنفسه.
+
+    faster-whisper بيعتمد عليه، فالمكتبة موجودة مع التطبيق؛ الغياب هنا معناه
+    بيئة اختبار بتحلّ المكتبة نفسها. في الحالة دي التنزيل بيرجع للي كان:
+    المكتبة بتنزّل لوحدها، **ومافيش أرقام بتطلع** - التطبيق مش بيعمل التنزيل
+    فمش عنده حاجة يقول عنها، ومفيش سطر بيوعد بأرقام مش موجودة.
+    """
+    try:
+        import huggingface_hub  # noqa: F401
+        return True
+    except Exception:
+        return False
+
+
+def _download_snapshot(repo):
+    """التنزيل نفسه، في دالة لوحدها عشان التست يقدر يحلّها."""
+    from huggingface_hub import snapshot_download
+    return snapshot_download(repo, allow_patterns=list(MODEL_ALLOW_PATTERNS))
+
+
+def fetch_model(chosen, emit=None, cancel=None, poll=0.5):
+    """ينزّل الموديل، وبيقول اسم الملف والحجم اللي معاه واللي باقي.
+
+    بيرجّع المسار المحلي اللي المكتبة تفتحه من غير ما تنزّل حاجة تانية.
+    """
+    if is_local_model(chosen):
+        # مسار على القرص هو الموديل: مفيش تنزيل ومفيش أرقام نقولها.
+        return str(chosen)
+    repo = model_repo(chosen)
+    files = model_files(repo)
+    known = MODEL_SIZES_MB.get(str(chosen))
+    if files:
+        total = sum(size for _name, size in files)
+    elif known:
+        total = int(known) * 1024 * 1024
+    else:
+        total = 0
+    name = files[0][0] if len(files) == 1 else ""
+    box = {}
+
+    def work():
+        try:
+            box["path"] = _download_snapshot(repo)
+        except Exception as error:  # بيترفع بره، مش بيتبلع
+            box["error"] = error
+
+    thread = threading.Thread(target=work, daemon=True)
+    thread.start()
+    last = None
+    while thread.is_alive():
+        thread.join(poll)
+        have, current = model_downloaded_bytes(repo)
+        note = _download_note(repo, current or name, have, total)
+        if emit is not None and note != last:
+            last = note
+            try:
+                emit(_download_percent(have, total), note)
+            except Exception:
+                diag.swallowed()
+        if cancel is not None and cancel():
+            break
+    thread.join()
+    if "error" in box:
+        raise box["error"]
+    path = box.get("path") or ""
+    if emit is not None:
+        try:
+            emit(100, _download_note(repo, "", total, total))
+        except Exception:
+            diag.swallowed()
+    return path
+
+
+def _download_percent(have, total):
+    if not total:
+        return 0
+    return int(max(0, min(100, round(float(have) * 100.0 / float(total)))))
+
+
+def _download_note(repo, name, have, total):
+    """السطر اللي المستخدم بيقراه: المستودع، والملف، والبايتات."""
+    def mb(count):
+        return "%.1f MB" % (float(count) / (1024.0 * 1024.0))
+    where = repo if not name else "%s / %s" % (repo, name)
+    if not total:
+        return t("Downloading the model: %s - %s so far") % (where, mb(have))
+    return t("Downloading the model: %s - %s of %s (%d%%)") % (
+        where, mb(have), mb(total), _download_percent(have, total))
+
+
 def model_args(settings):
     """مفاتيح WhisperModel حسب المكان المختار. أي مشكلة بترجع للمعالج.
 
@@ -1376,8 +1547,15 @@ def _transcription_model(settings, chosen, batch, note, working):
         if cached is not None:
             return cached
     from faster_whisper import WhisperModel
+    # التنزيل بيحصل جوّه المكتبة من غير تقرير، فبنعمله هنا الأول لو الموديل
+    # مش على الجهاز: الاسم والحجم والباقي بيتقالوا وهو بينزل، والمكتبة تفتح
+    # الملف اللي نزل بدل ما تنزّل تاني في صمت.
+    local = None
+    if (not is_local_model(chosen) and not model_cached(chosen)
+            and _hub_available()):
+        local = fetch_model(chosen, working)
     with Ticker(working, 14, note):
-        model = WhisperModel(chosen, **args)
+        model = WhisperModel(local or chosen, local_files_only=bool(local), **args)
     if batch is not None:
         batch.remember(chosen, args, model)
     return model
