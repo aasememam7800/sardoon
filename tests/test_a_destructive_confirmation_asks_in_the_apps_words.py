@@ -85,6 +85,31 @@ class ADestructiveConfirmationAsksInTheAppsWords(WorkspaceFixture, unittest.Test
         self.app.processEvents()
         self.assert_the_apps_words(seen, "en")
 
+    def test_the_lines_panel_asks_in_the_apps_words_when_it_tidies(self):
+        """المسار اللي الشخص بيوصله: زرار «الجودة» في لوحة السطور.
+
+        `pages_editor.EditorPage` مش متوصّلة بالنافذة - مفيش حاجة في البرنامج
+        بتنشئها - فالحوار اللي بيتصلّح هو اللي في `window.py`، وده اللي بيتنده
+        من `tidyRequested`. الفحص بيدوس نفس الفعل اللي عنصر القايمة بينده
+        (`lines.py:1004`)، وبيتأكد إن الإجابة المدمرة نفّذت الترتيب فعلاً.
+        """
+        engine, window = self.make(lang="en")
+        from test_qt import make_srt
+        from subflow_qt.strings import tr
+        path = make_srt(None, "clip.srt", lines=4)
+        window.lineset.load(path)
+        self.app.processEvents()
+        plan = engine.tidy_plan([[line.start, line.end, line.text] for line in window.lineset.lines])
+        self.assertTrue(plan.get("changed"),
+                        "the rows this case loads do not ask a question at all: %r" % (plan,))
+        seen = self.read_and_answer(window, tr("editor_tidy"))
+        self.assertTrue(window.workspace.lines.run_editor_action("tidy"),
+                        "the Lines panel did not take the tidy action")
+        self.app.processEvents()
+        self.assert_the_apps_words(seen, "en")
+        self.assertEqual(getattr(engine, "tidied", 0), 1,
+                         "the destructive answer was pressed and the tidy never ran")
+
 
 if __name__ == "__main__":
     unittest.main()
