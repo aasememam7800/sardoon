@@ -100,10 +100,27 @@ class UpgradeUsesTheShippedRelease(unittest.TestCase):
                          "from somewhere else")
 
     def test_the_before_asset_is_still_the_old_product(self):
-        body = text()
-        self.assertIn("SubFlow4_Setup_v", body,
-                      "the pinned asset is no longer the pre-rename product, so the job "
-                      "would upgrade the product with itself and pass while testing nothing")
+        """اللي بيتنسخ وبيتقرا اسمه اسم المنتج القديم - في السطور اللي بتنفّذ، مش في تعبير نمطي.
+
+        الاسم كان بيتأكد من نص الملف كله، وسطر واحد كفاية إنه يعدّي: التعبير
+        `-notmatch 'SubFlow4_Setup_v4\.0\.0\.exe$'` بيحمل الاسم جوه نص، والتعبير
+        نفسه مش هو الملف اللي بيتنسخ ولا اللي بيتقرا. جرّبها حد: بدّل اسم الملف
+        في كل سطر بينفّذ وسيب التعبير، والملف كله كان بيفضل أخضر. اللي بيتأكد
+        هنا السطور اللي بتنسخ الملف للكاش وبتاخد هاشه، لأن دول اللي لو اتسمّوا
+        باسم تاني الجوب بيدوّر على ملف مش موجود.
+        """
+        by_name = dict(steps())
+        build = by_name.get("Build the old installer from the tag", "")
+        self.assertIn("Copy-Item 'dist\\SubFlow4_Setup_v4.0.0.exe' ..\\old-installer\\", build,
+                      "the old build copies a file that is not the pre-rename product's "
+                      "installer, so the job would upgrade the product with itself")
+        self.assertIn("Get-FileHash '..\\old-installer\\SubFlow4_Setup_v4.0.0.exe'", build,
+                      "the hash the job records is not the hash of the pre-rename product's "
+                      "installer")
+        verify = by_name.get("The old installer is the build this job upgrades over", "")
+        self.assertIn("$asset = 'old-installer\\SubFlow4_Setup_v4.0.0.exe'", verify,
+                      "the step that installs the old build names a different file than the "
+                      "one the build produced")
 
     def test_the_installer_removes_the_previous_internals(self):
         """الترقية بتمسح مجلد البناء الداخلي القديم قبل ما تنسخ الجديد.
