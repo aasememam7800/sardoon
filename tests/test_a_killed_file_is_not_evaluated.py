@@ -109,13 +109,21 @@ class AKilledFileIsNotAEvaluatedOne(unittest.TestCase):
         وبس، والملف اللي اتقتل ماكانش فيه. الحالة دي بتمسك السطر اللي بيبعته.
         """
         text = WORKFLOW.read_text(encoding="utf-8")
-        self.assertIn("::error file={0}", text,
-                      "the killed file never reaches the check run as an annotation")
+        # الـannotation لازم تبقى جوّه اللوب: واحدة لكل ملف. سطر برّه اللوب
+        # بيقول الشكل وبيمسك صفر ملفات، وده كان بيعدّي.
+        start = text.index("foreach ($item in $data.not_evaluated)")
+        # نهاية اللوب هي القوس اللي على مستواه، مش أول سطر بعديه: سطر اتحرك
+        # لآخر جسم اللوب بيفضل جوّاه، والحالة كانت بتقبله.
+        end = text.index("\n          }\n", start)
+        loop = text[start:end]
+        self.assertIn("::error file={0}", loop,
+                      "the annotation is not inside the loop, so one line cannot carry "
+                      "one file")
         # والرسالة لازم تقول الحد اللي اتضرب والثواني اللي عدّت، وإلا اللي
         # بيقرا الشيك بيعرف اسم الملف ومش بيعرف ليه.
-        self.assertIn("per-file budget after", text)
-        self.assertIn("$item.budget", text)
-        self.assertIn("$item.seconds", text)
+        self.assertIn("per-file budget after", loop)
+        self.assertIn("$item.budget", loop)
+        self.assertIn("$item.seconds", loop)
 
     def test_the_budgets_file_records_a_basis_for_every_number(self):
         path = HERE / "tools" / "file_budgets.json"
