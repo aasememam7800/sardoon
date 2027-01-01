@@ -40,14 +40,16 @@ jobs:
           python -m pip install --upgrade pip
           # The peak belongs to a build: these are the versions asr-eval-models.yml
           # pins, and they are printed so a figure can be traced to them.
-          # huggingface-hub is the loader and it is pinned to what
-          # requirements-win-py311.txt ships, so a figure can be traced to a
-          # loader as well as a build. It is NOT the cause of the TypeError this
-          # workflow hit: 2.8.0 raises the same one, so the call passing
-          # metadata_errors is somewhere else and the traceback is kept to name it.
+          # av is the one that has to be pinned and it is pinned for the reason
+          # requirements.txt:7 already gives: faster-whisper 1.2.1 calls
+          # av.open(..., metadata_errors="ignore") and av 19 removed that
+          # keyword, so an unpinned install gets a library the code cannot call.
+          # That is the TypeError this workflow produced before this line
+          # existed. huggingface-hub is pinned too, so a figure traces to a
+          # loader as well as a build.
           python -m pip install 'faster-whisper==1.2.1' 'ctranslate2==4.9.3' \
-            'huggingface-hub==2.8.0'
-          python -c "import faster_whisper, ctranslate2, huggingface_hub; print('faster-whisper', faster_whisper.__version__, 'ctranslate2', ctranslate2.__version__, 'huggingface-hub', huggingface_hub.__version__)"
+            'av==18.1.1' 'huggingface-hub==2.8.0'
+          python -c "import faster_whisper, ctranslate2, av, huggingface_hub; print('faster-whisper', faster_whisper.__version__, 'ctranslate2', ctranslate2.__version__, 'av', av.__version__, 'huggingface-hub', huggingface_hub.__version__)"
 
       - name: Make one clip with speech in it
         run: |

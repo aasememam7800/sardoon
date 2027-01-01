@@ -110,6 +110,10 @@ class TheWorkflowIsOneJobOnOneRunner(unittest.TestCase):
         self.assertIn("faster-whisper==1.2.1", self.text)
         self.assertIn("ctranslate2==4.9.3", self.text)
         self.assertIn("faster_whisper.__version__", self.text)
+        self.assertIn("av==18.1.1", self.text,
+                      "av is unpinned: faster-whisper 1.2.1 calls av.open with "
+                      "metadata_errors, which av 19 removed, so the decoder cannot open "
+                      "the clip at all")
         self.assertIn("huggingface-hub==2.8.0", self.text,
                       "the loader is unpinned, and an unpinned loader is what made every "
                       "model fail to load with a TypeError instead of measuring")
@@ -120,6 +124,7 @@ class TheWorkflowIsOneJobOnOneRunner(unittest.TestCase):
         with open(path, encoding="utf-8") as handle:
             text = handle.read()
         self.assertIn("huggingface_hub==2.8.0", text)
+        self.assertIn("av==18.1.1", text)
 
     def test_the_clip_is_filled_with_speech_rather_than_capped(self):
         """`-t 25` على تسجيل خمس ثواني بيسيب خمس ثواني، والرقم بيتقري كأنه 25."""

@@ -145,11 +145,11 @@ jobs:
           # av is pinned for the reason requirements.txt:7 gives: faster-whisper
           # 1.2.1 calls av.open(..., metadata_errors="ignore") and av 19 removed
           # that keyword, so this path fails at the decode on any runner that
-          # resolved a newer av.
-          # huggingface_hub floated to 2.9.0 and dropped the metadata_errors
-          # keyword the decoder passes, so it is pinned to what
-          # requirements-win-py311.txt ships. Both pins are the same defect
-          # seen at two layers: the decoder's keyword is gone from each.
+          # resolved a newer av. That is the only caller of the keyword this
+          # tree records - faster_whisper/audio.py:46 - and the hub is not a
+          # decoder, so the hub pin is not the same defect: it is pinned for
+          # reproducibility, so a figure traces to a loader as well as a build,
+          # the way asr-peak-memory.yml already says it.
           python -m pip install "faster-whisper==1.2.1" "ctranslate2==4.9.3" pyarrow \
             "av==18.1.1" "huggingface_hub==2.8.0"
 
