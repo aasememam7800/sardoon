@@ -1,0 +1,62 @@
+name: ASR peak memory
+
+# One job, one clip, three decodes: the smallest honest answer to "can this
+# machine hold medium or large-v3". The number is the decoding process's own
+# VmHWM, read by the child itself - not the runner's and not the parent's.
+#
+# The clip is synthesized with espeak-ng rather than recorded: the question here
+# is memory, and a decoder that is given speech does the same work either way.
+# The peak it reaches on a synthesized clip is a peak for this clip, not for a
+# 25-minute file - the figure is a line to compare models on, and the record
+# says so wherever it is quoted.
+
+on:
+  workflow_dispatch:
+  pull_request:
+    paths:
+      - 'tests/asr-eval/peak_memory.py'
+      - '.github/workflows/asr-peak-memory.yml'
+
+permissions:
+  contents: read
+
+jobs:
+  peak-memory:
+    name: Peak memory per model
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.11.18'
+
+      - name: Install the decoder and a speech synthesizer
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y ffmpeg espeak-ng
+          python -m pip install --upgrade pip
+          python -m pip install faster-whisper
+
+      - name: Make one clip with speech in it
+        run: |
+          espeak-ng -v en -s 150 -w speech.wav \
+            "the market opens at nine and the crowd is loud, but the words are still there"
+          ffmpeg -y -loglevel error -i speech.wav -ar 16000 -ac 1 -t 25 clip.wav
+          python -c "import wave; h = wave.open('clip.wav'); print('clip seconds: %.1f' % (h.getnframes() / float(h.getframerate())))"
+
+      - name: Measure each model
+        run: |
+          python tests/asr-eval/peak_memory.py --media clip.wav \
+            --models small medium large-v3 --json-out peak-memory.json | tee peak-memory.txt
+
+      - name: Upload the table
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: peak-memory
+          path: |
+            peak-memory.txt
+            peak-memory.json
