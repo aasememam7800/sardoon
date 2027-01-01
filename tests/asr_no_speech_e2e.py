@@ -26,6 +26,22 @@ ACCEPTANCE_SHA256 = {
 }
 
 
+def crash_rows(failed):
+    """الصفوف اللي الملف فيها ما اتفتحش أو انهار، مش صفوف فيها كلام.
+
+    الإشارة بتبعت (فيديو، رسالة، تفاصيل)، والتفاصيل بتحمل `error` لما يكون
+    الاستثناء هو اللي وقّف الملف. اللي بيقرا الرسالة لوحده ما بيفرقش بين
+    «لقى كلام» و«ما قدرش يفتح الملف»، والفرق ده هو اللي خلى سُويت الصوت
+    الحقيقية حمرا على main من 15:49Z من غير ما حد يعرف السبب.
+    """
+    rows = []
+    for row in failed:
+        info = row[2] if len(row) > 2 else None
+        if isinstance(info, dict) and info.get("error"):
+            rows.append(row)
+    return rows
+
+
 class NoSpeechPipelineTests(unittest.TestCase):
     @classmethod
     def setUpClass(cls):
@@ -148,6 +164,10 @@ class NoSpeechPipelineTests(unittest.TestCase):
         with mock.patch.object(self.engine, "auto_after", wraps=self.engine.auto_after) as auto:
             worker.run()
         auto.assert_not_called()
+        crashed = crash_rows(failed)
+        if crashed:
+            self.fail("the file could not be processed, so nothing about its speech was "
+                      "measured - this is a crash, not speech: %r" % (crashed,))
         self.assertEqual(failed, [])
         # الإشارة بقت أربعة قيم لما الدفعة بقت بتفرّق الناقص عن الناجح:
         # (cancelled, failures, successes, partials). ملف مالوش كلام مش
