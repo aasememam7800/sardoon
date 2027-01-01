@@ -84,6 +84,17 @@ _LOGIN = re.compile(r"^[A-Za-z0-9](?:[A-Za-z0-9-]{0,38})$")
 # `issued_at` is only worth keeping if it agrees with the platform's clock.
 FUTURE_SKEW_SECONDS = 300
 
+# وفي الاتجاه التاني التسامح ثانية واحدة، والفرق مقصود: وقت الكومنت بيحطه
+# GitHub بعد ما الريكورد كتب وقته، فمحتاج خمس دقايق؛ هنا الاتنين من نفس
+# الساعة - وقت الكوميت ووقت الريكورد - فالثانية الواحدة كفاية لريكورد اتكتب
+# في نفس ثانية الكوميت، ومش كفاية لريكورد يقول إنه اتكتب قبل ما الكود موجود.
+PAST_SKEW_SECONDS = 1
+# والريكورد اللي وقته مكتوب بالدقيقة (ثواني = 0) مش ممكن يتقارن بالثانية:
+# كوميت الساعة 20:00:30 وريكورد مكتوب 20:00:00 مش ريكورد اتكتب قبل الكود،
+# هو ريكورد وقته أقل دقة. التسامح بيتوسّع لدقيقة في الحالة دي بس، ومكتوب
+# هنا عشان اللي بيقرا يعرف إنه مقصود ومش تسريب.
+MINUTE_GRANULARITY_SECONDS = 60
+
 REQUIRED = ("schema", "pr", "layer", "verdict", "issuer", "issued_at",
             "head_sha", "base_sha", "scope", "evidence", "not_tested")
 
@@ -419,6 +430,20 @@ def bind(record, ctx):
             (issued - ctx["comment_at"]).total_seconds() > FUTURE_SKEW_SECONDS:
         return _reject("issued_at %s is later than the comment that carries it"
                        % record["issued_at"])
+    # الاتجاه التاني، وهو اللي كان مفتوح: ريكورد ميقدرش يقول إنه اتكتب قبل
+    # الكوميت اللي بيحكم عليه. الوقتين بيتطبعوا في الرفض، لأن رفض بيسمّي
+    # واحد منهم بس مش ممكن اللي بيقراه يتأكد منه.
+    committed = ctx.get("head_committed_at")
+    if committed is not None:
+        slack = PAST_SKEW_SECONDS
+        if issued.second == 0 and issued.microsecond == 0:
+            slack = MINUTE_GRANULARITY_SECONDS
+        if (issued - committed).total_seconds() < -slack:
+            return _reject(
+                "issued_at %s is before the head commit %s was made at %s: a "
+                "record cannot judge code that did not exist when it was written"
+                % (record["issued_at"], record["head_sha"][:7],
+                   committed.strftime("%Y-%m-%dT%H:%M:%SZ")))
     # A verdict names one composition: this head on this base. The base moves
     # under it as the queue merges, so the question is not whether the base
     # still has the same sha but whether the composition still lands the way it
