@@ -6,11 +6,14 @@ landed on main; `tools/main_red.py` decides whether main is *known* red. Both
 are pure enough to test without a network, which is the point: a guard whose
 rules cannot be exercised is a guard nobody can trust.
 """
+import io
 import json
 import os
 import re
 import sys
 import unittest
+import urllib.error
+import urllib.request
 
 HERE = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 sys.path.insert(0, os.path.join(HERE, "tools"))
@@ -400,15 +403,149 @@ class TheGuardIsRun(unittest.TestCase):
             main_red.Api = original
         self.assertEqual(0, code, "plan exited non-zero, so it is being read as a verdict")
 
-    def test_the_guard_is_not_a_required_context(self):
-        """الفحص المطلوب قرار مالك المنتج، مش أثر جانبي لوركفلو جديد."""
+    def test_the_guard_is_a_required_context(self):
+        """الفحص بقى مطلوب بقرار المالك، والاختبار بيمنع رجوعه في السكوت.
+
+        كان بيثبت العكس: إنه مش مطلوب، لأن الإضافة كانت قرار المالك مش أثر
+        جانبي لوركفلو جديد. القرار اتاخد في 1 يناير 2027، والحالة دلوقتي
+        بتثبت إنه مطلوب - بنفس الغرض: محدش يشيل فحص مطلوب في السكوت. والملف
+        اللي بيتقرا هو البيسلاين اللي الجارد بيقارن بيه، فالسطر هنا هو اللي
+        بيخلّي التغيير في الرولسيت نفسه يبان لو اختفى.
+        """
         with open(os.path.join(self.ROOT, ".github", "ruleset-baseline.json"),
                   encoding="utf-8") as handle:
             baseline = json.load(handle)
         names = set(baseline.get("contexts") or [])
-        self.assertNotIn("main is not known red", names,
-                         "a new required context was added by this head")
+        self.assertIn("main is not known red", names,
+                      "the guard is not a required context any more: a context the "
+                      "owner made required was removed quietly")
         self.assertTrue(names, "the baseline names no required contexts at all")
+
+
+class MainRedWorkflowTests(unittest.TestCase):
+    """الوظيفة اللي بتحمل الفحص المطلوب لازم تشتغل على الهيدات كمان.
+
+    فحص مطلوب غايب عن الهيد = كل دمج مقفول. الوظيفة كانت بتشتغل على push
+    لـmain بس، فلحظة ما السياق يبقى مطلوب كل هيد بيقف - وده اللي الحالة دي
+    بتمنعه.
+    """
+
+    def text(self):
+        path = os.path.join(HERE, ".github", "workflows", "main-is-red.yml")
+        with open(path, encoding="utf-8") as handle:
+            return handle.read()
+
+    def test_the_required_context_runs_on_pull_requests_and_merge_groups(self):
+        body = self.text()
+        on_block = body.split("\non:", 1)[1].split("\npermissions:", 1)[0]
+        self.assertIn("pull_request:", on_block,
+                      "the required context is absent from every pull request, and "
+                      "required plus absent blocks every merge")
+        self.assertIn("merge_group:", on_block,
+                      "the required context is absent from the merge queue")
+        self.assertIn("push:", on_block, "it no longer answers on main itself")
+
+    def test_the_job_name_is_the_context_the_baseline_names(self):
+        """الاسم اللي بيتسجل سياقًا هو اسم الوظيفة، والبيسلاين لازم يقول نفسه."""
+        body = self.text()
+        self.assertIn("name: main is not known red", body)
+        with open(os.path.join(HERE, ".github", "ruleset-baseline.json"),
+                  encoding="utf-8") as handle:
+            baseline = json.load(handle)
+        self.assertIn("main is not known red", set(baseline.get("contexts") or []))
+
+
+class MainRedReadTests(unittest.TestCase):
+    """القراءة اللي بتفشل مش «main حمراء»، والفرق بينهم في الرسالة والكود."""
+
+    def test_a_transient_failure_is_retried_before_it_is_reported(self):
+        attempts = []
+
+        class Response(object):
+            def __init__(self, payload):
+                self._payload = payload
+
+            def read(self):
+                return json.dumps(self._payload).encode("utf-8")
+
+            def __enter__(self):
+                return self
+
+            def __exit__(self, *unused):
+                return False
+
+        def fake_urlopen(request, timeout=None):
+            attempts.append(1)
+            if len(attempts) < 3:
+                raise urllib.error.HTTPError(
+                    request.full_url, 503, "Service Unavailable", {}, io.BytesIO(b"down"))
+            return Response({"object": {"sha": "a" * 40}})
+
+        original_open, original_sleep = urllib.request.urlopen, main_red.time.sleep
+        urllib.request.urlopen = fake_urlopen
+        main_red.time.sleep = lambda seconds: None
+        try:
+            api = main_red.Api("aasememam7800/sardoon", "t")
+            self.assertEqual("a" * 40, api.tip("main"))
+        finally:
+            urllib.request.urlopen = original_open
+            main_red.time.sleep = original_sleep
+        self.assertEqual(3, len(attempts),
+                         "a 503 was not retried: one blip blocks every merge")
+
+    def test_a_read_that_cannot_be_made_says_so_and_does_not_claim_main_is_red(self):
+        class Api(object):
+            def tip(self, branch):
+                raise main_red.ApiError("GET /repos/x -> HTTP 500: oops")
+
+            def required_contexts(self, branch):
+                return ["build"]
+
+            def check_runs(self, sha):
+                return []
+
+        original = main_red.Api
+        main_red.Api = lambda repo, token: Api()
+        try:
+            out = io.StringIO()
+            stdout, sys.stdout = sys.stdout, out
+            try:
+                code = main_red.main(["status"])
+            finally:
+                sys.stdout = stdout
+        finally:
+            main_red.Api = original
+        printed = out.getvalue()
+        self.assertEqual(2, code, "a read that failed exited as a verdict")
+        self.assertIn("could not read main's state", printed)
+        self.assertNotIn("main is red", printed)
+
+    def test_a_rate_limit_is_named_as_one(self):
+        class Api(object):
+            def tip(self, branch):
+                raise main_red.ApiError(
+                    "GET /repos/x -> HTTP 403: API rate limit exceeded for user")
+
+            def required_contexts(self, branch):
+                return ["build"]
+
+            def check_runs(self, sha):
+                return []
+
+        original = main_red.Api
+        main_red.Api = lambda repo, token: Api()
+        try:
+            out = io.StringIO()
+            stdout, sys.stdout = sys.stdout, out
+            try:
+                code = main_red.main(["status"])
+            finally:
+                sys.stdout = stdout
+        finally:
+            main_red.Api = original
+        self.assertEqual(2, code)
+        self.assertIn("rate-limited", out.getvalue(),
+                      "a rate limit reads like an outage, and only one of them has a fix")
 
 
 class MainRedTests(unittest.TestCase):

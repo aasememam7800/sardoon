@@ -25,7 +25,8 @@
   "the tree and the constitution still describe the repository",
   "upgrade",
   "verdict/code",
-  "verdict/readiness"
+  "verdict/readiness",
+  "main is not known red"
  ],
  "enforcement": "active",
  "id": 29845570,
