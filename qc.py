@@ -1177,6 +1177,97 @@ def transcription_completeness(rows, duration, audio="",
     return result
 
 
+# أقصى ذاكرة مقاسة لكل موديل: صندوق 1.9 جيجا، واحد vCPU، مقطع 25 ثانية،
+# int8، والرقم هو VmHWM بتاع العملية اللي فرّغت - مش بتاع الأب ولا بتاع
+# الصندوق كله. اللي مش في الجدول ما اتقاسش: غيابه معناه «مش عارفين»، ومش
+# «صفر»، وموديل مش مقاس ما بيتوقفش بسببه.
+MODEL_PEAK_MB = {
+    "small": 618,
+    "medium": 1589,
+    # large-v3 ما خلّصش على الصندوق ده: النواة قتلته عند 1855 ميجا (خروج 137)،
+    # فالرقم أرضية - أعلى حاجة اتشافت قبل القتل، مش ذروة.
+    "large-v3": 1855,
+}
+MODEL_PEAK_FLOOR = ("large-v3",)
+
+
+def _windows_available_mb(ctypes_module=None):
+    """الذاكرة الفاضية على ويندوز من GlobalMemoryStatusEx، بالميجا أو None.
+
+    `ullAvailPhys` هو اللي بيقابل `MemAvailable`: اللي ينفع يتحجز فعلًا. والدالة
+    بترجع None لما النداء يفشل، مش صفرًا - الفشل مش جهاز ممتلئ.
+    """
+    try:
+        import ctypes as real_ctypes
+        ctypes_module = ctypes_module or real_ctypes
+
+        class MEMORYSTATUSEX(ctypes_module.Structure):
+            _fields_ = [("dwLength", ctypes_module.c_ulong),
+                        ("dwMemoryLoad", ctypes_module.c_ulong),
+                        ("ullTotalPhys", ctypes_module.c_ulonglong),
+                        ("ullAvailPhys", ctypes_module.c_ulonglong),
+                        ("ullTotalPageFile", ctypes_module.c_ulonglong),
+                        ("ullAvailPageFile", ctypes_module.c_ulonglong),
+                        ("ullTotalVirtual", ctypes_module.c_ulonglong),
+                        ("ullAvailVirtual", ctypes_module.c_ulonglong),
+                        ("ullAvailExtendedVirtual", ctypes_module.c_ulonglong)]
+
+        status = MEMORYSTATUSEX()
+        status.dwLength = ctypes_module.sizeof(MEMORYSTATUSEX)
+        if not ctypes_module.windll.kernel32.GlobalMemoryStatusEx(
+                ctypes_module.byref(status)):
+            return None
+        return int(status.ullAvailPhys) // (1024 * 1024)
+    except Exception:
+        return None
+
+
+def _linux_available_mb():
+    """`MemAvailable` من /proc/meminfo، أو None لما ما تتقراش."""
+    try:
+        with open("/proc/meminfo", "r", encoding="utf-8") as handle:
+            for line in handle:
+                if line.startswith("MemAvailable:"):
+                    return int(line.split()[1]) // 1024
+    except Exception:
+        return None
+    return None
+
+
+def available_memory_mb(platform=None, ctypes_module=None):
+    """الذاكرة المتاحة على الجهاز دلوقتي، أو None لما ما تتقراش.
+
+    على لينكس `MemAvailable` - اللي ينفع يتحجز من غير swap. على ويندوز
+    `GlobalMemoryStatusEx`. والغياب مش صفر: جهاز ما بنعرفش عنه ما بيتوقفش،
+    لأن الرفض على قراية مش موجودة بيرفض جهازًا يقدر يشغّل الموديل.
+    """
+    platform = os.name if platform is None else platform
+    if platform == "nt":
+        return _windows_available_mb(ctypes_module)
+    return _linux_available_mb()
+
+
+def memory_refusal(quality, available_mb=None):
+    """موديل اختاره الشخص والجهاز ما يقدرش يشيله: القرار، أو None.
+
+    الرفض بيحصل قبل أي تفريغ، لأن الفشل اللي بيتجنّبه هو الموت في نص الملف:
+    موديل بيتقتل بعد دقيقة شغل بيسيب ملفًا ناقصًا، والرفض قبل البدء بيسيب
+    الملف زي ما هو. والقياس اللي الجدول شايله من صندوق واحد - فالمقارنة
+    بالرقم ده خط، مش حد هندسي.
+    """
+    need = MODEL_PEAK_MB.get(quality)
+    if need is None:
+        return None
+    if available_mb is None:
+        available_mb = available_memory_mb()
+    if available_mb is None:
+        return None
+    if available_mb >= need:
+        return None
+    return {"model": quality, "needs_mb": need, "free_mb": available_mb,
+            "floor": quality in MODEL_PEAK_FLOOR}
+
+
 def apply_confidence(project_segments, signals):
     """يملأ Segment.confidence في ProjectStore بـ avg_logprob الحقيقي بالترتيب."""
     applied = 0
