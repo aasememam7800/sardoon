@@ -162,18 +162,20 @@ jobs:
           path: old
           fetch-depth: 1
 
-      # The key carries the lock's digest, not a name. A key that does not
-      # depend on the inputs it caches pins the answer from the first run for
-      # ever: on ad5bbdaf the cached build came from a run made before the lock
-      # existed, so the hashed install was skipped on every green run and the
-      # green said nothing about it. Keyed on content, an edit to the lock is a
-      # miss and the install runs; keyed on a name, it is ignored in silence.
+      # The key carries the digests of the inputs, not a name: the lock the old
+      # build installs from, and this file, which is the recipe that turns that
+      # lock into the cached installer. A key that does not depend on its inputs
+      # pins the answer from the first run for ever - on ad5bbdaf the cached
+      # build came from a run made before the lock existed, so the hashed
+      # install was skipped on every green run; keying on the lock alone then
+      # left the same hole for a change to the build itself, which is this
+      # file. Keyed on content, an edit to either is a miss and the build runs.
       - name: Restore the old installer if this tag has been built before
         id: old-cache
         uses: actions/cache@v4
         with:
           path: old-installer
-          key: old-installer-v4.0.0-${{ hashFiles('requirements-old-v4.0.0-win-py311.txt') }}
+          key: old-installer-v4.0.0-${{ hashFiles('requirements-old-v4.0.0-win-py311.txt', '.github/workflows/upgrade-over-old-install.yml') }}
 
       - name: Build the old installer from the tag
         if: steps.old-cache.outputs.cache-hit != 'true'

@@ -112,9 +112,12 @@ class UpgradeUsesTheShippedRelease(unittest.TestCase):
         by_name = dict(steps())
         cache = by_name.get("Restore the old installer if this tag has been built before", "")
         lock = "requirements-old-v4.0.0-win-py311.txt"
-        self.assertIn("hashFiles('%s')" % lock, cache,
+        self.assertIn("hashFiles('%s'" % lock, cache,
                       "the cache key does not depend on the lock it caches, so a lock edit is "
                       "never installed and the old answer is kept for ever")
+        self.assertIn(".github/workflows/upgrade-over-old-install.yml", cache,
+                      "the cache key does not depend on the recipe that builds what it caches, "
+                      "so a change to the build is served the old installer")
         build = by_name.get("Build the old installer from the tag", "")
         self.assertIn(lock, build,
                       "the step the cache guards does not install from the lock the key hashes")
