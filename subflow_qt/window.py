@@ -3501,7 +3501,9 @@ class MainWindow(QtWidgets.QMainWindow):
         page.keysChanged.connect(lambda: self.workspace.refresh())
         dialog = SettingsDialog(page, self)
         dialog.setWindowTitle(tr("nav_settings"))
-        widgets.cap_to_screen(dialog, 620, 520)
+        # 620 كان أضيق من المحتوى (647 في القياس)، فآخر السطر ومفتاحين
+        # كانوا بيتقصّوا. الرقم بقى فوق المحتوى، والسقف بيمسك أي كبر بعده.
+        widgets.cap_to_screen(dialog, 700, 520)
         QtWidgets.QVBoxLayout(dialog).addWidget(page)
         return dialog
 
@@ -3624,10 +3626,14 @@ class MainWindow(QtWidgets.QMainWindow):
         from .pages_music import MusicPage
         dialog = QtWidgets.QDialog(self)
         dialog.setWindowTitle(tr("nav_music"))
-        widgets.cap_to_screen(dialog, 560, 320)
+        # 320 كان أصغر من المحتوى (434 في القياس)، فزرار التثبيت كان تحت
+        # الطيّة ومستحيل يبان. الرقم بقى فوق المحتوى، والسقف بيمسك أي كبر
+        # بعده.
         layout = QtWidgets.QVBoxLayout(dialog)
         layout.addWidget(MusicPage(self.engine, self.settings))
-        dialog.resize(dialog.width(), min(320, dialog.height()))
+        # السقف بيتظبط بعد ما المحتوى يتضاف: قبل كده الحوار بيتقاس من غير
+        # ولاد، والـlayout بعدين بيحط الحجم اللي هو عايزه ويضيّع الرقم.
+        widgets.cap_to_screen(dialog, 560, 520)
         return dialog
 
     def open_output(self, path):

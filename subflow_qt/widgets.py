@@ -385,7 +385,14 @@ def cap_to_screen(dialog, width, height):
     if available is not None:
         width = min(int(width), max(320, int(available.width()) - 40))
         height = min(int(height), max(240, int(available.height()) - 40))
-    dialog.setMinimumSize(int(width), int(height))
+    # السقف سقف: الرقم اللي بيتحسب هنا هو أقصى اللي النافذة تفتح بيه، مش
+    # أقل حاجة تقبلها. `setMinimumSize` كانت بتخلي الرقم أرضية - نافذة 462
+    # بكادر 320 عدّت فحص بيقيس الحد الأدنى وسمّى نفسه «مش أكبر من الشاشة».
+    dialog.setMaximumSize(int(width), int(height))
+    # وحجم البداية هو الرقم نفسه، مش `sizeHint` الحوار: الحوار بيحسب
+    # الارتفاع من منطقة التمرير، والارتفاع ده مش ارتفاع اللي جوّاها - فحوار
+    # بكادر 520 كان بيفتح 358 وبيسيب آخر سطر ومفتاحين بره الكادر.
+    dialog.resize(int(width), int(height))
     return dialog
 
 
