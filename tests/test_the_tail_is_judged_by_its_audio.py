@@ -105,12 +105,20 @@ class TheTailIsJudgedByItsAudio(unittest.TestCase):
                                msg="the fixture's unexamined gap time moved: %r" % (result,))
 
     def test_the_cliff_is_a_tenth_of_a_second(self):
+        # الحكم النسبي هو اللي بيسأل عنه الاختبار ده، ومحفوظ في
+        # `ratio_verdict` جنب الحكم النهائي. الحكم النهائي على الملفين بقى
+        # `hole`/`truncated` لأن اللي بين آخر سطر وآخر الملف ما اتقاسش، والغياب
+        # مش دليل على إن مفيش كلام - وده مقصود ومش تسريب في الاختبار.
         short = qc.transcription_completeness([(0.1, 0.4)], 9.9)
-        self.assertEqual(short["verdict"], "suspect",
+        self.assertEqual(short["ratio_verdict"], "suspect",
                          "9.9 s is no longer the warning side of the cliff: %r" % (short,))
+        self.assertEqual(short["verdict"], "suspect",
+                         "a long silent tail is still a warning: %r" % (short,))
         at_ten = qc.transcription_completeness([(0.1, 0.4)], 10.0)
-        self.assertEqual(at_ten["verdict"], "truncated",
+        self.assertEqual(at_ten["ratio_verdict"], "truncated",
                          "10.0 s is no longer the stopping side of the cliff: %r" % (at_ten,))
+        self.assertEqual(at_ten["verdict"], "truncated",
+                         "a cut tail still stops the file: %r" % (at_ten,))
 
     def test_without_audio_the_ratio_rule_still_stops(self):
         # مفيش صوت يتقاس: الحكم بالنسبة بيفضل زي ما هو، مش بيتخفف بالتخمين.
