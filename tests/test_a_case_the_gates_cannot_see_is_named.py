@@ -10,6 +10,7 @@
 أساس البوّابة الساكنة تعرفه.
 """
 import ast
+import glob
 import os
 import unittest
 
@@ -70,19 +71,46 @@ def classes_without_a_visible_base(source, filename="tests/test_planted.py"):
     return found
 
 
+def walk(root):
+    """(المخالفون، عدد الملفات اللي اتقرت، عدد كلاسات الاختبار اللي اتشافت).
+
+    العددين التانيين مش تزيين: حارس بيقول «مفيش» وهو ما بصّش على حاجة هو
+    أسوأ من حارس غايب، لأنه بيتصدّق. اللي بيتقرا بيتعدّ، والعدد بيتقال.
+    """
+    files = sorted(glob.glob(os.path.join(root, "**", "test_*.py"), recursive=True))
+    offenders = []
+    classes = 0
+    for path in files:
+        relative = os.path.relpath(path, os.path.dirname(root)).replace(os.sep, "/")
+        with open(path, encoding="utf-8") as handle:
+            source = handle.read()
+        offenders.extend(classes_without_a_visible_base(source, relative))
+        tree = ast.parse(source)
+        for node in tree.body:
+            if isinstance(node, ast.ClassDef) and any(
+                    isinstance(item, ast.FunctionDef) and item.name.startswith("test_")
+                    for item in node.body):
+                classes += 1
+    return offenders, len(files), classes
+
+
 class EveryTestClassHasABaseTheGatesCanSee(unittest.TestCase):
     def test_no_case_in_the_tree_is_invisible_to_the_static_gates(self):
-        offenders = []
-        for name in sorted(os.listdir(TESTS)):
-            if not (name.startswith("test_") and name.endswith(".py")):
-                continue
-            path = os.path.join(TESTS, name)
-            with open(path, encoding="utf-8") as handle:
-                offenders.extend(classes_without_a_visible_base(
-                    handle.read(), "tests/" + name))
+        offenders, _files, _classes = walk(TESTS)
         self.assertEqual([], offenders,
                          "a test class the static gates cannot resolve: its cases are "
                          "dropped while the file still reports success - %r" % (offenders,))
+
+    def test_the_walk_says_how_much_it_looked_at(self):
+        """الحارس لازم يقول على كام ملف وكام كلاس، وإلا «مفيش» بتطلع وهو أعمى."""
+        _offenders, files, classes = walk(TESTS)
+        self.assertEqual(len(glob.glob(os.path.join(TESTS, "**", "test_*.py"),
+                                       recursive=True)), files,
+                         "the walk read a different set of files than the runner's glob")
+        self.assertGreater(files, 0, "the walk read no files at all")
+        self.assertGreater(classes, 100,
+                           "the walk found %d test classes in a tree of %d files - it is "
+                           "not looking" % (classes, files))
 
     def test_a_planted_class_with_an_unresolvable_base_is_named(self):
         source = (
