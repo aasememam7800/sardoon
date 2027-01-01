@@ -1069,6 +1069,15 @@ def run_one(path, rel, progress=None):
             "%s: collected no tests at all - the file was imported and counts as "
             "executed, so a green run says this file ran while it ran nothing"
             % rel)
+    # ملف كل حالاته متخطّية بسبب مسجّل: مش رفض - `EXPLICIT_SKIPS` موجود عشان
+    # التخطي يبقى قرارًا بسبب - لكنه ملف ما شغّلش حاجة، ولازم يتقال بالاسم
+    # والسبب في الملخص، وإلا «كل ملف اشتغل» جملة صحيحة بتضلّل.
+    counts = outcome.get("totals") or {}
+    ran = (counts.get("pass") or 0) + (counts.get("fail") or 0) + \
+          (counts.get("error") or 0) + (counts.get("expected_failure") or 0) + \
+          (counts.get("unexpected_success") or 0)
+    if (plain or methods) and not ran and counts.get("skip"):
+        outcome["ran_nothing"] = sorted(set(outcome.get("skipped", {}).values()))
     return outcome
 
 
@@ -1429,6 +1438,7 @@ def main(argv):
     totals = {"pass": 0, "fail": 0, "error": 0, "skip": 0,
               "expected_failure": 0, "unexpected_success": 0, "timeout": 0}
     actually_skipped = {}
+    ran_nothing = {}           # rel -> أسباب التخطي المسجّلة، لملف ما شغّلش حاجة
     files_discovered = len(files)
     files_executed = 0
     files_import_failed = 0
@@ -1628,6 +1638,8 @@ def main(argv):
             finished.add(rel)
             continue
         outcome = child["outcome"]
+        if outcome and outcome.get("ran_nothing"):
+            ran_nothing[outcome.get("rel") or rel] = outcome["ran_nothing"]
         if outcome is None:
             # الملف مشي بكود 0 من جوّه العملية. ده بالظبط اللي كان بيحصل لما
             # اللفة نفسها كانت بتشتغل في عملية الأب: العملية مشيت والشغل ما
@@ -1756,6 +1768,12 @@ def main(argv):
         print("TIMEOUT FILE %s after %.1fs (killed; shard continued)"
               % (rel, seconds))
     print("TESTS discovered=%d executed=%d" % (tests_discovered, tests_executed))
+    if ran_nothing:
+        print("FILES ran_nothing=%d (sanctioned skips, named with their reason)"
+              % len(ran_nothing))
+        for rel in sorted(ran_nothing):
+            reason = "; ".join(ran_nothing[rel]) or "no reason recorded"
+            print("  RAN NOTHING %s - %s" % (rel, reason))
     write_artifacts()
     if timings_path:
         slowest = sorted(test_timings.items(), key=lambda item: -item[1])[:15]
@@ -1797,8 +1815,14 @@ def main(argv):
               "job runs it over the whole tree with --check-baseline, where a "
               "missing base is a failure." % base_error)
         return 0
-    print("OK: every discovered file and test executed; no unexplained "
-          "skip; every test in the base commit is still in the tree.")
+    if ran_nothing:
+        print("OK: every discovered file and test executed; no unexplained "
+              "skip; every test in the base commit is still in the tree. "
+              "%d file(s) ran nothing, all sanctioned and named above."
+              % len(ran_nothing))
+    else:
+        print("OK: every discovered file and test executed; no unexplained "
+              "skip; every test in the base commit is still in the tree.")
     return 0
 
 
