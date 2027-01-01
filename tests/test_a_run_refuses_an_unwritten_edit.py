@@ -13,6 +13,7 @@
 import os
 import sys
 import tempfile
+import time
 import unittest
 
 os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
@@ -118,6 +119,50 @@ class ARunRefusesAnUnwrittenEdit(WorkspaceFixture, unittest.TestCase):
         started = window.start_batch()
 
         self.assertTrue(started, "a batch was refused although the edit could be written")
+
+    def test_an_export_does_not_run_over_an_edit_that_was_never_written(self):
+        """التصدير بيقرا الملف من القرص، فالحارس لازم يقف قدامه كمان.
+
+        `export` كان تاني نداء بيرمي نتيجة `flush`: التعديل في المهلة، والملف
+        اللي بيخرج هو القديم، والسطر بيقول إن التصدير خلص.
+        """
+        from subflow_qt.strings import tr
+        engine, window, path = self.loaded()
+        before = open(path, encoding="utf-8").read()
+        exported = []
+        window.engine.export_subs = lambda *a, **k: exported.append(a) or ("/tmp/never.srt", 1)
+
+        ran = window.export(["vtt"])
+
+        self.assertFalse(ran,
+                         "the export ran over a file whose edit was never written, so it shipped "
+                         "the old bytes and reported as if it had exported")
+        self.assertEqual([], exported, "the export reached the engine, so it ran rather than refusing")
+        self.assertEqual(before, open(path, encoding="utf-8").read(),
+                         "the export changed the file on disk, so this case is not measuring the "
+                         "state it claims to")
+        self.assertEqual(tr("export_refused_unsaved"), window.workspace.lines.strip_text.text(),
+                         "the export refused without saying why on the status line")
+
+    def test_an_export_over_a_clean_editor_runs(self):
+        """من غير `and unwritten`، كل تصدير من محرر نضيف كان هيترفض."""
+        engine, window, path = self.loaded()
+        window.lineset._dirty = False
+        self.assertFalse(window.lineset.has_unsaved(), "the editor is not clean")
+        exported = []
+        window.engine.export_subs = lambda *a, **k: exported.append(a) or ("/tmp/out.srt", 1)
+
+        window.export(["vtt"])
+
+        # The export runs on a spawned runner, so the stub is reached after the
+        # call returns - the same shape every ordinary export has. Bounded, so a
+        # runner that never runs fails here instead of hanging the shard.
+        deadline = time.time() + 5.0
+        while time.time() < deadline and not exported:
+            self.app.processEvents()
+            time.sleep(0.01)
+        self.assertEqual(1, len(exported),
+                         "an export over a clean editor was refused, which is every ordinary export")
         self.assertFalse(window.lineset.has_unsaved(),
                          "the edit is still unwritten although the batch started")
         window.cancel()

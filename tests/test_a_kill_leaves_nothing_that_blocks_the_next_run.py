@@ -135,6 +135,27 @@ class TheSweepCoversWhatAKillLeavesInWork(unittest.TestCase):
         self.assertFalse(os.path.exists(transcript))
         self.assertFalse(os.path.exists(cache))
 
+    def test_the_saved_work_under_its_own_folder_is_swept_too(self):
+        """الشغل المحفوظ للاستكمال بيسكن في `saved/<digest>`، مش في WORK_DIR.
+
+        القايمة اللي بتقول «إيه المخلفات» بتقرا أسماء WORK_DIR بس، فالفولدر
+        `saved/` نفسه مش بند فيها - واللي جوّاه بيتشال من المسار التالت في
+        `run_leftovers`. الحالة دي بتثبت إن الاتنين متسقين: اللي بيتشال هو اللي
+        بيتقال، والفولدر اللي مالوش صاحب قديم بيفضل.
+        """
+        digest = os.path.join(video_clean.SAVED_DIR_NAME, "0123456789abcdef")
+        kept = self.make(os.path.join(digest, "audio.wav"), DAY + 60, b"0" * 4096)
+        video_clean.sweep_stale_runs()
+        self.assertFalse(os.path.exists(os.path.join(self.work, digest)),
+                         "work kept for resuming under saved/ outlived the run that made it")
+
+    def test_saved_work_under_its_folder_that_is_fresh_is_left(self):
+        digest = os.path.join(video_clean.SAVED_DIR_NAME, "fedcba9876543210")
+        kept = self.make(os.path.join(digest, "audio.wav"), 60, b"0" * 4096)
+        video_clean.sweep_stale_runs()
+        self.assertTrue(os.path.exists(kept),
+                        "work a person may still resume from was swept on its first minute")
+
     def test_something_in_work_that_is_not_a_leftover_is_not_touched(self):
         other = self.make("notes.txt", DAY + 60)
         video_clean.sweep_stale_runs()
