@@ -49,6 +49,15 @@ DEFAULT_REQUIRED = (
     "parity",
 )
 
+# سياقات مطلوبة على الـpull request بس. الشغل اللي بتقيسه مش بيتشغّل على
+# push لـmain أصلاً، فغيابها على كوميت مش «لسه ما بدأش» - مفيش مستقبل بتوصل
+# فيه. الجدول ده متحرس بحالة بتقرا ملفات الـworkflow نفسها: كل سياق هنا لازم
+# الـworkflow بتاعه ما يكونش عنده push على main، وأي سياق عنده push ما ينفعش
+# يكون هنا. الجدول اللي بيكذب على الشجرة أسوأ من مفيش جدول.
+PULL_REQUEST_ONLY = {
+    "upgrade": ".github/workflows/upgrade-over-old-install.yml",
+}
+
 RED_CONCLUSIONS = ("failure", "timed_out", "cancelled", "startup_failure",
                    "action_required")
 
@@ -156,11 +165,17 @@ def evaluate(required, runs):
     no run at all), seen (how many of the required contexts have any run).
     """
     latest = latest_by_context(runs)
-    failures, pending, missing = [], [], []
+    failures, pending, missing, cannot_run = [], [], [], []
     for name in required:
         run = latest.get(name)
         if run is None:
-            missing.append(name)
+            # سياق ما بيشتغلش على كوميت خالص: قوله كده، مش «لسه ما بدأش».
+            # الاتنين شبه بعض في الشكل ومختلفين في المعنى، والقارئ ما يقدرش
+            # يفرّق بينهم من السطر.
+            if name in PULL_REQUEST_ONLY:
+                cannot_run.append(name)
+            else:
+                missing.append(name)
             continue
         conclusion = run.get("conclusion")
         if conclusion is None:
@@ -171,6 +186,7 @@ def evaluate(required, runs):
                              "completed_at": run.get("completed_at")})
     return {
         "red": bool(failures),
+        "cannot_run": cannot_run,
         "failures": failures,
         "pending": pending,
         "missing": missing,
@@ -191,6 +207,13 @@ def summarise(result, tip, branch="main"):
             lines.append("")
             lines.append("No run yet on that commit: %s."
                          % ", ".join("`%s`" % n for n in result["missing"]))
+        if result.get("cannot_run"):
+            lines.append("")
+            lines.append("Required contexts that cannot run on a commit at all: %s. "
+                         "Their workflows trigger on pull requests only, so this is "
+                         "not a run that has not started - there is no run coming, "
+                         "and this check does not watch them on a branch."
+                         % ", ".join("`%s`" % n for n in result["cannot_run"]))
         return "\n".join(lines)
     lines = ["**`%s` is red** at `%s`. A merge onto it inherits the failure."
              % (branch, tip[:7]), ""]
