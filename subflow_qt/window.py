@@ -3597,13 +3597,23 @@ class MainWindow(QtWidgets.QMainWindow):
             pass
 
     def open_music(self):
+        self._music_dialog().exec()
+
+    def _music_dialog(self):
+        """حوار حزمة الموسيقى، مبني من غير ما يتفتح: الفحص بيقيسه.
+
+        الصفحة نفسها بتتقدّم جوّه منطقة تمرير، فالسقف مش لازم يزيد عشان
+        تسعها: الحوار بيفضل 320 واللي مش داخل بيتزحلق. قبل كده كان بيكبر
+        لـsizeHint الصفحة - 462 في القياس - والسقف ما كانش بيمسك حاجة.
+        """
         from .pages_music import MusicPage
         dialog = QtWidgets.QDialog(self)
         dialog.setWindowTitle(tr("nav_music"))
         widgets.cap_to_screen(dialog, 560, 320)
         layout = QtWidgets.QVBoxLayout(dialog)
         layout.addWidget(MusicPage(self.engine, self.settings))
-        dialog.exec()
+        dialog.resize(dialog.width(), min(320, dialog.height()))
+        return dialog
 
     def open_output(self, path):
         """زرار «فتح» جنب أي مخرج: بيفتح الملف نفسه."""
