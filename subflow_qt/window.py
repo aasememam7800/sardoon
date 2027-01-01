@@ -2718,7 +2718,11 @@ class MainWindow(QtWidgets.QMainWindow):
         # بدل ما كل صيغة تكتب سطرها وتغطي على اللي قبلها.
         def done(_value, kind=kind):
             if self._export_report is not None and not self._export_report.get("done"):
-                self._note_export(kind, _value if isinstance(_value, str) else None, None)
+                # `engine.export_subs` بيرجّع (المسار، عدد السطور) - القارئ هنا
+                # كان بيستقبل نص، فكل تصدير حقيقي كان بيتقال عنه «خلص من غير
+                # اسم ملف»: التقرير كان بيسمّي الصيغة وما يسمّيش الملف اللي اتكتب.
+                target = _value[0] if isinstance(_value, (tuple, list)) and _value else _value
+                self._note_export(kind, target if isinstance(target, str) else None, None)
             else:
                 self.workspace.lines.status_message(tr("exported") % str(kind).upper())
 
