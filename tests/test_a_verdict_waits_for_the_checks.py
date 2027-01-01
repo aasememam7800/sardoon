@@ -24,6 +24,7 @@ What this does not prove: that the workflow re-decides when a check finishes
 later. That is the trigger half, and it is checked in the workflow's own tests.
 """
 import datetime
+import io
 import json
 import os
 import sys
@@ -397,11 +398,47 @@ class TheRequiredSetHasToBeThere(unittest.TestCase):
         self.assertIn("skipped", layer["reason"])
 
     def test_a_cancelled_required_check_is_not_a_pass(self):
+        """الملغى بيتسمّى ملغى، مش فشل ومش متخطّى.
+
+        على #921 الفحص المطلوب `Main is red` خلص `cancelled` والهيد قعد
+        `blocked` من غير صف حكم يقراه حد، والسبب ما كانش مكتوب في أي حتة -
+        اللي بيلاقيه لازم يفتح خمس تشغيلات. الملغى مش قياس، فالجملة لازم تقول
+        كده وتقول اللي بيعمله.
+        """
         result = decide([check("build", "completed", "cancelled")])
         layer = result["layers"]["code"]
         self.assertFalse(layer["passed"],
                          "the code verdict passed on a required check that was cancelled")
         self.assertIn("build", layer["reason"])
+        self.assertIn("cancelled", layer["reason"])
+        self.assertNotIn("skipped", layer["reason"],
+                         "a cancelled check was reported as a skipped one")
+
+    def test_a_cancelled_and_a_skipped_check_are_named_separately(self):
+        result = decide([check("build", "completed", "cancelled")])
+        reason = result["layers"]["code"]["reason"]
+        self.assertIn("build concluded cancelled", reason)
+        self.assertNotIn("concluded with a failure", reason,
+                         "a cancelled check was counted as a failure")
+        self.assertEqual(result["required_set"]["count"], 18)
+
+    def test_the_concurrency_group_carries_the_ref(self):
+        """الاسم لوحده بيرجّع الإلغاء.
+
+        المجموعة باسم الوركفلو بس بتخلي كل الـPRs في طابور واحد، وGitHub بيلغي
+        الرن اللي مستني لما رن أحدث يدخلها - حتى مع cancel-in-progress: false.
+        رجّع السطر للاسم القديم والسويت كلها بتفضل خضرا، فالحالة دي هي اللي
+        بتمسك السطر نفسه.
+        """
+        text = io.open(os.path.join(ROOT, ".github", "workflows",
+                                    "main-is-red.yml"), encoding="utf-8").read()
+        group = [line for line in text.splitlines() if line.strip().startswith("group:")]
+        self.assertEqual(len(group), 1, "the workflow has %d concurrency groups" % len(group))
+        value = group[0].split("group:", 1)[1].strip()
+        self.assertIn("github.ref", value,
+                      "the concurrency group does not carry the ref, so one pull "
+                      "request's run can cancel another's: %r" % value)
+        self.assertNotEqual(value, "main-is-red")
 
     def test_the_full_required_set_green_still_passes(self):
         # الحارس ضد العيب التاني: قاعدة ترفض كل حاجة مش قاعدة.
