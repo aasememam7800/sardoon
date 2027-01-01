@@ -3,18 +3,31 @@
 # nothing ran it - a guard that exists and is not run is indistinguishable from
 # one that does not exist, which is the whole of row 188.
 #
-# This job is deliberately NOT a required context. Adding one is a ruleset
-# change and a ruleset change is the product owner's decision, not a side effect
-# of this head. What it does is report honestly on the commit that landed: if a
-# required context on main's tip concluded failure, this row goes red on main and
-# names the context and the revert. A green here means "main is not known red",
-# never "main was judged" - the verdict rows say that, and they are a different
-# question.
+# This job IS a required context, by the owner's decision on 1 January 2027: it
+# blocks every merge while main is red, which is the point, because everything
+# merged on top of a red main is built on ground that is not solid. The cost is
+# stated rather than discovered: the first time main goes red under this rule,
+# every open pull request stops, and the fix is to fix main rather than to merge
+# around it. If one flaky row can hold main red, that flakiness is now a
+# merge-blocker and has to be treated as one - the pressure is the point, and
+# this is where it comes from.
+#
+# It runs on pull requests and on merge_group as well as on push, because a
+# required context that is absent from a head blocks every merge: required plus
+# absent is not "not yet", it is red. On a pull request it answers the same
+# question it answers on main - is main's tip known red - because that is the
+# ground the head would land on.
+#
+# A green here means "main is not known red", never "main was judged": the
+# verdict rows say that, and they are a different question.
 name: Main is red
 
 on:
   push:
     branches: [main]
+  pull_request:
+    branches: [main]
+  merge_group:
   workflow_dispatch:
 
 permissions:
@@ -23,7 +36,9 @@ permissions:
 
 concurrency:
   group: main-is-red
-  cancel-in-progress: true
+  # الرن اللي بدأ ما بيتلغيش: الشيك بقى مطلوب، والشيك المطلوب اللي اتلغى بيفضل
+  # أحمر على الهيد من غير حاجة تمسحه - واللي مستني بيتستبدل قبل ما يبدأ.
+  cancel-in-progress: false
 
 jobs:
   main-is-red:
@@ -67,5 +82,5 @@ jobs:
             python3 tools/main_red.py plan || true
             echo '```'
           } >> "$GITHUB_STEP_SUMMARY"
-          echo "::error::main-is-red: a required context on the tip of main concluded failure. The summary names it and gives the revert. This row is not required, so it blocks nothing - it is here so that main cannot be red with nobody saying so."
+          echo "::error::main-is-red: a required context on the tip of main concluded failure. The summary names it and gives the revert. This row is a required context, so it blocks every merge while main is red - and the fix is to fix main rather than to merge around it."
           exit 1

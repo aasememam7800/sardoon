@@ -6,11 +6,14 @@ landed on main; `tools/main_red.py` decides whether main is *known* red. Both
 are pure enough to test without a network, which is the point: a guard whose
 rules cannot be exercised is a guard nobody can trust.
 """
+import io
 import json
 import os
 import re
 import sys
 import unittest
+import urllib.error
+import urllib.request
 
 HERE = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 sys.path.insert(0, os.path.join(HERE, "tools"))
@@ -42,7 +45,11 @@ def ruleset(**overrides):
                 "strict_required_status_checks_policy": True,
                 "required_status_checks": [
                     {"context": name}
-                    for name in ruleset_guard.EXPECTED_CONTEXTS]}},
+                    for name in ruleset_guard.EXPECTED_CONTEXTS
+                    # الرولسيت الحي هو اللي بيتقرا هنا، والاسم المستني لسه
+                    # مش فيه. القايمة اللي بتحط كل المتوقع بتدّعي إن الرولسيت
+                    # شاله، والحالة اللي بتقيس الوصول بتبنيه لوحدها.
+                    if name not in ruleset_guard.AWAITING_THE_RULESET]}},
         ],
     }
     data.update(overrides)
@@ -294,6 +301,61 @@ class WalkTests(unittest.TestCase):
         self.assertIn("no more", text)
 
 
+class TheReportSaysWhatIsParked(unittest.TestCase):
+    """التقرير الأخضر لازم يقول حاجتين: اللي مستني، واللي الرولسيت بيطلبه فعلًا.
+
+    التخطي بيسكّت الاسم من «مفقود»، والسكوت من غير عدّ بيبقى نسيانًا. والجملة
+    الناجحة كانت بتعدّ القايمة المتوقعة، فقالت «21 سياق» عن رولسيت فيه 20 -
+    جملة غلط جوه تقرير أخضر، وده أسوأ من الأحمر لأن مفيش حاجة باينة غلط.
+    الحالتين دول بيقيسوا الكلام نفسه، لأن الكلام هو اللي بيوصل للقارئ.
+    """
+
+    def run_guard(self, *extra):
+        import contextlib
+        import io
+        import tempfile
+        import json as jsonlib
+        api = FakeApi([merge_chain(2)], rulesets=[ruleset()])
+        handle = tempfile.NamedTemporaryFile("w", suffix=".json", delete=False)
+        shape = ruleset_guard.fingerprint(ruleset())
+        shape["bypass_read"] = {"value": "empty", "at": "2026-12-25T15:27:00Z",
+                                "by": "the ruleset settings page"}
+        jsonlib.dump(shape, handle)
+        handle.close()
+        original = ruleset_guard.Api
+        ruleset_guard.Api = lambda *a, **k: api
+        try:
+            out = io.StringIO()
+            with contextlib.redirect_stdout(out):
+                code = ruleset_guard.main(["--repo", "x", "--baseline", handle.name,
+                                           "--history", "2"] + list(extra))
+            text = out.getvalue()
+        finally:
+            ruleset_guard.Api = original
+            os.unlink(handle.name)
+        return code, text
+
+    def test_a_parked_context_is_named_in_the_report(self):
+        """الاسم المستني بيتقال، وإلا التخطي بيبقى نسيانًا بعد أسبوع."""
+        code, text = self.run_guard()
+        self.assertEqual(0, code, text)
+        self.assertIn("decided and not yet in force: main is not known red "
+                      "(awaiting the ruleset)", text,
+                      "the parked context is not named anywhere in the report: %r"
+                      % (text,))
+
+    def test_the_success_line_counts_the_contexts_the_ruleset_requires(self):
+        """الرقم اللي بيتقال هو اللي الرولسيت بيطلبه، مش طول القايمة المتوقعة."""
+        code, text = self.run_guard()
+        self.assertEqual(0, code, text)
+        self.assertIn("20 contexts", text,
+                      "the success line does not say how many contexts the ruleset "
+                      "actually requires: %r" % (text,))
+        self.assertNotIn("21 contexts", text,
+                         "the success line counts the expected list, so it claims a "
+                         "context the ruleset does not require: %r" % (text,))
+
+
 class ManyRulesetsTests(unittest.TestCase):
     def test_a_second_active_ruleset_is_evaluated_too(self):
         first = ruleset()
@@ -400,15 +462,204 @@ class TheGuardIsRun(unittest.TestCase):
             main_red.Api = original
         self.assertEqual(0, code, "plan exited non-zero, so it is being read as a verdict")
 
-    def test_the_guard_is_not_a_required_context(self):
-        """الفحص المطلوب قرار مالك المنتج، مش أثر جانبي لوركفلو جديد."""
-        with open(os.path.join(self.ROOT, ".github", "ruleset-baseline.json"),
+    def ruleset_carrying_the_parked_context(self):
+        """نفس الرولسيت الحي، بعد ما المالك ضاف الاسم اللي كان مستني."""
+        data = ruleset()
+        for rule in data["rules"]:
+            if rule.get("type") == "required_status_checks":
+                for name in ruleset_guard.AWAITING_THE_RULESET:
+                    rule["parameters"]["required_status_checks"].append(
+                        {"context": name})
+        return data
+
+    def test_a_context_awaiting_the_ruleset_is_not_called_missing(self):
+        """الحارس بيقري الرولسيت الحي، فالتخطي لازم يبقى فيه كمان مش في البيسلاين بس.
+
+        الحالة دي هي اللي اتكشفت بالتشغيل: التخطي كان في فحص البيسلاين، والحكم
+        الأحمر طلع من مكان تاني - نفس السؤال على الرولسيت نفسه. الحارس اللي
+        بيقول «مفقود» على اسم قرر صاحبه إنه مطلوب ولسه ما وصلش، بيمنع الدفع
+        قبل ما المالك يدوس، وده اللي بيوقّف الطابور على حاجة مش في إيد الكود.
+        """
+        problems = ruleset_guard.evaluate_ruleset(ruleset())
+        self.assertFalse([line for line in problems if "required contexts missing" in line],
+                         "a context that is decided and not yet in the ruleset is "
+                         "reported as missing: %r" % (problems,))
+        self.assertEqual(
+            ["main is not known red"],
+            ruleset_guard.parked_contexts(
+                ruleset_guard.EXPECTED_CONTEXTS,
+                ruleset_guard.contexts_of([ruleset()])),
+            "the parked context is dropped instead of counted")
+
+    def test_the_skip_stops_the_moment_the_ruleset_carries_the_context(self):
+        """التخطي اللي بيفضل بعد ما الاسم يوصل بيبقى ثقب دائم.
+
+        من غير الحالة دي، الاسم يدخل الرولسيت والقايمة تفضل تقول «مستني»،
+        والبيسلاين يتخطى للأبد - تخطي بقى عادة.
+        """
+        problems = ruleset_guard.evaluate_ruleset(self.ruleset_carrying_the_parked_context())
+        stale = [line for line in problems if "parking is stale" in line]
+        self.assertEqual(1, len(stale),
+                         "a parked context that arrived is not reported: %r" % (problems,))
+        self.assertIn("main is not known red", stale[0])
+
+    def test_a_parked_context_the_baseline_records_is_still_counted(self):
+        """اسم مستني والرولسيت ما شالهوش، والبيسلاين بيقوله: الفرق بيتقال.
+
+        الحالة دي بتقيس الطرف التاني من التخطي: البيسلاين بيسجّل الرولسيت، فلو
+        سجّل اسمًا الرولسيت مش شايله، الاتنين مختلفين - والتخطي مش بيغطي الفرق
+        ده، لأنه عن الغياب مش عن التناقض.
+        """
+        live = ruleset_guard.fingerprint(ruleset())
+        baseline = dict(live)
+        baseline["contexts"] = sorted(list(live["contexts"]) + ["main is not known red"])
+        problems = ruleset_guard.compare_to_baseline(live, baseline)
+        self.assertTrue([line for line in problems if "main is not known red" in line],
+                        "a baseline naming a context the live ruleset does not carry "
+                        "went unreported: %r" % (problems,))
+
+    def test_the_guard_is_a_context_the_guard_knows_and_the_baseline_does_not(self):
+        """الاسم اتعرف قبل ما الرولسيت يشيله، والبيسلاين ما بيدّعيش حاجة لسه مش حاصلة.
+
+        القرار إن `main_red` يبقى مطلوب اتاخد، والرولسيت الحي لسه 20 سياق.
+        البيسلاين بيسجّل اللي الرولسيت بيفرضه فعلًا، فاسمعه هنا قبل ما يتحقق
+        بيدّعي حاجة مش موجودة - وده نفس العيب اللي اليوم كله عنه. فالاسم بيدخل
+        `EXPECTED_CONTEXTS` و`AWAITING_THE_RULESET`، والبيسلاين بيفضل 20 لحد ما
+        المالك يضيفه. الحالة دي بتثبت التلاتة مع بعض، لأن أي واحدة لوحدها
+        ممكن تبقى خضرا وهي بتقول حاجة تانية.
+        """
+        self.assertIn("main is not known red", ruleset_guard.EXPECTED_CONTEXTS,
+                      "the guard does not know the context the owner made required")
+        self.assertIn("main is not known red", ruleset_guard.AWAITING_THE_RULESET,
+                      "the context is expected but not declared as awaiting the ruleset")
+        with open(os.path.join(HERE, ".github", "ruleset-baseline.json"),
                   encoding="utf-8") as handle:
             baseline = json.load(handle)
-        names = set(baseline.get("contexts") or [])
-        self.assertNotIn("main is not known red", names,
-                         "a new required context was added by this head")
-        self.assertTrue(names, "the baseline names no required contexts at all")
+        self.assertNotIn("main is not known red", set(baseline.get("contexts") or []),
+                         "the baseline names a context the live ruleset does not carry")
+
+
+class MainRedWorkflowTests(unittest.TestCase):
+    """الوظيفة اللي بتحمل الفحص المطلوب لازم تشتغل على الهيدات كمان."""
+
+    def text(self):
+        path = os.path.join(HERE, ".github", "workflows", "main-is-red.yml")
+        with open(path, encoding="utf-8") as handle:
+            return handle.read()
+
+    def test_the_required_context_runs_on_pull_requests_and_merge_groups(self):
+        body = self.text()
+        on_block = body.split("\non:", 1)[1].split("\npermissions:", 1)[0]
+        self.assertIn("pull_request:", on_block,
+                      "the required context is absent from every pull request, and "
+                      "required plus absent blocks every merge")
+        self.assertIn("merge_group:", on_block,
+                      "the required context is absent from the merge queue")
+        self.assertIn("push:", on_block, "it no longer answers on main itself")
+
+    def test_the_job_name_is_the_context_the_guard_knows(self):
+        body = self.text()
+        self.assertIn("name: main is not known red", body)
+        self.assertIn("main is not known red", ruleset_guard.EXPECTED_CONTEXTS)
+
+    def test_the_sentence_no_longer_says_the_row_blocks_nothing(self):
+        """الجملة اللي كانت بتقول «مش مطلوب» بقت غلط، ولازم تتغير مش تتساب."""
+        body = self.text()
+        self.assertNotIn("not required, so it blocks nothing", body,
+                         "the workflow still says it blocks nothing, and it does")
+
+
+class MainRedReadTests(unittest.TestCase):
+    """القراءة اللي بتفشل مش «main حمراء»، والفرق بينهم في الرسالة والكود."""
+
+    def test_a_transient_failure_is_retried_before_it_is_reported(self):
+        attempts = []
+
+        class Response(object):
+            def __init__(self, payload):
+                self._payload = payload
+
+            def read(self):
+                return json.dumps(self._payload).encode("utf-8")
+
+            def __enter__(self):
+                return self
+
+            def __exit__(self, *unused):
+                return False
+
+        def fake_urlopen(request, timeout=None):
+            attempts.append(1)
+            if len(attempts) < 3:
+                raise urllib.error.HTTPError(
+                    request.full_url, 503, "Service Unavailable", {}, io.BytesIO(b"down"))
+            return Response({"object": {"sha": "a" * 40}})
+
+        original_open, original_sleep = urllib.request.urlopen, main_red.time.sleep
+        urllib.request.urlopen = fake_urlopen
+        main_red.time.sleep = lambda seconds: None
+        try:
+            api = main_red.Api("aasememam7800/sardoon", "t")
+            self.assertEqual("a" * 40, api.tip("main"))
+        finally:
+            urllib.request.urlopen = original_open
+            main_red.time.sleep = original_sleep
+        self.assertEqual(3, len(attempts),
+                         "a 503 was not retried: one blip blocks every merge")
+
+    def test_a_read_that_cannot_be_made_says_so_and_does_not_claim_main_is_red(self):
+        class Api(object):
+            def tip(self, branch):
+                raise main_red.ApiError("GET /repos/x -> HTTP 500: oops")
+
+            def required_contexts(self, branch):
+                return ["build"]
+
+            def check_runs(self, sha):
+                return []
+
+        original = main_red.Api
+        main_red.Api = lambda repo, token: Api()
+        try:
+            out = io.StringIO()
+            stdout, sys.stdout = sys.stdout, out
+            try:
+                code = main_red.main(["status"])
+            finally:
+                sys.stdout = stdout
+        finally:
+            main_red.Api = original
+        printed = out.getvalue()
+        self.assertEqual(2, code, "a read that failed exited as a verdict")
+        self.assertIn("could not read main's state", printed)
+        self.assertNotIn("main is red", printed)
+
+    def test_a_rate_limit_is_named_as_one(self):
+        class Api(object):
+            def tip(self, branch):
+                raise main_red.ApiError(
+                    "GET /repos/x -> HTTP 403: API rate limit exceeded for user")
+
+            def required_contexts(self, branch):
+                return ["build"]
+
+            def check_runs(self, sha):
+                return []
+
+        original = main_red.Api
+        main_red.Api = lambda repo, token: Api()
+        try:
+            out = io.StringIO()
+            stdout, sys.stdout = sys.stdout, out
+            try:
+                code = main_red.main(["status"])
+            finally:
+                sys.stdout = stdout
+        finally:
+            main_red.Api = original
+        self.assertEqual(2, code)
+        self.assertIn("rate-limited", out.getvalue(),
+                      "a rate limit reads like an outage, and only one of them has a fix")
 
 
 class MainRedTests(unittest.TestCase):

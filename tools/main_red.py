@@ -30,6 +30,7 @@ import datetime
 import json
 import os
 import sys
+import time
 import urllib.error
 import urllib.request
 
@@ -66,6 +67,28 @@ class ApiError(RuntimeError):
     pass
 
 
+# القراءة اللي تفشل مرة بتتفشل تاني: عطل في الشبكة أو رد 5xx أو حدّ معدّل
+# الطلبات مش دليل على إن main حمراء، ولا حاجة حد يقدر يصلحها في اللحظة دي.
+# ثلاث محاولات على حوالي تمان ثواني بتحوّل الرعشة إلى retry، وبيسيب العطل
+# الحقيقي بس هو اللي بيوقف الدمج.
+RETRIES = 3
+BACKOFF_SECONDS = (2, 6)
+_RATE_LIMIT_HINTS = ("rate limit", "secondary rate", "api rate", "abuse")
+
+
+def _retryable(code, detail):
+    if code in (429, 500, 502, 503, 504):
+        return True
+    if code == 403 and any(hint in detail.lower() for hint in _RATE_LIMIT_HINTS):
+        return True
+    return False
+
+
+def _rate_limited(detail):
+    return any(hint in str(detail).lower() for hint in _RATE_LIMIT_HINTS) or \
+        " 403 " in str(detail)
+
+
 class Api(object):
     def __init__(self, repo, token, base_url=API):
         self.repo = repo
@@ -85,13 +108,26 @@ class Api(object):
             headers["Content-Type"] = "application/json"
         request = urllib.request.Request(url, data=data, headers=headers,
                                          method=method)
-        try:
-            with urllib.request.urlopen(request, timeout=30) as response:
-                body = response.read().decode("utf-8")
-        except urllib.error.HTTPError as error:
-            raise ApiError("%s %s -> HTTP %s: %s"
-                           % (method, url, error.code,
-                              error.read().decode("utf-8", "replace")[:300]))
+        attempt = 0
+        while True:
+            try:
+                with urllib.request.urlopen(request, timeout=30) as response:
+                    body = response.read().decode("utf-8")
+                break
+            except urllib.error.HTTPError as error:
+                detail = error.read().decode("utf-8", "replace")[:300]
+                if attempt < len(BACKOFF_SECONDS) and _retryable(error.code, detail):
+                    time.sleep(BACKOFF_SECONDS[attempt])
+                    attempt += 1
+                    continue
+                raise ApiError("%s %s -> HTTP %s: %s"
+                               % (method, url, error.code, detail))
+            except (urllib.error.URLError, TimeoutError, OSError) as error:
+                if attempt < len(BACKOFF_SECONDS):
+                    time.sleep(BACKOFF_SECONDS[attempt])
+                    attempt += 1
+                    continue
+                raise ApiError("%s %s -> %s" % (method, url, error))
         return json.loads(body) if body.strip() else None
 
     def get(self, path):
@@ -278,9 +314,21 @@ def main(argv=None):
             print("           %s" % plan["note"])
         return 0
 
-    tip = api.tip(args.branch)
-    required = api.required_contexts(args.branch)
-    result = evaluate(required, api.check_runs(tip))
+    try:
+        tip = api.tip(args.branch)
+        required = api.required_contexts(args.branch)
+        result = evaluate(required, api.check_runs(tip))
+    except ApiError as error:
+        # «مش قادر أقرا» مش «main حمراء». الرسالة بتقول اللي حصل، وبتفرّق بين
+        # حدّ معدّل الطلبات (ليه إصلاح: التوكن أو الفاصل) وعطل (مفيش).
+        if _rate_limited(error):
+            print("could not read main's state: GitHub rate-limited the read (%s). "
+                  "This is not main being red - the token or the interval needs "
+                  "fixing." % error)
+        else:
+            print("could not read main's state after %d attempts: %s. This is not "
+                  "main being red." % (RETRIES, error))
+        return 2
     result.update({"tip": tip, "branch": args.branch, "required": required})
     if args.json:
         print(json.dumps(result, indent=1))

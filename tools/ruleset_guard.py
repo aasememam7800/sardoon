@@ -63,7 +63,15 @@ EXPECTED_CONTEXTS = (
     "upgrade",
     "verdict/code",
     "verdict/readiness",
+    "main is not known red",
 )
+
+# سياق قرر المالك إنه يبقى مطلوب، والرولسيت الحي لسه مش شايله. القايمة دي
+# بتخلّي الجارد يعرف الاسم من غير ما يدّعي إنه مفروض: البيسلاين ما بيسجّلش
+# حاجة مش موجودة، والفحص اللي بيقارن بيه بيتخطى الاسم ده طول ما الرولسيت
+# ما شالهوش. أول ما الرولسيت يشيله، البيسلاين لازم يسمّيه - والاسم بيفضل
+# هنا عشان اللي بيقرا يعرف إنه اتقرر مرة وماكانش مفروض بعد.
+AWAITING_THE_RULESET = ("main is not known red",)
 
 PR_SUBJECT = re.compile(r"^Merge pull request #\d+\b")
 # الشكل التاني: عنوان الـPR نفسه مع رقمه في الآخر - اللي بيطلعه squash،
@@ -119,6 +127,47 @@ class Api(object):
         """
         return self.get("/repos/%s/commits?sha=%s&per_page=%d&page=%d"
                         % (self.repo, branch, count, page)) or []
+
+
+def parking_problems(actual):
+    """الاسم اللي كان مستني الرولسيت ووصل: التخطي بقى ثقب، لازم يتشال.
+
+    التخطي مسموح طول ما الاسم مش في الرولسيت الحي. أول ما يوصل، القايمة اللي
+    بتقول «مستني» بتبقى جملة غلط - والغياب اللي كان مبرر بقى نسيانًا. الحالة
+    دي هي اللي بتقفل الباب اللي التخطي بيفتحه.
+    """
+    actual = set(actual or ())
+    stale = [name for name in AWAITING_THE_RULESET if name in actual]
+    if not stale:
+        return []
+    return ["a context parked as awaiting the ruleset is in the live ruleset "
+            "now (%s): the parking is stale, and while it stays the baseline "
+            "check skips a context that has arrived" % ", ".join(stale)]
+
+
+def parked_contexts(expected, actual):
+    """الأسماء اللي الحارس بيعرفها ومستنية الرولسيت، من قراية الرولسيت الحي.
+
+    بتتطبع في التقرير عشان الاسم ما يختفيش: التخطي بيسكته من «مفقود»، والسكوت
+    من غير عدّ بيبقى نسيانًا بعد أسبوع. الرقم ده هو اللي بيقول إن فيه حاجة
+    مستنية.
+    """
+    actual = set(actual or ())
+    return [name for name in expected
+            if name in AWAITING_THE_RULESET and name not in actual]
+
+
+def contexts_of(rulesets):
+    """كل السياقات اللي الرولسيت الحي بيطلبها، من قراية واحدة."""
+    names = set()
+    for ruleset in rulesets or ():
+        for rule in (ruleset or {}).get("rules", []):
+            if rule.get("type") != "required_status_checks":
+                continue
+            for check in (rule.get("parameters", {}) or {}).get(
+                    "required_status_checks", []) or ():
+                names.add(check.get("context"))
+    return names
 
 
 def main_rulesets(api, branch="main"):
@@ -214,10 +263,16 @@ def evaluate_ruleset(ruleset, expected=EXPECTED_CONTEXTS, require_bypass=True):
     else:
         actual = [check.get("context") for check in
                   required.get("parameters", {}).get("required_status_checks", [])]
-        missing = [name for name in expected if name not in actual]
+        # الاسم اللي صاحبه قرر إنه مطلوب ولسه الرولسيت ما شالهوش: غيابه هو
+        # الحالة اللي الحارس عارفها، مش نسيان. الحارس ده هو اللي بيقري الرولسيت
+        # الحي، فالتخطي هنا هو نفسه اللي في فحص البيسلاين - من غيرها الحكم
+        # الأحمر بيتنقل من مكان لمكان بدل ما يتصلّح.
+        missing = [name for name in expected
+                   if name not in actual and name not in AWAITING_THE_RULESET]
         extra = [name for name in actual if name not in expected]
         if missing:
             problems.append("required contexts missing: %s" % ", ".join(missing))
+        problems += parking_problems(actual)
         if extra:
             problems.append("required contexts added without this list knowing: %s"
                             % ", ".join(extra))
@@ -506,7 +561,12 @@ def main(argv=None):
     problems = evaluate_rulesets(rulesets, expected, require_bypass=False)
     if baseline:
         missing_known = [name for name in EXPECTED_CONTEXTS
-                         if name not in (baseline.get("contexts") or [])]
+                         if name not in (baseline.get("contexts") or [])
+                         # الاسم اللي لسه مستني الرولسيت مش مطلوب من البيسلاين
+                         # قبل ما الرولسيت يشيله: البيسلاين بيسجّل اللي مفروض
+                         # فعلًا، والاسم اللي بيسبقه بيدّعي حاجة مش حاصلة.
+                         and not (name in AWAITING_THE_RULESET
+                                  and name not in (live or ()))]
         if missing_known:
             problems.append(
                 "the baseline at %s does not list contexts the code requires "
@@ -533,22 +593,30 @@ def main(argv=None):
         "history": {"requested": args.history, "walked": len(walked),
                     "ran_out": ran_out},
         "bypass_read": (baseline or {}).get("bypass_read") if baseline else None,
+        "parked": parked_contexts(expected, contexts_of(rulesets)),
         "ok": not problems,
         "problems": problems,
     }
     if args.json:
         print(json.dumps(report, indent=1))
     else:
+        if report["parked"]:
+            print("decided and not yet in force: %s (awaiting the ruleset)"
+                  % ", ".join(report["parked"]))
         if problems:
             print("THE GATE IS NOT WHAT IT WAS")
             for problem in problems:
                 print(" - %s" % problem)
         else:
+            # الرقم اللي بيتقال هو اللي الرولسيت بيطلبه فعلًا، مش طول القايمة
+            # اللي الكود بيتوقعها: الاتنين مختلفين طول ما فيه اسم مستني، وجملة
+            # بتقول «21 سياق» عن رولسيت فيه 20 هي جملة غلط في تقرير أخضر.
             print("ruleset %r on %s still requires a pull request, %d "
                   "contexts, an up-to-date branch and no bypass; the %d "
                   "first-parent commit(s) that were walked all arrived as "
                   "pull request merges%s"
-                  % (report["ruleset"], args.branch, len(report["required"]),
+                  % (report["ruleset"], args.branch,
+                     len(contexts_of(rulesets)),
                      len(walked),
                      "" if not ran_out else
                      " (the repository had no more: %d of the requested %d "
