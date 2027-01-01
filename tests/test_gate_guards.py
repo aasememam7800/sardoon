@@ -45,7 +45,11 @@ def ruleset(**overrides):
                 "strict_required_status_checks_policy": True,
                 "required_status_checks": [
                     {"context": name}
-                    for name in ruleset_guard.EXPECTED_CONTEXTS]}},
+                    for name in ruleset_guard.EXPECTED_CONTEXTS
+                    # الرولسيت الحي هو اللي بيتقرا هنا، والاسم المستني لسه
+                    # مش فيه. القايمة اللي بتحط كل المتوقع بتدّعي إن الرولسيت
+                    # شاله، والحالة اللي بتقيس الوصول بتبنيه لوحدها.
+                    if name not in ruleset_guard.AWAITING_THE_RULESET]}},
         ],
     }
     data.update(overrides)
@@ -402,6 +406,62 @@ class TheGuardIsRun(unittest.TestCase):
         finally:
             main_red.Api = original
         self.assertEqual(0, code, "plan exited non-zero, so it is being read as a verdict")
+
+    def ruleset_carrying_the_parked_context(self):
+        """نفس الرولسيت الحي، بعد ما المالك ضاف الاسم اللي كان مستني."""
+        data = ruleset()
+        for rule in data["rules"]:
+            if rule.get("type") == "required_status_checks":
+                for name in ruleset_guard.AWAITING_THE_RULESET:
+                    rule["parameters"]["required_status_checks"].append(
+                        {"context": name})
+        return data
+
+    def test_a_context_awaiting_the_ruleset_is_not_called_missing(self):
+        """الحارس بيقري الرولسيت الحي، فالتخطي لازم يبقى فيه كمان مش في البيسلاين بس.
+
+        الحالة دي هي اللي اتكشفت بالتشغيل: التخطي كان في فحص البيسلاين، والحكم
+        الأحمر طلع من مكان تاني - نفس السؤال على الرولسيت نفسه. الحارس اللي
+        بيقول «مفقود» على اسم قرر صاحبه إنه مطلوب ولسه ما وصلش، بيمنع الدفع
+        قبل ما المالك يدوس، وده اللي بيوقّف الطابور على حاجة مش في إيد الكود.
+        """
+        problems = ruleset_guard.evaluate_ruleset(ruleset())
+        self.assertFalse([line for line in problems if "required contexts missing" in line],
+                         "a context that is decided and not yet in the ruleset is "
+                         "reported as missing: %r" % (problems,))
+        self.assertEqual(
+            ["main is not known red"],
+            ruleset_guard.parked_contexts(
+                ruleset_guard.EXPECTED_CONTEXTS,
+                ruleset_guard.contexts_of([ruleset()])),
+            "the parked context is dropped instead of counted")
+
+    def test_the_skip_stops_the_moment_the_ruleset_carries_the_context(self):
+        """التخطي اللي بيفضل بعد ما الاسم يوصل بيبقى ثقب دائم.
+
+        من غير الحالة دي، الاسم يدخل الرولسيت والقايمة تفضل تقول «مستني»،
+        والبيسلاين يتخطى للأبد - تخطي بقى عادة.
+        """
+        problems = ruleset_guard.evaluate_ruleset(self.ruleset_carrying_the_parked_context())
+        stale = [line for line in problems if "parking is stale" in line]
+        self.assertEqual(1, len(stale),
+                         "a parked context that arrived is not reported: %r" % (problems,))
+        self.assertIn("main is not known red", stale[0])
+
+    def test_a_parked_context_the_baseline_records_is_still_counted(self):
+        """اسم مستني والرولسيت ما شالهوش، والبيسلاين بيقوله: الفرق بيتقال.
+
+        الحالة دي بتقيس الطرف التاني من التخطي: البيسلاين بيسجّل الرولسيت، فلو
+        سجّل اسمًا الرولسيت مش شايله، الاتنين مختلفين - والتخطي مش بيغطي الفرق
+        ده، لأنه عن الغياب مش عن التناقض.
+        """
+        live = ruleset_guard.fingerprint(ruleset())
+        baseline = dict(live)
+        baseline["contexts"] = sorted(list(live["contexts"]) + ["main is not known red"])
+        problems = ruleset_guard.compare_to_baseline(live, baseline)
+        self.assertTrue([line for line in problems if "main is not known red" in line],
+                        "a baseline naming a context the live ruleset does not carry "
+                        "went unreported: %r" % (problems,))
 
     def test_the_guard_is_a_context_the_guard_knows_and_the_baseline_does_not(self):
         """الاسم اتعرف قبل ما الرولسيت يشيله، والبيسلاين ما بيدّعيش حاجة لسه مش حاصلة.

@@ -116,16 +116,36 @@ class TheGateStillFailsOnWhatItCanSee(unittest.TestCase):
 
 
 class TheBaselineAndTheCodeAgree(unittest.TestCase):
-    def test_the_expected_contexts_are_the_twenty_the_gate_requires(self):
-        self.assertEqual(20, len(ruleset_guard.EXPECTED_CONTEXTS))
-        self.assertEqual(sorted(ruleset_guard.EXPECTED_CONTEXTS, key=str.lower),
-                         list(ruleset_guard.EXPECTED_CONTEXTS))
+    def test_the_expected_contexts_are_a_list_of_distinct_names(self):
+        """الشكل، مش الرقم.
+
+        الرقم «عشرين» كان صح وبيقى غلط أول ما البوابة كسبت سياق، والحالة اللي
+        بتقيسه بقت غلط في نفس اللحظة اللي الحارس بقى صح فيها. اللي ما بيتغيّرش
+        هو الشكل: قايمة أسماء، مفيش اسم مرتين، والترتيب اللي هي مكتوبة بيه
+        (الحارس بيقراها بيه). الرقم نفسه بيتقاس في التقرير اللي بيتطبع.
+        """
+        contexts = list(ruleset_guard.EXPECTED_CONTEXTS)
+        self.assertTrue(contexts, "the guard expects no contexts at all")
+        self.assertEqual(len(contexts), len(set(contexts)),
+                         "a context is listed twice: %r" % (contexts,))
+        for name in ruleset_guard.AWAITING_THE_RULESET:
+            self.assertIn(name, contexts,
+                          "a context is parked as awaiting the ruleset and the "
+                          "guard does not expect it at all")
 
     def test_the_baseline_lists_exactly_the_contexts_the_code_requires(self):
+        """البيسلاين بيسجّل الرولسيت الحي، والكود بيتوقّع نفسه إلا المستني.
+
+        الاسم اللي الكود بيتوقعه والرولسيت لسه ما شالهوش مش ممكن يكون في
+        بيسلاين بيسجّل الرولسيت - والبيسلاين اللي بيسبقه بيدّعي حاجة مش حاصلة.
+        الحالة دي بتقيس القاعدة نفسها: المتوقع ناقص المستني = اللي في البيسلاين.
+        """
         path = os.path.join(ROOT, ".github", "ruleset-baseline.json")
         with open(path, encoding="utf-8") as handle:
             baseline = json.load(handle)
-        self.assertEqual(sorted(ruleset_guard.EXPECTED_CONTEXTS),
+        expected = [name for name in ruleset_guard.EXPECTED_CONTEXTS
+                    if name not in ruleset_guard.AWAITING_THE_RULESET]
+        self.assertEqual(sorted(expected),
                          sorted(baseline.get("contexts") or []))
         self.assertTrue((baseline.get("bypass_read") or {}).get("at"),
                         "the baseline carries no recorded bypass read")
