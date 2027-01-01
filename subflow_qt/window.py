@@ -2965,8 +2965,19 @@ class MainWindow(QtWidgets.QMainWindow):
                                                  plan.get("retimed", 0))
         else:
             question = tr("editor_tidy_sort_only") % plan.get("before", len(self.lineset))
-        answer = QtWidgets.QMessageBox.question(self, tr("editor_tidy"), question)
-        return answer == QtWidgets.QMessageBox.Yes
+        # نفس شكل `_ask_quit`: الترتيب بيغيّر نص الشخص، فالزرار اللي بيعمله
+        # بيتسمّى بكلام البرنامج - مش Yes/No اللي لغتها من ملف ترجمة تاني.
+        # المسار اللي الشخص بيوصله هو ده: زرار «الجودة» في لوحة السطور بينده
+        # `run_editor_action("tidy")`، واللوحة بتبعت `tidyRequested`، والنافذة
+        # بتوصل هنا - فالحوار اللي بيتصلّح لازم يكون ده.
+        box = QtWidgets.QMessageBox(QtWidgets.QMessageBox.Question, tr("editor_tidy"),
+                                    question, QtWidgets.QMessageBox.NoButton, self)
+        tidy_btn = box.addButton(tr("editor_tidy"), QtWidgets.QMessageBox.DestructiveRole)
+        keep = box.addButton(tr("close_page_wait"), QtWidgets.QMessageBox.AcceptRole)
+        box.setDefaultButton(keep)
+        box.setEscapeButton(keep)
+        box.exec()
+        return box.clickedButton() is tidy_btn
 
     def _open_output_if_asked(self):
         """«افتح مجلد الإخراج لما يخلص»: الإعداد اللي المستخدم شايفه في الإعدادات.

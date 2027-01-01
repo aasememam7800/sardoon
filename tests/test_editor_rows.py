@@ -17,7 +17,7 @@ import tkstub  # noqa: E402
 
 tkstub.install()
 
-from PySide6 import QtWidgets  # noqa: E402
+from PySide6 import QtCore, QtWidgets  # noqa: E402
 
 import subtitles  # noqa: E402
 import i18n  # noqa: E402
@@ -416,15 +416,33 @@ class ProtectionTest(unittest.TestCase):
         panel.select_source(1)
         panel.run_editor_action("protect")
         asked = []
-        real = QtWidgets.QMessageBox.question
-        QtWidgets.QMessageBox.question = staticmethod(
-            lambda *a, **k: asked.append(1) or QtWidgets.QMessageBox.No)
-        self.addCleanup(lambda: setattr(QtWidgets.QMessageBox, "question", real))
+        from subflow_qt.strings import tr as _tr
+
+        def answer(word):
+            """بيدوس الزرار اللي بكلام البرنامج.
+
+            الحوار بقى بيتبني بأزرار البرنامج، فمفيش `QMessageBox.question`
+            يتستب، والحوار اللي محدش بيجاوبه بيعلّق الفحص بدل ما يفشّله. لو
+            الزرار المتوقع مش موجود الحوار بيتقفل، والفحص بيفشل بالسطر اللي
+            بيقول إيه اللي ظهر.
+            """
+            def look():
+                modal = QtWidgets.QApplication.activeModalWidget()
+                if modal is None:
+                    return
+                asked.append([button.text() for button in modal.buttons()])
+                for button in modal.buttons():
+                    if button.text() == word:
+                        button.click()
+                        return
+                modal.done(0)
+            QtCore.QTimer.singleShot(0, look)
+
+        answer(_tr("close_page_wait"))
         self.assertFalse(panel.clear_protection())
         self.assertEqual(len(asked), 1)
         self.assertEqual(window.lineset.protected_count(), 2)
-        QtWidgets.QMessageBox.question = staticmethod(
-            lambda *a, **k: QtWidgets.QMessageBox.Yes)
+        answer(_tr("protect_clear"))
         self.assertTrue(panel.clear_protection())
         self.assertEqual(window.lineset.protected_count(), 0)
 
