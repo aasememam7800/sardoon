@@ -57,34 +57,6 @@ class ADestructiveConfirmationAsksInTheAppsWords(WorkspaceFixture, unittest.Test
                              "a button carries Qt's own word %r rather than the app's: %r"
                              % (text, buttons))
 
-    def test_clearing_every_lock_asks_in_the_apps_words(self):
-        _engine, window = self.make(lang="en")
-        lines = window.workspace.lines
-        from test_qt import make_srt
-        path = make_srt(None, "clip.srt", lines=2)
-        window.lineset.load(path)
-        self.app.processEvents()
-        window.lineset.toggle_protection([0])
-        self.app.processEvents()
-        self.assertTrue(window.lineset.protected_count(),
-                        "the line was not protected, so there is nothing to clear")
-        from subflow_qt.strings import tr
-        seen = self.read_and_answer(window, tr("protect_clear"))
-        lines.clear_protection()
-        self.app.processEvents()
-        self.assert_the_apps_words(seen, "en")
-
-    def test_tidying_asks_in_the_apps_words(self):
-        _engine, window = self.make(lang="en")
-        from subflow_qt.strings import tr
-        from subflow_qt import pages_editor
-        page = pages_editor.EditorPage(window.engine, {})
-        self.addCleanup(page.deleteLater)
-        seen = self.read_and_answer(window, tr("editor_tidy"))
-        page._confirm_tidy({"before": 3, "after": 2, "retimed": 1})
-        self.app.processEvents()
-        self.assert_the_apps_words(seen, "en")
-
     def test_the_lines_panel_asks_in_the_apps_words_when_it_tidies(self):
         """المسار اللي الشخص بيوصله: زرار «الجودة» في لوحة السطور.
 

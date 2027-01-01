@@ -52,15 +52,29 @@ class EveryDialogIsCappedTest(unittest.TestCase):
         return window
 
     def assert_capped(self, dialog, width, height, name):
+        """السقف بيتقاس باللي النافذة بتفتح بيه، مش بأقل حاجة تقبلها.
+
+        `setMinimumSize` كانت بتخلي الرقم أرضية، فالفحص اللي بيقرا
+        `minimumSize` كان بيعدّي على نافذة 462 بكادر 320. هنا بنقرا السقف
+        نفسه وبعدين الحجم اللي النافذة بتطلبه، والاتنين لازم يكونوا جوه الرقم.
+        """
         self.assertEqual((width, height),
-                         (dialog.minimumSize().width(),
-                          dialog.minimumSize().height()),
-                         "%s did not take its cap of %dx%d on a 1920x1080 "
-                         "screen: it asks for %dx%d, so the call that caps it is "
-                         "gone or has the wrong numbers"
+                         (dialog.maximumSize().width(), dialog.maximumSize().height()),
+                         "%s did not take its cap of %dx%d on a 1920x1080 screen: "
+                         "it allows %dx%d, so the call that caps it is gone or has "
+                         "the wrong numbers"
                          % (name, width, height,
-                            dialog.minimumSize().width(),
-                            dialog.minimumSize().height()))
+                            dialog.maximumSize().width(), dialog.maximumSize().height()))
+        dialog.adjustSize()
+        self.app.processEvents()
+        asked = dialog.size()
+        self.assertLessEqual(asked.height(), height,
+                             "%s opens at %d pixels tall against a %d cap, so the "
+                             "cap is a floor rather than a cap"
+                             % (name, asked.height(), height))
+        self.assertLessEqual(asked.width(), width,
+                             "%s opens at %d pixels wide against a %d cap"
+                             % (name, asked.width(), width))
 
     def test_the_settings_dialog_is_capped(self):
         with screen_of(1920, 1080):
@@ -96,10 +110,10 @@ class EveryDialogIsCappedTest(unittest.TestCase):
         with screen_of(1024, 600):
             dialog = self.window().build_settings_dialog()
         self.addCleanup(dialog.deleteLater)
-        self.assertLessEqual(dialog.minimumSize().height(), 600 - 40,
-                             "the settings dialog still asks for %d pixels of "
+        self.assertLessEqual(dialog.maximumSize().height(), 600 - 40,
+                             "the settings dialog still allows %d pixels of "
                              "height on a 600-pixel screen"
-                             % dialog.minimumSize().height())
+                             % dialog.maximumSize().height())
 
 
 if __name__ == "__main__":
