@@ -84,6 +84,17 @@ class TheDownloadSaysWhatItIsFetching(unittest.TestCase):
                                  known=464)
         self.assertIn("of 464.0 MB", " ".join(note for _p, note in said))
 
+    def test_the_download_reports_a_hundred_once(self):
+        """100% بيتقال مرة: التنزيل مش «الدفعة خلصت»، والتكرار بيخلط الاتنين.
+
+        الحلقة بتبلّغ 100% لما البايتات توصل، وسطر الخلاصة كان بيقولها تاني -
+        واللي بيقرا الشاشة بيشوف 100، 100، 3، 14، و«خلص» قبل ما التفريغ يبدأ.
+        """
+        _path, said = self.fetch("small", [100 * MB], [0, 50 * MB, 100 * MB])
+        hundreds = [percent for percent, _note in said if percent == 100]
+        self.assertEqual(1, len(hundreds), "the download reported 100%% %d times: %r"
+                         % (len(hundreds), said))
+
     def test_a_failed_download_is_raised_and_not_swallowed(self):
         def broken(repo):
             time.sleep(0.05)
@@ -149,6 +160,7 @@ class TheRunFetchesBeforeItTranscribes(unittest.TestCase):
         source, kwargs = calls["model"][0]
         self.assertEqual("small", source)
         self.assertFalse(kwargs.get("local_files_only"))
+
 
 
 

@@ -435,7 +435,7 @@
     "tests/test_the_exported_ass_carries_the_arabic_charset.py": 0.4,
     "tests/test_the_fallback_exists.py": 0.2,
     "tests/test_the_language_does_not_leak_between_cases.py": 0.5,
-    "tests/test_the_model_download_says_what_it_is_fetching.py": 1.8,
+    "tests/test_the_model_download_says_what_it_is_fetching.py": 1.9,
     "tests/test_the_release_check_names_its_range.py": 0.2,
     "tests/test_the_uninstaller_is_run_and_not_just_listed.py": 0.05,
     "tests/test_theme.py": 0.062,

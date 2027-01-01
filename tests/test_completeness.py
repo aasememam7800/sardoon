@@ -340,7 +340,12 @@ class ProcessOneCompletenessTests(unittest.TestCase):
             return self.vc.process_one(
                 self.video, settings, job,
                 self.statuses.append,
-                lambda percent, eta, note, busy, speed=None: self.progress.append(percent))
+                # النسبة اللي بتتسجل هي نسبة الشغل نفسه، مش نسبة خطوة بتلف
+                # (busy). خطوة زي تنزيل الموديل بتبلّغ 100% لما البايتات توصل،
+                # وده مش «الدفعة خلصت» - والحالة كانت بتخلط الاتنين، فتنزيل
+                # بيحصل قبل التفريغ كان بيخليها تقول إن الشغل خلص وهو ما بدأش.
+                lambda percent, eta, note, busy, speed=None:
+                    self.progress.append(percent) if not busy else None)
 
     def _confidence(self, name="clip"):
         path = os.path.join(self.vc.OUT_DIR, name + ".confidence.json")

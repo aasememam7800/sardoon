@@ -828,14 +828,16 @@ def fetch_model(chosen, emit=None, cancel=None, poll=0.5):
     thread = threading.Thread(target=work, daemon=True)
     thread.start()
     last = None
+    last_percent = None
     while thread.is_alive():
         thread.join(poll)
         have, current = model_downloaded_bytes(repo)
         note = _download_note(repo, current or name, have, total)
         if emit is not None and note != last:
             last = note
+            last_percent = _download_percent(have, total)
             try:
-                emit(_download_percent(have, total), note)
+                emit(last_percent, note)
             except Exception:
                 diag.swallowed()
         if cancel is not None and cancel():
@@ -844,9 +846,13 @@ def fetch_model(chosen, emit=None, cancel=None, poll=0.5):
     if "error" in box:
         raise box["error"]
     path = box.get("path") or ""
-    if emit is not None:
+    # سطر الخلاصة بيتقال مرة واحدة. الحلقة ممكن تكون قالت 100% خلاص لما
+    # البايتات وصلت، والسطر التاني كان بيطلع 100 تاني - واللي بيقرا الشاشة
+    # بيشوف 100، 100، 3، 14، و«الدفعة خلصت» قبل ما التفريغ يبدأ.
+    final = _download_note(repo, "", total, total)
+    if emit is not None and last_percent != 100:
         try:
-            emit(100, _download_note(repo, "", total, total))
+            emit(100, final)
         except Exception:
             diag.swallowed()
     return path
