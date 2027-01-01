@@ -107,6 +107,28 @@ class TheBuildInstallsThePinnedSet(unittest.TestCase):
                              "%s installs without hashes in a job that builds an "
                              "installer" % name)
 
+    def test_the_old_tree_install_fetches_and_checks_every_wheel(self):
+        """تثبيت الشجرة القديمة بيجيب كل wheel ويتأكد من بصمته، مش بيقبل "already satisfied".
+
+        `--require-hashes` لوحده مش كفاية: الوظيفة بتثبت قفل الفرع الأول، والقفلين
+        فيهم نفس النسخ، فـpip بيرد `Requirement already satisfied` على الـ46 كلهم
+        وما بيقارنش بصمة ولا واحدة - الحارس بيقرا الأمر، والأمر صح، والبصمات ما
+        اشتغلتش. `--force-reinstall` بيخلي pip يجيب الملف ويقارن، و`--no-deps`
+        آمن لأن كل اللي الشجرة القديمة محتاجاه موجود في القفل.
+        """
+        lines = [line.strip() for line in workflow("upgrade-over-old-install.yml").splitlines()
+                 if "pip install" in line and "requirements-old-v4.0.0-win-py311.txt" in line]
+        self.assertTrue(lines, "the old tree installs from no lock at all")
+        for line in lines:
+            for flag in ("--require-hashes", "--force-reinstall", "--no-deps"):
+                self.assertIn(flag, line,
+                              "the old tree's install is missing %s, so %s"
+                              % (flag,
+                                 "a satisfied requirement is never fetched and no hash is "
+                                 "compared" if flag == "--force-reinstall"
+                                 else "the install can resolve or reuse something the lock "
+                                      "does not name"))
+
     def test_the_build_file_holds_nothing_without_a_hash(self):
         path = os.path.join(ROOT, BUILD)
         with open(path, encoding="utf-8") as handle:

@@ -189,7 +189,14 @@ jobs:
           # describes a fixed set of packages; it is installed with
           # --require-hashes because a job that builds an installer does not get
           # to resolve what it installs, even when the tree it builds is old.
-          python -m pip install --require-hashes --no-cache-dir -r requirements-old-v4.0.0-win-py311.txt
+          #
+          # --force-reinstall is what makes the hashes fire. The step above
+          # installs this branch's own requirements-win-py311.txt, which pins the
+          # same versions, so without it pip answers `Requirement already
+          # satisfied` for all 46 - the lock is the source and not one wheel's
+          # sha256 is compared. --no-deps is safe because every distribution the
+          # old tree needs is in the lock, so nothing outside it is required.
+          python -m pip install --require-hashes --force-reinstall --no-deps --no-cache-dir -r requirements-old-v4.0.0-win-py311.txt
           if ($LASTEXITCODE -ne 0) { Write-Error 'the old tree dependencies did not install'; exit 1 }
           # The old spec expects ffmpeg beside it, the same way this tree's does.
           New-Item -ItemType Directory -Force -Path old\build\tools | Out-Null
