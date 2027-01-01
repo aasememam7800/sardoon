@@ -1052,6 +1052,9 @@ def transcription_completeness(rows, duration, audio="",
     ratio_verdict = verdict
     tail = (last_end, total) if total > last_end else None
     gaps_with_speech = []
+    # اللي الموديل قال عليه «فيه كلام» بس. الطاقة بتحسب الموسيقى والتصفيق
+    # كلام، فمش بتعمل ثقب - بتفضل تحذير `speech_gap` زي ما كان.
+    gaps_with_model_speech = []
     speech_in_gaps = 0.0
     tail_speech = None
     gap_seconds_examined = 0.0
@@ -1096,10 +1099,19 @@ def transcription_completeness(rows, duration, audio="",
             if tail is not None and abs(start - tail[0]) < 1e-6 and abs(end - tail[1]) < 1e-6:
                 tail_speech = spoken
             elif spoken >= min_speech:
+                # القياس بالموديل بس هو اللي بيقول «فيه كلام هنا». طاقة الصوت
+                # بتحسب الموسيقى والتصفيق كلام - والكود نفسه بيقول في التعليق
+                # تحت إن الموديل اللي ما بيشتغلش بيسيب حكم النسبة زي ما هو
+                # بدل ما يلفّق إنذار من الطاقة. الطريق ده بيفضل تحذير
+                # `speech_gap` زي ما كان، ومش بيبقى ثقب بـ`checked`: التحذير
+                # بيتسجل من الطريقين، والثقب المقاس بيتسجل من الموديل بس.
+                #
                 # فراغ في النص أو قبل أول سطر: بينبّه وبيكمّل. الاسم في
                 # التقرير بيقول إنه مش الذيل، عشان اللي بيقرا يعرف إن الملف
                 # ما اتوقفش بسببه.
                 gaps_with_speech.append((start, end, spoken))
+                if model is not None:
+                    gaps_with_model_speech.append((start, end, spoken))
     else:
         # مفيش صوت يتقاس خالص: كل فراغ طويل بما يكفي إنه يشيل سطر هو فراغ ما
         # اتفحصش، ومش دليل على إنه فاضي.
@@ -1115,8 +1127,8 @@ def transcription_completeness(rows, duration, audio="",
     # من نصه كان بيتسلّم كامل. والفراغ اللي ما اتقاسش بيتقفل عليه كمان: الغياب
     # مش دليل على إن مفيش كلام، والحكم على ملف ما اتفحصش مش «سليم».
     hole = None
-    if gaps_with_speech:
-        widest = max(gaps_with_speech, key=lambda span: span[2])
+    if gaps_with_model_speech:
+        widest = max(gaps_with_model_speech, key=lambda span: span[2])
         hole = {"start": round(widest[0], 3), "end": round(widest[1], 3),
                 "seconds": round(widest[2], 3), "checked": True}
     elif gaps_unmeasured:
