@@ -198,6 +198,11 @@ class WorkspaceTest(WorkspaceFixture, unittest.TestCase):
         window.export(["ass"])
         self.assertTrue(wait_until(self.app, lambda: "ASS" in
                                    window.workspace.lines.strip_text.text(), timeout=15))
+        # الصيغة لوحدها مش دليل: المحرك بيرجّع مسار، والسطر لازم يسمّيه - صيغة
+        # «خلصت من غير اسم ملف» بتعدّي على فحص بيسأل عن «ASS» بس.
+        said = window.workspace.lines.strip_text.text()
+        self.assertIn("out.ass", said,
+                      "the line names the format but not the file the engine wrote: %r" % (said,))
 
     def test_export_bar_states_the_low_count_and_the_chosen_formats(self):
         engine, window = self.make()

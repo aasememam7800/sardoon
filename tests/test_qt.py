@@ -145,7 +145,10 @@ class FakeEngine(object):
         return real_engine.export_rows(srt, rows)
 
     def friendly_error(self, error):
-        return "Problem: %s" % error
+        """نفس الدالة الحقيقية: المزيّف كان بيضيف «Problem: » والمنتج ما بيضيفهاش،
+        فأي فحص بيقرا سطر فشل كان بيقرا نص المنتج ما بيقولهوش."""
+        import engine as real_engine
+        return real_engine.friendly_error(error)
 
     def auto_after(self, video, srt, settings, on_status, job=None, progress=None,
                    on_engine=None, on_progress=None):

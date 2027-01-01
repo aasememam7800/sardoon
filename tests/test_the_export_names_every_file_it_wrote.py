@@ -150,6 +150,19 @@ class TheExportNamesEveryFileItWrote(WorkspaceFixture, unittest.TestCase):
         إن كل صيغة اتطلب منها حاجة بتتسمّى - مش اللي كتب ملف بس.
         """
         window, folder = self.ready_window()
+        # الصيغة اللي خلصت من غير مسار: المحرك بيرجّع (None, 0)، وده الشكل اللي
+        # الواجهة بتقراه - مش نص ولا tuple فيه مسار. السطر لازم يسمّي الصيغة
+        # ويقول إنها خلصت من غير اسم ملف، مش يسكت عنها.
+        engine = window.engine
+        original = engine.export_subs
+
+        def without_a_path(path_arg, kind):
+            if kind == "vtt":
+                return None, 0
+            return original(path_arg, kind)
+
+        engine.export_subs = without_a_path
+        self.addCleanup(lambda: setattr(engine, "export_subs", original))
         window.export(["vtt", "srt"])
         said = wait_until(self.app, lambda: ".srt" in self.status_text(window), timeout=20)
         self.assertTrue(said, "the export said nothing: %r" % (self.status_text(window),))
@@ -158,6 +171,29 @@ class TheExportNamesEveryFileItWrote(WorkspaceFixture, unittest.TestCase):
         self.assertIn(".srt", text, "the file that was written is not named: %r" % (text,))
         self.assertIn("VTT", text,
                       "the format that finished is dropped from the line: %r" % (text,))
+        self.assertIn("finished without reporting a file name", text,
+                      "the line names the format but not that it reported no file: %r" % (text,))
+
+    def test_an_mp4_and_srt_export_names_nothing_it_was_not_asked_for(self):
+        """سطر تصدير MP4 وSRT ما بيسمّيش صيغة تالتة.
+
+        التقرير اللي جاب الصف ده كان فيه سطر لتصدير MP4 وSRT بس وهو بيسمّي
+        `.vtt`. الحالة دي بتمشي من الزرار بالصيغتين بس وبتقرا السطر: أي صيغة
+        تانية كانت هتتسمّى لو التصدير طلبها، لأن المزيّف بيرجّع مسار لكل صيغة
+        بتتطلب. فالسطر هو الدليل إن الـvtt ما اتطلبش.
+        """
+        window, folder = self.ready_window()
+        self.press_export(window, ("mp4", "srt"))
+        said = wait_until(self.app, lambda: ".srt" in self.status_text(window), timeout=20)
+        self.assertTrue(said, "the export said nothing: %r" % (self.status_text(window),))
+        wait_until(self.app, lambda: ".mp4" in self.status_text(window), timeout=20)
+        text = self.status_text(window)
+        self.assertIn(".srt", text, "the subtitle it wrote is not named: %r" % (text,))
+        self.assertIn(".mp4", text, "the video it wrote is not named: %r" % (text,))
+        for other in (".vtt", "VTT", ".txt", ".ass", ".ssa", ".docx", ".pdf"):
+            self.assertNotIn(other, text,
+                             "an MP4-and-SRT export named %r, which was not asked "
+                             "for: %r" % (other, text))
 
     def test_a_burn_that_cannot_start_because_one_is_running_does_not_blame_the_video(self):
         """الحرق ما بدأش لأن فيه حرق شغال، والسبب اللي بيتقال هو ده.
