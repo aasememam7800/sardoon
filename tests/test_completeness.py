@@ -113,6 +113,11 @@ class CompletenessVerdictTests(unittest.TestCase):
         result = qc.transcription_completeness(rows, 12.0, audio=audio)
         self.assertNotEqual(result["verdict"], "truncated",
                             "an interior gap stopped the file: %r" % (result,))
+        # والطاقة مش قياس كلام: الطريق ده بيفضل تحذير، ومش بيعمل ثقب بـchecked.
+        # الحارس اللي بيمنع ده سطر واحد في qc.py، والحالة دي هي اللي بتمسكه -
+        # من غيرها شيله بيسيب الملف كله أخضر.
+        self.assertNotEqual(result["verdict"], "hole",
+                            "energy alone built a checked hole: %r" % (result,))
         self.assertIn("speech_gap", result)
         self.assertEqual((1.0, 11.0),
                          (result["speech_gap"]["start"], result["speech_gap"]["end"]))
