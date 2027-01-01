@@ -628,8 +628,10 @@ class LineSet(QtCore.QObject):
                       for i, row in enumerate(tidied)]
         self._undo.append(("rows", before, [(l.start, l.end, l.text) for l in self.lines]))
         self._redo = []
-        self.edits += 1
-        self.last_edit = 1
+        # الترتيب تعديل زي أي تعديل. الحط اليدوي لـedits وlast_edit من غير
+        # `_touch()` كان بيسيب علامة الحفظ زي ما هي، فالحفظ التلقائي بيعدّي
+        # والملف بيفضل بالسطور اللي قبل الترتيب والحرق بياخدها.
+        self._touch(0)
         self._timer.start()
         self.changed.emit()
         return len(self.lines)
