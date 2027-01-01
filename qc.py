@@ -674,6 +674,46 @@ def speech_seconds_in_clip(model, clip):
     return total
 
 
+def spoken_words(segments):
+    """كلمات التفريغ، بترتيبها، من غير علامات الترقيم."""
+    words = []
+    for segment in segments or []:
+        text = (getattr(segment, "text", "") or "").strip()
+        for word in text.split():
+            cleaned = "".join(ch for ch in word if ch.isalnum())
+            if cleaned:
+                words.append(cleaned)
+    return words
+
+
+def words_survive_a_second_decode(model, clip, first=None):
+    """هل نفس الكلام بيرجع لما المقطع يتفك تاني بشرط مختلف؟
+
+    الموديل بيكتب جملة واثقة على ضجة، والـVAD بيوافق عليها، فالحكم بيقول
+    «فيه كلام اتساب» على كلام ما اتسابش. الإشارة الوحيدة اللي الموديل ما
+    بيقدرش يزوّرها هي التكرار: الكلام الحقيقي بيرجع بنفس الكلمات، والمخترع
+    لأ - لأنه مش بيقرا حاجة، هو بيخمّن من سياق مختلف.
+
+    القيمة None معناها «ما اتقاسش» (الموديل فشل)، والصفر يعني «الكلمات
+    اتغيرت» - والاتنين مختلفين عن بعض في القرار اللي فوق.
+    """
+    if model is None or not clip:
+        return None
+    if first is None:
+        first = spoken_words(model.transcribe(
+            clip, vad_filter=True, without_timestamps=True,
+            condition_on_previous_text=False)[0])
+    try:
+        second = spoken_words(model.transcribe(
+            clip, vad_filter=True, without_timestamps=True,
+            condition_on_previous_text=True, temperature=0.4)[0])
+    except Exception:
+        return None
+    if not first and not second:
+        return None
+    return 1 if first == second else 0
+
+
 def model_speech_seconds(model, path, start, end, ffmpeg=None):
     """ثواني الكلام في نطاق زمني بحكم VAD الموديل نفسه، مش بكشف طاقة.
 
@@ -697,6 +737,15 @@ def model_speech_seconds(model, path, start, end, ffmpeg=None):
                 total += max(0.0, float(segment.end) - float(segment.start))
             except (AttributeError, TypeError, ValueError):
                 continue
+        if total <= 0:
+            return total
+        # الكلام اللي الموديل اخترعه مش كلام اتساب. القرار بيتاخد على
+        # التكرار: نفس الكلمات في تفريغ تاني = كلام حقيقي. و«ما اتقاسش»
+        # بيسيب الحكم زي ما هو - الشك مش دليل على إن الكلام موجود.
+        stable = words_survive_a_second_decode(
+            model, clip, first=spoken_words(segments))
+        if stable == 0:
+            return 0.0
         return total
     except Exception:
         return None
