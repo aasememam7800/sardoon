@@ -2859,6 +2859,17 @@ def process_one(video, settings, job, on_status, on_progress, on_cue=None, batch
         shutil.rmtree(work, ignore_errors=True)
 
 
+# موديل اختاره الشخص وجهاز ما يشيلهوش: الجملة بتقول الموديل والرقمين، لأن
+# «الذاكرة مش كفاية» من غير رقمين مش معلومة تنفع حد. والصيغة منفصلة عن النص
+# عشان المفتاح يفضل ثابت في lang.json مهما كانت الأرقام.
+MODEL_TOO_LARGE = (
+    "%s needs about %d MB of memory and this machine has %d MB free. Choose a "
+    "smaller model, or close what is using the memory and run it again.")
+MODEL_TOO_LARGE_FLOOR = (
+    "%s needs at least %d MB of memory - that is the highest it reached before "
+    "the machine killed it - and this machine has %d MB free. Choose a smaller "
+    "model, or close what is using the memory and run it again.")
+
 # جملة الاكتمال: المفتاح هو النص الإنجليزي اللي في lang.json، والصيغة
 # الواحدة منفصلة لأن «آخر 1 ثانية» مش عربي ولا إنجليزي.
 COMPLETENESS_TAIL_WORDS_LEFT = (
@@ -2962,6 +2973,14 @@ def _process_one(video, settings, job, on_status, on_progress, on_cue, work, bat
     ffmpeg = tool_path("ffmpeg")
     if not ffmpeg:
         raise RuntimeError(t("ffmpeg is not in PATH"))
+    # الموديل اللي الجهاز ما يشيلهوش بيتقال قبل أول تفريغ: الموت في نص الملف
+    # بيسيب ملفًا ناقصًا، والرفض هنا بيسيب الملف زي ما هو. وجهاز ما بنعرفش
+    # ذاكرته ما بيتوقفش.
+    too_large = qc.memory_refusal(settings.get("quality"))
+    if too_large:
+        template = (MODEL_TOO_LARGE_FLOOR if too_large["floor"] else MODEL_TOO_LARGE)
+        raise RuntimeError(t(template) % (too_large["model"], too_large["needs_mb"],
+                                         too_large["free_mb"]))
 
     name = fit_name(os.path.splitext(os.path.basename(video))[0])
     os.makedirs(OUT_DIR, exist_ok=True)
