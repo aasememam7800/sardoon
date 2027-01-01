@@ -1185,11 +1185,18 @@ class LinesPanel(QtWidgets.QWidget):
         if not count:
             self.status_message(tr("protect_none"))
             return False
-        answer = QtWidgets.QMessageBox.question(
-            self, tr("protect_clear"), tr("protect_clear_ask") % count,
-            QtWidgets.QMessageBox.Yes | QtWidgets.QMessageBox.No,
-            QtWidgets.QMessageBox.No)
-        if answer != QtWidgets.QMessageBox.Yes:
+        # زرارين من نصوص البرنامج، مش Yes/No بتاعة Qt: لغتهم بتيجي من ملف
+        # ترجمة مش من نصوصنا، والزرار اللي بيشيل أقفال الشخص هو اللي بيتسمّى
+        # بكلامه. نفس شكل `_ask_quit`.
+        box = QtWidgets.QMessageBox(QtWidgets.QMessageBox.Question, tr("protect_clear"),
+                                    tr("protect_clear_ask") % count,
+                                    QtWidgets.QMessageBox.NoButton, self)
+        clear_btn = box.addButton(tr("protect_clear"), QtWidgets.QMessageBox.DestructiveRole)
+        keep = box.addButton(tr("close_page_wait"), QtWidgets.QMessageBox.AcceptRole)
+        box.setDefaultButton(keep)
+        box.setEscapeButton(keep)
+        box.exec()
+        if box.clickedButton() is not clear_btn:
             return False
         removed = self.lineset.clear_protection()
         self.status_message(tr("protect_cleared") % removed)
