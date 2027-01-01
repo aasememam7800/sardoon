@@ -66,5 +66,39 @@ class TheWorkerCarriesTheException(unittest.TestCase):
         self.assertEqual([failed[0]], crash_rows(failed))
 
 
+class TheCallSiteRefusesACrash(unittest.TestCase):
+    """الحالة اللي بتتنادى في المكان اللي بيستخدمه الـe2e، بقايمة جاهزة.
+
+    قبل كده كان الفحص مكتوب جوه `_assert_no_speech` بعد تشغيل الدفعة، فحذفه
+    ما كانش بيحمّر حاجة: الـe2e محتاج fixtures وموديل، فالسويت ما بتشتغلش
+    هنا أصلاً. الحالة دي بتوصل لنفس السطر من غير أي منهما.
+    """
+
+    def instance(self):
+        from asr_no_speech_e2e import NoSpeechPipelineTests
+        return NoSpeechPipelineTests("test_credits_skip_automatic_arabic_translation")
+
+    def test_a_crash_row_raises_with_the_crash_message_and_the_exception(self):
+        case = self.instance()
+        crashed = [("/tmp/bed.wav",
+                    "open() got an unexpected keyword argument 'metadata_errors'",
+                    {"error": "TypeError"})]
+        with self.assertRaises(AssertionError) as caught:
+            case._assert_no_speech(failed=crashed)
+        self.assertIn("this is a crash, not speech", str(caught.exception))
+        self.assertIn("TypeError", str(caught.exception))
+
+    def test_an_empty_failure_list_passes_so_the_case_cannot_pass_by_failing_everything(self):
+        case = self.instance()
+        self.assertIsNone(case._assert_no_speech(failed=[]))
+
+    def test_a_plain_verdict_still_fails_the_old_way(self):
+        case = self.instance()
+        verdict = [("/tmp/bed.wav", "speech was found in a music-only file", {})]
+        with self.assertRaises(AssertionError) as caught:
+            case._assert_no_speech(failed=verdict)
+        self.assertNotIn("this is a crash, not speech", str(caught.exception))
+
+
 if __name__ == "__main__":
     unittest.main()

@@ -148,7 +148,28 @@ class NoSpeechPipelineTests(unittest.TestCase):
             lambda status: statuses.append(self.vc.render(status)), lambda *args: None)
         return srt, txt, extras, count, statuses, self._logs()
 
-    def _assert_no_speech(self, *names):
+    def _refuse_a_crash(self, failed):
+        """انهيار مش حكم: الملف ما اتفتحش، فمفيش قياس على كلامه.
+
+        الفحص في دالة لوحده عشان الحالة تقدر تناديها بقايمة جاهزة، من غير
+        ملف ولا موديل ولا fixtures - اللي بيحرس السلوك هو اللي بيتنادى، مش
+        اللي بيتوصف.
+        """
+        crashed = crash_rows(failed)
+        if crashed:
+            self.fail("the file could not be processed, so nothing about its speech was "
+                      "measured - this is a crash, not speech: %r" % (crashed,))
+
+    def _assert_no_speech(self, *names, failed=None):
+        """بيدوّر على الكلام في الملفات دي وبيتأكد إن مفيش.
+
+        `failed` موجود للحالات: القايمة اللي الانهيار بيعملها شكلها معروف،
+        فبتتدي هنا على طول بدل ما تحتاج جهاز فيه fixtures وموديل.
+        """
+        if failed is not None:
+            self._refuse_a_crash(failed)
+            self.assertEqual(failed, [])
+            return None
         from subflow_qt.worker import TranscribeWorker, set_renderer
         set_renderer(self.engine.render)
         self.addCleanup(set_renderer, None)
@@ -164,10 +185,7 @@ class NoSpeechPipelineTests(unittest.TestCase):
         with mock.patch.object(self.engine, "auto_after", wraps=self.engine.auto_after) as auto:
             worker.run()
         auto.assert_not_called()
-        crashed = crash_rows(failed)
-        if crashed:
-            self.fail("the file could not be processed, so nothing about its speech was "
-                      "measured - this is a crash, not speech: %r" % (crashed,))
+        self._refuse_a_crash(failed)
         self.assertEqual(failed, [])
         # الإشارة بقت أربعة قيم لما الدفعة بقت بتفرّق الناقص عن الناجح:
         # (cancelled, failures, successes, partials). ملف مالوش كلام مش
