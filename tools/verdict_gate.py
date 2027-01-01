@@ -484,9 +484,13 @@ def head_checks(api, head_sha):
             newest[name] = run
     pending = sorted(name for name, run in newest.items()
                      if run.get("status") != "completed")
+    # الملغى مش فاشل: ما اتقاسش. لو اتحسب فشل هنا، الحكم بيقول «فيه فحص فشل»
+    # والسبب الحقيقي (رن اتلغي في الطابور) بيضيع - وده اللي خلّى #921 يقعد
+    # blocked من غير جملة تقول ليه. الملغى بيتبلّغ في فرع not_run اللي تحت.
     failed = sorted(name for name, run in newest.items()
                     if run.get("status") == "completed"
-                    and run.get("conclusion") not in ("success", "neutral", "skipped"))
+                    and run.get("conclusion") not in ("success", "neutral", "skipped",
+                                                      "cancelled", "canceled"))
     # اللي اتشاف من الأساس: صفر تشغيل مش «مفيش فشل»، ده «مفيش حد سأل».
     return pending, failed, newest
 
@@ -781,10 +785,29 @@ def collect(api, number, head_sha, issuers, comments=None, lands=None,
                          and (seen[name] or {}).get("conclusion") not in ("success", "neutral"))
         if not_run:
             code["passed"] = False
+            # الملغى والمتخطّى حاجتين مختلفتين، واللي بيقرا لازم يعرف هو في
+            # أنهي واحدة: الملغى ما اتقاسش خالص (والدليل إن اللي بيوقفه هو
+            # الطابور، مش الكود)، والمتخطّى اتشغّل وقرر ما يعملش. جملة واحدة
+            # للاتنين بتخلي اللي بيقرا يروح يدوّر في التشغيلات عشان يعرف.
+            cancelled = [pair for pair in not_run
+                         if pair[1] in ("cancelled", "canceled")]
+            other = [pair for pair in not_run if pair not in cancelled]
+            parts = []
+            if cancelled:
+                parts.append(
+                    "a required check was cancelled (%s). Cancelled is not a pass "
+                    "and it is not a failure: nothing was measured, so nothing is "
+                    "known about this head, and it stays blocked until the check "
+                    "is re-run. Re-run the workflow rather than rebuilding the head."
+                    % ", ".join("%s concluded %s" % pair for pair in cancelled))
+            if other:
+                parts.append(
+                    "a required check did not pass (%s); a skipped check is present "
+                    "on the head and is not a pass."
+                    % ", ".join("%s concluded %s" % pair for pair in other))
             code["reason"] = (
-                "the code verdict cannot pass when a required check did not run: %s. "
-                "A skipped or cancelled check is present on the head and is not "
-                "a pass." % ", ".join("%s concluded %s" % pair for pair in not_run))
+                "the code verdict cannot pass when a required check did not run: "
+                + " ".join(parts))
             result["passed"] = False
         elif missing:
             code["passed"] = False
