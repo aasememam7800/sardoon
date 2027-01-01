@@ -110,8 +110,17 @@ class TheRunFetchesBeforeItTranscribes(unittest.TestCase):
         sys.modules["faster_whisper"] = fake_module
         video_clean._hub_available = lambda: hub
         video_clean.model_cached = lambda quality: cached
-        video_clean.fetch_model = lambda chosen, emit=None: (
-            calls["fetch"].append(chosen) or fetched)
+        def fake_fetch(chosen, emit=None):
+            calls["fetch"].append(chosen)
+            # التنزيل الحقيقي بيبلّغ بالسطر ده على نفس الـemit؛ لو الحالة دي
+            # ما بتبلّغش، الفحص اللي بيقول إن السطر وصل للشاشة ما بيتقاسش.
+            if emit is not None:
+                emit(50, "Downloading the model: Systran/faster-whisper-small / "
+                         "model.bin - 50.0 MB of 100.0 MB (50%)")
+            calls.setdefault("emitted", []).append(emit)
+            return fetched
+
+        video_clean.fetch_model = fake_fetch
         try:
             video_clean._transcription_model(
                 {"device": "cpu"}, "small", None, "Transcribing",
@@ -123,10 +132,10 @@ class TheRunFetchesBeforeItTranscribes(unittest.TestCase):
                 sys.modules.pop("faster_whisper", None)
             else:
                 sys.modules["faster_whisper"] = original_module
-        return calls
+        return calls, said
 
     def test_a_missing_model_is_fetched_first_and_the_local_path_is_handed_over(self):
-        calls = self.transcribe(cached=False)
+        calls, _said = self.transcribe(cached=False)
         self.assertEqual(["small"], calls["fetch"])
         source, kwargs = calls["model"][0]
         self.assertEqual("/cache/snapshots/abc/model.bin", source)
@@ -135,12 +144,29 @@ class TheRunFetchesBeforeItTranscribes(unittest.TestCase):
 
     def test_without_the_hub_client_the_library_gets_the_name_as_before(self):
         """بيئة بتحلّ المكتبة بنفسها: التنزيل القديم بيفضل شغال، بس من غير أرقام."""
-        calls = self.transcribe(cached=False, hub=False)
+        calls, _said = self.transcribe(cached=False, hub=False)
         self.assertEqual([], calls["fetch"])
         source, kwargs = calls["model"][0]
         self.assertEqual("small", source)
         self.assertFalse(kwargs.get("local_files_only"))
 
+
+
+    def test_the_note_reaches_the_run_status_callback(self):
+        """السطر اللي بيتبني للشاشة لازم يوصلها: الحالة بتقرا اللي اتبعت.
+
+        من غير الحالة دي، تمرير `None` بدل الـcallback ما بيحمّرش حاجة - يعني
+        التنزيل يقدر يسكت والسويت تفضل خضرا، وهو نفس العيب اللي بيقول إن حاجة
+        متوصّلة بالواجهة من غير ما حد يشوفها بتشتغل.
+        """
+        calls, said = self.transcribe(cached=False)
+        self.assertEqual(["small"], calls["fetch"])
+        self.assertTrue(calls.get("emitted"), "fetch_model was not given a callback at all")
+        self.assertTrue(calls["emitted"][0] is not None,
+                        "the run handed fetch_model no status callback")
+        self.assertTrue(said, "the note never reached the run's callback")
+        self.assertTrue(any("Systran/faster-whisper-small" in note for _percent, note in said),
+                        "the note that arrived does not name the model: %r" % (said,))
 
     def test_a_model_given_as_a_local_folder_is_never_sent_to_the_hub(self):
         """الموديل ممكن ييجي مسار على القرص، زي ما الـe2e بيعمل.
@@ -196,7 +222,7 @@ class TheRunFetchesBeforeItTranscribes(unittest.TestCase):
         self.assertEqual(folder, calls["model"][0])
 
     def test_a_model_already_on_the_machine_is_not_fetched_again(self):
-        calls = self.transcribe(cached=True)
+        calls, _said = self.transcribe(cached=True)
         self.assertEqual([], calls["fetch"])
         source, kwargs = calls["model"][0]
         self.assertEqual("small", source)
