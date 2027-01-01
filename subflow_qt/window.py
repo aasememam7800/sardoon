@@ -2547,7 +2547,13 @@ class MainWindow(QtWidgets.QMainWindow):
         kinds = list(kinds or [])
         if not kinds:
             return
-        self.lineset.flush()
+        # نفس حارس التشغيل: التصدير بيقرا الملف من القرص، فتعديل لسه في المهلة
+        # (أو حفظه فشل) بيخلي الملف اللي بيخرج نسخة قديمة - والتصدير كان
+        # النداء التاني اللي بيرمي نتيجة `flush`.
+        unwritten = self.lineset.has_unsaved()
+        if not self.lineset.flush() and unwritten:
+            self.workspace.lines.status_message(tr("export_refused_unsaved"))
+            return False
         entry = self.batch.current()
         if entry is None or not self.lineset.path:
             # التصدير من غير ملف: نقولها بدل ما الزرار يبان إنه ما عملش حاجة

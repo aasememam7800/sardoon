@@ -321,6 +321,13 @@ class CloseTest(unittest.TestCase):
         # a time bound fails without anything in the code being wrong.
         event = QtGui.QCloseEvent()
         pumped = []
+        # Neither question may be asked here: this close is programmatic, so a
+        # prompt would be a modal nobody dismisses and nothing records. The six
+        # cases that do have to answer a question replace these with a lambda;
+        # this one records them and asserts the list stays empty.
+        asked = []
+        window.ask_quit = lambda: asked.append("quit") or True
+        window.ask_force_close = lambda: asked.append("force") or True
         real_process = self.app.processEvents
 
         def counted(*args, **kwargs):
@@ -352,6 +359,9 @@ class CloseTest(unittest.TestCase):
         fake.release.set()                            # الشغل وقف
         self.assertTrue(self.wait_for(lambda: not window.isVisible()),
                         "the window did not close itself once the work stopped")
+        self.assertFalse(asked,
+                         "a close nobody asked a person about put a question on screen: %r"
+                         % (asked,))
 
     def test_a_close_during_a_sync_waits_for_it_instead_of_taking_the_thread_down(self):
         """المزامنة مش `busy`، فقفل ما بيستنهاش كان بياخد النافذة وخيطها شغال."""

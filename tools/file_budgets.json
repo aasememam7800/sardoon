@@ -3,5 +3,9 @@
  "tests/test_layout_fit.py": {
   "basis": "102.4 s for 36 tests on an idle box on 2026-12-27, with no CI contention. That is 58 s inside the 160 s global ceiling when the box is idle, and outside it under any load - which is what happened on #617, where the file was killed at 160.2 s and nothing in it was evaluated. 240 s is its own measurement with room for a loaded runner, not a number chosen to turn a red green.",
   "seconds": 240
+ },
+ "tests/test_qt_close_lock.py": {
+  "basis": "32.0 s for 18 tests, offscreen on one CPU, measured on 2026-01-01 twice on this box; the display run on Windows is slower per case because every case builds a real MainWindow and waits on a real worker, and the job's own ceiling is thirty minutes. 240 s fails a hang long before the job is killed, and it is the same number the layout guard carries for the same reason: a hang must be reported as a timed-out file rather than as a job that ran out.",
+  "seconds": 240
  }
 }

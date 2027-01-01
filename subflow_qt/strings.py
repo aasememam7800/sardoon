@@ -507,6 +507,8 @@ _TABLE = {
     "save_failed": ("الحفظ التلقائي فشل: %s", "Autosave failed: %s"),
     "run_refused_unsaved": ("التشغيل ما بدأش: في تعديل في المحرر ما اتكتبش على القرص، والدفعة هتشتغل على الملف القديم. احفظ وبعدين شغّل.",
                             "The run did not start: an edit in the editor was not written to disk, and the batch would run over the old file. Save it, then start."),
+    "export_refused_unsaved": ("التصدير ما اشتغلش: في تعديل في المحرر ما اتكتبش على القرص، والتصدير كان هياخد الملف القديم. احفظ وبعدين صدّر.",
+                               "The export did not run: an edit in the editor was not written to disk, and the export would have taken the old file. Save, then export."),
     "exported": ("اتصدّر %s", "Exported %s"),
     "setup_open": ("التجهيز", "Setup"),
     "setup_title": ("التجهيز — إيه اللي ناقص وإيه اللي بعده", "Setup - what is missing and what happens next"),
