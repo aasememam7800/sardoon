@@ -28,6 +28,7 @@
   "tests/test_a_finished_file_is_finished_in_one_vocabulary.py",
   "tests/test_a_kill_leaves_nothing_that_blocks_the_next_run.py",
   "tests/test_a_killed_file_is_not_evaluated.py",
+ "tests/test_a_merge_lookup_that_lags_is_retried.py",
   "tests/test_a_missing_model_is_named_before_the_press.py",
   "tests/test_a_model_the_machine_cannot_hold.py",
   "tests/test_a_partial_file_is_not_a_counted_success.py",

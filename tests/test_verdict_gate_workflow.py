@@ -424,6 +424,13 @@ class TheCommentPath(unittest.TestCase):
                 self.assertRegex(value.strip(), r"^(echo|printf)\b.*[A-Za-z_][A-Za-z0-9_]*=",
                                  "line %d writes %r into the job outputs, which is not "
                                  "name=value" % (line, body))
+            elif kind == "tool":
+                program = re.match(r"^(?:if\s+!?\s*)?python[0-9.]*\s+(\S+\.py)\b", body)
+                self.assertTrue(program, "line %d names no program: %r" % (line, body))
+                self.assertTrue(
+                    os.path.exists(os.path.join(HERE, program.group(1))),
+                    "line %d writes the job outputs from %s, which is not in the tree"
+                    % (line, program.group(1)))
             elif kind == "shell-heredoc":
                 for produced in body.splitlines():
                     if not produced.strip():
@@ -431,6 +438,23 @@ class TheCommentPath(unittest.TestCase):
                     self.assertRegex(produced.strip(), r"^[A-Za-z_][A-Za-z0-9_]*=",
                                      "line %d writes %r into the job outputs, which is not "
                                      "name=value" % (line, produced))
+
+    def test_the_tool_form_is_taught_and_a_foreign_program_is_still_unknown(self):
+        """الشكل الجديد مقبول للأداة، وأي برنامج تاني بنفس الشكل بيفضل مجهول.
+
+        التوسيع اللي من غير حالة سلبية هو تخفيف: الحالة دي بتثبت إن نفس
+        الشكل من برنامج مش في الشجرة لسه بيوقّف الحارس.
+        """
+        mine = ('if ! python3 tools/merge_association.py "$GITHUB_SHA" '
+                '>> "$GITHUB_OUTPUT"; then')
+        kinds = [kind for _line, kind, _body in output_writes(mine)]
+        self.assertEqual(kinds, ["tool"], "the tool form was not recognised: %r" % kinds)
+        foreign = ('if ! ./scripts/emit.sh "$GITHUB_SHA" '
+                   '>> "$GITHUB_OUTPUT"; then')
+        kinds = [kind for _line, kind, _body in output_writes(foreign)]
+        self.assertEqual(kinds, ["unknown"],
+                         "a program that is not a python tool in the tree was accepted: %r"
+                         % kinds)
 
     def test_the_log_block_is_found_however_the_interpreter_is_spelled(self):
         """نفس المسطرة الواسعة للبلوكات اللي مش بتكتب في الملف كمان."""
@@ -917,6 +941,17 @@ def output_writes(block, offset=0):
             continue
         if re.match(r"^(echo|printf)\b", stripped):
             writes.append((number, "echo", stripped))
+            continue
+        # أداة من الشجرة بتكتب في الملف بتوجيه: الشكل ده مقبول لأن الأداة
+        # نفسها هي اللي بتكتب المفاتيح، والحارس بيسأل سؤال تاني عليها - إن
+        # السكربت موجود في الشجرة، وإن كل سطر بيكتبه على stdout هو name=value
+        # (tests/test_a_merge_lookup_that_lags_is_retried.py). أي برنامج تاني
+        # بنفس الشكل بيفضل "unknown": الشكل مش شهادة على البرنامج.
+        tool_write = re.match(
+            r"^(?:if\s+!?\s*)?python[0-9.]*\s+(\S+\.py)\b.*>>\s*\"?\$\{?GITHUB_OUTPUT\}?\"?",
+            stripped)
+        if tool_write:
+            writes.append((number, "tool", stripped))
             continue
         if ">" in stripped:
             writes.append((number, "unknown", stripped))
