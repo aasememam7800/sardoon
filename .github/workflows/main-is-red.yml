@@ -36,7 +36,9 @@ permissions:
 
 concurrency:
   group: main-is-red
-  cancel-in-progress: true
+  # الرن اللي بدأ ما بيتلغيش: الشيك بقى مطلوب، والشيك المطلوب اللي اتلغى بيفضل
+  # أحمر على الهيد من غير حاجة تمسحه - واللي مستني بيتستبدل قبل ما يبدأ.
+  cancel-in-progress: false
 
 jobs:
   main-is-red:
