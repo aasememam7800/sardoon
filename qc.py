@@ -1191,13 +1191,39 @@ MODEL_PEAK_MB = {
 MODEL_PEAK_FLOOR = ("large-v3",)
 
 
-def available_memory_mb():
-    """الذاكرة المتاحة على الجهاز دلوقتي، أو None لما ما تتقراش.
+def _windows_available_mb(ctypes_module=None):
+    """الذاكرة الفاضية على ويندوز من GlobalMemoryStatusEx، بالميجا أو None.
 
-    `MemAvailable` هي اللي لينكس بيقول بيها «اللي ينفع يتحجز من غير swap»،
-    وهي أقرب حاجة للسؤال اللي الحكم بيسأله. الغياب مش صفر: جهاز ما بنعرفش
-    عنه ما بيتوقفش.
+    `ullAvailPhys` هو اللي بيقابل `MemAvailable`: اللي ينفع يتحجز فعلًا. والدالة
+    بترجع None لما النداء يفشل، مش صفرًا - الفشل مش جهاز ممتلئ.
     """
+    try:
+        import ctypes as real_ctypes
+        ctypes_module = ctypes_module or real_ctypes
+
+        class MEMORYSTATUSEX(ctypes_module.Structure):
+            _fields_ = [("dwLength", ctypes_module.c_ulong),
+                        ("dwMemoryLoad", ctypes_module.c_ulong),
+                        ("ullTotalPhys", ctypes_module.c_ulonglong),
+                        ("ullAvailPhys", ctypes_module.c_ulonglong),
+                        ("ullTotalPageFile", ctypes_module.c_ulonglong),
+                        ("ullAvailPageFile", ctypes_module.c_ulonglong),
+                        ("ullTotalVirtual", ctypes_module.c_ulonglong),
+                        ("ullAvailVirtual", ctypes_module.c_ulonglong),
+                        ("ullAvailExtendedVirtual", ctypes_module.c_ulonglong)]
+
+        status = MEMORYSTATUSEX()
+        status.dwLength = ctypes_module.sizeof(MEMORYSTATUSEX)
+        if not ctypes_module.windll.kernel32.GlobalMemoryStatusEx(
+                ctypes_module.byref(status)):
+            return None
+        return int(status.ullAvailPhys) // (1024 * 1024)
+    except Exception:
+        return None
+
+
+def _linux_available_mb():
+    """`MemAvailable` من /proc/meminfo، أو None لما ما تتقراش."""
     try:
         with open("/proc/meminfo", "r", encoding="utf-8") as handle:
             for line in handle:
@@ -1206,6 +1232,19 @@ def available_memory_mb():
     except Exception:
         return None
     return None
+
+
+def available_memory_mb(platform=None, ctypes_module=None):
+    """الذاكرة المتاحة على الجهاز دلوقتي، أو None لما ما تتقراش.
+
+    على لينكس `MemAvailable` - اللي ينفع يتحجز من غير swap. على ويندوز
+    `GlobalMemoryStatusEx`. والغياب مش صفر: جهاز ما بنعرفش عنه ما بيتوقفش،
+    لأن الرفض على قراية مش موجودة بيرفض جهازًا يقدر يشغّل الموديل.
+    """
+    platform = os.name if platform is None else platform
+    if platform == "nt":
+        return _windows_available_mb(ctypes_module)
+    return _linux_available_mb()
 
 
 def memory_refusal(quality, available_mb=None):

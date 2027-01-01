@@ -85,6 +85,13 @@ class ARunKeepsTheTranscription(unittest.TestCase):
         i18n.load()
         i18n.set_language("en")
         self.job = {"cancel": threading.Event(), "proc": None}
+        # الحالة دي عن حفظ التفريغ، مش عن ذاكرة الجهاز: القارئ بيتثبّت على رقم
+        # كبير عشان نتيجة الحالة ما تتغيّرش حسب اللي شغّال على الصندوق، وما
+        # تفشلش بسبب اسم مش سببها.
+        reader = mock.patch.object(video_clean.qc, "available_memory_mb",
+                                   return_value=64000)
+        reader.start()
+        self.addCleanup(reader.stop)
         self.ffmpeg = video_clean.tool_path("ffmpeg")
         if not self.ffmpeg:
             self.skipTest("needs ffmpeg to make the input file")
