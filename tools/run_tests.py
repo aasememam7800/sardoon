@@ -1061,6 +1061,14 @@ def run_one(path, rel, progress=None):
     print("%s: tests discovered=%d executed=%d (plain=%d methods=%d)"
           % (rel, len(plain) + len(methods), len(executed),
              len(plain), len(methods)))
+    # ملف بيتفتح وما بيجمعش ولا حالة: الملف بيتعدّ executed، والجولة بتقول
+    # «كل ملف اشتغل» وهي ما شغّلتش فيه حاجة. ده مش ملف ناجح، ده ملف فاضي -
+    # والفرق بينهم هو اللي بيخلّي «أخضر» تعني حاجة.
+    if not plain and not methods:
+        outcome["problems"].append(
+            "%s: collected no tests at all - the file was imported and counts as "
+            "executed, so a green run says this file ran while it ran nothing"
+            % rel)
     return outcome
 
 

@@ -23,6 +23,7 @@
   "tests/test_a_failed_translation_is_not_a_skipped_one.py",
   "tests/test_a_failed_translation_is_not_a_skipped_one.py",
   "tests/test_a_fallback_is_in_the_record.py",
+  "tests/test_a_file_that_collects_nothing_is_not_a_green_file.py",
   "tests/test_a_finished_file_is_finished_in_one_vocabulary.py",
   "tests/test_a_kill_leaves_nothing_that_blocks_the_next_run.py",
   "tests/test_a_killed_file_is_not_evaluated.py",
