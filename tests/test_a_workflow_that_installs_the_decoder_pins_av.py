@@ -29,27 +29,53 @@ def av_version(root=ROOT):
     return None
 
 
-def installs_the_decoder(text):
-    """سطور بتثبّت المفكّك من pip مباشرة، مش من ملف متطلبات."""
-    lines = []
-    for line in text.splitlines():
+def logical_lines(text):
+    """سطور الوظيفة: الاستمرارات بضم، والتعليقات بتتشال.
+
+    التعليق مش تثبيت. حارس بيدوّر على نص `av==` في الملف بيلاقيه في تعليق
+    ويقول «مثبّت»، وسطر تثبيت متعلّق بـ`#` بيتعدّ تثبيتًا وهو مش شغّال.
+    """
+    joined = []
+    buffer = ""
+    for raw in text.splitlines():
+        line = raw.rstrip()
         stripped = line.strip()
-        if "pip install" not in stripped:
+        if not stripped:
             continue
-        if "faster-whisper" not in stripped and "faster_whisper" not in stripped:
+        if stripped.startswith("#"):
+            # تعليق جوّه استمرار: بيتشال، مش بيتلزق في السطر اللي قبله.
             continue
-        if re.search(r"-r\s+\S*requirements", stripped):
+        if line.endswith("\\"):
+            buffer += stripped[:-1].strip() + " "
             continue
-        lines.append(stripped)
+        buffer += stripped
+        joined.append(buffer.strip())
+        buffer = ""
+    if buffer and not buffer.lstrip().startswith("#"):
+        joined.append(buffer.strip())
+    return joined
+
+
+def installs_the_decoder(text):
+    """سطور منطقية بتثبّت المفكّك من pip مباشرة، مش من ملف متطلبات."""
+    lines = []
+    for line in logical_lines(text):
+        if "pip install" not in line:
+            continue
+        if "faster-whisper" not in line and "faster_whisper" not in line:
+            continue
+        if re.search(r"-r\s+\S*requirements", line):
+            continue
+        lines.append(line)
     return lines
 
 
 def unpinned_workflows(texts, version):
-    """(الملف, السطر) لكل تثبيت للمفكّك بلا تثبيت av بالإصدار الصح."""
+    """(الملف, السطر) لكل تثبيت للمفكّك بلا تثبيت av على السطر المنطقي نفسه."""
     problems = []
     for name, text in sorted(texts.items()):
         for line in installs_the_decoder(text):
-            if ("av==%s" % version) not in line and ("av==%s" % version) not in text:
+            if ("av==%s" % version) not in line:
                 problems.append((name, line))
     return problems
 
@@ -100,6 +126,30 @@ class EveryWorkflowThatInstallsTheDecoderPinsAv(unittest.TestCase):
     def test_the_right_version_passes(self):
         planted = {"planted.yml": "run: |\n  python -m pip install 'faster-whisper==1.2.1' 'av==18.1.1'\n"}
         self.assertEqual([], unpinned_workflows(planted, "18.1.1"))
+
+    def test_a_pin_in_a_comment_does_not_count(self):
+        """التعليق مش تثبيت: الحارس كان بيقرا الملف كله ويلاقي `av==` في تعليق."""
+        planted = {"planted.yml": (
+            "run: |\n"
+            "  # av==18.1.1 is the version to use\n"
+            "  python -m pip install 'faster-whisper==1.2.1'\n")}
+        self.assertEqual(1, len(unpinned_workflows(planted, "18.1.1")),
+                         "a comment satisfied the pin")
+
+    def test_a_commented_out_install_is_not_an_install(self):
+        """والعكس: سطر متعلّق مش تثبيت، فما بيتعدّش ولا بيفشّل الحارس."""
+        planted = {"planted.yml": (
+            "run: |\n"
+            "  # python -m pip install 'faster-whisper==1.2.1'\n")}
+        self.assertEqual([], unpinned_workflows(planted, "18.1.1"))
+
+    def test_a_continued_install_carries_the_pin_on_its_logical_line(self):
+        planted = {"planted.yml": (
+            "run: |\n"
+            "  python -m pip install 'faster-whisper==1.2.1' \\\n"
+            "    'av==18.1.1'\n")}
+        self.assertEqual([], unpinned_workflows(planted, "18.1.1"),
+                         "a continued install was read as two lines and failed")
 
     def test_an_install_from_the_requirements_file_is_exempt(self):
         """التثبيت من الملف بيسافر مع الملف، والحارس مش بيطالب بتكراره."""
