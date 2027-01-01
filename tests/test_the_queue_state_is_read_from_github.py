@@ -58,7 +58,7 @@ class TheStateComesFromThePullRequest(unittest.TestCase):
         النثر.
         """
         text = "2. Fix the #1 priority item.\n"
-        self.assertEqual("2. Fix the #1 priority item. **QUEUED**\n", self.refresh(text, {}))
+        self.assertEqual(text, self.refresh(text, {}))
 
     def test_the_real_files_checklist_is_untouched(self):
         """سطور التشيك ليست في QUEUE.md نفسه: القسم بيتقرا من عنوانه، مفيش حالة بتتكتب عليه."""
@@ -123,7 +123,7 @@ class TheStateComesFromThePullRequest(unittest.TestCase):
             asked.append(number)
             return "MERGED #%d" % number
 
-        self.assertEqual("3. Wait for #498 before landing #505. **QUEUED**\n",
+        self.assertEqual("3. Wait for #498 before landing #505.\n",
                          queue_state.refresh(
                              "3. Wait for #498 before landing #505.\n", lookup))
         self.assertEqual([], asked)
@@ -136,7 +136,7 @@ class TheStateComesFromThePullRequest(unittest.TestCase):
             asked.append(number)
             return "OPEN PR #%d" % number
 
-        self.assertEqual("4. Landing #506 next #506 **QUEUED**\n",
+        self.assertEqual("4. Landing #506 next #506\n",
                          queue_state.refresh("4. Landing #506 next #506\n", lookup))
         self.assertEqual([], asked)
 
@@ -148,7 +148,7 @@ class TheStateComesFromThePullRequest(unittest.TestCase):
             asked.append(number)
             return "MERGED #%d" % number
 
-        self.assertEqual("5. Waiting for #498 before landing #505 **QUEUED**\n",
+        self.assertEqual("5. Waiting for #498 before landing #505\n",
                          queue_state.refresh(
                              "5. Waiting for #498 before landing #505\n", lookup))
         self.assertEqual([], asked)
@@ -168,8 +168,7 @@ class TheStateComesFromThePullRequest(unittest.TestCase):
             return "MERGED #%d" % number
 
         text = "37. It changes what the completeness change does, #498.\n"
-        self.assertEqual("37. It changes what the completeness change does, #498. "
-                         "**QUEUED**\n", queue_state.refresh(text, lookup))
+        self.assertEqual(text, queue_state.refresh(text, lookup))
         self.assertEqual([], asked)
 
     def test_a_row_that_cites_an_issue_still_refreshes(self):
@@ -191,6 +190,56 @@ class TheStateComesFromThePullRequest(unittest.TestCase):
         self.assertEqual("# The queue\n\nSome prose about the order.\n\n## NOW\n\n"
                          "1. An item. #497 **MERGED #497**\n",
                          self.refresh(text, {497: "MERGED #497"}))
+
+    def test_a_hand_state_it_cannot_read_is_left_alone(self):
+        """حالة مكتوبة بالإيد مش من الأربعة اللي بيكتبهم السكربت: بتفضل زي ما هي.
+
+        `CLOSED as satisfied` مش `CLOSED #n`. لو السكربت شالها، البند اللي اتقفل
+        بقصد يرجع QUEUED، والفرق في الديف بيبان زي ترتيب مش زي إعادة فتح شغل.
+        """
+        text = "9. A row closed by hand. **CLOSED as satisfied**\n"
+        asked = []
+        self.assertEqual(text, queue_state.refresh(
+            text, lambda number: asked.append(number) or "QUEUED"))
+        self.assertEqual([], asked)
+
+    def test_a_hand_state_with_a_date_is_left_alone(self):
+        text = "10. Closed on the day. **CLOSED, 31 December.**\n"
+        self.assertEqual(text, queue_state.refresh(text, lambda number: "QUEUED"))
+
+    def test_a_hand_state_on_a_row_that_cites_a_number_is_left_alone(self):
+        """السطر ده بند فعلاً - جواه رقم - وحالته مكتوبة بالإيد، فمش بيتسأل عنها."""
+        text = "11. It changes what #497 does. **FOUND, NOT YET FIXED.**\n"
+        asked = []
+        self.assertEqual(text, queue_state.refresh(
+            text, lambda number: asked.append(number) or "MERGED #497"))
+        self.assertEqual([], asked)
+
+    def test_a_generated_state_beside_a_hand_state_is_still_refreshed(self):
+        """الاستثناء على السطر اللي حالته مكتوبة بالإيد، مش على الملف."""
+        text = ("12. A merged one. #497 **OPEN PR #497**\n"
+                "13. A hand one. **CLOSED as satisfied**\n")
+        self.assertEqual(
+            "12. A merged one. #497 **MERGED #497**\n"
+            "13. A hand one. **CLOSED as satisfied**\n",
+            queue_state.refresh(text, lambda number: "MERGED #%d" % number))
+
+    def test_the_real_file_keeps_every_hand_written_state(self):
+        """الملف الحقيقي: كل سطر حالته مكتوبة بالإيد لازم يخرج زي ما دخل بالحرف."""
+        import io, os, re
+        root = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+        with io.open(os.path.join(root, "QUEUE.md"), encoding="utf-8") as handle:
+            text = handle.read()
+        generated = re.compile(
+            r"\*\*(?:QUEUED|OPEN PR #\d+|MERGED #\d+|CLOSED #\d+|RED \([^)]*\))\*\*\s*$")
+        hand = [line for line in text.split("\n")
+                if re.match(r"^\d+\. ", line) and line.rstrip().endswith("**")
+                and not generated.search(line.rstrip())]
+        self.assertTrue(hand, "the file has hand states; this case would be empty otherwise")
+        refreshed = queue_state.refresh(text, lambda number: "MERGED #%d" % number)
+        after = refreshed.split("\n")
+        for line in hand:
+            self.assertIn(line, after, "a hand state was rewritten: %r" % line[:80])
 
 
 class GithubIsAskedAndAnswered(unittest.TestCase):
