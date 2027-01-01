@@ -253,10 +253,26 @@ class CeilingTests(unittest.TestCase):
             table = json.load(handle)
         problems = check_timings.ceiling_problems(
             table.get("files") or {}, table.get("_file_ceiling_seconds"),
-            check_timings.workflow_text())
+            check_timings.workflow_text(), check_timings.budgeted_files())
         self.assertEqual(problems, [], problems)
         self.assertEqual(table["_file_ceiling_seconds"],
-                         check_timings.derive_ceiling(table.get("files") or {}))
+                         check_timings.derive_ceiling(table.get("files") or {},
+                                                      check_timings.budgeted_files()))
+
+    def test_the_ceiling_follows_the_heaviest_file_that_has_no_budget_of_its_own(self):
+        """ملف ليه budget مش محكوم بالسقف العام، فمش من حقه يوسّعه.
+
+        الحالة اللي السقف موجود عشانها: ملف محدّش سعّره وبياخد وقت طويل. الملف
+        اللي حدّد له `file_budgets.json` سقفًا خاصًا محكوم بيه، ولو السقف العام
+        اتحسب منه، كل ملف مش مسعّر بياخد نفس الزيادة مرة واحدة.
+        """
+        committed = {"tests/heavy.py": 240.0, "tests/lighter.py": 100.0}
+        self.assertEqual(check_timings.derive_ceiling(committed, {"tests/heavy.py"}), 150)
+        self.assertEqual(check_timings.derive_ceiling(committed, set()), 360)
+        problems = check_timings.ceiling_problems(
+            committed, 150, "--print-ceiling --file-timeout $CEILING",
+            {"tests/heavy.py"})
+        self.assertEqual(problems, [], problems)
 
 
 if __name__ == "__main__":

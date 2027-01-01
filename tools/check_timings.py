@@ -19,6 +19,7 @@ import re
 import sys
 
 COMMITTED = os.path.join(os.path.dirname(os.path.abspath(__file__)), "test_timings.json")
+BUDGETS = os.path.join(os.path.dirname(os.path.abspath(__file__)), "file_budgets.json")
 # الاتجاه اللي بيهم: ملف متسجّل رخيص وطلع غالي. ده اللي حط ملف ٤٩ دقيقة في
 # shard متحسب مجاني. العكس - متسجّل غالي وطلع رخيص - بيضيّع توازن بس ومش
 # بيأذي حد، فبيتطبع ومش بيفشّل. القياس نفسه بيتفاوت لحد ٢٤× بين تشغيلين على
@@ -81,21 +82,40 @@ def shard_number(path):
     return int(match.group(1)) if match else None
 
 
-def derive_ceiling(committed):
+def budgeted_files(path=None):
+    """الملفات اللي ليها سقف خاص بيها في `tools/file_budgets.json`."""
+    try:
+        with open(path or BUDGETS, "r", encoding="utf-8") as handle:
+            data = json.load(handle)
+    except (OSError, ValueError):
+        return set()
+    return {name for name, entry in (data or {}).items()
+            if isinstance(entry, dict) and not name.startswith("_")}
+
+
+def derive_ceiling(committed, budgeted=()):
     """السقف اللي بيتحسب من الجدول: أغلى ملف × ١.٥، مقرّب لفوق لعشرة.
+
+    **والملف اللي ليه سقف خاص ما بيتحسبش هنا.** السقف العام هو الافتراضي
+    للملفات اللي مالها سقف، ومهمته يمسك الملف الجاي اللي محدّش سعّره؛ فملف
+    حدّد له budget في file_budgets.json محكوم بسقفه هو، ومش من واجب السقف
+    العام إنه يوسّع نفسه عشانه - لو وسّع، كل ملف مش مسعّر بياخد ٤٠% زيادة في
+    وقت واحد، وده عكس اللي السقف موجود عشانه.
 
     السقف مش رقم ثابت: رقم ثابت جانب جدول بيتغيّر هو نفس العيب اللي الملف ده
     موجود عشانه. الرقم بيتحسب من الأغلى، فملف كبر بيحرّك السقف معاه - ولو
     الجدول اتغيّر والسقف المكتوب فيه ما اتحرّكش، الدالة اللي تحت بتقول كده.
     """
-    heaviest = max([float(value or 0.0) for value in committed.values()] or [0.0])
+    unbudgeted = [float(value or 0.0) for name, value in committed.items()
+                  if name not in set(budgeted)]
+    heaviest = max(unbudgeted or [0.0])
     if heaviest <= 0:
         return 0
     needed = heaviest * CEILING_HEADROOM
     return int(math.ceil(needed / CEILING_STEP) * CEILING_STEP)
 
 
-def ceiling_problems(committed, ceiling, workflow_text):
+def ceiling_problems(committed, ceiling, workflow_text, budgeted=()):
     """مشاكل السقف: رقم في الجدول فوق السقف، أو سقف مش معدّي أغلى ملف، أو رقمين.
 
     السقف اللي بيكسر ملف هو `--file-timeout` في الـworkflow. لو الجدول بيسعّر
@@ -109,8 +129,10 @@ def ceiling_problems(committed, ceiling, workflow_text):
                         "(%r), so no cost can be checked against the ceiling that "
                         "kills a file" % (ceiling,))
         return problems
-    heaviest = max([float(value or 0.0) for value in committed.values()] or [0.0])
-    derived = derive_ceiling(committed)
+    budgeted = set(budgeted)
+    heaviest = max([float(value or 0.0) for name, value in committed.items()
+                    if name not in budgeted] or [0.0])
+    derived = derive_ceiling(committed, budgeted)
     if derived and int(ceiling) != int(derived):
         problems.append(
             "the table names a %d s ceiling and its own heaviest cost (%.1f s) "
@@ -118,7 +140,7 @@ def ceiling_problems(committed, ceiling, workflow_text):
             "with the table is the flat number this check exists to replace"
             % (int(ceiling), heaviest, derived, CEILING_HEADROOM))
     over = sorted(name for name, seconds in committed.items()
-                  if float(seconds or 0.0) > ceiling)
+                  if name not in budgeted and float(seconds or 0.0) > ceiling)
     if over:
         problems.append(
             "%d committed cost(s) sit above the %d s file ceiling, so the runner "
@@ -165,7 +187,7 @@ def main(argv):
     committed = (table.get("files") or {})
     if "--print-ceiling" in argv:
         # الـworkflow بياخد الرقم من هنا، فالجدول هو المصدر الوحيد للسقف.
-        ceiling = table.get("_file_ceiling_seconds") or derive_ceiling(committed)
+        ceiling = table.get("_file_ceiling_seconds") or derive_ceiling(committed, budgeted_files())
         print(int(ceiling))
         return 0
     if not argv:
@@ -241,7 +263,7 @@ def main(argv):
             print("- " + line)
         print(REGENERATE)
     ceiling_notes = ceiling_problems(committed, table.get("_file_ceiling_seconds"),
-                                     workflow_text())
+                                     workflow_text(), budgeted_files())
     if ceiling_notes:
         print("=== %d problem(s) with the file ceiling the table is priced against ==="
               % len(ceiling_notes))

@@ -7,5 +7,9 @@
  "tests/test_qt_close_lock.py": {
   "basis": "32.0 s for 18 tests, offscreen on one CPU, measured on 2026-01-01 twice on this box; the display run on Windows is slower per case because every case builds a real MainWindow and waits on a real worker, and the job's own ceiling is thirty minutes. 240 s fails a hang long before the job is killed, and it is the same number the layout guard carries for the same reason: a hang must be reported as a timed-out file rather than as a job that ran out.",
   "seconds": 240
+ },
+ "tests/test_the_dialog_probes_answer.py": {
+  "basis": "120.12 s on a green windows-latest shard - job 164530386914, shard 4 of 4 on 27c1f767, its two cases 65.19 s and 54.94 s - and 67.25 s for the same two cases offscreen on one CPU on 1 January 2027. The kill on #905 was real (TIMEOUT FILE after 140.1s, inside test_each_dialog_probe_would_notice_a_removed_handler) but a kill truncates, so 140.1 s is a lower bound rather than a measurement. 240 s is 2.0x the completed cost, 3.6x the offscreen cost and 1.7x the truncation point, where the global 140 s ceiling had only 16% over the completed run.",
+  "seconds": 240
  }
 }
