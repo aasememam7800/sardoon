@@ -273,7 +273,10 @@ class TranscribeWorker(QtCore.QObject):
                         message = engine.friendly_error(error)
                     except Exception:
                         message = str(error)
-                    info = {}
+                    # نوع الاستثناء بيتحفظ مع التفاصيل: الرسالة المترجمة بتقول
+                    # للمستخدم إيه اللي حصل، والنوع بيقول للاختبار إن الملف ما
+                    # اتفتحش أصلاً - من غيره، انهيار بيبان زي حكم على المحتوى.
+                    info = {"error": type(error).__name__}
                     fresh = sorted(_srt_names(_output_dir(engine)) - before)
                     if fresh:
                         info["partial_srt"] = os.path.join(

@@ -43,9 +43,12 @@ SECOND = ("test_completeness.ProcessOneCompletenessTests"
 RUNNER = """
 import sys, unittest
 sys.path.insert(0, 'tests')
+sys.path.insert(0, %r)
 names = [%r, %r]
 
 seen = {}
+before = {}
+after = {}
 
 
 class Recording(unittest.TextTestResult):
@@ -56,6 +59,19 @@ class Recording(unittest.TextTestResult):
         seen[tid] = word
         print('RESULT ' + tid + ' ' + word)
         sys.stdout.flush()
+
+    def startTest(self, test):
+        import i18n
+        before[test.id()] = i18n.language()
+        unittest.TextTestResult.startTest(self, test)
+
+    def stopTest(self, test):
+        import i18n
+        after[test.id()] = i18n.language()
+        print('LANGUAGE ' + test.id() + ' ' + str(before.get(test.id()))
+              + ' ' + str(after.get(test.id())))
+        sys.stdout.flush()
+        unittest.TextTestResult.stopTest(self, test)
 
     def addSuccess(self, test):
         unittest.TextTestResult.addSuccess(self, test)
@@ -106,6 +122,37 @@ sys.exit(0 if all(o == 'ok' for o in outcomes) else 1)
 """
 
 
+def language_lines(output):
+    """اللغة قبل وبعد كل حالة، من العلامات اللي السبّاك بيطبعها."""
+    seen = {}
+    for line in output.splitlines():
+        parts = line.split()
+        if len(parts) == 4 and parts[0] == "LANGUAGE":
+            seen[parts[1]] = (parts[2], parts[3])
+    return seen
+
+
+def verdict_message(markers, languages, code, output):
+    """سبب الفشل اللي الحالة بتقوله، ومكتوب فيه اللي اتقاس بس.
+
+    الحالة كانت بتقول «السبّاكة بتسرّب اللغة» على أي فشل للحالة التانية - وده
+    اتهام مش مقاس: في 1 يناير فشلت الحالة التانية بـ`100 unexpectedly found`
+    والرسالة بعتت اتنين يدوّروا على تسرّب مش موجود. الرسالة بقت تقول الفشل،
+    وتقول التسرّب بس لما اللغة فعلًا اتغيّرت في القياس.
+    """
+    leaked = {name: pair for name, pair in languages.items() if pair[0] != pair[1]}
+    if leaked:
+        return ("the interface language changed between the start and the end of a case "
+                "in this process, so a case after it reads a language it did not set: "
+                "%r; the results were %s and the runner exited %d:\n%s"
+                % (leaked, markers, code, output[-3000:]))
+    return ("the case that runs after the Qt fixture did not pass in the same process. "
+            "The interface language was the same before and after every case that ran "
+            "(%r), so this failure is not a language leak and the message does not "
+            "claim one; the results were %s and the runner exited %d:\n%s"
+            % (languages, markers, code, output[-3000:]))
+
+
 def have_qt():
     try:
         import PySide6  # noqa: F401
@@ -130,7 +177,7 @@ class TheLanguageDoesNotLeakBetweenCases(unittest.TestCase):
             env["QT_QPA_PLATFORM"] = "offscreen"
             env.pop("PYTHONPATH", None)
             result = subprocess.run(
-                [sys.executable, "-c", RUNNER % (FIRST, SECOND)],
+                [sys.executable, "-c", RUNNER % ("", FIRST, SECOND)],
                 cwd=ROOT, env=env, capture_output=True, text=True, timeout=600)
         output = (result.stdout or "") + (result.stderr or "")
 
@@ -163,10 +210,53 @@ class TheLanguageDoesNotLeakBetweenCases(unittest.TestCase):
 
         self.assertEqual(
             0, result.returncode,
-            "the case that runs after the Qt fixture did not pass in the same "
-            "process, so the fixture is leaking the interface language it sets: "
-            "the results were %s and the runner exited %d:\n%s"
-            % (markers, result.returncode, output[-3000:]))
+            verdict_message(markers, language_lines(output), result.returncode, output))
+
+
+class TheMessageDoesNotAccuseTheWrongThing(unittest.TestCase):
+    """حالة تانية بتفشل لسبب مالوش علاقة باللغة: الرسالة ما تقولش تسرّب.
+
+    اللي بيحرسه الاختبار ده هو نص الفشل نفسه. قبل كده كان أي فشل للحالة
+    التانية بيتقال عليه «السبّاكة بتسرّب اللغة» - وفي 1 يناير كان الفشل
+    `100 unexpectedly found in [3, 89, 100, 100, 14, 14, 30, 96]`، والرسالة
+    بعتت اتنين يدوّروا على تسرّب مش موجود.
+    """
+
+    def test_an_unrelated_failure_does_not_get_accused_of_a_language_leak(self):
+        with tempfile.TemporaryDirectory() as folder:
+            with open(os.path.join(folder, "tmp_unrelated_case.py"), "w",
+                      encoding="utf-8") as handle:
+                handle.write(
+                    "import unittest\n"
+                    "class Unrelated(unittest.TestCase):\n"
+                    "    def test_fails_for_a_reason_that_is_not_language(self):\n"
+                    "        self.assertNotIn(100, [100, 14])\n")
+            env = dict(os.environ)
+            env["LOCALAPPDATA"] = folder
+            env["QT_QPA_PLATFORM"] = "offscreen"
+            env.pop("PYTHONPATH", None)
+            result = subprocess.run(
+                [sys.executable, "-c",
+                 RUNNER % (folder, FIRST, "tmp_unrelated_case.Unrelated."
+                           "test_fails_for_a_reason_that_is_not_language")],
+                cwd=ROOT, env=env, capture_output=True, text=True, timeout=600)
+        output = (result.stdout or "") + (result.stderr or "")
+        markers = {}
+        for line in output.splitlines():
+            parts = line.split()
+            if len(parts) == 3 and parts[0] == "RESULT":
+                markers[parts[1]] = parts[2]
+        self.assertEqual(1, result.returncode,
+                         "the synthetic pair did not run as expected: %r\n%s"
+                         % (markers, output[-2000:]))
+        message = verdict_message(markers, language_lines(output), result.returncode, output)
+        self.assertIn("not a language leak", message,
+                      "the message does not say the failure is unrelated to language: %s"
+                      % message)
+        self.assertNotIn("changed between the start and the end", message,
+                         "the message still accuses the fixture of a leak it did not "
+                         "measure: %s" % message)
+        self.assertTrue(language_lines(output), "the run recorded no language measurement")
 
 
 if __name__ == "__main__":

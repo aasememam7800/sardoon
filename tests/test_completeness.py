@@ -340,7 +340,32 @@ class ProcessOneCompletenessTests(unittest.TestCase):
             return self.vc.process_one(
                 self.video, settings, job,
                 self.statuses.append,
-                lambda percent, eta, note, busy, speed=None: self.progress.append(percent))
+                self._record_progress)
+
+    def _record_progress(self, percent, eta, note, busy, speed=None):
+        """النسبة اللي بتتسجل هي نسبة الشغل نفسه، مش نسبة خطوة بتلف (busy).
+
+        خطوة زي تنزيل الموديل بتبلّغ 100% لما البايتات توصل، وده مش «الدفعة
+        خلصت» - والحالة كانت بتخلط الاتنين، فتنزيل بيحصل قبل التفريغ كان
+        بيخليها تقول إن الشغل خلص وهو ما بدأش.
+        """
+        if not busy:
+            self.progress.append(percent)
+
+
+    def test_a_busy_step_does_not_report_the_job_as_done(self):
+        """الحارس بيتقاس على طول، مش على تشغيل فيه تنزيل.
+
+        الحالة اللي بتشغّل التنزيل بتحمر على جهاز بكاش بارد بس: على جهاز فيه
+        الموديل نازل، التنزيل ما بيحصلش والفلتر مالوش حالة تحرسه. الحالة دي
+        بتدّي المُجمِّع نفسه 100 من خطوة بتلف و100 من الشغل، من غير موديل ولا
+        تنزيل ولا كاش.
+        """
+        self.progress = []
+        self._record_progress(100, None, "Downloading the model: 100%", True)
+        self.assertEqual([], self.progress, "a busy step reported the job as done")
+        self._record_progress(100, None, "Done", False)
+        self.assertEqual([100], self.progress, "the job's own 100 was not recorded")
 
     def _confidence(self, name="clip"):
         path = os.path.join(self.vc.OUT_DIR, name + ".confidence.json")
