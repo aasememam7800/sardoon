@@ -507,6 +507,20 @@ because the runner reads the timeout instead of letting it out of the call. The 
 only with a written reason and a visible test. The runner has an entry of its own,
 so a change that stops it refusing is itself refused.
 
+**A guard is proved in two directions, and one of them is not enough.** The
+mutation removes the guard and requires the case that expects a refusal to go
+red, which proves the guard refuses when it should. It does not prove the guard
+lets through what it should let through, and a guard that refuses everything
+passes every case that only asks about the refusal. So a guard's proof carries a
+second cut: remove the condition that says this case is allowed, and the case
+that expects the ordinary path to work has to red. The export guard was measured
+both ways - removing the guard red `test_an_export_does_not_run_over_an_edit_that_was_never_written`
+with the strip carrying the autosave failure instead of the export refusal, and
+cutting the condition so the guard read the bare flush result red
+`test_an_export_over_a_clean_editor_runs` with "an export over a clean editor was
+refused, which is every ordinary export". A record that shows one direction and
+calls the guard proved has shown half of it.
+
 A required context has to be a name a job really reports. The shard contexts are
 written as `tests (shard 1 of 4)` because that is what the workflow's matrix
 publishes; the template in the workflow is `tests (shard ${{ matrix.shard }} of

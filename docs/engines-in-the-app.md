@@ -98,8 +98,9 @@ Not measured, and named so nobody reads this as more than it is:
 ## Licence
 
 `engine_link` is copied into this tree from the engines repository, which
-declares no licence for it. That is recorded in `engine_link/VENDORED.md` and in
-`THIRD_PARTY_LICENSES.md`, and it is an open question for the owner: the licence
-of a component is not something this change can decide. The three engines are not
-in this tree at all; they are installed as components, and their licences are the
-engines repository's to state.
+declares no licence for it. The owner settled that on 1 January 2027: the copy
+carries the same proprietary notice the three engines carry, all rights
+reserved, and `engine_link/LICENSE` is that notice. It was supplied rather than
+inherited, and `engine_link/VENDORED.md` says so where the copy's provenance is
+recorded. The three engines are not in this tree at all; they are installed as
+components, and their licences are the engines repository's to state.

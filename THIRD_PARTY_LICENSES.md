@@ -24,11 +24,12 @@ advice. Verified against official project sources on 2026-12-16.
 - Source: https://github.com/aasememam7800/subflow-engines, path
   `engine-link/engine_link/`, commit
   `cae3b943fa13a5859908a4e286c39940b01551a2` (1 January 2027).
-- **License: not stated by the source.** The upstream `engine-link/` directory
-  carries no LICENSE file, while the three engines beside it do. This copy
-  therefore states no licence, and **shipping it is blocked until the owner says
-  what it is**. Recorded here rather than guessed: a licence invented in an
-  inventory is worse than a blank one, because it looks answered.
+- **License: proprietary, all rights reserved.** The upstream `engine-link/`
+  directory carries no LICENSE file, while the three engines beside it do, so
+  the notice was not inherited: the owner supplied it on 1 January 2027, and it
+  is the same notice the three engines carry - see `engine_link/LICENSE`, and
+  `engine_link/VENDORED.md` for where it came from. Shipping obligation: keep
+  the notice with the copy.
 - The per-file sha256 of what was copied is in `engine_link/VENDORED.md`. Do not
   edit the copied files; a change belongs upstream.
 - The three engines (formats, OCR, TTS) are **not** in this tree. They are

@@ -8,9 +8,17 @@ repository so the app can import it in a frozen build.
 - Path: `engine-link/engine_link/`
 - Commit: `cae3b943fa13a5859908a4e286c39940b01551a2` (the head of PR #13,
   `feat/language-declaration-2026-12-31`, read on 1 January 2027)
-- Upstream declares no licence in its tree. `engine-link/` carries no LICENSE
-  file, unlike the three engines beside it, so this copy states none either.
-  That is an open question for the owner, not a decision taken here.
+- Upstream declares no licence in its tree: `engine-link/` carries no LICENSE
+  file, unlike the three engines beside it. **The notice in this directory is
+  the owner's, given on 1 January 2027, and it is the same notice the three
+  engines carry** - the same copyright line, the same proprietary paragraph and
+  the same warranty paragraph as `formats-engine/LICENSE`, `ocr-engine/LICENSE`
+  and `tts-engine/LICENSE` in the engines repository. It was not inherited from
+  upstream, because upstream states none, so the next reader should not take it
+  as something the source declared. The engines' notices end with a paragraph
+  sending third-party components to their own licences; this copy imports only
+  the Python standard library, so that paragraph has nothing to point at here,
+  and the shipping inventory at the root of this tree carries the entry.
 
 Do not edit these files: a change belongs upstream, and a local edit makes this
 copy something other than the layer the engines were measured against. The
