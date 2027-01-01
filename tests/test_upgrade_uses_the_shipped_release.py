@@ -99,6 +99,28 @@ class UpgradeUsesTheShippedRelease(unittest.TestCase):
                          "exactly the case where nothing was built here and the bytes came "
                          "from somewhere else")
 
+    def test_the_cache_key_carries_the_lock_that_builds_what_it_caches(self):
+        """مفتاح الكاش بيعتمد على القفل، مش على اسم.
+
+        الكاش بيحفظ البناء القديم، والبناء القديم بيتثبت من قفل التاج. مفتاح
+        ثابت زي `old-installer-v4.0.0-built-from-tag` بيحفظ أول إجابة للأبد:
+        على `ad5bbdaf` كان البناء المحفوظ من رن اتعمل قبل ما القفل موجود، فخطوة
+        التثبيت بالقفل كانت `skipped` في كل رن أخضر - يعني الأخضر ماكانش بيقول
+        حاجة عن القفل. مفتاح فيه بصمة الملف بيخلّي أي تعديل في القفل يبقى miss
+        والتثبيت بيتشغّل، بدل ما يتجاهله في السكوت.
+        """
+        by_name = dict(steps())
+        cache = by_name.get("Restore the old installer if this tag has been built before", "")
+        lock = "requirements-old-v4.0.0-win-py311.txt"
+        self.assertIn("hashFiles('%s')" % lock, cache,
+                      "the cache key does not depend on the lock it caches, so a lock edit is "
+                      "never installed and the old answer is kept for ever")
+        build = by_name.get("Build the old installer from the tag", "")
+        self.assertIn(lock, build,
+                      "the step the cache guards does not install from the lock the key hashes")
+        self.assertNotIn("old-installer-v4.0.0-built-from-tag", text(),
+                         "the flat key is back: it pins a build made before the lock existed")
+
     def test_the_before_asset_is_still_the_old_product(self):
         """اللي بيتنسخ وبيتقرا اسمه اسم المنتج القديم - في السطور اللي بتنفّذ، مش في تعبير نمطي.
 
