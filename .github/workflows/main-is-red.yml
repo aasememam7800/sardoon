@@ -82,5 +82,5 @@ jobs:
             python3 tools/main_red.py plan || true
             echo '```'
           } >> "$GITHUB_STEP_SUMMARY"
-          echo "::error::main-is-red: a required context on the tip of main concluded failure. The summary names it and gives the revert. This row is not required, so it blocks nothing - it is here so that main cannot be red with nobody saying so."
+          echo "::error::main-is-red: a required context on the tip of main concluded failure. The summary names it and gives the revert. This row is a required context, so it blocks every merge while main is red - and the fix is to fix main rather than to merge around it."
           exit 1

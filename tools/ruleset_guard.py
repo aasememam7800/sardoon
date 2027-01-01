@@ -63,7 +63,15 @@ EXPECTED_CONTEXTS = (
     "upgrade",
     "verdict/code",
     "verdict/readiness",
+    "main is not known red",
 )
+
+# سياق قرر المالك إنه يبقى مطلوب، والرولسيت الحي لسه مش شايله. القايمة دي
+# بتخلّي الجارد يعرف الاسم من غير ما يدّعي إنه مفروض: البيسلاين ما بيسجّلش
+# حاجة مش موجودة، والفحص اللي بيقارن بيه بيتخطى الاسم ده طول ما الرولسيت
+# ما شالهوش. أول ما الرولسيت يشيله، البيسلاين لازم يسمّيه - والاسم بيفضل
+# هنا عشان اللي بيقرا يعرف إنه اتقرر مرة وماكانش مفروض بعد.
+AWAITING_THE_RULESET = ("main is not known red",)
 
 PR_SUBJECT = re.compile(r"^Merge pull request #\d+\b")
 # الشكل التاني: عنوان الـPR نفسه مع رقمه في الآخر - اللي بيطلعه squash،
@@ -506,7 +514,12 @@ def main(argv=None):
     problems = evaluate_rulesets(rulesets, expected, require_bypass=False)
     if baseline:
         missing_known = [name for name in EXPECTED_CONTEXTS
-                         if name not in (baseline.get("contexts") or [])]
+                         if name not in (baseline.get("contexts") or [])
+                         # الاسم اللي لسه مستني الرولسيت مش مطلوب من البيسلاين
+                         # قبل ما الرولسيت يشيله: البيسلاين بيسجّل اللي مفروض
+                         # فعلًا، والاسم اللي بيسبقه بيدّعي حاجة مش حاصلة.
+                         and not (name in AWAITING_THE_RULESET
+                                  and name not in (live or ()))]
         if missing_known:
             problems.append(
                 "the baseline at %s does not list contexts the code requires "

@@ -403,32 +403,29 @@ class TheGuardIsRun(unittest.TestCase):
             main_red.Api = original
         self.assertEqual(0, code, "plan exited non-zero, so it is being read as a verdict")
 
-    def test_the_guard_is_a_required_context(self):
-        """الفحص بقى مطلوب بقرار المالك، والاختبار بيمنع رجوعه في السكوت.
+    def test_the_guard_is_a_context_the_guard_knows_and_the_baseline_does_not(self):
+        """الاسم اتعرف قبل ما الرولسيت يشيله، والبيسلاين ما بيدّعيش حاجة لسه مش حاصلة.
 
-        كان بيثبت العكس: إنه مش مطلوب، لأن الإضافة كانت قرار المالك مش أثر
-        جانبي لوركفلو جديد. القرار اتاخد في 1 يناير 2027، والحالة دلوقتي
-        بتثبت إنه مطلوب - بنفس الغرض: محدش يشيل فحص مطلوب في السكوت. والملف
-        اللي بيتقرا هو البيسلاين اللي الجارد بيقارن بيه، فالسطر هنا هو اللي
-        بيخلّي التغيير في الرولسيت نفسه يبان لو اختفى.
+        القرار إن `main_red` يبقى مطلوب اتاخد، والرولسيت الحي لسه 20 سياق.
+        البيسلاين بيسجّل اللي الرولسيت بيفرضه فعلًا، فاسمعه هنا قبل ما يتحقق
+        بيدّعي حاجة مش موجودة - وده نفس العيب اللي اليوم كله عنه. فالاسم بيدخل
+        `EXPECTED_CONTEXTS` و`AWAITING_THE_RULESET`، والبيسلاين بيفضل 20 لحد ما
+        المالك يضيفه. الحالة دي بتثبت التلاتة مع بعض، لأن أي واحدة لوحدها
+        ممكن تبقى خضرا وهي بتقول حاجة تانية.
         """
-        with open(os.path.join(self.ROOT, ".github", "ruleset-baseline.json"),
+        self.assertIn("main is not known red", ruleset_guard.EXPECTED_CONTEXTS,
+                      "the guard does not know the context the owner made required")
+        self.assertIn("main is not known red", ruleset_guard.AWAITING_THE_RULESET,
+                      "the context is expected but not declared as awaiting the ruleset")
+        with open(os.path.join(HERE, ".github", "ruleset-baseline.json"),
                   encoding="utf-8") as handle:
             baseline = json.load(handle)
-        names = set(baseline.get("contexts") or [])
-        self.assertIn("main is not known red", names,
-                      "the guard is not a required context any more: a context the "
-                      "owner made required was removed quietly")
-        self.assertTrue(names, "the baseline names no required contexts at all")
+        self.assertNotIn("main is not known red", set(baseline.get("contexts") or []),
+                         "the baseline names a context the live ruleset does not carry")
 
 
 class MainRedWorkflowTests(unittest.TestCase):
-    """الوظيفة اللي بتحمل الفحص المطلوب لازم تشتغل على الهيدات كمان.
-
-    فحص مطلوب غايب عن الهيد = كل دمج مقفول. الوظيفة كانت بتشتغل على push
-    لـmain بس، فلحظة ما السياق يبقى مطلوب كل هيد بيقف - وده اللي الحالة دي
-    بتمنعه.
-    """
+    """الوظيفة اللي بتحمل الفحص المطلوب لازم تشتغل على الهيدات كمان."""
 
     def text(self):
         path = os.path.join(HERE, ".github", "workflows", "main-is-red.yml")
@@ -445,14 +442,16 @@ class MainRedWorkflowTests(unittest.TestCase):
                       "the required context is absent from the merge queue")
         self.assertIn("push:", on_block, "it no longer answers on main itself")
 
-    def test_the_job_name_is_the_context_the_baseline_names(self):
-        """الاسم اللي بيتسجل سياقًا هو اسم الوظيفة، والبيسلاين لازم يقول نفسه."""
+    def test_the_job_name_is_the_context_the_guard_knows(self):
         body = self.text()
         self.assertIn("name: main is not known red", body)
-        with open(os.path.join(HERE, ".github", "ruleset-baseline.json"),
-                  encoding="utf-8") as handle:
-            baseline = json.load(handle)
-        self.assertIn("main is not known red", set(baseline.get("contexts") or []))
+        self.assertIn("main is not known red", ruleset_guard.EXPECTED_CONTEXTS)
+
+    def test_the_sentence_no_longer_says_the_row_blocks_nothing(self):
+        """الجملة اللي كانت بتقول «مش مطلوب» بقت غلط، ولازم تتغير مش تتساب."""
+        body = self.text()
+        self.assertNotIn("not required, so it blocks nothing", body,
+                         "the workflow still says it blocks nothing, and it does")
 
 
 class MainRedReadTests(unittest.TestCase):
