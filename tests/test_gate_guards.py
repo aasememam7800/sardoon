@@ -301,6 +301,61 @@ class WalkTests(unittest.TestCase):
         self.assertIn("no more", text)
 
 
+class TheReportSaysWhatIsParked(unittest.TestCase):
+    """التقرير الأخضر لازم يقول حاجتين: اللي مستني، واللي الرولسيت بيطلبه فعلًا.
+
+    التخطي بيسكّت الاسم من «مفقود»، والسكوت من غير عدّ بيبقى نسيانًا. والجملة
+    الناجحة كانت بتعدّ القايمة المتوقعة، فقالت «21 سياق» عن رولسيت فيه 20 -
+    جملة غلط جوه تقرير أخضر، وده أسوأ من الأحمر لأن مفيش حاجة باينة غلط.
+    الحالتين دول بيقيسوا الكلام نفسه، لأن الكلام هو اللي بيوصل للقارئ.
+    """
+
+    def run_guard(self, *extra):
+        import contextlib
+        import io
+        import tempfile
+        import json as jsonlib
+        api = FakeApi([merge_chain(2)], rulesets=[ruleset()])
+        handle = tempfile.NamedTemporaryFile("w", suffix=".json", delete=False)
+        shape = ruleset_guard.fingerprint(ruleset())
+        shape["bypass_read"] = {"value": "empty", "at": "2026-12-25T15:27:00Z",
+                                "by": "the ruleset settings page"}
+        jsonlib.dump(shape, handle)
+        handle.close()
+        original = ruleset_guard.Api
+        ruleset_guard.Api = lambda *a, **k: api
+        try:
+            out = io.StringIO()
+            with contextlib.redirect_stdout(out):
+                code = ruleset_guard.main(["--repo", "x", "--baseline", handle.name,
+                                           "--history", "2"] + list(extra))
+            text = out.getvalue()
+        finally:
+            ruleset_guard.Api = original
+            os.unlink(handle.name)
+        return code, text
+
+    def test_a_parked_context_is_named_in_the_report(self):
+        """الاسم المستني بيتقال، وإلا التخطي بيبقى نسيانًا بعد أسبوع."""
+        code, text = self.run_guard()
+        self.assertEqual(0, code, text)
+        self.assertIn("decided and not yet in force: main is not known red "
+                      "(awaiting the ruleset)", text,
+                      "the parked context is not named anywhere in the report: %r"
+                      % (text,))
+
+    def test_the_success_line_counts_the_contexts_the_ruleset_requires(self):
+        """الرقم اللي بيتقال هو اللي الرولسيت بيطلبه، مش طول القايمة المتوقعة."""
+        code, text = self.run_guard()
+        self.assertEqual(0, code, text)
+        self.assertIn("20 contexts", text,
+                      "the success line does not say how many contexts the ruleset "
+                      "actually requires: %r" % (text,))
+        self.assertNotIn("21 contexts", text,
+                         "the success line counts the expected list, so it claims a "
+                         "context the ruleset does not require: %r" % (text,))
+
+
 class ManyRulesetsTests(unittest.TestCase):
     def test_a_second_active_ruleset_is_evaluated_too(self):
         first = ruleset()
