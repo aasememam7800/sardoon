@@ -108,6 +108,20 @@ def walk(window, prefix="window"):
             counters[parent_key] = index + 1
             key = "%s:<unnamed %d>" % (parent_key, index)
         controls[key] = widget
+    # A menu is not a QWidget, so a walk that only descends into widgets never
+    # saw one: the App menu was two items in a QMenu and appeared in no row at
+    # all. Every action of every menu a control opens is a control of its own.
+    for key, widget in list(controls.items()):
+        try:
+            menu = widget.menu()
+        except Exception:
+            menu = None
+        if menu is None:
+            continue
+        for index, action in enumerate(menu.actions()):
+            if action.isSeparator():
+                continue
+            controls["%s#menu/%d" % (key, index)] = action
     return controls
 
 
@@ -168,6 +182,8 @@ def wired(widget, row):
     kind = row["kind"]
     if kind == "menu":
         return widget.menu() is not None
+    if kind == "menu_item":
+        return bool(receivers(widget, "2triggered(bool)"))
     if kind == "button":
         return bool(receivers(widget, "2clicked(bool)") or receivers(widget, "2toggled(bool)")
                     or receivers(widget, "2pressed()"))
@@ -381,11 +397,36 @@ def probe_auto_font_governs_the_font_box(test, dialog, window, engine, widget, a
     return (dialog.font.isEnabled() != before, "expected the font box to follow the automatic switch")
 
 
+def probe_online_switch_reaches_the_engine(test, dialog, window, engine, widget, app):
+    """The switch that decides whether text may leave the machine, proved by its effect.
+
+    This one is worth a probe before the checkboxes: it is the control that decides
+    whether a translation is sent off the device, and until now its row said "wired"
+    because something was attached. The assertion is the settings the engine is
+    handed, not the box's own tick - Qt flips that with nothing connected, which is
+    how a probe can pass on a control nobody wired.
+    """
+    # an absent key and False mean the same thing here: the switch starts off, and
+    # the probe is about the effect, not about whether the key has been written yet
+    before = bool(dict(engine.load_settings()).get("online_engines"))
+    widget.toggle()
+    app.processEvents()
+    after = bool(dict(engine.load_settings()).get("online_engines"))
+    if after == before:
+        return (False, "the switch did not reach the settings the engine reads: still %r" % (before,))
+    widget.toggle()
+    app.processEvents()
+    back = bool(dict(engine.load_settings()).get("online_engines"))
+    return (back == before, "the switch went one way and not back: %r -> %r -> %r"
+            % (before, after, back))
+
+
 DIALOG_PROBES = {
     "preflight.modes.buttons['translate']": probe_mode_chip_changes_the_cards_choice,
     "settings.denoise_cb": probe_settings_toggle_is_saved,
     "translate.swap_btn": probe_swap_exchanges_the_languages,
     "burn.auto_font": probe_auto_font_governs_the_font_box,
+    "settings.online_cb": probe_online_switch_reaches_the_engine,
 }
 
 
