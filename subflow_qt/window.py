@@ -3619,6 +3619,30 @@ class MainWindow(QtWidgets.QMainWindow):
         except Exception:
             pass
 
+    def open_engines(self):
+        """سطح المحركات: بيتبني مرة واحدة وبيفضل شغّال على نفس الحالة."""
+        self._engines_dialog().show()
+
+    def _engines_dialog(self):
+        """حوار المحركات، مبني من غير ما يتفتح: فحص المانيفست بيقيسه.
+
+        الصفحة بتاخد الطبقة كـكائن، فالحوار اللي بيتقاس في الفحص هو نفسه اللي
+        بيتفتح للشخص - مش نسخة تانية بسلوك تاني.
+        """
+        dialog = getattr(self, "_engines", None)
+        if dialog is not None:
+            return dialog
+        from .engines_page import EnginesPage
+        dialog = QtWidgets.QDialog(self)
+        dialog.setWindowTitle(tr("nav_engines"))
+        widgets.cap_to_screen(dialog, 760, 620)
+        page = EnginesPage(self.engine, self.settings)
+        dialog.page = page
+        QtWidgets.QVBoxLayout(dialog).addWidget(page)
+        page.busyChanged.connect(lambda _busy: None)
+        self._engines = dialog
+        return dialog
+
     def open_music(self):
         self._music_dialog().exec()
 
@@ -3702,6 +3726,9 @@ class MainWindow(QtWidgets.QMainWindow):
         # الإعدادات والسجل واللغة و«عن البرنامج». كانت فاضية إلا من الخروج
         # على جهاز من غير مراقبة ومن غير محدّث.
         self.app_settings_action = self.app_menu.addAction("", self.open_settings)
+        # المحركات التلاتة ليها سطحها: من القايمة، والمدخل موجود دايمًا حتى لو
+        # المحركات مش متثبتة - الصفحة نفسها هي اللي بتقول مش متثبتة وفين.
+        self.app_engines_action = self.app_menu.addAction("", self.open_engines)
         self.app_log_action = self.app_menu.addAction("", self.open_log)
         self.app_language_menu = self.app_menu.addMenu("")
         self.app_language_actions = {}
@@ -3729,6 +3756,7 @@ class MainWindow(QtWidgets.QMainWindow):
         if self.app_activity_action is not None:
             self._refresh_watch_activity_text()
         self.app_settings_action.setText(tr("nav_settings"))
+        self.app_engines_action.setText(tr("nav_engines"))
         self.app_log_action.setText(tr("nav_log"))
         self.app_language_menu.setTitle(tr("ui_language"))
         for code, action in self.app_language_actions.items():
