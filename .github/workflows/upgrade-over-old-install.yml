@@ -16,6 +16,10 @@ name: Upgrade over an old install
 # build itself recorded, because a rebuild cannot reproduce the deleted asset's sha256 -
 # Inno stamps the compile into the installer.
 #
+# The old tree's dependencies come from requirements-old-v4.0.0-win-py311.txt, a lock
+# generated from that tag and committed beside this workflow: the before-build installs a
+# fixed set with hashes, the same way every other job here that builds an installer does.
+#
 # v4.0.0 is the only tag this job knows, so this is "upgrade from the only shipped release"
 # and says so rather than implying a history it does not have. When a second release exists,
 # the pin moves and this sentence moves with it.
@@ -174,10 +178,12 @@ jobs:
             Write-Error 'the tag v4.0.0 is missing or its Qt spec is not there, so there is no old build to upgrade over. This is a failure, not a skip: a job that goes green by finding nothing tests nothing.'
             exit 1
           }
-          # The old tree's own dependencies. It predates the hash-pinned lock
-          # this tree uses, so it is installed without --require-hashes; the
-          # build is cached after the first run, so this cost is paid once.
-          python -m pip install --disable-pip-version-check -r old\requirements.txt -r old\requirements-qt.txt -r old\requirements-build.txt
+          # The old tree's own dependencies, from a lock generated from this tag
+          # and committed beside this workflow. The tag is immutable, so the lock
+          # describes a fixed set of packages; it is installed with
+          # --require-hashes because a job that builds an installer does not get
+          # to resolve what it installs, even when the tree it builds is old.
+          python -m pip install --require-hashes --no-cache-dir -r requirements-old-v4.0.0-win-py311.txt
           if ($LASTEXITCODE -ne 0) { Write-Error 'the old tree dependencies did not install'; exit 1 }
           # The old spec expects ffmpeg beside it, the same way this tree's does.
           New-Item -ItemType Directory -Force -Path old\build\tools | Out-Null

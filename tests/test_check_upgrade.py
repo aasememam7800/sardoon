@@ -431,22 +431,39 @@ class UpgradeCheckTest(unittest.TestCase):
 
 class WorkflowWiringTest(unittest.TestCase):
     def test_the_before_install_is_the_shipped_release(self):
-        """الـ"قبل" هو الإصدار اللي نزل فعلًا، ومش base الـpull request.
+        """الـ"قبل" هو الإصدار المنشور، ومبني من شجرته هو - والملف اللي بيتسطّب هو اللي البناء طلعه.
 
         أول تشغيل للجوب فشل لأن الـbase بقى Sardoon خلاص: البي-build اللي قبله بقى
         بيطلع Mihbar4_Setup، والجوب بيدوّر على SubFlow4_Setup. والنسخة اللي نزلت
-        (v4.0.0) هي SubFlow4 فعلًا، فالتثبيت عليها هو اللي بيمنع التكرار - وأقوى
-        من كده: بيتأكد بالهاش، فالبايتات هي اللي الشخص بينزّلها.
+        (v4.0.0) هي SubFlow4 فعلًا، فالتثبيت عليها هو اللي بيمنع التكرار.
+
+        والأصل اللي كان بيتنزّل مابقاش موجود - صاحب المستودع مسحه في 1 يناير 2027 -
+        فالمثبّت القديم بقى يتّبنى من التاج. اللي بيتأكد هنا إنه بيتبنى فعلًا: ISCC
+        بتشتغل على `old\installer_qt.iss` بـ`/DMyAppVersion=4.0.0`، والملف اللي
+        بتطلعه هو اللي بيتنسخ للـ`old-installer`، وهو اللي `BASE_SETUP` بيشاور عليه
+        - يعني اللي بيتسطّب هو اللي البناء طلعه، مش ملف تاني.
         """
         path = os.path.join(ROOT, ".github", "workflows", "upgrade-over-old-install.yml")
         with open(path, encoding="utf-8") as handle:
             body = handle.read()
-        self.assertIn("releases/download", body)
-        self.assertIn("6ce619dc9acd366c6acfe6c7873b0496152b0d32767b7c2bbb03301634316218", body)
-        self.assertIn("SubFlow4_Setup_v", body)
+        by_name = dict(_workflow_steps(body))
+        build = by_name.get("Build the old installer from the tag", "")
+        self.assertIn("'/DMyAppVersion=4.0.0' installer_qt.iss", build,
+                      "the old installer is not compiled from the old tree's own .iss at 4.0.0")
+        self.assertIn("Copy-Item 'dist\\SubFlow4_Setup_v4.0.0.exe' ..\\old-installer\\", build,
+                      "the file the old build produced is not the one that reaches the cache")
+        verify = by_name.get("The old installer is the build this job upgrades over", "")
+        self.assertIn("$asset = 'old-installer\\SubFlow4_Setup_v4.0.0.exe'", verify,
+                      "the step installs a file other than the one the build produced")
+        self.assertIn("BASE_SETUP=$(Resolve-Path $asset)", verify,
+                      "BASE_SETUP is not the installer this job built")
+        install = by_name.get("Install the base build", "")
+        self.assertIn("$env:BASE_SETUP", install,
+                      "the old install does not run the installer this job built")
+        self.assertNotIn("releases/download", body,
+                         "the job downloads a release again: the owner deleted that release on "
+                         "1 January 2027")
         self.assertNotIn("github.event.pull_request.base.sha", body)
-        # ومفيش بناء للنسخة القديمة: اللي بيتنزّل هو اللي الشخص بياخده.
-        self.assertNotIn("git worktree add --detach base", body)
 
     def test_the_upgrade_job_runs_the_checker_around_a_real_install(self):
         path = os.path.join(ROOT, ".github", "workflows", "upgrade-over-old-install.yml")

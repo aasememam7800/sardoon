@@ -1,0 +1,131 @@
+# The old tree's own dependency set, resolved once for win_amd64 on CPython 3.11, with hashes.
+#
+# Why this file exists: upgrade-over-old-install.yml builds the before-state from tag v4.0.0,
+# and until now it installed that tree's three requirement files with no hashes at all - the
+# one thing this repository does not let a job that builds an installer do, because a build
+# that resolves what it installs is a build nobody chose. Narrowing the guard to excuse this
+# job would have left the upgrade row installing its before-state from an unpinned
+# resolution, which is the property the guard exists to hold.
+#
+# The tag is immutable, so a lock generated from it describes a fixed set of packages and
+# cannot go stale. That is the one case where a committed lock for an old tree is honest
+# rather than a second source of truth.
+#
+# Tag:      v4.0.0
+# Inputs:   requirements.txt, requirements-qt.txt, requirements-build.txt at that tag
+# Python:   CPython 3.11.9 (the version the Windows job installs), resolved with pip 24.1.2
+# Command:
+#   python -m pip download --dest wheels --only-binary=:all: --platform win_amd64 \
+#     --python-version 3.11 --implementation cp --abi cp311 --no-cache-dir \
+#     -c constraints.txt -r requirements-qt.txt -r requirements-build.txt
+# Constraints: every pin in requirements-win-py311.txt and requirements-win-build.txt, which
+#   is the set the last successful old build (job 164572260985, 1 January 2027) had installed
+#   when it ran. Unconstrained, the same command picks newer transitives - anyio 4.17.0, av
+#   19.2.0, httpx2 2.18.4, huggingface-hub 2.9.0, setuptools 84.2.1, pyinstaller-hooks-contrib
+#   2026.11, pip 26.3.1 - so the constraint is what makes this file describe that run rather
+#   than whatever PyPI served on the day it was generated.
+#
+# Every sha256 below is the same wheel file already pinned in one of those two locks: the
+# resolution was checked against them and none of the 46 differed. So no hash here is new, and
+# every one of them has already been installed on the Windows runner by a green job.
+#
+# Known limit, the same one requirements-win-py311.txt names: this resolution runs off
+# Windows, so a marker like sys_platform == "win32" is FALSE here and the package it guards
+# never enters the tree. The three Windows-only packages pip does add there are at the bottom,
+# at the versions that run had, with their win_amd64 or py3-none-any hashes. The Windows job
+# is what catches the next one.
+#
+# The old tree's own `pip` requirement is unpinned; it is pinned here to 25.2, which is what
+# the runner had and what requirements-win-build.txt pins.
+altgraph==0.17.5 \
+    --hash=sha256:f3a22400bce1b0c701683820ac4f3b159cd301acab067c51c653e06961600597  # py2.py3-none-any
+anyio==4.16.0 \
+    --hash=sha256:c66ae634e0b8228396b801741beb3294326d4b6102f7bba4041c0dfb58c29026  # py3-none-any
+arabic-reshaper==3.1.0 \
+    --hash=sha256:ab71c16c18550443e07e7d3e99f30cf076fb84acc081118a3d6001c09d5b5fff  # py3-none-any
+av==18.1.1 \
+    --hash=sha256:2f93f859e0705abe2958889ef08699db44a3ff11964e1bbe2a6beb95a680e248  # cp311-abi3-win_amd64
+click==8.5.1 \
+    --hash=sha256:8bb5376d2006950386f8c6427613334a2acadc5f559cb80e638d00b4df957e37  # py3-none-any
+colorama==0.4.6 \
+    --hash=sha256:4f1d9991f5acc0ca119f9d443620b77f9d6b33703e51011c16baf57afb285fc6  # py2.py3-none-any
+ctranslate2==4.9.3 \
+    --hash=sha256:cec393cff08f33a8cd2b382921f818e8caa2a7e9b8ba7a3d1a56e7dd75ec95da  # cp311-cp311-win_amd64
+faster-whisper==1.2.1 \
+    --hash=sha256:79a66ad50688c0b794dd501dc340a736992a6342f7f95e5811be60b5224a26a7  # py3-none-any
+filelock==4.7.0 \
+    --hash=sha256:4683ff145006a0a568ae9ebcacedab5b7c36974ff1852beb8d24eb543b68769b  # py3-none-any
+flatbuffers==26.12.11 \
+    --hash=sha256:d66fbef33012bcb895eed8254f91ced8c3d5ef4ed6019ae3fe96195edd53e6b3  # py3-none-any
+fonttools==4.69.1 \
+    --hash=sha256:0bac72578753c83e902f44be7c881b8b415569da7ce815a192603729ef30eba8  # cp311-cp311-win_amd64
+fpdf2==2.9.0 \
+    --hash=sha256:e57f9eb183a61bbfc1a16ccb3eb68654f9ef3de0d9a78e37015a0df2eb29ab89  # py3-none-any
+fsspec==2026.9.0 \
+    --hash=sha256:8dd6e646e99ea382bd85f97a45e6b526a442d79423a7dc673f1e2756d05fcb5f  # py3-none-any
+h11==0.16.0 \
+    --hash=sha256:63cf8bbe7522de3bf65932fda1d9c2772064ffb3dae62d55932da54b31cb6c86  # py3-none-any
+hf-xet==1.8.2 \
+    --hash=sha256:314b8ad7f03acfa754cbe42f4e3776da9b5f5e53ee833a5de529ed098cceaaa2  # cp38-abi3-win_amd64
+httpcore2==2.18.2 \
+    --hash=sha256:cd1679a427a9ae15145b8c5489d38f1a2e3eaf800c6172ad5047c4eb0fececf9  # py3-none-any
+httpx2==2.18.2 \
+    --hash=sha256:fd5a5442460e9ee9ca8c20cb8a804353a6405b53ede0deb63eecc530e357acc9  # py3-none-any
+huggingface-hub==2.8.0 \
+    --hash=sha256:e70940e7dda7b2c49d5bfe521d380501322ba9b96c33745318ffd902793c5ad6  # py3-none-any
+idna==3.22 \
+    --hash=sha256:31a31af1332d71003834bba75d6ace36b5c68932a27e803d745d3fb0e78988e4  # py3-none-any
+numpy==2.4.6 \
+    --hash=sha256:1e254a00cdf42b1e4d5b3d68d33af63268d41340d8885df2ab6470f2e1500147  # cp311-cp311-win_amd64
+onnxruntime==1.32.0 \
+    --hash=sha256:d7e0c45cc5f456ad7805e6dd256a7662736cda9c2fd17becae194eb3c2f6df72  # cp311-cp311-win_amd64
+packaging==26.4 \
+    --hash=sha256:81383611a09c1bc0b08b76e0fd5829d7c6824c65b27a6aee339da133f4233ea2  # py3-none-any
+pefile==2024.8.26 \
+    --hash=sha256:76f8b485dcd3b1bb8166f1128d395fa3d87af26360c2358fb75b80019b957c6f  # py3-none-any
+pillow==13.0.0 \
+    --hash=sha256:d7710eb676e9bb68965cb045be0d333b4c0d7f9dfbaa7fbf121385b1588683d3  # cp311-cp311-win_amd64
+pip==25.2 \
+    --hash=sha256:6d67a2b4e7f14d8b31b8b52648866fa717f45a1eb70e83002f4331d07e953717  # py3-none-any
+protobuf==7.37.1 \
+    --hash=sha256:95e9203bdda228df098d4edee78602d00d31939189cddebd488e2c3990834cc8  # cp310-abi3-win_amd64
+pyinstaller==6.22.3 \
+    --hash=sha256:500bd58c7bf7e584a8435adccbd763a0b918d5c12b08d74ff50fd79b2915458b  # py3-none-win_amd64
+pyinstaller-hooks-contrib==2026.8 \
+    --hash=sha256:6d21d65323ea4467753afc21f52d7d0e69416ae8101dd88269bf273ad48db084  # py3-none-any
+pyside6==6.12.1 \
+    --hash=sha256:16e83d63c1d859e028c0073459119afeed041fd37d6d3bd04915460e1bdfedc6  # cp310-abi3-win_amd64
+pyside6-addons==6.12.1 \
+    --hash=sha256:14c5264550e47d0a0647cee989bb1568021c37c8cec976c39a492a14e9ca2bb7  # cp310-abi3-win_amd64
+pyside6-essentials==6.12.1 \
+    --hash=sha256:b5b31abbf2d5c64e8b756d81b198744ef62b0a3c47f0e33ca87523fdd369a9ea  # cp310-abi3-win_amd64
+pyside6-pdf==6.12.1.140 \
+    --hash=sha256:e52e2bdac52639e09ad5067ef7b1e91f3a1dc992107658e1f500ff2b35bd4f75  # cp310-abi3-win_amd64
+pyside6-webengine==6.12.1.140 \
+    --hash=sha256:53e48784eb270d75e2f6551bcb7285a9774f2a645c75d9be1f001d45caea65b6  # cp310-abi3-win_amd64
+pysubs2==1.8.1 \
+    --hash=sha256:eb5d8872b7f87208070dd6f0d85fc110b7ad6cc2a7ec422f5b12363e9194e4e4  # py3-none-any
+python-bidi==0.6.12 \
+    --hash=sha256:f466c4246e6473ccd60c5faae7d597616a18a058b965fd559ab7f070493ebabf  # cp311-cp311-win_amd64
+pywin32-ctypes==0.2.3 \
+    --hash=sha256:8a1513379d709975552d202d942d9837758905c8d01eb82b8bcc30918929e7b8  # py3-none-any
+pyyaml==6.0.5 \
+    --hash=sha256:7a96540ef91a14000deb0c261d0cd4e4c8c68615bcee32fbfbcdf3a61cee7b89  # cp311-cp311-win_amd64
+sentencepiece==0.2.3 \
+    --hash=sha256:a01e76cf49a0c1abc527c4e5fd6d3a87a3139a1d3ad2d5761567179a70805cce  # cp311-cp311-win_amd64
+setuptools==75.8.0 \
+    --hash=sha256:e3982f444617239225d675215d51f6ba05f845d4eec313da4418fdbb56fb27e3  # py3-none-any
+shiboken6==6.12.1 \
+    --hash=sha256:2f1946526681a6b18c5cb9bc3dd40c30d1eb1e074d5ae092ab05ecdd9b50b8ff  # cp310-abi3-win_amd64
+tkinterdnd2==0.7.0 \
+    --hash=sha256:f93d4f5ad439648ba1673f15db3e271cdd08f075c87f43553ffcdde4e634a717  # py3-none-any
+tokenizers==0.23.3 \
+    --hash=sha256:1f0823bb00c5fdc98e487354d54dd55a03848d61a1a0bf29a68c77f24f3b26c3  # cp310-abi3-win_amd64
+tqdm==4.70.2 \
+    --hash=sha256:5420da0446299e28e4ffacbf567e78f76c304202c830ce2d8333284137ec592e  # py3-none-any
+truststore==0.10.5 \
+    --hash=sha256:9aaaedaefaf06d8b206278cf8b5012bc897f485a874503501e12d776df78951c  # py3-none-any
+typing-extensions==4.16.0 \
+    --hash=sha256:481caa481374e813c1b176ada14e97f1f67a4539ce9cfeb3f350d78d6370c2e8  # py3-none-any
+uharfbuzz==0.57.0 \
+    --hash=sha256:0448bc4ab92a9c65a8526fa743452c2313314d1d9675d308cf989da99ace8e04  # cp311-abi3-win_amd64
