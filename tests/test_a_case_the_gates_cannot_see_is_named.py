@@ -12,6 +12,8 @@
 import ast
 import glob
 import os
+import shutil
+import tempfile
 import unittest
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
@@ -111,6 +113,48 @@ class EveryTestClassHasABaseTheGatesCanSee(unittest.TestCase):
         self.assertGreater(classes, 100,
                            "the walk found %d test classes in a tree of %d files - it is "
                            "not looking" % (classes, files))
+
+    def make_tree(self, nested=False):
+        """شجرة مؤقتة فيها كلاس مزروع على fixture مستورد، وبس."""
+        root = tempfile.mkdtemp(prefix="parity-walk-")
+        self.addCleanup(shutil.rmtree, root, True)
+        tests = os.path.join(root, "tests")
+        os.makedirs(tests)
+        with open(os.path.join(tests, "some_fixture.py"), "w", encoding="utf-8") as handle:
+            handle.write("class _ChainFixture(object):\n    pass\n")
+        planted = (
+            "import unittest\n"
+            "from some_fixture import _ChainFixture\n\n\n"
+            "class Planted(_ChainFixture):\n"
+            "    def test_something(self):\n"
+            "        pass\n")
+        target = tests
+        if nested:
+            target = os.path.join(tests, "sub_plant")
+            os.makedirs(target)
+        with open(os.path.join(target, "test_planted.py"), "w", encoding="utf-8") as handle:
+            handle.write(planted)
+        return tests
+
+    def test_the_walk_reports_a_planted_class_by_name(self):
+        """الحالة بتمسك المخرَج، مش الدالة النقية: الشجرة بتتزرع والـwalk بيتنادى."""
+        tests = self.make_tree()
+        offenders, files, classes = walk(tests)
+        self.assertEqual(1, files)
+        self.assertEqual(1, classes)
+        self.assertEqual(1, len(offenders),
+                         "the walk read a tree with a planted class and reported "
+                         "nothing: %r" % (offenders,))
+        self.assertIn("Planted", offenders[0][0], offenders[0][0])
+        self.assertIn("test_planted.py", offenders[0][0], offenders[0][0])
+
+    def test_the_walk_reaches_a_test_file_in_a_subdirectory(self):
+        """القص على `test_*.py` غير العودية بيسيب الشجرة دي خضرا وهي مش شايفة الملف."""
+        tests = self.make_tree(nested=True)
+        offenders, files, classes = walk(tests)
+        self.assertEqual(1, files, "the walk did not reach a nested test file")
+        self.assertEqual(1, classes)
+        self.assertEqual(1, len(offenders))
 
     def test_a_planted_class_with_an_unresolvable_base_is_named(self):
         source = (
