@@ -117,6 +117,13 @@ class TheGateRunsFromItsCheckout(unittest.TestCase):
             "/repos/%s/issues/%d/comments" % (REPO, PULL): [],
             "/repos/%s/commits/%s/check-runs" % (REPO, HEAD): {
                 "total_count": 0, "check_runs": []},
+            # The commit itself, because the gate reads when the head was made:
+            # a record cannot be issued before the code it judges existed. A
+            # fake that answers only the check-runs route turns that read into
+            # a 404 and the gate process dies - which is a red about the fake,
+            # not about the rule.
+            "/repos/%s/commits/%s" % (REPO, HEAD): {
+                "commit": {"committer": {"date": "2020-01-01T00:00:00Z"}}},
         }
         event = os.path.join(self.root, "event.json")
         with open(event, "w", encoding="utf-8") as handle:

@@ -277,6 +277,34 @@ class BindingTests(unittest.TestCase):
         self.assertIn("2026-12-19T19:59:30Z", verdict["reason"])
         self.assertIn(COMMITTED_AT.strftime("%Y-%m-%dT%H:%M:%SZ"), verdict["reason"])
 
+    def test_one_second_before_the_commit_passes_and_two_are_refused(self):
+        """التسامح ثانية واحدة، والحافتين هما اللي بيثبّتوا الرقم.
+
+        لو التسامح اتضيّق لصفر، الريكورد اللي على الثانية بالظبط بيترفض؛ ولو
+        اتوسّع، اللي على ثانيتين بيعدّي. من غير الحافتين الرقم ثابت في الكود
+        ومحدش بيمسكه، وأول حد بيشيله مش هيلاقي حالة بتعض.
+        """
+        one = (COMMITTED_AT - datetime.timedelta(seconds=1)).strftime("%Y-%m-%dT%H:%M:%SZ")
+        two = (COMMITTED_AT - datetime.timedelta(seconds=2)).strftime("%Y-%m-%dT%H:%M:%SZ")
+        self.assertTrue(
+            self.bind(record(issued_at=one), head_committed_at=COMMITTED_AT)["ok"],
+            "a record one second before its commit was refused: the slack is narrower than "
+            "the clock it exists for")
+        verdict = self.bind(record(issued_at=two), head_committed_at=COMMITTED_AT)
+        self.assertFalse(verdict["ok"], "a record two seconds before its commit passed")
+        self.assertIn("before the head commit", verdict["reason"])
+
+    def test_a_commit_time_that_cannot_be_read_does_not_refuse_a_record(self):
+        """الغياب مش رفض: الفحص على ريكورد بيقول وقت، مش على إن وقت الكوميت موجود.
+
+        الرفض هنا معناه إن أي تعطّل في قراءة الكوميت بيقفل كل دمج، وده أسوأ من
+        فحص ما اشتغلش: اللي بيقفل الدنيا بسبب حاجة مش مقروءة بيعلّم الناس
+        إنهم يعدّوا من الفحص. الاختيار مقصود - الفتح عند الغياب - والحالة دي
+        هي اللي بتمنع إنه يتقلب في يوم من الأيام من غير ما حد ياخد باله.
+        """
+        verdict = self.bind(record(), head_committed_at=None)
+        self.assertTrue(verdict["ok"], verdict.get("reason"))
+
     def test_a_record_issued_in_the_same_second_as_its_head_commit_is_not_refused(self):
         """نفس الثانية مش «قبل»: الساعتين ساعة واحدة، والتسامح ثانية واحدة."""
         verdict = self.bind(record(issued_at=COMMITTED_AT.strftime("%Y-%m-%dT%H:%M:%SZ")),
