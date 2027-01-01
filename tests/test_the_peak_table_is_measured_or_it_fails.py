@@ -107,6 +107,16 @@ class TheWorkflowIsOneJobOnOneRunner(unittest.TestCase):
         self.assertIn("faster-whisper==1.2.1", self.text)
         self.assertIn("ctranslate2==4.9.3", self.text)
         self.assertIn("faster_whisper.__version__", self.text)
+        self.assertIn("huggingface-hub==2.8.0", self.text,
+                      "the loader is unpinned, and an unpinned loader is what made every "
+                      "model fail to load with a TypeError instead of measuring")
+
+    def test_the_older_measurement_workflow_pins_the_loader_too(self):
+        """نفس التثبيت في مسار القياس القديم، لأنه كان هيفشل بنفس السبب النهارده."""
+        path = os.path.join(ROOT, ".github", "workflows", "asr-eval-models.yml")
+        with open(path, encoding="utf-8") as handle:
+            text = handle.read()
+        self.assertIn("huggingface_hub==2.8.0", text)
 
     def test_the_clip_is_filled_with_speech_rather_than_capped(self):
         """`-t 25` على تسجيل خمس ثواني بيسيب خمس ثواني، والرقم بيتقري كأنه 25."""

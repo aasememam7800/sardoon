@@ -40,8 +40,13 @@ jobs:
           python -m pip install --upgrade pip
           # The peak belongs to a build: these are the versions asr-eval-models.yml
           # pins, and they are printed so a figure can be traced to them.
-          python -m pip install 'faster-whisper==1.2.1' 'ctranslate2==4.9.3'
-          python -c "import faster_whisper, ctranslate2; print('faster-whisper', faster_whisper.__version__, 'ctranslate2', ctranslate2.__version__)"
+          # huggingface-hub is the loader, and leaving it floating is what broke
+          # this: 2.9.0 dropped the metadata_errors keyword the decoder passes,
+          # and every model failed with a TypeError before it loaded. 2.8.0 is
+          # what requirements-win-py311.txt ships.
+          python -m pip install 'faster-whisper==1.2.1' 'ctranslate2==4.9.3' \
+            'huggingface-hub==2.8.0'
+          python -c "import faster_whisper, ctranslate2, huggingface_hub; print('faster-whisper', faster_whisper.__version__, 'ctranslate2', ctranslate2.__version__, 'huggingface-hub', huggingface_hub.__version__)"
 
       - name: Make one clip with speech in it
         run: |
