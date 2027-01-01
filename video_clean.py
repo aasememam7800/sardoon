@@ -2862,13 +2862,12 @@ def process_one(video, settings, job, on_status, on_progress, on_cue=None, batch
 # موديل اختاره الشخص وجهاز ما يشيلهوش: الجملة بتقول الموديل والرقمين، لأن
 # «الذاكرة مش كفاية» من غير رقمين مش معلومة تنفع حد. والصيغة منفصلة عن النص
 # عشان المفتاح يفضل ثابت في lang.json مهما كانت الأرقام.
+# الجملة واحدة للكل، والرقم هو أعلى قياس على أي صندوق - فـ«على الأقل» هي
+# الكلمة الصح لكل موديل، لأن الرقم حد أدنى مش قياسًا نهائيًا لجهاز القارئ.
 MODEL_TOO_LARGE = (
-    "%s needs about %d MB of memory and this machine has %d MB free. Choose a "
-    "smaller model, or close what is using the memory and run it again.")
-MODEL_TOO_LARGE_FLOOR = (
-    "%s needs at least %d MB of memory - that is the highest it reached before "
-    "the machine killed it - and this machine has %d MB free. Choose a smaller "
-    "model, or close what is using the memory and run it again.")
+    "%s needs at least %d MB of memory - the highest any measurement has reached "
+    "- and this machine has %d MB free. Choose a smaller model, or close what is "
+    "using the memory and run it again.")
 
 # جملة الاكتمال: المفتاح هو النص الإنجليزي اللي في lang.json، والصيغة
 # الواحدة منفصلة لأن «آخر 1 ثانية» مش عربي ولا إنجليزي.
@@ -2978,9 +2977,9 @@ def _process_one(video, settings, job, on_status, on_progress, on_cue, work, bat
     # ذاكرته ما بيتوقفش.
     too_large = qc.memory_refusal(settings.get("quality"))
     if too_large:
-        template = (MODEL_TOO_LARGE_FLOOR if too_large["floor"] else MODEL_TOO_LARGE)
-        raise RuntimeError(t(template) % (too_large["model"], too_large["needs_mb"],
-                                         too_large["free_mb"]))
+        raise RuntimeError(t(MODEL_TOO_LARGE) % (too_large["model"],
+                                                 too_large["needs_mb"],
+                                                 too_large["free_mb"]))
 
     name = fit_name(os.path.splitext(os.path.basename(video))[0])
     os.makedirs(OUT_DIR, exist_ok=True)

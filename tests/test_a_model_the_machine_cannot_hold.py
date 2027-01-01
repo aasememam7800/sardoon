@@ -30,23 +30,35 @@ from test_suspect_stops_the_chain import _ChainFixture  # noqa: E402
 
 class TheDecisionIsAPureFunction(unittest.TestCase):
     def test_a_model_the_machine_can_hold_is_not_refused(self):
-        self.assertIsNone(qc.memory_refusal("medium", 1589),
-                          "a machine with exactly the measured peak was refused")
+        self.assertIsNone(qc.memory_refusal("medium", 1950),
+                          "a machine with exactly the highest measured peak was refused")
         self.assertIsNone(qc.memory_refusal("medium", 4000))
-        self.assertIsNone(qc.memory_refusal("small", 618))
+        self.assertIsNone(qc.memory_refusal("small", 798))
 
     def test_a_model_the_machine_cannot_hold_is_refused_with_both_numbers(self):
         refusal = qc.memory_refusal("medium", 1200)
         self.assertIsNotNone(refusal, "a machine that cannot hold medium was let through")
         self.assertEqual("medium", refusal["model"])
-        self.assertEqual(1589, refusal["needs_mb"])
+        self.assertEqual(1950, refusal["needs_mb"],
+                         "the number is not the highest any box measured")
         self.assertEqual(1200, refusal["free_mb"])
-        self.assertFalse(refusal["floor"])
 
-    def test_the_floor_model_says_it_is_a_floor(self):
-        refusal = qc.memory_refusal("large-v3", 1800)
-        self.assertTrue(refusal and refusal["floor"],
-                        "large-v3 is compared as a measurement when it is a floor")
+    def test_every_number_is_the_highest_any_box_measured(self):
+        """صندوق تاني يتضاف من غير ما الجدول يتحرك = رقم على main بيكذب على جهاز حد."""
+        import json, os
+        path = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))),
+                            "tools", "model_peak_measurements.json")
+        with open(path, encoding="utf-8") as handle:
+            data = json.load(handle)
+        boxes = data["measurements"]
+        self.assertTrue(boxes, "no measurements are recorded, so the table asserts nothing")
+        for model in qc.MODEL_PEAK_MB:
+            values = [box[model] for box in boxes if model in box]
+            self.assertTrue(values, "no box measured %r at all" % (model,))
+            self.assertEqual(max(values), qc.MODEL_PEAK_MB[model],
+                             "%r is %d in the table and %d is the highest measured - the "
+                             "table is not the highest any box reached"
+                             % (model, qc.MODEL_PEAK_MB[model], max(values)))
 
     def test_an_unmeasured_model_is_not_refused(self):
         for quality in ("tiny", "base", "distil-large-v3", ""):
@@ -73,7 +85,7 @@ class TheRunRefusesBeforeItDecodes(_ChainFixture, unittest.TestCase):
                 self.transcribe()
         message = str(caught.exception)
         self.assertIn("medium", message, message)
-        self.assertIn("1589", message, message)
+        self.assertIn("1950", message, message)
         self.assertIn("900", message, message)
         self.assertEqual([], calls, "the run reached the model before refusing")
         self.assertFalse(self.out.exists() and list(self.out.iterdir()),
@@ -98,17 +110,19 @@ class TheFloorReachesThePerson(unittest.TestCase):
                 fixture.transcribe()
         return str(caught.exception)
 
-    def test_the_floor_model_says_at_least_and_does_not_claim_a_peak(self):
+    def test_the_sentence_says_at_least_and_names_the_highest_measurement(self):
         message = self.message_for("large-v3", 1800)
         self.assertIn("at least", message, message)
-        self.assertIn("1855", message, message)
+        self.assertIn("5713", message, message)
         self.assertNotIn("about", message,
-                         "the floor model's sentence claims a measured peak: %r" % (message,))
+                         "the sentence claims a single machine's peak as the requirement: "
+                         "%r" % (message,))
 
-    def test_a_measured_model_says_about(self):
-        message = self.message_for("medium", 1200)
-        self.assertIn("about", message, message)
-        self.assertNotIn("at least", message, message)
+    def test_a_machine_that_cannot_hold_medium_is_refused_at_the_highest_number(self):
+        """1700 ميجا كانت بتعدّي قبل الرقم التاني، والجهاز بيتقتل في نص الملف."""
+        self.assertIsNone(qc.memory_refusal("medium", 1950))
+        refusal = qc.memory_refusal("medium", 1700)
+        self.assertTrue(refusal, "a machine with 1700 MB free was allowed to run medium")
 
 
 class TheWindowsReaderAnswersOrSaysItCannot(unittest.TestCase):
