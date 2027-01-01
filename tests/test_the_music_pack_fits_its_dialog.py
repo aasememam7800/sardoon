@@ -27,7 +27,7 @@ from subflow_qt import theme  # noqa: E402
 from subflow_qt.window import MainWindow  # noqa: E402
 from test_qt import FakeEngine  # noqa: E402
 
-CAP_HEIGHT = 320
+CAP_HEIGHT = 520  # كان 320؛ السبب مكتوب في أول فحص تحت
 
 
 class TheMusicPackFitsItsDialogTest(unittest.TestCase):
@@ -49,16 +49,31 @@ class TheMusicPackFitsItsDialogTest(unittest.TestCase):
         self.addCleanup(window.deleteLater)
         return window
 
-    def test_the_dialog_opens_no_taller_than_the_cap_it_was_given(self):
+    def test_the_dialog_opens_no_taller_than_the_screen_allows_and_no_shorter_than_the_page(self):
+        """الرقم 320 كان الجواب القديم، والسبب اللي كان بيحلّه بقى بيتحل بالشاشة.
+
+        الـ320 كان عشان لابتوب قصير: حوار بطول الصفحة بيطلع برّه الشاشة. دلوقتي
+        السقف نفسه مقصوص على الشاشة (`min(520, available - 40)`)، فالشاشة بتمسك
+        الحالة دي. والـ320 كان بيعمل حاجة تانية: بيحطّ زرار الصفحة تحت الطيّة -
+        قياس الصف 231 - فالسقف الجديد لازم يبقى فوق اللي الصفحة عايزاه.
+        """
+        from subflow_qt.pages_music import MusicPage
         window = self.make()
         dialog = window._music_dialog()
         dialog.show()
         self.app.processEvents()
+        available = dialog.screen().availableGeometry().height()
         self.assertLessEqual(
-            dialog.height(), CAP_HEIGHT,
-            "the music pack dialog opened %d pixels tall against a %d cap: the page's "
-            "size hint decided the height, and on a short laptop the bottom of the "
-            "dialog is off the screen" % (dialog.height(), CAP_HEIGHT))
+            dialog.height(), min(CAP_HEIGHT, available - 40),
+            "the music pack dialog opened %d pixels tall on a %d-pixel screen: the "
+            "bottom of the dialog is off the screen" % (dialog.height(), available))
+        page = dialog.findChild(MusicPage)
+        self.assertIsNotNone(page, "the dialog has no music page in it at all")
+        self.assertGreaterEqual(
+            dialog.height(), page.sizeHint().height(),
+            "the dialog is %d pixels tall against a page that asks for %d, so the "
+            "page's own action sits below the fold"
+            % (dialog.height(), page.sizeHint().height()))
 
     def test_the_page_still_scrolls_inside_the_dialog(self):
         """السقف مش قصّ: الصفحة كلها، والزرار اللي بيعمل الشغل، لازم يكونوا جواها.

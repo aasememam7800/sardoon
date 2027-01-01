@@ -94,17 +94,24 @@ class TheInterfaceDoesNotLie(WorkspaceFixture, unittest.TestCase):
         self.addCleanup(dialog.deleteLater)
         dialog.screen = lambda: Screen(1024, 600)
         widgets.cap_to_screen(dialog, 760, 620)
-        self.assertLessEqual(dialog.minimumSize().height(), 600 - 40,
-                             "the dialog still asks for %d pixels of height on a "
-                             "600-pixel screen" % dialog.minimumSize().height())
-        self.assertLessEqual(dialog.minimumSize().width(), 1024 - 40)
+        self.assertLessEqual(dialog.maximumSize().height(), 600 - 40,
+                             "the dialog still allows %d pixels of height on a "
+                             "600-pixel screen" % dialog.maximumSize().height())
+        self.assertLessEqual(dialog.maximumSize().width(), 1024 - 40)
+        self.assertLessEqual(dialog.size().height(), 600 - 40,
+                             "the dialog opens %d pixels tall on a 600-pixel screen"
+                             % dialog.size().height())
 
         roomy = QtWidgets.QDialog()
         self.addCleanup(roomy.deleteLater)
         roomy.screen = lambda: Screen(1920, 1080)
         widgets.cap_to_screen(roomy, 760, 620)
-        self.assertEqual(roomy.minimumSize().height(), 620,
-                         "a roomy screen lost its intended minimum")
+        # السقف مكانش بيقول إن النافذة تفتح 620؛ اللي بيفتحها هو الحجم اللي
+        # بيتظبط معاه. الشاشة الواسعة بتاخد الرقم المقصود، والفحص بيقيس
+        # اللي بيفتح فعلًا.
+        self.assertEqual(roomy.size().height(), 620,
+                         "a roomy screen did not open the dialog at its intended "
+                         "620 pixels: it opened %d" % roomy.size().height())
 
 
 if __name__ == "__main__":
