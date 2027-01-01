@@ -8,6 +8,9 @@ Two words carry the decisions. **reached** means someone named the control that 
 
 The sections below are the per-control reasoning, in the order the gate lists them. Section G carries the rows the gate reports open, section F the engine entry points, and the last section is the table the gate parses.
 
+**Two files, two jobs, and they do not overlap.** This file holds decisions about capabilities that were **lost** - what main had, what carries it now, and why a row is open. `capabilities/manifest.toml`, when it exists, holds claims about capabilities that **exist**, checked against the tree. **A restored capability needs no manifest change unless its claim changed:** restoring is a decision recorded here, and the manifest is a claim about what is there, so the only reason to touch it is that the claim itself moved.
+
+
 ## A. Transcription options - shell equivalent: the pre-flight dialog and the queue
 
 | capability | main had it in | in this shell | guard |
