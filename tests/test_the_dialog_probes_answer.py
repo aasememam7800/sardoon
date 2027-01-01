@@ -39,7 +39,11 @@ class EveryDialogProbeAnswers(WalkMixin, WorkspaceFixture, unittest.TestCase):
             widget = walk(dialog, name).get(key)
             if widget is None:
                 continue
-            for signal_name in ("clicked", "toggled", "pressed"):
+            # currentIndexChanged is here because a combo's handler is not
+            # clicked, toggled or pressed: without it, no probe on a combo could
+            # ever be shown to go red, and every combo row stayed unprovable for
+            # that reason alone rather than for a missing probe.
+            for signal_name in ("clicked", "toggled", "pressed", "currentIndexChanged"):
                 try:
                     getattr(widget, signal_name).disconnect()
                 except Exception:

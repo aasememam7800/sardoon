@@ -53,7 +53,14 @@ hiddenimports = ["engine", "runplan", "childproc", "diag", "events", "video_clea
                  "subflow_qt.pages_export", "subflow_qt.pages_music", "subflow_qt.pages_check",
                  "PySide6.QtCore", "PySide6.QtGui", "PySide6.QtWidgets", "PySide6.QtSvg",
                  "keyring", "keyring.backends.Windows", "keyring.backends.fail", "tm", "report", "qc", "ui", "i18n", "exports", "subtitles", "translate", "firstrun", "e2e_smoke",
-                 "musicpack", "lastrun", "diag", "delivery_qa", "tkinter", "tkinter.ttk", "tkinter.filedialog",
+                 "musicpack", "lastrun", "diag", "delivery_qa", "engine_bridge", "subflow_qt.engines_page",
+                 # engine_link is imported inside a function in engine_bridge, which static
+                 # analysis does not follow: the package and each of its modules are named.
+                 "engine_link", "engine_link.binding", "engine_link.brand", "engine_link.choices",
+                 "engine_link.contract", "engine_link.errors", "engine_link.jobs", "engine_link.link",
+                 "engine_link.loader", "engine_link.model", "engine_link.router", "engine_link.run",
+                 "engine_link.state", "engine_link.worker",
+                 "tkinter", "tkinter.ttk", "tkinter.filedialog",
                  "tkinter.messagebox", "tkinter.simpledialog"]
 
 # Packages with native libs / data files that plain import analysis misses.

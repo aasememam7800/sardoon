@@ -29,6 +29,7 @@ lastrun.py
 diag.py
 events.py
 engine.py
+engine_bridge.py
 explorer_menu.py
 engine_resilience.py
 hymt3.py

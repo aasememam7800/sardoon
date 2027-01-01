@@ -133,7 +133,12 @@ DIALOGS = {
     "translate": lambda window, engine: _translate(window, engine),
     "music": lambda window, engine: _music(window, engine),
     "burn": lambda window, engine: _burn(window, engine),
+    "engines": lambda window, engine: _engines(window),
 }
+
+
+def _engines(window):
+    return window._engines_dialog()
 
 
 def _preflight(window):
@@ -421,7 +426,193 @@ def probe_online_switch_reaches_the_engine(test, dialog, window, engine, widget,
             % (before, after, back))
 
 
+_PROBE_FOLDER = None
+
+
+def _probe_file(name, data):
+    """ملف صغير للپروبات: المسار لازم يكون موجود وامتداده هو اللي بيتقاس."""
+    global _PROBE_FOLDER
+    import tempfile
+    if _PROBE_FOLDER is None:
+        _PROBE_FOLDER = tempfile.mkdtemp(prefix="engines-probe-")
+    path = os.path.join(_PROBE_FOLDER, name)
+    if not os.path.exists(path):
+        with open(path, "wb") as handle:
+            handle.write(data)
+    return path
+
+
+def _probe_image():
+    return _probe_file("page.png", b"\x89PNG\r\n\x1a\n")
+
+
+def _probe_media():
+    return _probe_file("clip.mp4", b"v")
+
+
+def _wait_for(page, app, seconds=4):
+    import time
+    deadline = time.time() + seconds
+    while time.time() < deadline:
+        app.processEvents()
+        if not page.is_busy():
+            app.processEvents()
+            return True
+        time.sleep(0.01)
+    return False
+
+
+class _QuietEngine(object):
+    """بديل محرك البرنامج: الصفحة بتكلّمه على الحفظ بس."""
+
+    def save_settings(self, settings):
+        return True
+
+    def log_exception(self, text):
+        pass
+
+
+def probe_mode_switches_the_options(test, dialog, window, engine, widget, app):
+    """الوضع بيغيّر اللي معروض: تحويل = صيغة، وقراية = لغة.
+
+    اللي بيعمل ده هو المعالج بتاع القايمة، فلو اتشال الاختيار بيتغيّر والصفوف
+    ما بتتبدّلش - والپروب بيرجع أحمر.
+    """
+    page = dialog.page
+    widget.setCurrentIndex(2)
+    app.processEvents()
+    convert = page.format_row.isVisible() and not page.language_row.isVisible()
+    widget.setCurrentIndex(0)
+    app.processEvents()
+    reading = page.language_row.isVisible() and not page.format_row.isVisible()
+    return (convert and reading,
+            "expected the format list for convert and the language list for read")
+
+
+def probe_start_runs_the_chosen_job(test, dialog, window, engine, widget, app):
+    """الزرار بيبدأ الشغل، وبيقوله ليه مش قادر لما مفيش محركات.
+
+    الاتنين في پروب واحد لأن الصفحة بتمر بالحالتين: من غير محركات الزرار مقفول
+    ومعاه السبب، وبمحركات الزرار بيشغّل العملية اللي مختارة. الضغطة هي اللي
+    بتفرّق، فلو المعالج اتشال الپروب بيرجع أحمر.
+    """
+    from test_qt_engines_page import _FakeEngines
+    page = dialog.page
+    page.picker.set_path(_probe_image())
+    app.processEvents()
+    if widget.isEnabled():
+        return (False, "Start is offered with no engines installed")
+    said = (page.engine_note.text() or page.status.text()).strip()
+    if not said:
+        return (False, "Start is unavailable and the page does not say why")
+    fake = _FakeEngines()
+    page.engines = fake
+    page.picker.set_path(_probe_image())
+    app.processEvents()
+    if not widget.isEnabled():
+        return (False, "Start is still unavailable with an engine loaded")
+    widget.click()
+    if not _wait_for(page, app):
+        return (False, "the job did not finish")
+    return (fake.calls == ["read"],
+            "expected the pressed Start to run the read job, the engine got %r" % (fake.calls,))
+
+
+def probe_a_changed_language_clears_the_old_result(test, dialog, window, engine, widget, app):
+    """النتيجة بتتشال لما الاختيار يتغيّر، لأنها بقت بتاعة اختيار تاني.
+
+    الپروب بيعمل شغل حقيقي الأول (بمحرك مزيّف) عشان يبان نتيجة على الشاشة،
+    وبعدين بيغيّر اللغة. المعالج هو اللي بيشيلها؛ من غيره بتفضل معروضة جنب
+    اختيار مختلف، والپروب بيرجع أحمر.
+    """
+    from test_qt_engines_page import _FakeEngines
+    page = dialog.page
+    page.engines = _FakeEngines()
+    page.picker.set_path(_probe_image())
+    app.processEvents()
+    if page.language.count() < 2:
+        return (False, "the probe needs two languages on the page, it has %d"
+                % page.language.count())
+    page.start_btn.click()
+    if not _wait_for(page, app):
+        return (False, "the job did not finish")
+    if not page.result_card.isVisible():
+        return (False, "no result was shown to clear")
+    widget.setCurrentIndex(1 if widget.currentIndex() == 0 else 0)
+    app.processEvents()
+    return (not page.result_card.isVisible(),
+            "the result of the old language is still on the screen after the choice changed")
+
+
+def probe_a_changed_format_clears_the_old_result(test, dialog, window, engine, widget, app):
+    from test_qt_engines_page import _FakeEngines
+    page = dialog.page
+    page.engines = _FakeEngines()
+    page.mode.setCurrentIndex(2)
+    page.picker.set_path(_probe_media())
+    app.processEvents()
+    if page.format.count() < 2:
+        return (False, "the probe needs two formats on the page, it has %d"
+                % page.format.count())
+    page.start_btn.click()
+    if not _wait_for(page, app):
+        return (False, "the job did not finish")
+    if not page.result_card.isVisible():
+        return (False, "no result was shown to clear")
+    widget.setCurrentIndex(1 if widget.currentIndex() == 0 else 0)
+    app.processEvents()
+    return (not page.result_card.isVisible(),
+            "the result of the old format is still on the screen after the choice changed")
+
+
+def probe_the_picker_takes_the_file_it_was_given(test, dialog, window, engine, widget, app):
+    from PySide6 import QtWidgets
+    page = dialog.page
+    original = QtWidgets.QFileDialog.getOpenFileName
+    QtWidgets.QFileDialog.getOpenFileName = staticmethod(
+        lambda *args, **kwargs: (_probe_image(), ""))
+    try:
+        widget.click()
+        app.processEvents()
+    finally:
+        QtWidgets.QFileDialog.getOpenFileName = original
+    return (page.picker.path() == _probe_image(),
+            "expected the chosen file to reach the page, it has %r" % (page.picker.path(),))
+
+
+def probe_cancel_stops_the_job(test, dialog, window, engine, widget, app):
+    from test_qt_engines_page import _FakeEngines
+    import time
+    page = dialog.page
+    page.engines = _FakeEngines(block_until_cancel=True)
+    page.picker.set_path(_probe_image())
+    app.processEvents()
+    page.start_btn.click()
+    app.processEvents()
+    if not page.is_busy():
+        return (False, "the job did not start")
+    if not widget.isVisible():
+        return (False, "no Stop on the screen while the job runs")
+    widget.click()
+    deadline = time.time() + 3
+    while time.time() < deadline and page.is_busy():
+        app.processEvents()
+        time.sleep(0.01)
+    if page.is_busy():
+        return (False, "the job kept running after Stop was pressed")
+    page.wait_for_thread(3000)
+    app.processEvents()
+    return ("stopped" in page.result_text.text().lower(),
+            "the job stopped but the screen does not say so: %r" % (page.result_text.text(),))
+
+
 DIALOG_PROBES = {
+    "engines.page.mode": probe_mode_switches_the_options,
+    "engines.page.start_btn": probe_start_runs_the_chosen_job,
+    "engines.page.language": probe_a_changed_language_clears_the_old_result,
+    "engines.page.format": probe_a_changed_format_clears_the_old_result,
+    "engines.page.picker.button": probe_the_picker_takes_the_file_it_was_given,
+    "engines.page.cancel_btn": probe_cancel_stops_the_job,
     "preflight.modes.buttons['translate']": probe_mode_chip_changes_the_cards_choice,
     "settings.denoise_cb": probe_settings_toggle_is_saved,
     "translate.swap_btn": probe_swap_exchanges_the_languages,
