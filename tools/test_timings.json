@@ -5,6 +5,7 @@
  "_source": "run 51335663552 (head b5900b72, 2026-12-23, four headless shards on windows-latest), merged from the four test-timings-shard-N.json artifacts: shard 1 artifact 17663547485 job 158593990357, shard 2 artifact 17663448205 job 158593990431, shard 3 artifact 17663843731 job 158593990328, shard 4 artifact 17663956731 job 158593990468. Three entries are newer and are not from that run: tests/test_qt_engines_page.py and tests/test_the_engines_ask_before_a_network_voice.py were measured on run 53128260019 (head 1491bd13, 2027-01-01), shard 4 artifact 18398053074 job 164522520809; and tests/test_the_dialog_probes_answer.py at 120.12 s was measured in job 164530386914 (shard 4 of 4 on 27c1f767, 2027-01-01), which is the completed cost of that shard's run rather than the 140.1 s it was killed at on #905. Everything else in the table is the December run's.",
  "_unmeasured": [
   "tests/test_a_burn_tab_writes_a_temporary.py",
+  "tests/test_a_case_the_gates_cannot_see_is_named.py",
   "tests/test_a_check_that_cannot_run_is_not_a_pass.py",
   "tests/test_a_command_cannot_run_forever.py",
   "tests/test_a_corrupt_session_does_not_stop_the_app.py",
