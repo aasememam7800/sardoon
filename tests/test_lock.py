@@ -585,6 +585,28 @@ class LockTest(unittest.TestCase):
                             video_clean.session_taken_message(True),
                             "the message claims a window is in front when none was raised")
 
+    def test_the_ordinary_refusal_keeps_the_pid_the_file_named(self):
+        """الرفض العادي - صاحب حي، ملف طازج، بورت لسه ساكت - بيسجّل رقمه.
+
+        النسخة التانية بتكتب ملفها قبل ما تفتح بورت الرد، فالنسخة اللي بتفتح في
+        اللحظة دي بتقرا ملف باسم عملية عايشة ومفيش حد بيرد. الرفع بيرجع في الحالة
+        دي لـ_live_subflow_pid، اللي بيرد بالرقم بس لما حد يرد على البورت - يعني
+        صفر بالظبط وقت ما الحامل حي وما بيردش. الفرع اللي بيسجّل DENIED_PID كان
+        فرع الملف الغايب بس؛ الفرع العادي كان بيرجع من غير ما يسجّل حاجة،
+        فالمستخدم بيقرا «النافذة التانية قدامك» ومفيش نافذة اتقدّمت.
+        """
+        import engine
+        sleeper = self._sleeping_pid(hold="8")
+        with open(video_clean.LOCK_FILE, "w", encoding="utf-8") as handle:
+            handle.write(str(sleeper.pid))
+        self.assertEqual(0, video_clean._live_subflow_pid(),
+                         "a port answered, so this is not the silent-holder case")
+        self.assertFalse(video_clean.acquire_single_instance())
+        self.assertEqual(sleeper.pid, video_clean._DENIED_PID[0],
+                         "the ordinary refusal dropped the pid the file named")
+        self.assertEqual(sleeper.pid, engine.other_window_pid(),
+                         "the Qt path has no pid to raise after an ordinary refusal")
+
     def test_a_released_copy_does_not_answer_for_the_session(self):
         """نسخة فكت الجلسة ولسه عايشة ما تفضلش ترد على بورت القفل.
 
