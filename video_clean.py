@@ -2050,14 +2050,21 @@ def translated_output(name, target, offenders, rows, duration, recorded=None):
             float(judged.get("coverage") or 0.0))
 
 
-def transcribed_output_name(name, verdict):
+def transcribed_output_name(name, verdict, second_pass=False):
     """اسم ملف التفريغ: `.partial` لما الحكم يقول إن الملف ما اكتملش.
 
     الاسم هو اللي بيقراه الشخص في الفولدر، فالحكم لازم يوصله من غير إعادة
     حساب: نفس القاعدة اللي في اسم الترجمة، على نفس الحكم اللي القرار قاله.
+
+    والمراجعة التانية علامة تانية في الاسم (`.second-pass`): سطر الحالة بيقول
+    إن التفريغ ده جه من بصّة تانية، لكن سطر الحالة بيمرّ - والملف هو اللي
+    بيفضل في الفولدر. من غير العلامة دي الشخص بيفتح ملف موسيقى ويلاقي فيه
+    كلام مكتوب عادي، وما فيش حاجة تقول له إن الكلام ده جه من مراجعة مش متأكدة.
+    العلامتين بيتجمعوا لو الاتنين اتحققوا.
     """
     partial = ".partial" if str(verdict or "") in ("truncated", "unknown", "hole") else ""
-    return "%s%s.srt" % (name, partial)
+    unsure = ".second-pass" if second_pass else ""
+    return "%s%s%s.srt" % (name, unsure, partial)
 
 
 def translated_output_name(name, target, offenders=0, verdict=""):
@@ -3668,7 +3675,8 @@ def _process_one(video, settings, job, on_status, on_progress, on_cue, work, bat
     # يقول كده. من غير العلامة دي، المحاولة اللي بعدها بتلاقي الاسم محجوز
     # فتكتب `name_2` بسطر واحد زي الأول، والملف يبان ناتج جاهز.
     # «مش معروف» مش «كامل»: الحكم اللي ما اتقررش ما بيديش الاسم النهائي.
-    srt_name = transcribed_output_name(name, completeness["verdict"])
+    srt_name = transcribed_output_name(name, completeness["verdict"],
+                                        second_pass=bool(completeness.get("second_pass")))
     srt_path = os.path.join(OUT_DIR, srt_name)
     txt_path = os.path.join(OUT_DIR, os.path.splitext(srt_name)[0] + ".txt")
     with atomic_write(srt_path, encoding="utf-8") as handle:
