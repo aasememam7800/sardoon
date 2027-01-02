@@ -184,26 +184,45 @@ def install_ffmpeg():
 def install_packages():
     missing = [(module, package) for module, package in PACKAGES
                if module not in OPTIONAL_PACKAGES and not have_module(module)]
-    if not missing:
-        out("  OK   كل حزم بايثون موجودة")
-        return core_packages_available()
-    path = pinned_requirements()
-    if not path:
+    path = ""
+    if missing:
+        path = pinned_requirements()
+        if path:
+            # مرة واحدة للشجرة كلها: --require-hashes بيرفض أي ملف مش بصمته مكتوبة هنا.
+            out("  بنثبت من %s (إصدار وبصمة) ..." % PINNED_REQUIREMENTS)
+            code, text = run([sys.executable, "-m", "pip", "install", "--no-input",
+                              "--require-hashes", "-r", path])
+            if code != 0:
+                for line in (text or "").strip().splitlines()[-3:]:
+                    out("    " + line)
+    # قراءة واحدة بعد كل حاجة ممكن تكون غيّرت القرص - والحالة بتتقرا بالاستيراد
+    # مش بكود خروج pip - واللي بيتطبع واللي بيرجع الاتنين منها.
+    #
+    # قبل كده كانت قراءتين: السطر من `package_status` والقيمة من
+    # `core_packages_available`. جلسة واحدة طلعت «كل حزم بايثون موجودة» ورجعت
+    # فشل، وجلسة تانية طلعت `FAILED  pysubs2` ورجعت نجاح، على نفس الجهاز. اللي
+    # بيقرا الشاشة هو اللي بيمشي على `setup.bat`، فالاتنين لازم يشوفوا قراءة
+    # واحدة؛ قراءتين مختلفتين معناهم إن واحد فيهم غلط، ومش من حق البرنامج إنه
+    # يختار أنهي واحدة يقولها للشخص وأنهي واحدة يبني عليها.
+    present = _read_core_packages()
+    if missing and not path and any(not present[module] for module, _ in missing):
         out("  FAILED  %s مش جانب البرنامج، ومفيش تثبيت من غيره." % PINNED_REQUIREMENTS)
+    if missing:
         for module, package in missing:
-            out("  %s  %s" % (package_status(module), package))
-        return core_packages_available()
-    # مرة واحدة للشجرة كلها: --require-hashes بيرفض أي ملف مش بصمته مكتوبة هنا.
-    out("  بنثبت من %s (إصدار وبصمة) ..." % PINNED_REQUIREMENTS)
-    code, text = run([sys.executable, "-m", "pip", "install", "--no-input",
-                      "--require-hashes", "-r", path])
-    if code != 0:
-        for line in (text or "").strip().splitlines()[-3:]:
-            out("    " + line)
-    # الحالة بتتقرا بالاستيراد بعد التركيب، مش بكود خروج pip.
-    for module, package in missing:
-        out("  %s  %s" % (package_status(module), package))
-    return core_packages_available()
+            out("  %s  %s" % (package_status(module, present), package))
+    elif all(present.values()):
+        out("  OK   كل حزم بايثون موجودة")
+    else:
+        for module, package in PACKAGES:
+            if module not in OPTIONAL_PACKAGES:
+                out("  %s  %s" % (package_status(module, present), package))
+    return all(present.values())
+
+
+def _read_core_packages():
+    """قراءة واحدة لكل حزمة أساسية، واللي بيتطبع واللي بيرجع بياخدوا منها."""
+    return {module: have_module(module) for module, _ in PACKAGES
+            if module not in OPTIONAL_PACKAGES}
 
 
 def core_packages_available():
@@ -212,7 +231,17 @@ def core_packages_available():
                if module not in OPTIONAL_PACKAGES)
 
 
-def package_status(module):
+def package_status(module, present=None):
+    """حالة الحزمة، أو من قراءة اتاخدت خلاص لما `present` يتسلّم.
+
+    `present` مش تحسين: اللي بيطبع الحالة واللي بيرجع من `install_packages`
+    لازم يبقوا نفس القراءة، وإلا السطر والشاشة يقولوا حاجة والكود يمشي على
+    حاجة تانية.
+    """
+    if present is not None:
+        if present.get(module):
+            return "OK  "
+        return "OPTIONAL" if module in OPTIONAL_PACKAGES else "FAILED"
     if have_module(module):
         return "OK  "
     return "OPTIONAL" if module in OPTIONAL_PACKAGES else "FAILED"
