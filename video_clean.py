@@ -8761,6 +8761,10 @@ def acquire_single_instance():
             live = _live_subflow_pid()
             if live and live != os.getpid():
                 log(brand.ui("Lock: another {product} owns the session (pid %d) - not starting") % live)
+                # رقم النسخة اللي ردّت هو اللي النداء اللي بعدنا محتاجه عشان يرفع
+                # نافذتها. الرفع بيسأل البورت تاني وبيوصله، بس الرقم بيتسجّل هنا
+                # كمان عشان اللي بيقرا الحالة بعد الرفض يلاقي نفس الرقم اللي رد.
+                _DENIED_PID[0] = int(live)
                 return False
             if not pid:
                 # ملف من غير pid: لو لسه طازة ممكن يكون نسخة بتكتبه دلوقتي، فبنستنى؛
@@ -8796,10 +8800,16 @@ def acquire_single_instance():
                 again = _live_subflow_pid()
                 if again and again != os.getpid():
                     log("Lock: port answered on the second probe (pid %d) - not starting" % again)
+                    _DENIED_PID[0] = int(again)
                     return False
                 age = _session_file_age()
                 if age < SESSION_STALE_SECONDS:
                     log("Lock: session file was touched %.0fs ago - not starting" % age)
+                    # ده الرفض العادي لنسخة لسه بتفتح: الملف مكتوب باسمها، العملية
+                    # عايشة، والبورت لسه ما اتفتحش. مفيش رد على البورت، فـ
+                    # _live_subflow_pid بيرجع صفر، والرفع ما بيلاقي حاجة يرفعها.
+                    # الرقم اللي الملف سمّاه هو كل اللي عندنا، وبيتسجّل هنا.
+                    _DENIED_PID[0] = int(pid)
                     return False
                 log("Lock: session file untouched for %.0fs and nobody answers the ports "
                     "- taking it" % age)
@@ -8817,6 +8827,7 @@ def acquire_single_instance():
                 _drop_session_file(wait=0)
                 continue
             log("Lock: session file names pid %d and it is still alive - not starting" % pid)
+            _DENIED_PID[0] = int(pid)
             return False
         except Exception:
             log("Lock: could not create the session file:\n" + traceback.format_exc())
