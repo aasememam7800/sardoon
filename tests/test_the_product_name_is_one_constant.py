@@ -333,6 +333,26 @@ class TheNameIsOneConstant(unittest.TestCase):
         self.assertEqual(1, len(census(scratch)),
                          "the census skipped a UTF-16 file: %r" % (census(scratch),))
 
+    def test_the_census_reads_a_utf16_file_whose_stream_is_shifted(self):
+        # السكربت الحقيقي فيه بايت سطر واحد في وسط الرسالة، والباقي متزحلق بعده:
+        # قراءة واحدة من أول بايت شافت أربعة من ستة، والتانية شافت الاتنين اللي
+        # فاتوا. الحالة دي بتقيس الاتجاهين على نفس الشكل: فك واحد بيشوف []،
+        # وفكين بيشوفوا الاسم - والحرفي اللي اتكتب صح مش كفاية، لازم يتقرا.
+        import shutil
+        import tempfile
+        scratch = tempfile.mkdtemp()
+        self.addCleanup(shutil.rmtree, scratch, True)
+        raw = (b"\xff\xfe"
+               + 'MsgBox "hello"\r'.encode("utf-16-le")
+               + b"\n"
+               + ('MsgBox "%s"\r\n' % LEGACY).encode("utf-16-le"))
+        io.open(os.path.join(scratch, "shifted.vbs"), "wb").write(raw)
+        self.assertNotIn(LEGACY, texts_of(raw)[0],
+                         "the fixture is not shifted: one decode already sees the name")
+        self.assertEqual(1, len(census(scratch)),
+                         "the census read one alignment and missed the name: %r"
+                         % (census(scratch),))
+
     def test_the_census_says_so_when_it_cannot_read_a_file(self):
         # ملف مش مقروء بيقول إنه مش مقروء. السكوت هو العيب: الحارس اللي بيعدي
         # ملفًا بيشهد له وهو مش شايفه.
