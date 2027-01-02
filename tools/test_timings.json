@@ -211,6 +211,7 @@
   "tests/test_the_pack_says_two_numbers_not_one.py",
   "tests/test_the_panels_fold_on_a_narrow_window.py",
   "tests/test_the_partial_is_not_replaced_in_silence.py",
+  "tests/test_the_peak_table_is_measured_or_it_fails.py",
   "tests/test_the_person_facing_docs_are_in_english.py",
   "tests/test_the_plan_only_shows_stages_the_run_performs.py",
   "tests/test_the_poster_keeps_the_sound_off_until_the_frame.py",
