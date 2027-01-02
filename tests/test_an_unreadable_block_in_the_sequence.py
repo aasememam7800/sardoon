@@ -153,9 +153,16 @@ class AnUnreadableBlockInTheSequence(unittest.TestCase):
         code = result["layers"]["code"]
         self.assertFalse(code["passed"])
         self.assertEqual("unreadable_record", code.get("refused_by"))
+        # والـreadiness مرآة: ريكوردها هو اللي بيقول صفها، والقرار ما بيتحركش
+        # معاها. الحالتين دول كانوا بيتأكدوا إن الـreadiness بترفض - وده رفض
+        # مكانش بيوصل لقرار ولا لملف ولا لفحص، فاتشال.
         readiness = result["layers"]["readiness"]
-        self.assertFalse(readiness["passed"])
-        self.assertEqual("no_code_verdict", readiness.get("refused_by"))
+        self.assertTrue(readiness["passed"],
+                        "the readiness row refused its own approve: %s"
+                        % readiness.get("reason"))
+        self.assertIsNone(readiness.get("refused_by"))
+        self.assertFalse(result["passed"],
+                         "the decision moved with a layer that does not decide it")
 
     def test_after_the_approvals_the_approval_is_not_counted(self):
         """The block published after the approval it outranks.
@@ -172,8 +179,12 @@ class AnUnreadableBlockInTheSequence(unittest.TestCase):
         self.assertFalse(code["passed"])
         self.assertEqual("unreadable_record", code.get("refused_by"))
         readiness = result["layers"]["readiness"]
-        self.assertFalse(readiness["passed"])
-        self.assertEqual("no_code_verdict", readiness.get("refused_by"))
+        self.assertTrue(readiness["passed"],
+                        "the readiness row refused its own approve: %s"
+                        % readiness.get("reason"))
+        self.assertIsNone(readiness.get("refused_by"))
+        self.assertFalse(result["passed"],
+                         "the decision moved with a layer that does not decide it")
 
     def test_prose_inside_a_closed_block_is_not_counted(self):
         """A block that closes but carries prose instead of JSON.

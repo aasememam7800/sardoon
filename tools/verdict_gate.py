@@ -1213,6 +1213,10 @@ def write_decision(path, number, head_sha, result):
         "unreadable": list(result.get("problems") or []),
         # إشارات الوقت: مفتاح وعنوان خاصين، لأنها مش "مش مقروء" ومش رفض.
         "timing_signals": list(result.get("timing_signals") or []),
+        # من نشر المراجعة اللي الريكورد بيتّكي عليها: الحقيقة دي بقت مقروءة من
+        # `comments_by_id`، ومكانها القرار عشان اللي بيقرا بعدين يشوفها بدل ما
+        # يفترض إن الحساب اللي كتب الريكورد هو اللي راجع.
+        "citation_signals": list(result.get("citation_signals") or []),
         # اللي القرار شافه على الـhead. من غير السطور دي القرار بيقول «عدّى»
         # وما يقولش على أنهي مجموعة فحوص، واللي بيقرا بعدين ما يقدرش يعرف
         # إن كان فيه شارد لسه شغال وقتها.
@@ -1347,6 +1351,8 @@ def main(argv=None):
             print("  unreadable verdict block, not counted: %s" % problem)
         for signal in result.get("timing_signals") or []:
             print("  timing signal, for a person: %s" % signal)
+        for signal in result.get("citation_signals") or []:
+            print("  citation signal, for a person: %s" % signal)
         print("  %s" % independence_line(result))
         if args.decision:
             write_decision(args.decision, number, head_sha, result)

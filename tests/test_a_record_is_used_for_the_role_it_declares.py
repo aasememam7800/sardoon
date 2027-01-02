@@ -100,6 +100,43 @@ def test_a_record_with_no_role_keeps_the_old_reading():
     assert vr.independence_problem(_record(), _ctx(body)) is None
 
 
+def test_the_decision_names_the_account_that_posted_the_cited_review():
+    """البوابة بقى عندها مصدر لمين كتب الكومنت المستشهد بيه، وبتقولها.
+
+    الـdocstring كان بيقول إن البوابة مالهاش مصدر لده - وده بقى غلط لما بقى
+    `comments_by_id` شايل الـauthor جنب الجسم. المقارنة بتتقال كإشارة في القرار،
+    مش كرفض: كل ريكورد هنا بيتكتب من حساب واحد، فرفض على الحساب كان هيرفض كل
+    دمج سليم.
+    """
+    body = _body(REVIEWER_FORM, {"role": "reviewer"})
+    ctx = _ctx(body)
+    ctx["comments_by_id"][COMMENT]["author"] = "aasememam7800"
+    chosen = {"comment_id": COMMENT, "record": _record({"role": "reviewer"})}
+    signals = vr.citation_signals(chosen, ctx)
+    assert signals, "the comparison found nothing to say about the citation"
+    assert "aasememam7800" in signals[0], signals
+    assert "the same account" in signals[0], signals
+
+
+def test_two_accounts_are_named_as_two_and_neither_is_proved_a_person():
+    """الإشارة بتسمّي الاتنين، لأن سطر بيسمّي واحد منهم ما بيثبتش حاجة عن التاني."""
+    cited = 900002
+    body = _body(REVIEWER_FORM, {"role": "author"})
+    ctx = _ctx(body)
+    ctx["comments_by_id"][COMMENT]["author"] = "aasememam7800"
+    ctx["comments_by_id"][cited] = {"body": "the review", "author": "subflow-review-bot"}
+    ctx["comment_ids"] = set(ctx["comments_by_id"])
+    record = _record({"dual_coverage": {"same_person": False,
+                                        "rests_on": "independent review comment %d" % cited,
+                                        "reviewer": "reviewer-a",
+                                        "head_sha": HEAD}})
+    signals = vr.citation_signals({"comment_id": COMMENT, "record": record}, ctx)
+    assert signals, "the comparison found nothing to say about the citation"
+    assert "subflow-review-bot" in signals[0], signals
+    assert "aasememam7800" in signals[0], signals
+    assert "two accounts" in signals[0], signals
+
+
 if __name__ == "__main__":
     import unittest
     unittest.main(verbosity=1)
