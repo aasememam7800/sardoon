@@ -623,7 +623,9 @@ class MainWindow(QtWidgets.QMainWindow):
             said = tr("session_other_version")
         else:
             said = tr("session_corrupt")
-        kept = tr("session_copy_kept") if copy else tr("session_copy_missing")
+        # المسار بيتقال لما النسخة تكون موجودة: اللي بيدوّر عليها مش عارف يدوّر
+        # على إيه، و«جنبه» مش مكان بيدوّر فيه حد.
+        kept = (tr("session_copy_kept") % copy) if copy else tr("session_copy_missing")
         return said + " " + kept
 
     def restore_session(self):

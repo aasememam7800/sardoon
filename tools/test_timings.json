@@ -199,6 +199,7 @@
   "tests/test_the_music_pack_fits_its_dialog.py",
   "tests/test_the_name_a_person_reads_is_sardoon.py",
   "tests/test_the_name_is_one_word_in_both_languages.py",
+  "tests/test_the_notice_says_what_happened.py",
   "tests/test_the_numbers_a_run_measures_reach_the_window.py",
   "tests/test_the_online_switch_refuses_a_send.py",
   "tests/test_the_output_folder_shows_its_root.py",
