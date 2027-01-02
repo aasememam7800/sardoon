@@ -320,7 +320,7 @@ class LockTest(unittest.TestCase):
         self.addCleanup(lambda: os.environ.pop("BEAT", None))
         child, line = self._run(HOLDER_BEAT, hold="8")
         self.assertEqual(line, "CLAIM True", "the helper could not take the session")
-        os.remove(video_clean.LOCK_FILE)
+        remove_when_free(video_clean.LOCK_FILE)
         self.assertFalse(video_clean.acquire_single_instance(),
                          "a second copy opened beside a live holder whose file was gone")
         self.assertTrue(child.poll() is None, "the live holder exited on its own")
@@ -535,7 +535,7 @@ class LockTest(unittest.TestCase):
         self.addCleanup(lambda: os.environ.pop("BEAT", None))
         holder, line = self._run(HOLDER_BEAT, hold="8")
         self.assertEqual(line, "CLAIM True", "the helper could not take the session")
-        os.remove(video_clean.LOCK_FILE)
+        remove_when_free(video_clean.LOCK_FILE)
         self.assertFalse(video_clean.acquire_single_instance())
         self.assertEqual(0, video_clean._live_subflow_pid(),
                          "the file was not gone, so the old path would have found the pid")
@@ -552,7 +552,7 @@ class LockTest(unittest.TestCase):
         self.addCleanup(lambda: os.environ.pop("BEAT", None))
         holder, line = self._run(HOLDER_BEAT, hold="8")
         self.assertEqual(line, "CLAIM True", "the helper could not take the session")
-        os.remove(video_clean.LOCK_FILE)
+        remove_when_free(video_clean.LOCK_FILE)
         self.assertFalse(video_clean.acquire_single_instance())
         self.assertEqual(holder.pid, video_clean._DENIED_PID[0],
                          "the refusal did not keep the pid that answered")
@@ -734,7 +734,7 @@ class LockTest(unittest.TestCase):
         """قفل أنتي فيرس لحظي بيخلي الملف مش مقروء: بنفتكر إنه بتاعنا ونكمل."""
         self._fast_beat()
         self.assertTrue(video_clean.acquire_single_instance())
-        os.remove(video_clean.LOCK_FILE)
+        remove_when_free(video_clean.LOCK_FILE)
         os.mkdir(video_clean.LOCK_FILE)          # القراءة بترمي استثناء
         time.sleep(0.35)
         self.assertFalse(video_clean.session_lost())
@@ -772,7 +772,7 @@ class LockTest(unittest.TestCase):
         self._fast_beat(beat=0.05)
         self.assertTrue(video_clean.acquire_single_instance())
         self.addCleanup(video_clean._release_session)
-        os.remove(video_clean.LOCK_FILE)
+        remove_when_free(video_clean.LOCK_FILE)
         deadline = time.time() + 5
         while time.time() < deadline and not os.path.exists(video_clean.LOCK_FILE):
             time.sleep(0.05)
@@ -793,12 +793,12 @@ class LockTest(unittest.TestCase):
         self.assertTrue(video_clean.acquire_single_instance())
         self.addCleanup(video_clean._release_session)
         path = video_clean.LOCK_FILE
-        os.remove(path)
+        remove_when_free(path)
         deadline = time.time() + 5
         while time.time() < deadline and not os.path.exists(path):
             time.sleep(0.05)
         self.assertTrue(os.path.exists(path), "the first deletion was not put back")
-        os.remove(path)
+        remove_when_free(path)
         time.sleep(0.5)                  # عشر نبضات
         self.assertFalse(os.path.exists(path),
                          "the second deletion was undone: the file comes back on every "
@@ -813,18 +813,18 @@ class LockTest(unittest.TestCase):
         self._fast_beat(beat=0.05)
         self.assertTrue(video_clean.acquire_single_instance())
         path = video_clean.LOCK_FILE
-        os.remove(path)
+        remove_when_free(path)
         deadline = time.time() + 5
         while time.time() < deadline and not os.path.exists(path):
             time.sleep(0.05)
         self.assertTrue(os.path.exists(path), "the first deletion was not put back")
-        os.remove(path)
+        remove_when_free(path)
         time.sleep(0.5)
         self.assertFalse(os.path.exists(path), "the second deletion came back")
         video_clean._release_session()
         self.assertTrue(video_clean.acquire_single_instance())
         self.addCleanup(video_clean._release_session)
-        os.remove(path)
+        remove_when_free(path)
         deadline = time.time() + 5
         while time.time() < deadline and not os.path.exists(path):
             time.sleep(0.05)
@@ -853,7 +853,7 @@ class LockTest(unittest.TestCase):
         video_clean._rewrite_session_file = flaky
         self.addCleanup(lambda: setattr(video_clean, "_rewrite_session_file", real))
         path = video_clean.LOCK_FILE
-        os.remove(path)
+        remove_when_free(path)
         deadline = time.time() + 5
         while time.time() < deadline and not os.path.exists(path):
             time.sleep(0.05)
@@ -1007,7 +1007,7 @@ class LockTest(unittest.TestCase):
         video_clean._rewrite_session_file = slow
         self.addCleanup(lambda: setattr(video_clean, "_rewrite_session_file", real))
         self.addCleanup(finish.set)
-        os.remove(video_clean.LOCK_FILE)
+        remove_when_free(video_clean.LOCK_FILE)
         self.assertTrue(entered.wait(10), "the beat never entered the rewrite")
         started = time.time()
         video_clean._release_session()   # الفك بيرجع والجسم لسه جوّه
@@ -1066,7 +1066,7 @@ class LockTest(unittest.TestCase):
                          "the heartbeat made a file at a path it never took")
         with open(taken, "rb") as handle:
             self.assertEqual(before, handle.read())
-        os.remove(taken)
+        remove_when_free(taken)
         time.sleep(0.3)                  # نبضتين: الملف اللي اتاخد هو اللي يرجع
         self.assertTrue(os.path.exists(taken),
                         "the holder did not put back the path it took")
