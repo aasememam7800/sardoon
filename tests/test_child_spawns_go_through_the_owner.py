@@ -54,6 +54,7 @@ ALLOWED = {
     ("video_clean.py", "audio_codecs"): (1, "an ffprobe probe, awaited"),
     ("video_clean.py", "chosen_audio_track"): (1, "an ffprobe probe, awaited"),
     ("video_clean.py", "probe_video"): (1, "an ffmpeg probe, awaited"),
+    ("video_clean.py", "audio_mean_level_dbfs"): (1, "ffmpeg volumedetect over the transcription track, awaited with a 30 s timeout and its output read; it measures a level and never starts an app child"),
     ("video_clean.py", "run_selftest"): (1, "a tool version probe, awaited"),
     # قاتلات: بتنادي على قتل، مش بتولّد شغل.
     # قاذفات: بتسلّم الملف لبرنامج تاني وتخرج، ومش شغل التطبيق بيلغيه.
