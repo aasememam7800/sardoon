@@ -155,7 +155,17 @@ jobs:
                     else
                       # القايمة اللي رجعت هي القايمة: لو الرد أعلن رقم أكبر من اللي وصل،
                       # فاللي في الإيد مش كل المرشحين، والاختيار من قايمة ناقصة مش اختيار.
-                      if ! run_list_note="$(python3 tools/merge_tree_gate.py --run-list-check "$RUNS_JSON" --run-list-head "$PR_HEAD" 2>&1)"; then
+                      # الرد بيكبر مع الشجرة، ووسيط واحد على سطر الأوامر بيقف عند
+                      # 128 KiB - فبيتكتب في ملف وبيتقري من مساره. اتقاس على
+                      # 1d8e8373: 100 run = 1,565,339 بايت، والـlauncher رفض
+                      # التشغيل قبل أي مقارنة.
+                      RUNS_FILE="$(mktemp)"
+                      # الحذف مربوط بخروج الخطوة، مش بسطر بعد الفحص: الرفض هو
+                      # الحالة الشائعة على رأس أحمر، ولو الحذف سطر بيعتمد على
+                      # نجاح اللي قبله الملف بيفضل ورا كل رفض.
+                      trap 'rm -f "$RUNS_FILE"' EXIT
+                      printf '%s' "$RUNS_JSON" > "$RUNS_FILE"
+                      if ! run_list_note="$(python3 tools/merge_tree_gate.py --run-list-file "$RUNS_FILE" --run-list-head "$PR_HEAD" 2>&1)"; then
                         REFUSAL="$run_list_note"
                       fi
                       if [ -z "$REFUSAL" ]; then

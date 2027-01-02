@@ -230,6 +230,16 @@ def choose_measured_identity(records):
     return first, ""
 
 
+# السقف اللي الأداة بترفض عنده الوسيط، وأقل من سقف كل منصة بتشغّل الفحص عن
+# قصد. لينكس بيسمح بـ131,072 بايت للوسيط الواحد وويندوز بـ32,767 حرفًا لسطر
+# الأوامر كله؛ فوق السقفين دول الـlauncher بيرفض التشغيل قبل ما الأداة تشتغل،
+# فالرسالة بتبقى "argument list too long" ومحدش يعرف السبب - وده بالظبط العيب
+# اللي الحالة موجودة عشانه. 16 KiB بتسيب مساحة للحالة نفسها: وسيط بحجم 20 KB
+# بيتعدّى على المنصتين، فالأداة بتستلمه وبترفضه بالاسم، والحالة بتقيس الرفض
+# بدل ما تقيس المنصة.
+RUN_LIST_ARGUMENT_LIMIT = 16384
+
+
 def run_list_problem(response):
     """سبب رفض قايمة runs ناقصة، أو "" لو اللي رجع هو اللي الرد أعلن عنه.
 
@@ -871,7 +881,14 @@ def main(argv=None):
     parser.add_argument("--run-list-check", default="",
                         help="the JSON of a runs response: exits non-zero when the "
                              "list it returned is shorter than the total it declared, "
-                             "and prints how many runs the page carried")
+                             "and prints how many runs the page carried. Refuses a "
+                             "response longer than the command line can carry, rather "
+                             "than passing a shortened one - use --run-list-file")
+    parser.add_argument("--run-list-file", default="",
+                        help="a file holding the JSON of a runs response: the same "
+                             "check as --run-list-check, with no length limit. The "
+                             "response grows with the tree, so it does not belong on "
+                             "a command line")
     parser.add_argument("--run-list-head", default="",
                         help="the head the run list was asked about, so a refusal "
                              "names it")
@@ -894,10 +911,25 @@ def main(argv=None):
         print(page_body(args.page_check))
         return 0
 
-    if args.run_list_check:
+    if args.run_list_file or args.run_list_check:
         import json as _json
+        if args.run_list_file:
+            with io.open(args.run_list_file, encoding="utf-8") as handle:
+                raw = handle.read()
+        else:
+            raw = args.run_list_check
+            # السقف اللي الكيرنل بيفرضه على أي وسيط واحد. الرد بيكبر مع الشجرة،
+            # فمرة كل شوية بيوصل السقف والرفض بيجي من الـlauncher قبل أي مقارنة -
+            # والرفض ده مكانه هنا، بالاسم، مش قص الوسيط عشان يعدّي.
+            if len(raw.encode("utf-8")) > RUN_LIST_ARGUMENT_LIMIT:
+                raise SystemExit(
+                    "--run-list-check carries %d bytes, over the %d a single "
+                    "command-line argument can hold: pass the response with "
+                    "--run-list-file instead. A shortened response is a check "
+                    "reading less than it claims, so nothing is shortened here."
+                    % (len(raw.encode("utf-8")), RUN_LIST_ARGUMENT_LIMIT))
         try:
-            response = _json.loads(args.run_list_check)
+            response = _json.loads(raw)
         except Exception as error:
             raise SystemExit("the run list is not JSON: %s" % error)
         problem = run_list_problem(response)
