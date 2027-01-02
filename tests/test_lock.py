@@ -607,6 +607,25 @@ class LockTest(unittest.TestCase):
         self.assertEqual(sleeper.pid, engine.other_window_pid(),
                          "the Qt path has no pid to raise after an ordinary refusal")
 
+    def test_a_confirmed_live_holder_keeps_its_pid_on_the_last_branch(self):
+        """الفرع الأخير - بصمة مطابقة وملف طازج - بيسجّل الرقم برضه.
+
+        الرفض بيوصل هنا لما البصمة اللي في الملف تطابق بصمة العملية الحية: مفيش
+        سؤال تاني للبورت، والملف لسه طازج، فالحكم «حامل حي» وخلاص. الحالة اللي
+        فوق بتوصل للفرع اللي قبله - بصمة مش مقروءة - فده فرع تاني، ومن غير
+        الحالة دي السطر اللي بيسجّل الرقم هنا يتشال وما حدش يحس.
+        """
+        sleeper = self._sleeping_pid(hold="8")
+        marker = video_clean._process_start_marker(sleeper.pid)
+        self.assertTrue(marker, "this case needs a start marker it can write")
+        with open(video_clean.LOCK_FILE, "w", encoding="utf-8") as handle:
+            handle.write("%d %s %s" % (sleeper.pid, marker, "token"))
+        self.assertEqual(0, video_clean._live_subflow_pid(),
+                         "a port answered, so this is not the confirmed-live branch")
+        self.assertFalse(video_clean.acquire_single_instance())
+        self.assertEqual(sleeper.pid, video_clean._DENIED_PID[0],
+                         "the confirmed-live refusal dropped the pid the file named")
+
     def test_a_released_copy_does_not_answer_for_the_session(self):
         """نسخة فكت الجلسة ولسه عايشة ما تفضلش ترد على بورت القفل.
 
