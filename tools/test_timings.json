@@ -178,6 +178,7 @@
   "tests/test_the_export_names_every_file_it_wrote.py",
   "tests/test_the_export_path_says_where_the_file_goes.py",
   "tests/test_the_failed_card_keeps_its_buttons_inside.py",
+  "tests/test_the_feed_offers_the_newest_version.py",
   "tests/test_the_gate_checks_out_what_it_imports.py",
   "tests/test_the_gate_names_the_record_it_selected.py",
   "tests/test_the_gate_runs_from_its_checkout.py",

@@ -45,10 +45,10 @@ class Handler(BaseHTTPRequestHandler):
             status = self.server.feed_status
             length = len(data)
         elif self.path == "/feed":
-            data = json.dumps({"tag_name": "v" + VERSION, "draft": False, "prerelease": False,
-                               "assets": [{"name": NAME, "state": "uploaded", "size": len(BODY),
-                                           "digest": "sha256:" + hashlib.sha256(BODY).hexdigest(),
-                                           "browser_download_url": f"https://github.com/{GH_REPO}/releases/download/v{VERSION}/{NAME}"}]}).encode()
+            data = json.dumps([{"tag_name": "v" + VERSION, "draft": False, "prerelease": False,
+                                "assets": [{"name": NAME, "state": "uploaded", "size": len(BODY),
+                                            "digest": "sha256:" + hashlib.sha256(BODY).hexdigest(),
+                                            "browser_download_url": f"https://github.com/{GH_REPO}/releases/download/v{VERSION}/{NAME}"}]}]).encode()
             status = self.server.feed_status
             length = len(data)
         else:

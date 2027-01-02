@@ -7,9 +7,10 @@ import tempfile
 
 from PySide6 import QtCore, QtGui, QtNetwork, QtWidgets
 
-from subflow_update import (CHECK_ENABLED_SETTING, FEED_LIMIT, FEED_URL, INSTALL_MUTEX,
+from subflow_update import (CHECK_ENABLED_SETTING, FEED_LIST_LIMIT, FEED_URL, INSTALL_MUTEX,
                             InstallerVerifier, UpdateError, asset_redirect_allowed,
-                            check_due, check_enabled, record_check, parse_release)
+                            check_due, check_enabled, record_check, parse_release,
+                            pick_release)
 from .strings import tr
 
 
@@ -178,8 +179,8 @@ class UpdateNotice(QtCore.QObject):
                 break
             try:
                 if self.mode == "check":
-                    if len(self.feed) + len(data) > FEED_LIMIT:
-                        raise UpdateError("Release JSON exceeds its size limit")
+                    if len(self.feed) + len(data) > FEED_LIST_LIMIT:
+                        raise UpdateError("Release list exceeds its size limit")
                     self.feed.extend(data)
                 else:
                     self.verifier.add(data)
@@ -208,7 +209,11 @@ class UpdateNotice(QtCore.QObject):
             answered = success or status == 404
             try:
                 if success:
-                    self.update = parse_release(bytes(self.feed), self.installed)
+                    # The feed is the list endpoint, so the choice is made here, on
+                    # the version, and `parse_release` still reads one release: the
+                    # one that was chosen.
+                    chosen = pick_release(bytes(self.feed), self.installed)
+                    self.update = parse_release(chosen, self.installed) if chosen else None
                 elif status == 404:
                     self.update = None
                 else:
