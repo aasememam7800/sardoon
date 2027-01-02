@@ -11,6 +11,7 @@
 وصمت رقمي. الكاشف المزيّف بيرجّع ولا سطر في أول نداء، وسطر في تاني نداء - وده
 الشكل اللي الملف الحقيقي عمله: صفر سطر بفلتر الصوت شغال، و12 سطر بفلتر مقفول.
 """
+import json
 import os
 import subprocess
 import sys
@@ -25,7 +26,9 @@ os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
 
 import video_clean as vc  # noqa: E402
 import engine  # noqa: E402
+import filestate  # noqa: E402
 import i18n  # noqa: E402
+from subflow_qt.worker import TranscribeWorker, set_renderer  # noqa: E402
 
 SECOND_PASS = ("The first pass found no speech in a file that has audio, so it was "
                "transcribed again without the voice filter; this transcript is a "
@@ -138,6 +141,51 @@ class TheSecondLookAtThePathTest(unittest.TestCase):
                         "a call ran with the voice filter off on silence: %r"
                         % (detector.calls,))
         self.assertFalse(any(SECOND_PASS in line for line in said), said)
+
+
+class TheRowAfterTheRunTest(unittest.TestCase):
+    """الحالة اللي الشخص بيشوفها بعد ما التشغيل يخلص، مش السطر اللي بيعدّي.
+
+    السطر بيتكتب في الحالة الجارية وبيتبدل بـ«بيحفظ الملفات» قبل ما الشخص
+    يقرا حاجة، والملف بيطلع باسم عادي وتقرير الثقة بيقول `ok`. المكان الوحيد
+    اللي بيفضل هو حالة الصف، والحالة دي بتقيس إن العلم اللي في تقرير الثقة
+    بيوصل لها - من غير الحالة دي شيل السطر من الـworker بيسيب كل حاجة خضرا.
+    """
+
+    def test_the_row_says_the_transcript_came_from_a_second_pass(self):
+        folder = tempfile.TemporaryDirectory(prefix="subflow-second-pass-row-")
+        self.addCleanup(folder.cleanup)
+        root = Path(folder.name)
+        out = root / "out"
+        out.mkdir()
+        video = root / "tone.mp4"
+        video.write_bytes(b"video")
+        srt = out / "tone.srt"
+        srt.write_text("1\n00:00:00,000 --> 00:00:02,500\nsentence\n",
+                       encoding="utf-8")
+        (out / "tone.confidence.json").write_text(json.dumps({
+            "completeness": {"verdict": "ok", "second_pass": True},
+            "needs_review": 0, "total": 1}), encoding="utf-8")
+        settings = {"quality": "small", "device": "cpu", "language": "auto",
+                    "word_times": False, "denoise": False, "demucs": False,
+                    "auto_flow": False, "auto_translate_to": "off"}
+        set_renderer(engine.render)
+        self.addCleanup(set_renderer, None)
+        worker = TranscribeWorker(engine, [str(video)], settings)
+        done = []
+        worker.file_done.connect(lambda *args: done.append(args))
+        with mock.patch.object(engine, "process_one",
+                               return_value=(str(srt), str(out / "tone.txt"), [], 1)), \
+                mock.patch.object(engine, "begin_batch",
+                                  return_value=mock.MagicMock()), \
+                mock.patch.object(engine, "output_fallbacks_for", return_value=[]):
+            worker.run()
+        self.assertEqual(1, len(done), done)
+        info = done[0][4]
+        self.assertEqual(filestate.DONE_SECOND_PASS, info["state"],
+                         "the row says %r, so a second-pass transcript looks clean"
+                         % (info.get("state"),))
+        self.assertTrue(filestate.is_review(info["state"]))
 
 
 if __name__ == "__main__":

@@ -294,6 +294,7 @@ _TABLE = {
     "no_speech_files": ("ملقيناش كلام في %d ملف", "No speech found in %d file(s)"),
     "done_with_no_speech": ("خلصنا. ملقيناش كلام في %d ملف", "Done. No speech found in %d file(s)."),
     "state_check_tail": ("تم، بس راجع آخر الملف", "Done, but check the end of the file"),
+    "state_second_pass": ("تم، بس التفريغ ده مرور تاني", "Done, but this transcript is a second pass"),
     "tail_reason": ("آخر سطر عند %.0f ثانية من %.0f ثانية، ناقص %.0f ثانية.",
                     "Last line ends at %.0f s of %.0f s, %.0f s short."),
     "why_start_empty": ("أضف ملفًا أولًا: اسحبه إلى المربع أعلاه أو اختر ملفات.",

@@ -23,6 +23,10 @@ DONE_CHECK_TAIL = "done_check_tail"
 # الملف الأساسي خلص، بس الحاجة اللي البرنامج وعد بيها ناقصة، و«تم» لوحدها
 # بتخلي الشخص يدوّر على ملف مش موجود ويحسب إنه هو اللي غلط.
 DONE_WITHOUT_EXTRAS = "done_without_extras"
+# التفريغ جه من مرور تاني: الكاشف ما لقاش كلام على تراك فيه صوت، فالملف
+# اتفّرغ تاني بفلتر الصوت مقفول. الملف اتكتب، فهو مش فشل، بس ده مش قراءة
+# نضيفة - بصّة تانية - والحالة لازم تقولها للشخص بعد ما يقفل السجل.
+DONE_SECOND_PASS = "done_second_pass"
 NO_SPEECH = "no_speech"
 FAILED = "failed"
 
@@ -45,10 +49,10 @@ NOTE_ALREADY = "already"
 
 ALL = (DONE, DONE_WITHOUT_TRANSLATION, DONE_WITHOUT_BURN,
        DONE_WITHOUT_TRANSLATION_AND_BURN, DONE_CHECK_TAIL, DONE_WITHOUT_EXTRAS,
-       NO_SPEECH, FAILED)
+       DONE_SECOND_PASS, NO_SPEECH, FAILED)
 PARTIAL = (DONE_WITHOUT_TRANSLATION, DONE_WITHOUT_BURN,
            DONE_WITHOUT_TRANSLATION_AND_BURN, DONE_WITHOUT_EXTRAS)
-REVIEW = (DONE_CHECK_TAIL,)
+REVIEW = (DONE_CHECK_TAIL, DONE_SECOND_PASS)
 
 
 def state_for(notes=(), failed=False, check_tail=False):
@@ -92,6 +96,17 @@ def state_with_missing(state, missing=()):
         return state
     if state == DONE:
         return DONE_WITHOUT_EXTRAS
+    return state
+
+
+def with_second_pass(state):
+    """حالة ملف خلص، والتفريغ بتاعه جه من مرور تاني.
+
+    النقص الأكبر بيغلب زي `state_with_missing`: ملف من غير ترجمة أو مبتور
+    حالته بتفضل، لأنها أهم من إن المرور كان تاني. التحويل ده بس على «تم».
+    """
+    if state == DONE:
+        return DONE_SECOND_PASS
     return state
 
 

@@ -101,6 +101,28 @@ class TheSecondLookTest(unittest.TestCase):
         self.assertEqual(["first", "second"], [r.text for r in rows],
                          "the peek dropped or replaced the segments the detector found")
 
+    def test_a_list_of_segments_is_not_duplicated_by_the_peek(self):
+        """البيك بيرجّع السطر مكانه، ولو اللي وصّل قايمة مش مولّد.
+
+        `next(iter(segments))` بيبني مكرر جديد كل مرة، فالسطر اللي اتقرا عشان
+        نعرف كان بيرجع مرتين على قايمة. الإنتاج بيمرّر مولّد فالعيب مستتر،
+        والحالة دي بتقيس الغياب مش القايمة بالظبط: أي إترابل بيوصل لازم يطلّع
+        كل سطر مرة واحدة، فمولّد أو تايل أو قايمة كلهم بيتحرزوا بنفس السطر.
+        """
+        found = [Segment(0.0, 1.0, "first"), Segment(1.0, 2.0, "second")]
+        model = StubModel([Segment(0.0, 9.0, "invented")])
+        segments, info, second_pass = vc.retry_when_the_detector_found_nothing(
+            model, "track.wav", {"vad_filter": True}, found, True)
+        rows = list(segments)
+        self.assertFalse(second_pass, "a file with segments got a second look")
+        self.assertEqual(len(found), len(rows),
+                         "the peek duplicated or dropped a segment: %r"
+                         % [row.text for row in rows])
+        self.assertEqual(sorted(row.text for row in found),
+                         sorted(row.text for row in rows),
+                         "the peek changed which segments came through: %r"
+                         % [row.text for row in rows])
+
     def test_silence_is_not_looked_at_again(self):
         """تراك صامت مالهوش كلام يطلع، والمراجعة عليه بتخترع سطور.
 

@@ -6669,7 +6669,10 @@ def retry_when_the_detector_found_nothing(model, track, kwargs, segments, has_en
     الكاشف بيسيب فيها الملف فاضي وفيه صوت: ساعتها اللي فشل هو فلتر الكاشف،
     وده اللي المراجعة التانية بتقيسه.
     """
-    first = next(iter(segments), None)
+    # `iter` مرة واحدة: `next(iter(list))` بيبني مكرر جديد كل مرة، والسطر اللي
+    # اتقرا كان بيرجع مرتين لو اللي وصّل قايمة مش مولّد.
+    segments = iter(segments)
+    first = next(segments, None)
     if first is not None:
         # السطر اللي اتقرا عشان نعرف، بيرجع مكانه الأول: البيك مش جزء من
         # التفريغ، وما ينفعش يضيع سطر عشان حاجة اتقاست.
