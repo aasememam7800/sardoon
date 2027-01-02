@@ -2661,16 +2661,26 @@ class _ResumedSegments(object):
     finally حول التكرار نفسه - سواء الشغل خلص أو وقع.
     """
 
-    def __init__(self, folder, segments, offset, saved_rows):
+    def __init__(self, folder, segments, offset, saved_rows, clip=None):
         self._folder = folder
         self._segments = segments
+        # المسار بيفضل معروف لحد ما صاحب الكائن يخلص: المراجعة التانية على
+        # محاولة مكمّلة بتفكّ ترميز الشريحة دي بالذات، فالمجلد ما ينفعش يتشال
+        # بمجرد إن التكرار خلص.
+        self.slice_path = clip or folder
         self._offset = offset
         self._last_end = float(saved_rows[-1][1]) if saved_rows else 0.0
         self._last_text = saved_rows[-1][2] if saved_rows else ""
 
+    def release(self):
+        """يشيل مجلد القص مرة واحدة، بعد آخر استعمال للمسار."""
+        folder, self._folder = self._folder, None
+        if folder:
+            qc.remove_slice_folder(folder)
+
     def __iter__(self):
         first = True
-        try:
+        if True:
             for segment in self._segments:
                 if segment.end + self._offset <= self._last_end + 1e-6:
                     continue          # السطر ده اتفرّغ في المحاولة اللي قبلها
@@ -2682,8 +2692,6 @@ class _ResumedSegments(object):
                 first = False
                 yield _ShiftedSegment(segment, self._offset,
                                       str(getattr(segment, "language", "") or ""), text)
-        finally:
-            qc.remove_slice_folder(self._folder)
 
 
 def _resumed_transcribe(model, path, kwargs, saved_rows, duration, ffmpeg):
@@ -2695,12 +2703,12 @@ def _resumed_transcribe(model, path, kwargs, saved_rows, duration, ffmpeg):
     """
     start = float(saved_rows[-1][1]) - CHECKPOINT_OVERLAP if saved_rows else 0.0
     if start <= 0 or duration <= 0:
-        return model.transcribe(path, **kwargs) + (False,)
+        return model.transcribe(path, **kwargs) + (False, None)
     sliced = qc.slice_audio(path, start, duration, ffmpeg=ffmpeg)
     if not sliced:
         log("Could not cut the audio at %.2f s to resume the transcription; "
             "starting it from the beginning" % start)
-        return model.transcribe(path, **kwargs) + (False,)
+        return model.transcribe(path, **kwargs) + (False, None)
     folder, clip = sliced
     try:
         found, info = model.transcribe(clip, **kwargs)
@@ -2709,7 +2717,8 @@ def _resumed_transcribe(model, path, kwargs, saved_rows, duration, ffmpeg):
         raise
     log("Resuming the transcription at %.2f s (%d line(s) are already done)"
         % (start, len(saved_rows)))
-    return _ResumedSegments(folder, found, start, saved_rows), info, True
+    tail = _ResumedSegments(folder, found, start, saved_rows, clip=clip)
+    return tail, info, True, tail
 
 
 def speech_silences(path):
@@ -3315,6 +3324,9 @@ def _process_one(video, settings, job, on_status, on_progress, on_cue, work, bat
 
         on_status(msg("Transcribing"))
         asr_track = speech
+        # في محاولة مكمّلة، اللي اتفكّ ترميزه هو الذيل بس؛ بنمسك الشريحة عشان
+        # المراجعة التانية تتقاس وتتطبّق عليها هي، مش على الملف كله.
+        resumed_slice = None
         # نقطة استكمال لنفس المصدر ونفس الإعدادات: بنكمّل من آخر سطر محفوظ
         saved_rows = _saved_rows(video, settings)
         # ملف بيغيّر لغته ما ينفعش يتفرّغ بلغة واحدة: المولّد بيقرر لغة لكل نداء.
@@ -3353,7 +3365,7 @@ def _process_one(video, settings, job, on_status, on_progress, on_cue, work, bat
             if LAST_DETECTED:
                 log("Dominant language for translation and burn: %s" % LAST_DETECTED)
         else:
-            segments, info, resumed = _resumed_transcribe(
+            segments, info, resumed, resumed_slice = _resumed_transcribe(
                 model, asr_track, kwargs, saved_rows, total_seconds, tool_path("ffmpeg"))
             if saved_rows and not resumed:
                 # الموديل فرّغ من الأول: السطور المحفوظة كانت هتتكتب فوق
@@ -3384,13 +3396,21 @@ def _process_one(video, settings, job, on_status, on_progress, on_cue, work, bat
         # حرف في 3.1 ثانية، ونفس الملف بنفس الموديل وفلتر الصوت مقفول رجّع
         # 12 سطر و129 حرف في 13.0 ثانية، عربي بثقة 0.949. المراجعة التانية
         # بتشتغل مرة واحدة، وبتتعلَّم غير مؤكدة عند الشخص.
-        level = audio_mean_level_dbfs(asr_track)
+        # الطاقة اللي بتقرر المراجعة التانية بتتقاس على اللي اتفكّ ترميزه فعلًا.
+        # كانت بتتقاس على الملف كله، فشريحة ساكتة في ملف فيه صوت كانت بتاخد
+        # مراجعة تانية على الملف كله - والملف كان بيتفكّ ترميزه مرتين.
+        level_track = getattr(resumed_slice, "slice_path", None) or asr_track
+        level = audio_mean_level_dbfs(level_track)
         if level is None:
             log("The level of the transcription track could not be measured, so an "
                 "empty result from the detector is taken as it stands")
         segments, second_info, second_pass = retry_when_the_detector_found_nothing(
-            model, asr_track, kwargs, segments,
+            model, level_track, kwargs, segments,
             has_energy=level is not None and level > SILENT_TRACK_DBFS)
+        if resumed_slice is not None:
+            # الشريحة اتقريت (وممكن تكون اتفكّت تاني في المراجعة التانية)؛
+            # المجلد بيتشال هنا بدل ما يتشال مع آخر سطر من التكرار.
+            resumed_slice.release()
         if second_pass:
             log("The detector found no speech on a track at %.1f dBFS, so the file "
                 "was transcribed again with the voice filter off; the second pass is "
