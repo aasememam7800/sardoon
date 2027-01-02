@@ -918,6 +918,49 @@ class LockTest(unittest.TestCase):
         self.assertEqual(1, len([l for l in said if "could not be removed" in l]),
                          "the startup path did not say it: %r" % (said,))
 
+    def test_acquire_single_instance_does_not_wait_for_a_handle_it_cannot_free(self):
+        """المسار اللي البرنامج بيبدأ منه مايقفش عشان ملف قفل مقبضه مش بإيده.
+
+        الحالة اللي فوق بتقيس `wait=0` على الدالة نفسها، والحالة دي بتقيس المسار
+        الحقيقي: ملف جلسة باسم pid مش عايش، و`os.remove` بيرمي `PermissionError`،
+        و`acquire_single_instance` من بره بالساعة. الست نداءات اللي جوه كانت
+        بتمرّر الانتظار الافتراضي، فالبداية كانت بتقف 8.02 ثانية - وده اللي
+        الشخص بيحسّه إن البرنامج باظ، مش إن ملف قفل قديم على القرص.
+        """
+        import errno
+        import subprocess
+        import sys
+        path = video_clean.LOCK_FILE
+        child = subprocess.Popen([sys.executable, "-c", "pass"])
+        child.wait()
+        self.assertFalse(video_clean._pid_alive(child.pid),
+                         "the child is still alive, so this case would test nothing")
+        open(path, "w").write("%d 0 token\n" % child.pid)
+        real = os.remove
+        said = []
+        real_log = video_clean.log
+        video_clean.log = lambda text: said.append(text)
+        self.addCleanup(lambda: setattr(video_clean, "log", real_log))
+        flag = video_clean._SESSION_DELETE_FAILED_SAID
+        real_flag = flag[0]
+        self.addCleanup(lambda: flag.__setitem__(0, real_flag))
+        flag[0] = False
+
+        def never_frees(target, *a, **k):
+            if os.path.abspath(str(target)) == os.path.abspath(path):
+                raise PermissionError(errno.EACCES, "in use", path)
+            return real(target, *a, **k)
+        os.remove = never_frees
+        self.addCleanup(lambda: setattr(os, "remove", real))
+        started = time.time()
+        self.assertFalse(video_clean.acquire_single_instance(),
+                         "a session was taken while its stale file could not be removed")
+        waited = time.time() - started
+        self.assertLess(waited, 1.0,
+                        "startup waited %.2fs for a handle it cannot free" % waited)
+        self.assertEqual(1, len([l for l in said if "could not be removed" in l]),
+                         "startup did not say the delete failed once: %r" % (said,))
+
     def test_a_second_session_says_the_delete_failure_again(self):
         """العلم بيتصفّر مع الفك: الجلسة اللي بعدها بتسمع الجملة تاني.
 
