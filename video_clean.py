@@ -8275,7 +8275,11 @@ _SESSION_PATH = [""]
 # للأبد معناه إن مسح الملف من Explorer - نصيحة «البرنامج بايت» القياسية - ما
 # بيعملش حاجة، والمستخدم بيشوف إن حاجة حصلت وهي ما حصلتش. مرة واحدة بتعدّي
 # الحادثة، والمسح التاني بيتم على طول وبيتقال مرة واحدة في اللوج.
+SESSION_DELETE_WAIT = 2.0
 _SESSION_RESTORE_DONE = [False]
+# اتقال مرة واحدة إن ملف الجلسة ما قدرناش نشيله. زي جيرانه: الجملة
+# بتتقال للشخص، والعداد في diag لوحده مكان محدش بيبص فيه.
+_SESSION_DELETE_FAILED_SAID = [False]
 # والمسح اللي مش بيرجع بيتقال مرة واحدة، مش كل نبضة.
 _SESSION_RESTORE_SAID = [False]
 # وفشل الكتابة ليه علمه: المحاولة بتتكرر (مافيش حاجة اترجعت)، والسطر بيتقال
@@ -8542,10 +8546,35 @@ def _rewrite_session_file():
 
 
 def _drop_session_file(path=None):
-    try:
-        os.remove(path or LOCK_FILE)
-    except Exception:
-        diag.swallowed()
+    """بيشيل ملف الجلسة، وبيستنى المقبض اللي ماسكه، وبيقفل الصمت لو فشل.
+
+    على ويندوز مسح ملف فيه مقبض مفتوح بيرجع `WinError 32`، والنبضة بتكتب ملف
+    الجلسة كل نبضة - فالسباق بين المسح والكتابة كان بيتبلع في `except` عريض
+    والملف بيفضل مكانه بلا كلمة. القفل اللي بيفضل موجود بعد خروج نظيف بيسيب
+    البرنامج مقفول على الشخص، وهو عكس اللي المسح موجود عشانه.
+
+    فالمحاولة بتتكرر لحد ما المقبض يتفك، واللي بيفضل مفتوح بيتقال مرة واحدة
+    بنفس الجملة اللي فشل الرجوع بيتقال بيها - مش في `diag.swallowed` لوحده.
+    """
+    target = path or LOCK_FILE
+    deadline = time.time() + SESSION_DELETE_WAIT
+    while True:
+        try:
+            os.remove(target)
+            return True
+        except FileNotFoundError:
+            return True
+        except PermissionError:
+            if time.time() >= deadline:
+                break
+            time.sleep(0.02)
+        except Exception:
+            diag.swallowed()
+            return False
+    if not _SESSION_DELETE_FAILED_SAID[0]:
+        _SESSION_DELETE_FAILED_SAID[0] = True
+        log("Session: the session file could not be removed and stays where it is")
+    return False
 
 
 def _close_lock_socket():
