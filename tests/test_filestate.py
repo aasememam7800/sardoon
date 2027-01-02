@@ -54,6 +54,24 @@ class StateTest(unittest.TestCase):
         self.assertEqual(filestate.state_for([], failed=True, check_tail=True),
                          filestate.FAILED)
 
+    def test_a_second_pass_is_its_own_state_and_does_not_hide_a_bigger_one(self):
+        """الملف اللي التفريغ بتاعه جه من مرور تاني مش «تم» نضيفة.
+
+        المرور التاني مش قراءة نضيفة، والحالة هي اللي الشخص بيشوفها بعد ما
+        التشغيل يخلص. النقص الأكبر بيغلب زي `state_with_missing`: ملف من غير
+        ترجمة أو مبتور حالته بتفضل، لأنها أهم من إن المرور كان تاني.
+        """
+        self.assertEqual(filestate.with_second_pass(filestate.DONE),
+                         filestate.DONE_SECOND_PASS)
+        self.assertTrue(filestate.is_review(filestate.DONE_SECOND_PASS),
+                        "a second-pass transcript is not flagged for review")
+        self.assertFalse(filestate.is_complete(filestate.DONE_SECOND_PASS),
+                         "a second-pass transcript counts as a clean read")
+        for bigger in (filestate.DONE_WITHOUT_TRANSLATION, filestate.DONE_CHECK_TAIL,
+                       filestate.DONE_WITHOUT_EXTRAS, filestate.FAILED):
+            self.assertEqual(filestate.with_second_pass(bigger), bigger,
+                             "the second pass overwrote a bigger state: %s" % bigger)
+
     def test_partial_and_complete(self):
         self.assertTrue(filestate.is_partial(filestate.DONE_WITHOUT_BURN))
         self.assertFalse(filestate.is_partial(filestate.DONE))

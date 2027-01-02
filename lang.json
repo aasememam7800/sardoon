@@ -588,7 +588,8 @@
   "%s needs about %d MB of memory and this machine has %d MB free. Choose a smaller model, or close what is using the memory and run it again.": "%s محتاج حوالي %d ميجا ذاكرة، والجهاز فيه %d ميجا فاضية. اختار موديل أصغر، أو اقفل اللي واخد الذاكرة وجرّب تاني.",
   "%s needs at least %d MB of memory - that is the highest it reached before the machine killed it - and this machine has %d MB free. Choose a smaller model, or close what is using the memory and run it again.": "%s محتاج %d ميجا ذاكرة على الأقل - ده أعلى رقم وصله قبل ما الجهاز يقتله - والجهاز فيه %d ميجا فاضية. اختار موديل أصغر، أو اقفل اللي واخد الذاكرة وجرّب تاني.",
   "%s needs at least %d MB of memory - the highest any measurement has reached - and this machine has %d MB free. Choose a smaller model, or close what is using the memory and run it again.": "%s محتاج %d ميجا ذاكرة على الأقل - أعلى رقم وصله أي قياس - والجهاز فيه %d ميجا فاضية. اختار موديل أصغر، أو اقفل اللي واخد الذاكرة وجرّب تاني.",
-  "The model wrote the same confidence on %d of %d line(s), so these lines may be invented rather than transcribed": "الموديل كتب نفس الثقة على %d من %d سطر، فالسطور دي ممكن تكون مخترعة مش متفرّغة"
+  "The model wrote the same confidence on %d of %d line(s), so these lines may be invented rather than transcribed": "الموديل كتب نفس الثقة على %d من %d سطر، فالسطور دي ممكن تكون مخترعة مش متفرّغة",
+  "The first pass found no speech in a file that has audio, so it was transcribed again without the voice filter; this transcript is a second pass and is marked uncertain": "المرور الأول ما لقاش كلام في ملف فيه صوت، فالملف اتفّرغ تاني وفلتر الصوت مقفول؛ التفريغ ده مرور تاني ومتعلَّم إنه غير مؤكد"
  },
  "en": {
   "Cannot export: line %d at %s claims a span its text cannot fill": "Cannot export: line %d at %s claims a span its text cannot fill.",
@@ -1179,6 +1180,7 @@
   "%s needs about %d MB of memory and this machine has %d MB free. Choose a smaller model, or close what is using the memory and run it again.": "%s needs about %d MB of memory and this machine has %d MB free. Choose a smaller model, or close what is using the memory and run it again.",
   "%s needs at least %d MB of memory - that is the highest it reached before the machine killed it - and this machine has %d MB free. Choose a smaller model, or close what is using the memory and run it again.": "%s needs at least %d MB of memory - that is the highest it reached before the machine killed it - and this machine has %d MB free. Choose a smaller model, or close what is using the memory and run it again.",
   "%s needs at least %d MB of memory - the highest any measurement has reached - and this machine has %d MB free. Choose a smaller model, or close what is using the memory and run it again.": "%s needs at least %d MB of memory - the highest any measurement has reached - and this machine has %d MB free. Choose a smaller model, or close what is using the memory and run it again.",
-  "The model wrote the same confidence on %d of %d line(s), so these lines may be invented rather than transcribed": "The model wrote the same confidence on %d of %d line(s), so these lines may be invented rather than transcribed"
+  "The model wrote the same confidence on %d of %d line(s), so these lines may be invented rather than transcribed": "The model wrote the same confidence on %d of %d line(s), so these lines may be invented rather than transcribed",
+  "The first pass found no speech in a file that has audio, so it was transcribed again without the voice filter; this transcript is a second pass and is marked uncertain": "The first pass found no speech in a file that has audio, so it was transcribed again without the voice filter; this transcript is a second pass and is marked uncertain"
  }
 }

@@ -774,6 +774,7 @@ class TranscribePage(QtWidgets.QWidget):
                    filestate.DONE_WITHOUT_BURN: "state_without_burn",
                    filestate.DONE_WITHOUT_TRANSLATION_AND_BURN: "state_without_translation_and_burn",
                    filestate.DONE_CHECK_TAIL: "state_check_tail",
+                   filestate.DONE_SECOND_PASS: "state_second_pass",
                    filestate.DONE_WITHOUT_EXTRAS: "state_without_extras",
                    filestate.NO_SPEECH: "state_no_speech",
                    filestate.FAILED: "state_failed"}.get(state, "state_done"))

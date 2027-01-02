@@ -356,6 +356,11 @@ class TranscribeWorker(QtCore.QObject):
                         info["missing_outputs"] = list(missing)
                         info["state"] = filestate.state_with_missing(
                             info["state"], missing)
+                    # المرور التاني بيتقرا من تقرير الثقة اللي جنب الترجمة، زي
+                    # حكم الآخر بالظبط: العلم مكتوب هناك، والحالة هي اللي
+                    # الشخص بيشوفها بعد ما التشغيل يخلص، فبيتنقل لها.
+                    if bool(tail.get("second_pass")):
+                        info["state"] = filestate.with_second_pass(info["state"])
                     # النجاح بيتعدّ هنا، مش قبل السلسلة: ملف وقفت سلسلته ما
                     # وصّلش لآخرها، وحسابه نجاح في مكان وفشل في مكان تاني
                     # بيسيب الدفعة تقول حاجتين متضادتين عن ملف واحد.

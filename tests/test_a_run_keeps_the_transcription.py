@@ -92,6 +92,14 @@ class ARunKeepsTheTranscription(unittest.TestCase):
                                    return_value=64000)
         reader.start()
         self.addCleanup(reader.stop)
+        # الحالة دي عن الكاش، مش عن المراجعة التانية: مستوى التراك بيتثبّت على
+        # «ما اتقاسش» عشان النداء التاني ما يحصلش هنا. لو الموديل المزيّف رجّع
+        # سطر بيتفلتر في مسار المكمّل، والميكانيزم بيعتبر ده «الكاشف ما لقاش
+        # حاجة» ويعمل مراجعة تانية - وده سلوك ليه حالاته، مش اللي بنقيسه هنا.
+        level = mock.patch.object(video_clean, "audio_mean_level_dbfs",
+                                  return_value=None)
+        level.start()
+        self.addCleanup(level.stop)
         self.ffmpeg = video_clean.tool_path("ffmpeg")
         if not self.ffmpeg:
             self.skipTest("needs ffmpeg to make the input file")

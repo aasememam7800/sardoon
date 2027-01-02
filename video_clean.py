@@ -92,6 +92,7 @@ from bisect import bisect_left
 import importlib.util
 import hashlib
 import hmac
+import itertools
 import json
 import math
 import types
@@ -2660,16 +2661,26 @@ class _ResumedSegments(object):
     finally حول التكرار نفسه - سواء الشغل خلص أو وقع.
     """
 
-    def __init__(self, folder, segments, offset, saved_rows):
+    def __init__(self, folder, segments, offset, saved_rows, clip=None):
         self._folder = folder
         self._segments = segments
+        # المسار بيفضل معروف لحد ما صاحب الكائن يخلص: المراجعة التانية على
+        # محاولة مكمّلة بتفكّ ترميز الشريحة دي بالذات، فالمجلد ما ينفعش يتشال
+        # بمجرد إن التكرار خلص.
+        self.slice_path = clip or folder
         self._offset = offset
         self._last_end = float(saved_rows[-1][1]) if saved_rows else 0.0
         self._last_text = saved_rows[-1][2] if saved_rows else ""
 
+    def release(self):
+        """يشيل مجلد القص مرة واحدة، بعد آخر استعمال للمسار."""
+        folder, self._folder = self._folder, None
+        if folder:
+            qc.remove_slice_folder(folder)
+
     def __iter__(self):
         first = True
-        try:
+        if True:
             for segment in self._segments:
                 if segment.end + self._offset <= self._last_end + 1e-6:
                     continue          # السطر ده اتفرّغ في المحاولة اللي قبلها
@@ -2681,8 +2692,6 @@ class _ResumedSegments(object):
                 first = False
                 yield _ShiftedSegment(segment, self._offset,
                                       str(getattr(segment, "language", "") or ""), text)
-        finally:
-            qc.remove_slice_folder(self._folder)
 
 
 def _resumed_transcribe(model, path, kwargs, saved_rows, duration, ffmpeg):
@@ -2694,12 +2703,12 @@ def _resumed_transcribe(model, path, kwargs, saved_rows, duration, ffmpeg):
     """
     start = float(saved_rows[-1][1]) - CHECKPOINT_OVERLAP if saved_rows else 0.0
     if start <= 0 or duration <= 0:
-        return model.transcribe(path, **kwargs) + (False,)
+        return model.transcribe(path, **kwargs) + (False, None)
     sliced = qc.slice_audio(path, start, duration, ffmpeg=ffmpeg)
     if not sliced:
         log("Could not cut the audio at %.2f s to resume the transcription; "
             "starting it from the beginning" % start)
-        return model.transcribe(path, **kwargs) + (False,)
+        return model.transcribe(path, **kwargs) + (False, None)
     folder, clip = sliced
     try:
         found, info = model.transcribe(clip, **kwargs)
@@ -2708,7 +2717,8 @@ def _resumed_transcribe(model, path, kwargs, saved_rows, duration, ffmpeg):
         raise
     log("Resuming the transcription at %.2f s (%d line(s) are already done)"
         % (start, len(saved_rows)))
-    return _ResumedSegments(folder, found, start, saved_rows), info, True
+    tail = _ResumedSegments(folder, found, start, saved_rows, clip=clip)
+    return tail, info, True, tail
 
 
 def speech_silences(path):
@@ -3265,6 +3275,14 @@ def _process_one(video, settings, job, on_status, on_progress, on_cue, work, bat
     window_langs = []
     # التفريغ المتعاد من الكاش مالوش نقطة استكمال: هو خلص أصلًا.
     saved_rows = []
+    # هل التفريغ اللي اتقرا جه من مراجعة تانية؟ العلم بيتقال للشخص في آخر
+    # الملف، مش في اللوج بس: المراجعة التانية مش قراءة نضيفة، هي بصّة تانية.
+    second_pass = False
+    # الشريحة اللي محاولة مكمّلة سابتها، لو فيه واحدة. بتتعيّن هنا قبل أي فرع:
+    # فرع الكاش بيروح للحلقة من غير ما يعدّي على تعيينها تحت، والـfinally
+    # اللي بيشيل المجلد بيقراها في الحالتين - فمن غير السطر ده التفريغ من
+    # الكاش بيرمي UnboundLocalError بعد ما الحلقة تخلص.
+    resumed_slice = None
     if cached_transcript is not None:
         # المحاولة اللي فاتت فكّت الترميز خلاص: بنكمّل من التفريغ المحفوظ بدل ما
         # نعيد أغلى خطوة في الملف كله عشان خطوة بعدها فشلت.
@@ -3311,6 +3329,9 @@ def _process_one(video, settings, job, on_status, on_progress, on_cue, work, bat
 
         on_status(msg("Transcribing"))
         asr_track = speech
+        # في محاولة مكمّلة، اللي اتفكّ ترميزه هو الذيل بس؛ بنمسك الشريحة عشان
+        # المراجعة التانية تتقاس وتتطبّق عليها هي، مش على الملف كله.
+        resumed_slice = None
         # نقطة استكمال لنفس المصدر ونفس الإعدادات: بنكمّل من آخر سطر محفوظ
         saved_rows = _saved_rows(video, settings)
         # ملف بيغيّر لغته ما ينفعش يتفرّغ بلغة واحدة: المولّد بيقرر لغة لكل نداء.
@@ -3349,7 +3370,7 @@ def _process_one(video, settings, job, on_status, on_progress, on_cue, work, bat
             if LAST_DETECTED:
                 log("Dominant language for translation and burn: %s" % LAST_DETECTED)
         else:
-            segments, info, resumed = _resumed_transcribe(
+            segments, info, resumed, resumed_slice = _resumed_transcribe(
                 model, asr_track, kwargs, saved_rows, total_seconds, tool_path("ffmpeg"))
             if saved_rows and not resumed:
                 # الموديل فرّغ من الأول: السطور المحفوظة كانت هتتكتب فوق
@@ -3375,6 +3396,29 @@ def _process_one(video, settings, job, on_status, on_progress, on_cue, work, bat
                 saved_rows = []
             segments, info = model.transcribe(asr_track, **kwargs)
             duration = getattr(info, "duration", 0) or duration
+        # كاشف ما لقاش ولا سطر على تراك فيه صوت قال حاجة عن فلتره، مش عن
+        # الملف. اتقاس على الملف الحقيقي: المسار الافتراضي رجّع صفر سطر وصفر
+        # حرف في 3.1 ثانية، ونفس الملف بنفس الموديل وفلتر الصوت مقفول رجّع
+        # 12 سطر و129 حرف في 13.0 ثانية، عربي بثقة 0.949. المراجعة التانية
+        # بتشتغل مرة واحدة، وبتتعلَّم غير مؤكدة عند الشخص.
+        # الطاقة اللي بتقرر المراجعة التانية بتتقاس على اللي اتفكّ ترميزه فعلًا.
+        # كانت بتتقاس على الملف كله، فشريحة ساكتة في ملف فيه صوت كانت بتاخد
+        # مراجعة تانية على الملف كله - والملف كان بيتفكّ ترميزه مرتين.
+        level_track = getattr(resumed_slice, "slice_path", None) or asr_track
+        level = audio_mean_level_dbfs(level_track)
+        if level is None:
+            log("The level of the transcription track could not be measured, so an "
+                "empty result from the detector is taken as it stands")
+        segments, second_info, second_pass = retry_when_the_detector_found_nothing(
+            model, level_track, kwargs, segments,
+            has_energy=level is not None and level > SILENT_TRACK_DBFS)
+        if second_pass:
+            log("The detector found no speech on a track at %.1f dBFS, so the file "
+                "was transcribed again with the voice filter off; the second pass is "
+                "marked uncertain" % level)
+            if second_info is not None:
+                info = second_info
+                duration = getattr(info, "duration", 0) or duration
         # المولّد بيتقرا في الحلقة سطر بسطر، مش `list()` قبله: الحفظ الدوري
         # بيلحق يشتغل قبل أي انهيار، والكاش بيتكتب بعد الحلقة - أي على تفريغ
         # خلص. القاعدة اللي كانت «الكاش الأول وبعدين النقطة» اتغيّرت لسبب:
@@ -3430,47 +3474,54 @@ def _process_one(video, settings, job, on_status, on_progress, on_cue, work, bat
     first_decoded = last_decoded = None
     dropped_no_speech = 0
     transcribe_started = time.time()
-    for segment in segments:
-        if job["cancel"].is_set():
-            raise Cancelled()
-        row = (segment.start, segment.end, segment.text)
-        # كل صف المولّد فرّغه، قبل أي فلتر: ده مدى التفريغ اللي الحكم بيتقاس عليه
-        decoded_rows.append(row)
-        if first_decoded is None or row[0] < first_decoded[0]:
-            first_decoded = row
-        if last_decoded is None or row[1] > last_decoded[1]:
-            last_decoded = row
-        signal = qc.confidence_signal(segment)
-        reason = None
-        if qc.is_likely_non_speech(signal):
-            reason = "Whisper no-speech and weak decoding"
-        elif missing_original_voice(segment, signal):
-            reason = "ambiguous processed cue without original-track voice activity"
-        if reason:
-            dropped_no_speech += 1
-            log("No-speech guard: dropped %.2f-%.2f s (%s; no_speech_prob=%s, avg_logprob=%s)"
-                % (segment.start, segment.end, reason,
-                   signal["no_speech_prob"], signal["avg_logprob"]))
-        else:
-            # الصف بيتقبل في مكان واحد: السجل هو اللي بيحفظ، والحلقة بتقرا منه
-            saving.keep(row, signal)
-            for word in (getattr(segment, "words", None) or []):
-                word_clock.append((word.start, word.end, word.word))
-            # لغة السطر من المقطع نفسه: الترجمة بعدين بتترجم كل سطر من لغته
-            row_languages.append(str(getattr(segment, "language", "") or ""))
-            if on_cue is not None:
-                # العرض الحي مش جزء من النتيجة: فشله ما يوقفش التفريغ
-                try:
-                    on_cue(row[0], row[1], row[2])
-                except Exception:
-                    diag.swallowed()
-        if duration:
-            share = min(segment.end / duration, 1.0)
-            elapsed = max(0.001, time.time() - transcribe_started)
-            rate = segment.end / elapsed
-            left = int(max(0, (duration - segment.end) / rate)) if rate > 0 else None
-            report(14 + int(81 * share), left,
-                   msg("Finished %d%% of the audio", int(share * 100)), rate)
+    try:
+        for segment in segments:
+            if job["cancel"].is_set():
+                raise Cancelled()
+            row = (segment.start, segment.end, segment.text)
+            # كل صف المولّد فرّغه، قبل أي فلتر: ده مدى التفريغ اللي الحكم بيتقاس عليه
+            decoded_rows.append(row)
+            if first_decoded is None or row[0] < first_decoded[0]:
+                first_decoded = row
+            if last_decoded is None or row[1] > last_decoded[1]:
+                last_decoded = row
+            signal = qc.confidence_signal(segment)
+            reason = None
+            if qc.is_likely_non_speech(signal):
+                reason = "Whisper no-speech and weak decoding"
+            elif missing_original_voice(segment, signal):
+                reason = "ambiguous processed cue without original-track voice activity"
+            if reason:
+                dropped_no_speech += 1
+                log("No-speech guard: dropped %.2f-%.2f s (%s; no_speech_prob=%s, avg_logprob=%s)"
+                    % (segment.start, segment.end, reason,
+                       signal["no_speech_prob"], signal["avg_logprob"]))
+            else:
+                # الصف بيتقبل في مكان واحد: السجل هو اللي بيحفظ، والحلقة بتقرا منه
+                saving.keep(row, signal)
+                for word in (getattr(segment, "words", None) or []):
+                    word_clock.append((word.start, word.end, word.word))
+                # لغة السطر من المقطع نفسه: الترجمة بعدين بتترجم كل سطر من لغته
+                row_languages.append(str(getattr(segment, "language", "") or ""))
+                if on_cue is not None:
+                    # العرض الحي مش جزء من النتيجة: فشله ما يوقفش التفريغ
+                    try:
+                        on_cue(row[0], row[1], row[2])
+                    except Exception:
+                        diag.swallowed()
+            if duration:
+                share = min(segment.end / duration, 1.0)
+                elapsed = max(0.001, time.time() - transcribe_started)
+                rate = segment.end / elapsed
+                left = int(max(0, (duration - segment.end) / rate)) if rate > 0 else None
+                report(14 + int(81 * share), left,
+                       msg("Finished %d%% of the audio", int(share * 100)), rate)
+    finally:
+        if resumed_slice is not None:
+            # المولّد بيتقرا هنا، ومولّد faster-whisper بيفكّ ترميز الملف أول
+            # `next()` - مش عند النداء. فالشريحة لازم تعيش لحد ما التكرار
+            # يخلص (أو يرمي)، وإلا المراجعة التانية بتقرا ملف اتشال.
+            resumed_slice.release()
 
     rows = saving.rows
     # الإشارات هي قايمة السجل نفسها: سطر بسطر، من أول صف لآخره. مفيش لزق هنا،
@@ -3538,6 +3589,13 @@ def _process_one(video, settings, job, on_status, on_progress, on_cue, work, bat
                 completeness["verdict"] = "suspect"
                 completeness["tail_activity"] = True
 
+    if second_pass:
+        # اللي الشخص بيقراه: الملف اللي كان بيطلع «مالوش كلام» بقى فيه تفريغ،
+        # والتفريغ ده جه من بصّة تانية - فبيتقال، بدل ما يبان قراءة عادية.
+        completeness["second_pass"] = True
+        on_status(msg("The first pass found no speech in a file that has audio, so "
+                      "it was transcribed again without the voice filter; this "
+                      "transcript is a second pass and is marked uncertain"))
     if settings.get("skip_silence"):
         kept_rows, dropped = subtitles.drop_repetitions(rows)
         signals = qc.align_signals(rows, kept_rows, signals)
@@ -6586,6 +6644,71 @@ def short_path(path):
         return head + "\\...\\" + tail
     except Exception:
         return str(path)
+
+
+SILENT_TRACK_DBFS = -50.0
+"""مستوى الصوت اللي تحته التراك مالوش صوت خالص، مش حد بين كلام وموسيقى.
+
+اتقاس في 2 يناير 2027 بـ`ffmpeg volumedetect`، المتوسط على التراك كله: تراك
+صمت رقمي بيقرا **-91.0 dBFS**، وكل تراك فيه أي محتوى بيقرا بعيد عن كده -
+نغمة 440 هرتز **-21.1**، ضجة بمبيد 0.2 **-28.2**، و`e2e/arabic-sample.mp3`
+بعد فك الترميز لمونو 16 كيلو **-27.7**، والملف الحقيقي اللي كشف العيب ده
+**-13.0**. الأرضية دي بوّابة على «فيه صوت هنا ولا لأ»، مش مصنّف كلام/موسيقى:
+الضجة فوقها، وده هو المقصود - كاشف ما لقاش حاجة على تراك فيه طاقة ممكن يكون
+غلط، والمراجعة التانية بتتعلَّم غير مؤكدة بدل ما تتوثق.
+"""
+
+
+def audio_mean_level_dbfs(path, timeout=30):
+    """متوسط مستوى التراك بالـdBFS، أو None لما ما يتقاسش.
+
+    نفس طريقة `probe_video`: ffmpeg بيطبع القياس على الخرج الموحّد، والنص هو
+    اللي بيتقرا. الغياب بيرجع None مش صفر: صفر dBFS هو أعلى صوت ممكن، فقيمة
+    بتقول «مقدرتش أقيس» ما ينفعش تبان زي قيمة بتقول «صوت عالي».
+    """
+    try:
+        ffmpeg = tool_path("ffmpeg")
+        if not ffmpeg:
+            return None
+        result = subprocess.run([ffmpeg, "-nostdin", "-hide_banner", "-i", path,
+                                 "-af", "volumedetect", "-f", "null", "-"],
+                                stdout=subprocess.PIPE, stderr=subprocess.STDOUT,
+                                creationflags=NO_WINDOW, text=True, encoding="utf-8",
+                                errors="replace", timeout=timeout)
+        found = re.search(r"mean_volume:\s*(-?\d+(?:\.\d+)?)\s*dB",
+                          result.stdout or "")
+        return float(found.group(1)) if found else None
+    except Exception:
+        log("Could not measure the audio level:\n" + traceback.format_exc())
+        return None
+
+
+def retry_when_the_detector_found_nothing(model, track, kwargs, segments, has_energy):
+    """مراجعة تانية مرة واحدة، لما الكاشف ما لقاش حاجة والتراك مش صمت.
+
+    بيرجّع `(segments, info, second_pass)`: `info` هو اللي رجّعته المراجعة
+    التانية أو None لو ما فيش مراجعة، و`second_pass` بيقول إن اللي اتقرا جه من
+    مراجعة تانية عشان يتعلَّم غير مؤكد.
+
+    الشرطين الاتنين لازمين. الكاشف اللي لقى سطور قال حاجة، والمراجعة التانية
+    على الشغل اللي لقاه بتضاعف الوقت عشان تشكّك في نتيجة شغالة - فما بتشتغلش
+    خالص. والتراك الصامت مالهوش كلام يطلع، فمراجعة تانية عليه بتضيع وقت
+    وبتحط كلام من دماغ الموديل مكان ما مفيش كلام. واللي بيفضل هو الحالة اللي
+    الكاشف بيسيب فيها الملف فاضي وفيه صوت: ساعتها اللي فشل هو فلتر الكاشف،
+    وده اللي المراجعة التانية بتقيسه.
+    """
+    # `iter` مرة واحدة: `next(iter(list))` بيبني مكرر جديد كل مرة، والسطر اللي
+    # اتقرا كان بيرجع مرتين لو اللي وصّل قايمة مش مولّد.
+    segments = iter(segments)
+    first = next(segments, None)
+    if first is not None:
+        # السطر اللي اتقرا عشان نعرف، بيرجع مكانه الأول: البيك مش جزء من
+        # التفريغ، وما ينفعش يضيع سطر عشان حاجة اتقاست.
+        return itertools.chain([first], segments), None, False
+    if not has_energy:
+        return iter(()), None, False
+    again, info = model.transcribe(track, **dict(kwargs, vad_filter=False))
+    return again, info, True
 
 
 def probe_video(path):
