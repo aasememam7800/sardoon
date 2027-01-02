@@ -218,6 +218,7 @@
   "tests/test_the_preview_is_the_burn.py",
   "tests/test_the_preview_shows_every_line_it_draws.py",
   "tests/test_the_preview_shows_the_size_that_is_burned.py",
+  "tests/test_the_previous_session_witness_runs.py",
   "tests/test_the_probes_answer.py",
   "tests/test_the_probes_notice_a_removed_handler.py",
   "tests/test_the_product_name_is_one_constant.py",
