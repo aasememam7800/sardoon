@@ -3646,6 +3646,18 @@ def _process_one(video, settings, job, on_status, on_progress, on_cue, work, bat
             log("Confidence: %d of %d line(s) need review (see %s)"
                 % (confidence_data["needs_review"], confidence_data["total"],
                    os.path.basename(confidence_path)))
+        if confidence_data.get("flat_confidence"):
+            # الهلوسة مش سطر ضعيف، هي سطور واثقة على كلام ما اتقالش - وده
+            # أسوأ من سطر ناقص لأن الناقص باين. الرقم هو عدد السطور المقاسة
+            # اللي كلها بنفس الثقة، ومفيش نسبة مخترعة.
+            flat = sum(1 for entry in confidence_data.get("segments") or []
+                       if entry.get("measured"))
+            log("Confidence: %d line(s) carry one identical confidence, so the decode "
+                "may have written over noise rather than transcribed speech (see %s)"
+                % (flat, os.path.basename(confidence_path)))
+            on_status(msg("The model wrote the same confidence on %d of %d line(s), "
+                          "so these lines may be invented rather than transcribed",
+                          flat, confidence_data["total"]))
         if confidence_data.get("unmeasured"):
             # القياس الناقص بيتقال: «مش مقاس» مش «سليم»، وعدده على الشاشة.
             log("Confidence: %d of %d line(s) were not measured (see %s)"

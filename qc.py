@@ -480,6 +480,24 @@ def align_signals(rows, kept_rows, signals, default=_NO_DEFAULT):
     return out
 
 
+def flat_confidence(entries, minimum=3):
+    """هل الموديل كتب نفس الثقة على كل سطر؟
+
+    ده توقيع الهلوسة مش توقيع الثقة: سبع جمل مختلفة بنفس `avg_logprob` ونفس
+    `no_speech_prob` بالظبط مش سبع قياسات، ده تفريغ واحد اتكرر. الملف اللي
+    فيه كده بيطلع لشخص سطورًا واثقة على ضجة، والسطور الغلط مش زي السطور
+    الناقصة - الناقصة باينة، والغلط بيبان خلص.
+    """
+    measured = [entry for entry in entries or []
+                if entry.get("measured")
+                and entry.get("avg_logprob") is not None
+                and entry.get("no_speech_prob") is not None]
+    if len(measured) < minimum:
+        return False
+    pairs = {(entry["avg_logprob"], entry["no_speech_prob"]) for entry in measured}
+    return len(pairs) == 1
+
+
 def confidence_report(rows, signals, languages=None):
     """تقرير جانبي: كل سطر بإشاراته وحكم المراجعة، وملخص بلا نسب مخترعة.
 
@@ -519,6 +537,10 @@ def confidence_report(rows, signals, languages=None):
         "unmeasured": unmeasured,
         "needs_review": flagged,
         "needs_review_ratio": round(flagged / total, 4) if total else 0.0,
+        # التوقيع بيتكتب في التقرير، ومش بيتحوّل لحكم على السطور: الحكم
+        # على السطر عتبات Whisper، وده سؤال عن التفريغ كله - والاتنين
+        # بيتقروا في مكان واحد.
+        "flat_confidence": flat_confidence(entries),
         "segments": entries,
     }
 
