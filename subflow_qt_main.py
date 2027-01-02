@@ -1,6 +1,7 @@
 # -*- coding: utf-8 -*-
 """Sardoon 4.x (واجهة PySide6). تشغيل: python subflow_qt_main.py"""
 import brand
+import os
 import sys
 import traceback
 
