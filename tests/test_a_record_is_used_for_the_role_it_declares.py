@@ -100,6 +100,81 @@ def test_a_record_with_no_role_keeps_the_old_reading():
     assert vr.independence_problem(_record(), _ctx(body)) is None
 
 
+def test_the_decision_names_the_account_that_posted_the_cited_review():
+    """البوابة بقى عندها مصدر لمين كتب الكومنت المستشهد بيه، وبتقولها.
+
+    الـdocstring كان بيقول إن البوابة مالهاش مصدر لده - وده بقى غلط لما بقى
+    `comments_by_id` شايل الـauthor جنب الجسم. المقارنة بتتقال كإشارة في القرار،
+    مش كرفض: كل ريكورد هنا بيتكتب من حساب واحد، فرفض على الحساب كان هيرفض كل
+    دمج سليم.
+    """
+    body = _body(REVIEWER_FORM, {"role": "reviewer"})
+    ctx = _ctx(body)
+    ctx["comments_by_id"][COMMENT]["author"] = "aasememam7800"
+    chosen = {"comment_id": COMMENT, "record": _record({"role": "reviewer"})}
+    signals = vr.citation_signals(chosen, ctx)
+    assert signals, "the comparison found nothing to say about the citation"
+    assert "aasememam7800" in signals[0], signals
+    assert "the same account" in signals[0], signals
+
+
+def test_two_accounts_are_named_as_two_and_neither_is_proved_a_person():
+    """الإشارة بتسمّي الاتنين، لأن سطر بيسمّي واحد منهم ما بيثبتش حاجة عن التاني."""
+    cited = 900002
+    body = _body(REVIEWER_FORM, {"role": "author"})
+    ctx = _ctx(body)
+    ctx["comments_by_id"][COMMENT]["author"] = "aasememam7800"
+    ctx["comments_by_id"][cited] = {"body": "the review", "author": "subflow-review-bot"}
+    ctx["comment_ids"] = set(ctx["comments_by_id"])
+    record = _record({"dual_coverage": {"same_person": False,
+                                        "rests_on": "independent review comment %d" % cited,
+                                        "reviewer": "reviewer-a",
+                                        "head_sha": HEAD}})
+    signals = vr.citation_signals({"comment_id": COMMENT, "record": record}, ctx)
+    assert signals, "the comparison found nothing to say about the citation"
+    assert "subflow-review-bot" in signals[0], signals
+    assert "aasememam7800" in signals[0], signals
+    assert "two accounts" in signals[0], signals
+
+
 if __name__ == "__main__":
     import unittest
     unittest.main(verbosity=1)
+
+
+def test_the_decision_carries_the_account_that_posted_the_cited_review():
+    """الإشارة لازم توصل للقرار اللي `evaluate` بيبنيه، مش تفضل دالة لوحدها.
+
+    الحالتين اللي فوق بيقيسوا `citation_signals` بالشكل اللي الاختبار بيبعته
+    ليها. `evaluate` بيناديها بالشكل اللي هو بيبنيه، والحالتين بيفضلوا خضر لو
+    النداء ده اتشال من `evaluate` خالص - يعني مفيش حاجة بتقول إن القرار نفسه
+    فيه إشارة، ولا إنها بتتكلم عن الكومنت الصح.
+
+    الحالة دي بتقيس القرار: ريكورد بيستند على ريفيو في كومنت تاني، مكتوب من
+    حساب تاني. القرار لازم يسمّي الكومنت اللي الريكورد بيستند عليه، ويقول إن
+    الحسابين اتنين. ما بتقيسش نجاح ولا فشل الدمج: الإشارة إشارة.
+    """
+    cited = 900002
+    body = _body(REVIEWER_FORM, {"role": "reviewer"})
+    ctx = _ctx(body)
+    ctx["comments_by_id"][COMMENT]["author"] = "aasememam7800"
+    ctx["comments_by_id"][cited] = {"body": body, "author": "subflow-review-bot"}
+    ctx["comment_ids"] = set(ctx["comments_by_id"])
+    ctx["lands"] = lambda head, at: (True, "nothing moved")
+    ctx["merge_parents"] = {}
+    record = _record({"role": "reviewer",
+                      "dual_coverage": {"same_person": False,
+                                        "rests_on": "independent review comment %d" % cited,
+                                        "reviewer": "reviewer-a",
+                                        "head_sha": HEAD}})
+    result = vr.evaluate([{"record": record, "comment_id": COMMENT,
+                           "author": "aasememam7800", "comment_at": None,
+                           "url": "https://example.invalid/%d" % COMMENT}], ctx)
+    assert result["layers"]["code"]["passed"], result["layers"]["code"]
+    signals = result.get("citation_signals") or []
+    assert signals, "evaluate passed the code layer and dropped the citation signal"
+    joined = " | ".join(signals)
+    assert str(cited) in joined, (
+        "the signal in the decision does not name the comment the record cites: %s" % joined)
+    assert "two accounts" in joined, (
+        "the signal in the decision did not see the second account: %s" % joined)

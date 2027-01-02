@@ -138,6 +138,27 @@ class DecisionFile(unittest.TestCase):
         self.assertEqual([], decision["unreadable"])
 
 
+
+    def test_the_decision_file_carries_the_citation_signal(self):
+        """اللي القرار لاقاه عن حساب المراجعة لازم يوصل للملف اللي بيتقرا.
+
+        الإشارة بتتحسب في `evaluate`، والملف ده هو اللي الـworkflow بيقرا منه
+        واللي بيتقرا بعدين. لو المفتاح وقف عند القرار وماوصلش للملف، الحقيقة
+        اللي اتقرأت من `comments_by_id` بتبقى محسوبة ومالهاش أثر في المكان
+        الوحيد اللي حد بيشوفه.
+        """
+        folder = tempfile.mkdtemp()
+        path = os.path.join(folder, "verdict-decision.json")
+        signals = ["comment 900002: the review this record rests on was posted by "
+                   "subflow-review-bot, and the record by aasememam7800 - two accounts"]
+        payload = result(True, True)
+        payload["citation_signals"] = signals
+        verdict_gate.write_decision(path, 220, "3630aa55f46c", payload)
+        with open(path, encoding="utf-8") as handle:
+            decision = json.load(handle)
+        self.assertEqual(signals, decision.get("citation_signals"),
+                         "the decision file dropped the citation signal")
+
 class TheRunSummaryNamesWhatWasNotCounted(unittest.TestCase):
     """الملاحظة بتتكتب في ملخص الرن، مش في سبب طبقة فاشلة بس.
 

@@ -716,6 +716,20 @@ def _note_uncounted(entry, layer, refused, chosen, ctx):
                             first.get("message")))
     here = [item for item in refused
             if item.get("head_sha") == ctx.get("head_sha")]
+    # رفض من حساب تاني هو نفس الحجب اللي `_by_issuer` بيحمي منه البلوك اللي
+    # ما اتقراش: أي حد يقدر يكتب كومنت يقدر يحط ريكورد سليم الشكل، والـ`bind`
+    # بيرفضه بالاسم (بيقول `issuer: aasememam7800` وهو مكتوب من حساب تاني)،
+    # ولو الرفض ده وقف الطبقة يبقى أي حساب يقدر يوقف كل دمج. نفس الدالة
+    # بتفصل، مش نسخة تانية منها - عشان القاعدتين ما يختلفوش بعدين.
+    here, strangers_here = _by_issuer(here, chosen)
+    if strangers_here:
+        first = strangers_here[0]
+        notes.append("%d refused record(s) naming this head are not ours and do "
+                     "not fail this layer, first: comment %s by %s, a %s "
+                     "refused for: %s"
+                     % (len(strangers_here), first.get("comment_id"),
+                        first.get("author") or "an unnamed account",
+                        first.get("verdict"), first.get("reason")))
     if here:
         newest = max(here, key=_moment)
         why = "comment %s: %s" % (newest.get("comment_id"),
@@ -824,7 +838,16 @@ def reviewer_signature(body):
 
 
 def citation_problem(body, head):
-    """Why this comment cannot be the independent review of this head, or None."""
+    """Why this comment cannot be the independent review of this head, or None.
+
+    What this reads is the prose: a reviewer's signature in the structured form
+    and a verdict block naming this head. Who posted the comment is a different
+    fact, and it is not a refusal here: the account is compared and named by
+    `citation_signals`, because every record and every review in this
+    repository is posted from one account by his choice, and refusing on the
+    account would refuse the merges that hold today. A comparison that cannot
+    tell a real review from a pasted one must not be written as a gate.
+    """
     problem = reviewer_signature(body)
     if problem:
         return problem
@@ -838,6 +861,61 @@ def citation_problem(body, head):
             return None
     return ("carries no verdict on this head: a comment that reviewed nothing "
             "cannot be the independent review")
+
+
+def citation_signals(chosen, ctx):
+    """What the source says about who posted the review this record rests on.
+
+    The gate has the posting account of every comment on the pull request -
+    `comments_by_id` carries it beside the body - and it did not use it. The
+    docstring of `independence_problem` said the gate had no source for who
+    posted the cited comment, which was true when it was written and stopped
+    being true when the author started being carried. This is the comparison
+    that can be made without refusing a merge that holds today: every record
+    and every review here is posted from one account by his choice, so the fact
+    is worth saying and is not worth refusing on.
+
+    A signal, not a refusal, and it names both accounts it compared: a sentence
+    that names one of them proves nothing about the other.
+
+    `chosen` arrives in two shapes: `evaluate` passes the record the layer
+    chose, which carries `dual_coverage` itself, and a caller measuring this
+    function alone passes `{"comment_id": ..., "record": record}`. Both are
+    read here, because reading only the wrapper made the only real call site
+    fall back to the record's own comment and name it as the review the record
+    rests on.
+    """
+    record = chosen.get("record") or chosen
+    dual = record.get("dual_coverage") or {}
+    by_id = ctx.get("comments_by_id") or {}
+    own = by_id.get(int(chosen.get("comment_id") or 0)) or {}
+    poster = str(own.get("author") or "").strip()
+    if not poster:
+        return []
+    rests = str(dual.get("rests_on") or "")
+    cited = [int(digits) for digits in re.findall(r"\d+", rests)]
+    if not cited:
+        # The record is the review itself: the comment to compare is its own.
+        cited = [int(chosen.get("comment_id") or 0)]
+    signals = []
+    for number in cited:
+        entry = by_id.get(int(number)) or {}
+        author = str(entry.get("author") or "").strip()
+        if not author:
+            continue
+        if author.lower() == poster.lower():
+            signals.append(
+                "comment %s: the review this record rests on was posted by %s, "
+                "the same account that posted the record %s - the source proves "
+                "the account, not the person"
+                % (number, author, chosen.get("comment_id")))
+        else:
+            signals.append(
+                "comment %s: the review this record rests on was posted by %s, "
+                "and the record by %s - two accounts, and the source still "
+                "proves neither of them is a person who read the change"
+                % (number, author, poster))
+    return signals
 
 
 def _words(text):
@@ -868,10 +946,11 @@ def _author_names(ctx, record):
 def independence_problem(record, ctx):
     """Why this record's independent review does not cover this head, or None.
 
-    Independence is judged by what the record declares, not by the GitHub
-    account that posted it: every record here is posted from one shared
-    account by his choice, so an issuer comparison would refuse every merge for
-    a reason that is a decision rather than a defect.
+    Independence is judged by what the record declares and by who posted the
+    comment it cites - not by which account posted the record itself: every
+    record here is posted from one shared account by his choice, so an issuer
+    comparison on the record would refuse every merge for a reason that is a
+    decision rather than a defect.
 
     What this can do is catch accidents and mislabelled records. It cannot
     prove independence: every record is posted under one account, so a
@@ -879,20 +958,38 @@ def independence_problem(record, ctx):
     separate identity, which is the carrier's recorded option in QUEUE.md item
     19: recorded on 26 December and not adopted, because there is one account.
 
-    Four questions, each with its own named answer:
-      1. does the record say what review it rests on, citing a comment that
-         exists on this pull request?
-      2. does that review name this head, exactly?
-      3. is the reviewer someone other than the author, by any of the names the
+    Nine questions, each with its own named answer:
+      1. does the record declare the reviewer role, or does it declare itself
+         author side?
+      2. does it say what review it rests on, naming a comment in `rests_on`
+         and a reviewer in `reviewer` - or is the record itself the review?
+      3. does the comment it cites exist on this pull request?
+      4. does it cite itself?
+      5. does the comment it cites carry a reviewer's signature and a verdict
+         on this head?
+      6. does the review it cites rest on a review of its own that holds up?
+      7. does the review name this head, exactly?
+      8. is the reviewer someone other than the author, by any of the names the
          author is known by - not only by exact equality?
+      9. is the record itself the review, signed in the reviewer's form on this
+         head - the case where there is nothing to cite because the review is
+         the comment the record is in?
 
-    What it cannot check is who actually posted the cited comment, or which
-    agent wrote this branch: the gate has no source for either, and a clause
-    fed an empty value from the gate is a clause that cannot fire. That half
-    waits for records posted under a separate identity, and the place that says
-    so is QUEUE.md item 19, which records the option and records that it was not
-    adopted. Until that identity exists the rule cannot be enforced, and this
-    function declares rather than enforces it.
+    Who posted the cited comment is compared too, and named, by
+    `citation_signals`: `comments_by_id` carries the author of every comment on
+    the pull request, so the gate can say whether the review and the record came
+    from one account or two. It does not refuse on that comparison, because
+    every record here is posted from one account by his choice and a refusal
+    would refuse every merge that holds.
+
+    What it still cannot check is who wrote a record, or which agent wrote this
+    branch. `bind` refuses a record that claims an issuer it was not posted by,
+    and `citation_signals` names the accounts behind the citation, but both are
+    one account today, so no comparison here proves that a second person read
+    the change. That half waits for records posted under a separate identity,
+    and the place that says so is QUEUE.md item 19, which records the option and
+    records that it was not adopted. Until that identity exists the rule cannot
+    be enforced, and this function declares rather than enforces it.
     """
     # The record's own declaration decides what it can be used for. An
     # author-side record says what the change is; it is not a review of it, and
@@ -1000,7 +1097,6 @@ def evaluate(candidates, ctx):
     result = {"layers": {}, "same_person_dual": False,
               "independent_issuers": [], "records_seen": len(candidates)}
     chosen_issued = {}
-    chosen_at = {}
     for layer in LAYERS:
         valid = []
         refused = []
@@ -1015,6 +1111,10 @@ def evaluate(candidates, ctx):
             if not verdict["ok"]:
                 refused.append({"comment_id": cand.get("comment_id"),
                                 "url": cand.get("url"),
+                                # من نشر الريكورد اللي اترفض: الرفض بيتقاس
+                                # على صاحبه زي البلوك اللي ما اتقراش، وإلا
+                                # أي حساب يقدر يوقف الدمج بريكورد سليم الشكل.
+                                "author": cand.get("author"),
                                 "verdict": record["verdict"],
                                 "reason": verdict["reason"],
                                 "issued_at": record["issued_at"],
@@ -1147,7 +1247,6 @@ def evaluate(candidates, ctx):
             }
             continue
         chosen_issued[layer] = record["_issued"]
-        chosen_at[layer] = chosen.get("comment_at") or _floor()
         # كل ريكورد بيتسجل بالوقتين: اللي بيقوله عن نفسه واللي السيرفر بيقوله.
         signal = timing_signal(record["_issued"], chosen.get("comment_at"),
                                ctx.get("merged_at"))
@@ -1219,64 +1318,19 @@ def evaluate(candidates, ctx):
             code_layer["refused_by"] = "no_independent_record"
             code_layer["reason"] = _with_uncounted(problem, code_layer)
             result["passed"] = False
+        else:
+            for line in citation_signals(code_layer["chosen"], ctx):
+                result.setdefault("citation_signals", []).append(line)
 
-    # The protocol says code first, then readiness: a readiness verdict answers
-    # "is this ready to land", and nothing is ready before the change itself has
-    # been approved. Until 2026-12-20 that order was a habit, not a rule - #223
-    # at 8cc31788 merged with readiness signed 58 seconds ahead of code and the
-    # pair went green. So it is a rule now, and it fails closed.
-    readiness = result["layers"]["readiness"]
-    if readiness["passed"]:
-        code = result["layers"]["code"]
-        # The readiness record names the code record it rests on, and it has to
-        # be the one that decides this head. #532 merged on a readiness record
-        # that rested on "every check passed", and the check it rested on was
-        # green over a rejection: the reference is what makes that impossible.
-        rests = (readiness["chosen"] or {}).get("code_comment_id")
-        cited = None
-        for cand in candidates:
-            if (cand.get("comment_id") == rests
-                    and cand["record"]["layer"] == "code"):
-                cited = cand
-                break
-        binding = (code.get("chosen") or {}).get("comment_id")
-        # Two code records that share a publication second and agree are one
-        # answer: readiness citing either of them rests on the verdict that
-        # decides this head, and the id only broke the tie.
-        also_binding = (code.get("tied_ids") or set())
-        if not code["passed"]:
-            readiness["passed"] = False
-            readiness["refused_by"] = "no_code_verdict"
-            readiness["reason"] = _with_uncounted(
-                "no approved code verdict on head %s: a readiness verdict cannot "
-                "pass before the code verdict it is readying exists, so sign code "
-                "first and re-sign readiness on the same head"
-                % ctx["head_sha"][:7], readiness)
-        elif chosen_at["code"] > chosen_at["readiness"]:
-            readiness["passed"] = False
-            readiness["refused_by"] = "code_after_readiness"
-            readiness["reason"] = _with_uncounted(
-                "the code verdict was published at %s, later than the readiness "
-                "verdict at %s: readiness was signed against a change the code "
-                "layer had not approved yet, so both have to be re-signed in "
-                "order on this head"
-                % (chosen_at["code"].strftime("%Y-%m-%dT%H:%M:%SZ"),
-                   chosen_at["readiness"].strftime("%Y-%m-%dT%H:%M:%SZ")), readiness)
-        elif cited is None:
-            readiness["passed"] = False
-            readiness["refused_by"] = "code_record_absent"
-            readiness["reason"] = _with_uncounted(
-                "the readiness record rests on code comment %s, which is not on "
-                "this pull request: a readiness verdict has to name a code "
-                "record that exists" % rests, readiness)
-        elif binding != rests and rests not in also_binding:
-            readiness["passed"] = False
-            readiness["refused_by"] = "code_record_not_the_one_that_binds"
-            readiness["reason"] = _with_uncounted(
-                "the readiness record rests on code comment %s, and the code "
-                "verdict that decides this head is %s: readiness rests on the "
-                "code record that decides the head, not on another one"
-                % (rests, binding), readiness)
+    # الـreadiness مش طبقة تانية بتقرر: الصف بتاعها في الـworkflow مرآة بتتنشر
+    # من حكم الكود (`verdict-gate.yml`، والـ`DECIDING_LAYERS` هنا)، والملف
+    # والقرار والفحص كلهم بيقروا طبقة الكود لوحدها. الأربع رفوض اللي كانوا هنا
+    # (`no_code_verdict`، `code_after_readiness`، `code_record_absent`،
+    # `code_record_not_the_one_that_binds`) كانوا بيتحسبوا وما بيوصلوش لقرار
+    # ولا لملف ولا لصف - يعني كانوا بيبانوا كبوابة ومش بوابة، واللي بيقرا الكود
+    # كان بيحسب إن الـreadiness لسه شرط دمج. الريكورد نفسه لسه مقروء ولسه بيتسجل
+    # في `layers["readiness"]` بالحكم اللي بيقوله، والترتيب بين الطبقتين ما بقاش
+    # سؤال: الطبقة اللي مش بتقرر ما ينفعش ترتّبها.
 
     # Independence is reported, never manufactured. Two layers signed by one
     # login are one reviewer wearing two hats until the record says otherwise,

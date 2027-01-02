@@ -812,6 +812,26 @@ class EvaluateTests(unittest.TestCase):
         self.assertIn("no reviewer record at this head",
                       result["layers"]["code"]["reason"])
 
+    def test_the_readiness_record_is_still_reported_on_its_layer(self):
+        """الـreadiness ما بقتش شرط، لكنها لسه مقروءة ولسه بيتسجل اللي قرأته.
+
+        الأربع رفوض اللي اتشالوا كانوا بيمنعوا، والطبقة فضلت في النتيجة. الحالة
+        دي بتقيس إن الريكورد اللي اترفض دوره كبوابة لسه بيتقال في النتيجة:
+        الكومنت اللي اتقرأ، والريكورد اللي بيستند عليه. من غيرها الطبقة تقدر
+        ترجع `chosen: None` وكل الفحوص تفضل خضرا، فحد يقول إن الريكورد لسه
+        بيتسجل وما يكونش فيه حاجة بتقيسه.
+        """
+        result = vr.evaluate([candidate(record(), 1),
+                              candidate(record(layer="readiness", code_comment_id=1), 2)],
+                             ctx())
+        readiness = result["layers"]["readiness"]
+        chosen = readiness.get("chosen") or {}
+        self.assertEqual(2, chosen.get("comment_id"),
+                         "the readiness layer stopped reporting which record it read: %r"
+                         % (readiness,))
+        self.assertEqual(1, chosen.get("code_comment_id"),
+                         "the readiness layer stopped reporting the code record it rests on")
+
     def test_a_code_verdict_does_not_need_a_readiness_record(self):
         """الحكم بيتقرر على طبقة الكود. الطبقة التانية لسه بتتحسب وبتتقرا.
 
@@ -851,29 +871,6 @@ class EvaluateTests(unittest.TestCase):
              candidate(record(layer="readiness"), 2)], ctx())
         self.assertTrue(result["passed"])
 
-    def test_a_readiness_verdict_signed_before_the_code_verdict_does_not_pass(self):
-        """#223 on 2026-12-20 merged exactly this way: readiness 58s ahead of code.
-
-        الحكم الكلي بقى بيتبع طبقة الكود، فالترتيب ده ما بقاش بيفشّل الدمج.
-        اللي بيفضل مطلوب إن الطبقة نفسها تفضل شايفة الترتيب وتقوله - الفحص
-        اللي كان بيمسك #223 لازم يفضل موجود، بس على طبقته، مش على القرار.
-        """
-        later = NOW + datetime.timedelta(minutes=10)
-        result = vr.evaluate(
-            [candidate(record(layer="readiness", code_comment_id=2,
-                              issued_at="2026-12-19T21:21:36Z"), 1, when=NOW),
-             candidate(record(issued_at="2026-12-19T21:31:36Z"), 2, when=later)],
-            ctx())
-        self.assertTrue(result["passed"],
-                        result["layers"]["code"].get("reason"))
-        self.assertTrue(result["layers"]["code"]["passed"])
-        self.assertFalse(result["layers"]["readiness"]["passed"],
-                         "the readiness layer stopped reporting the order it saw")
-        self.assertEqual("code_after_readiness",
-                         result["layers"]["readiness"]["refused_by"])
-        self.assertIn("later than the readiness verdict",
-                      result["layers"]["readiness"]["reason"])
-
     def test_the_later_published_record_wins_over_a_claimed_later_time(self):
         """الترتيب: وقت نشر التعليق على السيرفر، وبعده رقم التعليق.
 
@@ -910,13 +907,55 @@ class EvaluateTests(unittest.TestCase):
         self.assertTrue(result["passed"])
         self.assertTrue(result["layers"]["readiness"]["passed"])
 
-    def test_a_readiness_verdict_with_no_code_verdict_does_not_pass(self):
-        result = vr.evaluate([candidate(record(layer="readiness"), 1)], ctx())
-        self.assertFalse(result["passed"])
-        self.assertFalse(result["layers"]["readiness"]["passed"])
-        self.assertEqual("no_code_verdict",
-                         result["layers"]["readiness"]["refused_by"])
-        self.assertIn("sign code", result["layers"]["readiness"]["reason"])
+    def test_the_readiness_row_is_a_mirror_and_never_refuses(self):
+        """The four refusals that used to sit on the readiness layer are gone.
+
+        They were computed inside `if readiness["passed"]`, and nothing read
+        them: the decision is made on `DECIDING_LAYERS = ("code",)`,
+        `write_decision` publishes `PUBLISHED_LAYERS = ("code",)`, and the
+        workflow's `verdict/readiness` job mirrors the code row. A refusal that
+        reaches no decision, no file and no check is not a gate - it only reads
+        like one, and the next person to cut it believes the readiness layer
+        still holds the merge.
+
+        Red on the tree before the change on every one of these five: each left
+        `refused_by` set and the readiness row refused. Green after, and the
+        decision has not moved in any of them - which is the other half, because
+        a fix that made the readiness row decide would move it.
+        """
+        later = NOW + datetime.timedelta(minutes=10)
+        cases = [
+            ("no code verdict", False,
+             [candidate(record(layer="readiness", code_comment_id=99), 1)]),
+            ("code published after readiness", True,
+             [candidate(record(layer="readiness", code_comment_id=2,
+                               issued_at="2026-12-19T21:21:36Z"), 1, when=NOW),
+              candidate(record(issued_at="2026-12-19T21:31:36Z"), 2,
+                        when=later)]),
+            ("the cited code record is absent", True,
+             [candidate(record(), 1),
+              candidate(record(layer="readiness", code_comment_id=99), 2)]),
+            ("the cited code record is not the one that binds", True,
+             [candidate(record(), 1),
+              candidate(record(layer="readiness", code_comment_id=1), 2,
+                        when=later + datetime.timedelta(minutes=1)),
+              candidate(record(), 3, when=later)]),
+            ("the code record is a rejection", False,
+             [candidate(record(), 1),
+              candidate(record(layer="readiness", code_comment_id=1), 2,
+                        when=NOW),
+              candidate(record(verdict="reject"), 3, when=later)]),
+        ]
+        for why, decided, candidates in cases:
+            result = vr.evaluate(candidates, ctx())
+            readiness = result["layers"]["readiness"]
+            self.assertTrue(readiness["passed"],
+                            "%s: the readiness row refused its own approve" % why)
+            self.assertIsNone(readiness.get("refused_by"),
+                              "%s: a readiness refusal is back on the layer" % why)
+            self.assertEqual(decided, result["passed"],
+                             "%s: the decision moved" % why)
+            self.assertEqual(["code"], result["decided_by"], why)
 
     def test_a_readiness_reject_is_recorded_and_does_not_decide(self):
         """الاتنين مطلوبين: الرفض لسه متسجّل ومقروء، والقرار ما اتحركش.
@@ -1004,39 +1043,6 @@ class EvaluateTests(unittest.TestCase):
         with self.assertRaises(vr.VerdictError) as caught:
             vr.validate(record(code_comment_id=4))
         self.assertIn("readiness record", str(caught.exception))
-
-    def test_a_readiness_record_resting_on_a_record_that_does_not_decide_fails(self):
-        """#532's shape: readiness rests on an approve the head no longer keeps."""
-        later = NOW + datetime.timedelta(minutes=10)
-        result = vr.evaluate(
-            [candidate(record(), 1),
-             candidate(record(layer="readiness", code_comment_id=1), 2,
-                       when=later + datetime.timedelta(minutes=1)),
-             candidate(record(), 3, when=later)], ctx())
-        readiness = result["layers"]["readiness"]
-        self.assertFalse(readiness["passed"])
-        self.assertEqual("code_record_not_the_one_that_binds",
-                         readiness["refused_by"])
-        self.assertIn("code comment 1", readiness["reason"])
-
-    def test_a_readiness_record_on_a_head_whose_code_record_is_a_reject_fails(self):
-        later = NOW + datetime.timedelta(minutes=10)
-        result = vr.evaluate(
-            [candidate(record(), 1),
-             candidate(record(layer="readiness", code_comment_id=1), 2,
-                       when=NOW),
-             candidate(record(verdict="reject"), 3, when=later)], ctx())
-        readiness = result["layers"]["readiness"]
-        self.assertFalse(readiness["passed"])
-        self.assertEqual("no_code_verdict", readiness["refused_by"])
-
-    def test_a_readiness_record_resting_on_a_missing_record_fails(self):
-        result = vr.evaluate(
-            [candidate(record(), 1),
-             candidate(record(layer="readiness", code_comment_id=99), 2)], ctx())
-        readiness = result["layers"]["readiness"]
-        self.assertFalse(readiness["passed"])
-        self.assertEqual("code_record_absent", readiness["refused_by"])
 
     def test_an_unreadable_block_fails_the_layer_it_names(self):
         result = vr.evaluate(
@@ -1143,55 +1149,17 @@ if __name__ == "__main__":
 
 
 class TheOrderBetweenTheLayersIsThePublishingOrder(unittest.TestCase):
-    """A readiness cannot be published before the code record it rests on.
+    """The order between two records is the order they were published in.
 
-    The reviewer's finding on #664: the order between the two layers still
-    compared the time each record writes about itself, so a readiness that
-    claimed a later time passed on a code record published after it. Here the
-    code record claims an earlier time than the readiness and is published
-    after it - the case the claimed-time rule let through.
+    The reviewer's finding on #664 was that the order compared the time each
+    record writes about itself, so a readiness that claimed a later time passed
+    on a code record published after it. The two layer-order cases that held
+    that finding are gone with the readiness refusals: readiness is a mirror,
+    so there is no order between the layers left to decide. What remains here is
+    the ordering rule itself, which every record comparison still uses - a
+    record the API gave no publication time is placed first, by the floor rather
+    than by the time it claims.
     """
-
-    def test_a_readiness_published_before_its_code_record_fails(self):
-        code_later = NOW + datetime.timedelta(minutes=5)
-        readiness_issued = (NOW - datetime.timedelta(minutes=1)).strftime(
-            "%Y-%m-%dT%H:%M:%SZ")
-        code_issued = (NOW - datetime.timedelta(minutes=4)).strftime(
-            "%Y-%m-%dT%H:%M:%SZ")
-        result = vr.evaluate(
-            [candidate(record(layer="readiness", code_comment_id=1,
-                              issued_at=readiness_issued), 2, when=NOW),
-             candidate(record(issued_at=code_issued), 1, when=code_later)],
-            ctx(comment_at=code_later))
-        readiness = result["layers"]["readiness"]
-        self.assertFalse(readiness["passed"])
-        self.assertIn("later than the readiness", readiness["reason"])
-
-    def test_a_record_with_no_publication_time_is_the_oldest_in_both_orderings(self):
-        """The floor, not the claimed time, for a record the API gave no time.
-
-        A missing created_at is an API gap, not a reason to refuse a record:
-        it is placed first, so it cannot be chosen as newest and cannot pass
-        readiness ahead of its code record. Both orderings use the same floor,
-        so they agree by construction.
-        """
-        code_later = NOW + datetime.timedelta(minutes=5)
-        # The readiness claims a time after the code record's publication, and
-        # the API gave it no publication time of its own. Only the floor keeps
-        # it from being ordered ahead of the code record.
-        readiness_issued = (NOW + datetime.timedelta(minutes=10)).strftime(
-            "%Y-%m-%dT%H:%M:%SZ")
-        code_issued = (NOW - datetime.timedelta(minutes=4)).strftime(
-            "%Y-%m-%dT%H:%M:%SZ")
-        result = vr.evaluate(
-            [candidate(record(layer="readiness", code_comment_id=1,
-                              issued_at=readiness_issued), 2, when=None),
-             candidate(record(issued_at=code_issued), 1, when=code_later)],
-            ctx(comment_at=code_later))
-        readiness = result["layers"]["readiness"]
-        self.assertFalse(readiness["passed"],
-                         "a record with no publication time passed readiness")
-        self.assertIn("later than the readiness", readiness["reason"])
 
     def test_the_floor_orders_a_record_with_no_time_first(self):
         no_time = {"record": {"_issued": NOW}, "comment_id": 5, "comment_at": None}

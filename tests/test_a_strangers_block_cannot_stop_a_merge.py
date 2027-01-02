@@ -12,6 +12,8 @@ log and does not fail the layer, and an uncounted block from the same issuer as
 the record being decided still refuses it. The second half is what makes the
 first safe: our own malformed record still fails closed.
 """
+import datetime
+import json
 import os
 import sys
 import unittest
@@ -176,6 +178,103 @@ class TheHeadIsReadFromTheTextTest(unittest.TestCase):
 
     def test_no_head_sha_at_all_is_empty(self):
         self.assertEqual("", self.head_in('"base_sha": "%s"' % self.REAL_BASE))
+
+
+BASE = "4c4b5b06b46550b62af1e408592f0ae7acbc550d"
+AT = datetime.datetime(2026, 12, 27, 22, 5, tzinfo=datetime.timezone.utc)
+LATER = datetime.datetime(2026, 12, 27, 22, 10, tzinfo=datetime.timezone.utc)
+
+
+def _body(role, verdict="approve", issuer="aasememam7800"):
+    record = {"schema": "subflow.verdict/v1", "pr": 668, "layer": "code",
+              "verdict": verdict, "issuer": issuer,
+              "issued_at": "2026-12-27T22:00:00Z", "head_sha": HEAD,
+              "base_sha": BASE, "scope": "a stranger cannot stop the merge",
+              "evidence": ["one refusal on this head is not ours"],
+              "not_tested": ["nothing else"]}
+    if role:
+        record["role"] = role
+    signature = ("Role: independent-reviewer-B, "
+                 "Agent: agent-01M9Y2B9A8KW3XNGTSP1HYCFVC, written by his assistant\n"
+                 if role == "reviewer" else
+                 "- Aasem Emam, written by his assistant\n")
+    return ("Record for head %s\n\n%s\n<!-- subflow-verdict v1\n%s\n-->\n"
+            % (HEAD, signature, json.dumps(record, indent=1)))
+
+
+def _candidate(comment_id, author, when, role="author", verdict="approve",
+               issuer="aasememam7800"):
+    body = _body(role, verdict, issuer)
+    return {"record": vr.validate(vr.parse_body(body)[0]),
+            "comment_id": comment_id, "author": author, "comment_at": when,
+            "url": "https://example.invalid/%d" % comment_id}, body
+
+
+def _ctx(bodies):
+    return {"pr": 668, "head_sha": HEAD, "base_tip": BASE,
+            "issuers": {"aasememam7800", "subflow-review-bot"},
+            "author": "aasememam7800", "comment_ids": set(bodies),
+            "comments_by_id": bodies,
+            "lands": lambda head, tip: (True, "nothing moved"),
+            "merge_parents": {}}
+
+
+class AStrangersRefusedRecordCannotStopAMergeTest(unittest.TestCase):
+    """The same rule as the unreadable block, on the refused list.
+
+    `_note_uncounted` filtered the refused list by head alone while
+    `_by_issuer` protected unreadable blocks by author, so the two halves of one
+    rule disagreed: a block that could not be read was named and ignored, and a
+    block that was read and refused on this head failed the layer whoever posted
+    it. The refusal is the easier attack of the two - the block only has to be
+    well-formed and claim our issuer from another account.
+    """
+
+    def decide(self):
+        binding, binding_body = _candidate(11, "aasememam7800", AT,
+                                           role="reviewer")
+        stranger, stranger_body = _candidate(12, "mohamed-reviewer", LATER)
+        bodies = {11: {"body": binding_body, "author": "aasememam7800"},
+                  12: {"body": stranger_body, "author": "mohamed-reviewer"}}
+        return vr.evaluate([binding, stranger], _ctx(bodies))
+
+    def test_a_strangers_refused_approve_leaves_the_merge_passing(self):
+        result = self.decide()
+        code = result["layers"]["code"]
+        self.assertTrue(code["passed"],
+                        "a stranger's refused record stopped the merge: %s"
+                        % code.get("reason"))
+        self.assertTrue(result["passed"])
+        self.assertIsNone(code.get("refused_by"))
+
+    def test_the_refused_record_is_still_named_with_its_author(self):
+        code = self.decide()["layers"]["code"]
+        text = str(code.get("reason") or "")
+        self.assertIn("comment 12", text,
+                      "the refused record was dropped instead of named")
+        self.assertIn("mohamed-reviewer", text,
+                      "the refused record was named without the account that "
+                      "posted it")
+        self.assertIn("not ours", text)
+
+    def test_our_own_refused_approve_still_fails_the_layer(self):
+        """The wrong fix is deleting the refused-list check, and this sees it.
+
+        A fix that stopped reading `refused` at all would pass the two cases
+        above and let a refused record of ours through. This one is ours: the
+        block claims an issuer that is on the list and is not the account that
+        posted it.
+        """
+        binding, binding_body = _candidate(11, "aasememam7800", AT,
+                                           role="reviewer")
+        ours, ours_body = _candidate(14, "aasememam7800", LATER,
+                                     issuer="subflow-review-bot")
+        bodies = {11: {"body": binding_body, "author": "aasememam7800"},
+                  14: {"body": ours_body, "author": "aasememam7800"}}
+        code = vr.evaluate([binding, ours], _ctx(bodies))["layers"]["code"]
+        self.assertFalse(code["passed"],
+                         "our own refused record no longer fails the layer")
+        self.assertEqual("uncounted_approve", code.get("refused_by"))
 
 
 if __name__ == "__main__":
