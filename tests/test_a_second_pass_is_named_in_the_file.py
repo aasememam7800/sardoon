@@ -164,6 +164,42 @@ class ASecondPassIsNamedInTheFile(unittest.TestCase):
                       "a second-pass transcript is named like an ordinary one: %r "
                       "(files: %r)" % (name, self._names()))
 
+    def test_a_completed_attempt_clears_every_shape_the_name_can_take(self):
+        """محاولة كاملة بتشيل كل الأشكال اللي الاسم بياخدها، مش `.partial` بس.
+
+        علامة `.second-pass` عملت اسمين جداد ممكن يفضلوا من محاولة سابقة:
+        `clip.second-pass.srt` و`clip.second-pass.partial.srt`. القايمة اللي
+        بتشيل بقايا المحاولة المبتورة كانت مكتوبة بحروف `.partial` بس، فنسخة
+        `.second-pass.partial` كانت بتفضل جنب `clip.srt` - ملفين لملف واحد،
+        وواحد فيهم جزء. الحالة بتعمل الستة (اسمين × سِتّ ملفات) وبتتأكد إنهم
+        كلهم اتشالوا وإن المحاولة قالت إنها شالتهم.
+        """
+        video = self._clip("sine=frequency=440:duration=3")
+        stale = []
+        for name in ("clip.second-pass.srt", "clip.second-pass.partial.srt",
+                     "clip.partial.srt"):
+            stem = os.path.splitext(name)[0]
+            for path in (name, stem + ".txt", stem + ".confidence.json"):
+                full = os.path.join(video_clean.OUT_DIR, path)
+                io.open(full, "w", encoding="utf-8").write("stale")
+                stale.append(path)
+        self.assertEqual(9, len(stale), "the case did not build the stale set")
+        result, detector = self._run(video, [[Segment(0.2, 1.4, "ordinary speech")]])
+        self.assertEqual([{"path": "audio.wav", "vad": True}], detector.calls,
+                         "this case is about the cleanup, not about a second look")
+        left = [path for path in stale
+                if os.path.exists(os.path.join(video_clean.OUT_DIR, path))]
+        self.assertEqual([], left,
+                         "%d stale file(s) survived a completed attempt: %s"
+                         % (len(left), ", ".join(sorted(left))))
+        said = [line for line in self.statuses if "Replaced the partial" in line]
+        self.assertEqual(1, len(said),
+                         "the run removed files it never said it removed: %r"
+                         % (self.statuses,))
+        for path in stale:
+            self.assertIn(path, said[0],
+                          "the report did not name %s: %r" % (path, said[0]))
+
     def test_the_two_marks_compose_in_one_order(self):
         """الاسم المركّب شكل واحد ثابت: `.second-pass` قبل `.partial` دايمًا.
 

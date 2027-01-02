@@ -3818,12 +3818,23 @@ def _process_one(video, settings, job, on_status, on_progress, on_cue, work, bat
         on_status(note)
     # محاولة كاملة بتشيل الجزء اللي سابته المحاولة المبتورة: ملفين، واحد
     # فيهم جزء، هو نفس العيب بشكل تاني.
+    # والقايمة بتتبني من اللي بيبني الاسم نفسه - `transcribed_output_name` - مش
+    # من حروف مكتوبة هنا: علامة `.second-pass` سابت نسخة كاملة اسمها
+    # `clip.second-pass.partial.srt` جنب `clip.srt`، لأن القايمة كانت بتعرف
+    # `.partial` بس. اللي بيبني الاسم هو اللي بيبني القايمة، فما يقدروش يختلفوا.
     replaced = []
-    for stale in (os.path.join(OUT_DIR, name + ".partial.srt"),
-                  os.path.join(OUT_DIR, name + ".partial.txt"),
-                  os.path.join(OUT_DIR, name + ".partial.confidence.json")):
-        if _remove_quietly(stale):
-            replaced.append(os.path.basename(stale))
+    written = os.path.basename(srt_path)
+    for verdict in ("ok", "unknown"):
+        for second in (False, True):
+            stale_name = transcribed_output_name(name, verdict, second_pass=second)
+            if stale_name == written:
+                continue
+            stem = os.path.splitext(stale_name)[0]
+            for stale in (os.path.join(OUT_DIR, stale_name),
+                          os.path.join(OUT_DIR, stem + ".txt"),
+                          os.path.join(OUT_DIR, stem + ".confidence.json")):
+                if _remove_quietly(stale):
+                    replaced.append(os.path.basename(stale))
     if replaced:
         # المحاولة المبتورة قالت للشخص إن ملفها اتحفظ، والمحاولة الكاملة
         # بتمسحه. اللي بيمسح حاجة وعد بيها لازم يقول إنه شالها.
