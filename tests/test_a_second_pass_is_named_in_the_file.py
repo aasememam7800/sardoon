@@ -200,6 +200,42 @@ class ASecondPassIsNamedInTheFile(unittest.TestCase):
             self.assertIn(path, said[0],
                           "the report did not name %s: %r" % (path, said[0]))
 
+    def test_a_second_pass_file_is_not_a_free_name(self):
+        """اسم فيه `.second-pass` مش اسم حر: المحاولة الجديدة ما بتكتبش فوقه.
+
+        `unique_base` كانت بتسأل عن `base + ".srt"` و`base + ".txt"` بس، فلو
+        الموجود `clip.second-pass.srt` بترجّع `clip` وتكتب فوق محاولة تانية.
+        """
+        stem = os.path.splitext(os.path.basename(self._clip("sine=frequency=440:duration=1")))[0]
+        for name in (stem + ".second-pass.srt", stem + ".second-pass.txt"):
+            io.open(os.path.join(video_clean.OUT_DIR, name), "w", encoding="utf-8").write("x")
+        self.assertEqual(stem + "_2", video_clean.unique_base(stem),
+                         "a second-pass file was treated as a free name")
+
+    def test_burn_finds_a_second_pass_subtitle_without_asking(self):
+        """الحرق بيلاقي `clip.second-pass.srt` زي `clip.srt`، من غير اختيار يدوي.
+
+        قبل كده كان بيخمّن `stem + ".srt"`، فما كانش بيلاقي الملف ويطلب من
+        الشخص يختاره - والملف قدامه في الفولدر.
+        """
+        video = self._clip("sine=frequency=440:duration=1")
+        stem = os.path.splitext(os.path.basename(video))[0]
+        wanted = os.path.join(video_clean.OUT_DIR, stem + ".second-pass.srt")
+        io.open(wanted, "w", encoding="utf-8").write("1\n00:00:00,000 --> 00:00:01,000\nx\n")
+        self.assertEqual(wanted, video_clean.subtitle_for_video(video),
+                         "the burn did not find the second-pass subtitle beside the video")
+
+    def test_the_plain_subtitle_is_still_preferred_when_both_exist(self):
+        """الكونترول: لو الاتنين موجودين، العادي هو اللي بيتفتح."""
+        video = self._clip("sine=frequency=440:duration=1")
+        stem = os.path.splitext(os.path.basename(video))[0]
+        plain = os.path.join(video_clean.OUT_DIR, stem + ".srt")
+        io.open(plain, "w", encoding="utf-8").write("plain")
+        io.open(os.path.join(video_clean.OUT_DIR, stem + ".second-pass.srt"),
+                "w", encoding="utf-8").write("unsure")
+        self.assertEqual(plain, video_clean.subtitle_for_video(video),
+                         "a second-pass subtitle won over the ordinary one")
+
     def test_the_two_marks_compose_in_one_order(self):
         """الاسم المركّب شكل واحد ثابت: `.second-pass` قبل `.partial` دايمًا.
 

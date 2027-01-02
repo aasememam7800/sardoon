@@ -1568,15 +1568,55 @@ def _transcription_model(settings, chosen, batch, note, working):
     return model
 
 
+def composed_output_names(name, include_partial=True):
+    """كل أسماء التفريغ اللي `transcribed_output_name` ممكن يطلّعها للقاعدة دي.
+
+    الأسماء بتتجمّع في مكان واحد (`transcribed_output_name`)، وكل قارئ بيبني
+    اسم بإيده هو تعريف تاني ليه. الاتنين اللي كانوا كده هنا: `unique_base` كانت
+    بتسأل عن `.srt` و`.txt` بس، فتشوف `clip.second-pass.srt` على إنها قاعدة
+    حرة وتكتب فوقها؛ و`burn_flow` كانت بتخمّن `stem + ".srt"` فما كانتش
+    بتلاقي `clip.second-pass.srt` وتطلب من الشخص يختار الترجمة بإيده - والملف
+    موجود قدامه. الترتيب: العادي، بعدين المراجعة التانية، بعدين الجزء.
+    """
+    names = []
+    for verdict in ("ok", "unknown"):
+        if verdict != "ok" and not include_partial:
+            # الجزء مش اسم محجوز: المحاولة الكاملة بتشيله، فاعتباره محجوز كان
+            # بيخلي كل تشغيل تاني يكتب `clip_2` بدل ما يكمّل على نفس الاسم.
+            continue
+        for second in (False, True):
+            srt = transcribed_output_name(name, verdict, second_pass=second)
+            names.append(srt)
+            names.append(os.path.splitext(srt)[0] + ".txt")
+    return names
+
+
 def unique_base(name):
     """اسم جديد من غير ما يمسح ملفات قديمة بنفس الاسم."""
     base = name
     counter = 2
-    while (os.path.exists(os.path.join(OUT_DIR, base + ".srt"))
-           or os.path.exists(os.path.join(OUT_DIR, base + ".txt"))):
+    while any(os.path.exists(os.path.join(OUT_DIR, one))
+              for one in composed_output_names(base, include_partial=False)):
         base = "%s_%d" % (name, counter)
         counter += 1
     return base
+
+
+def subtitle_for_video(video):
+    """ملف الترجمة الجاهز لنفس الفيديو، أو "" لو مفيش واحد في مجلد الإخراج.
+
+    بيقرا الأسماء من `composed_output_names`، فملف زي `clip.second-pass.srt`
+    بيتلاقى زي `clip.srt`: قبل كده كان التخمين `stem + ".srt"` بس، والبرنامج
+    كان بيطلب من الشخص يختار الملف اللي هو شايفه في الفولدر.
+    """
+    stem = os.path.splitext(os.path.basename(video))[0]
+    for name in composed_output_names(stem):
+        if not name.endswith(".srt"):
+            continue
+        path = os.path.join(OUT_DIR, name)
+        if os.path.exists(path):
+            return path
+    return ""
 
 
 EXTRA_DIR = os.path.join(APP_DATA, "packages")
@@ -2999,6 +3039,11 @@ def _process_one(video, settings, job, on_status, on_progress, on_cue, work, bat
                                                  too_large["free_mb"]))
 
     name = fit_name(os.path.splitext(os.path.basename(video))[0])
+    # القاعدة اللي المحاولة كانت هتكتب عليها قبل التفرّد: بقايا المحاولة
+    # المبتورة بتتشال من عليها، وهي نفسها اللي بتخلي `unique_base` يختار
+    # اسم تاني - فلو ما اتشالتش، المحاولة الجديدة بتكتب `clip_2` والملفين
+    # القديمين بيفضلوا جنبه.
+    wanted_name = name
     os.makedirs(OUT_DIR, exist_ok=True)
     name = unique_base(name)
     wav = os.path.join(work, "audio.wav")
@@ -3824,17 +3869,20 @@ def _process_one(video, settings, job, on_status, on_progress, on_cue, work, bat
     # `.partial` بس. اللي بيبني الاسم هو اللي بيبني القايمة، فما يقدروش يختلفوا.
     replaced = []
     written = os.path.basename(srt_path)
-    for verdict in ("ok", "unknown"):
-        for second in (False, True):
-            stale_name = transcribed_output_name(name, verdict, second_pass=second)
-            if stale_name == written:
-                continue
-            stem = os.path.splitext(stale_name)[0]
-            for stale in (os.path.join(OUT_DIR, stale_name),
-                          os.path.join(OUT_DIR, stem + ".txt"),
-                          os.path.join(OUT_DIR, stem + ".confidence.json")):
-                if _remove_quietly(stale):
-                    replaced.append(os.path.basename(stale))
+    stale_names = []
+    for base in (wanted_name, name):
+        for verdict in ("ok", "unknown"):
+            for second in (False, True):
+                stale_names.append(transcribed_output_name(base, verdict, second_pass=second))
+    for stale_name in dict.fromkeys(stale_names):
+        if stale_name == written:
+            continue
+        stem = os.path.splitext(stale_name)[0]
+        for stale in (os.path.join(OUT_DIR, stale_name),
+                      os.path.join(OUT_DIR, stem + ".txt"),
+                      os.path.join(OUT_DIR, stem + ".confidence.json")):
+            if _remove_quietly(stale):
+                replaced.append(os.path.basename(stale))
     if replaced:
         # المحاولة المبتورة قالت للشخص إن ملفها اتحفظ، والمحاولة الكاملة
         # بتمسحه. اللي بيمسح حاجة وعد بيها لازم يقول إنه شالها.
@@ -6052,9 +6100,8 @@ class App:
                                 t("This file is audio. Burning needs a video; "
                                   "the subtitles are ready in the output folder."))
             return
-        stem = os.path.splitext(os.path.basename(video))[0]
-        guess = os.path.join(OUT_DIR, stem + ".srt")
-        if os.path.exists(guess):
+        guess = subtitle_for_video(video)
+        if guess:
             srt = guess
         else:
             srt = filedialog.askopenfilename(
