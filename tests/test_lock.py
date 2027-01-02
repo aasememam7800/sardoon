@@ -99,6 +99,31 @@ time.sleep(float(__import__("os").environ.get("HOLD", "10")))
 """
 
 
+
+def remove_when_free(path, timeout=2.0):
+    """بيشيل الملف، وبستنى لحد ما مفيش حد ماسكه.
+
+    على ويندوز مسح ملف فيه مقبض مفتوح بيرجع `WinError 32` حتى لو المقبض اتفتح
+    لجزء من الثانية - والنبضة بتكتب ملف الجلسة كل نبضة (`_rewrite_session_file`
+    بيفتحه بـO_EXCL وبيقفله). المنتج نفسه بيمسح بنفس الطريقة المحروسة
+    (`_drop_session_file`)، والحالة كانت بتمسح بـ`os.remove` عريان، فالسباق
+    بينها وبين النبضة كان بيطلع استثناءً على ويندوز.
+
+    والاستثناء مش بيتبلع: اللي بعد الوقت ده بيرتفع، عشان الحالة اللي بعدها
+    تقول إن الملف لسه موجود بدل ما تقول تمام.
+    """
+    deadline = time.time() + timeout
+    while True:
+        try:
+            os.remove(path)
+            return
+        except FileNotFoundError:
+            return
+        except PermissionError:
+            if time.time() >= deadline:
+                raise
+            time.sleep(0.02)
+
 class LockTest(unittest.TestCase):
     def setUp(self):
         self.home = tempfile.mkdtemp()
@@ -295,7 +320,7 @@ class LockTest(unittest.TestCase):
         self.addCleanup(lambda: os.environ.pop("BEAT", None))
         child, line = self._run(HOLDER_BEAT, hold="8")
         self.assertEqual(line, "CLAIM True", "the helper could not take the session")
-        os.remove(video_clean.LOCK_FILE)
+        remove_when_free(video_clean.LOCK_FILE)
         self.assertFalse(video_clean.acquire_single_instance(),
                          "a second copy opened beside a live holder whose file was gone")
         self.assertTrue(child.poll() is None, "the live holder exited on its own")
@@ -510,7 +535,7 @@ class LockTest(unittest.TestCase):
         self.addCleanup(lambda: os.environ.pop("BEAT", None))
         holder, line = self._run(HOLDER_BEAT, hold="8")
         self.assertEqual(line, "CLAIM True", "the helper could not take the session")
-        os.remove(video_clean.LOCK_FILE)
+        remove_when_free(video_clean.LOCK_FILE)
         self.assertFalse(video_clean.acquire_single_instance())
         self.assertEqual(0, video_clean._live_subflow_pid(),
                          "the file was not gone, so the old path would have found the pid")
@@ -527,7 +552,7 @@ class LockTest(unittest.TestCase):
         self.addCleanup(lambda: os.environ.pop("BEAT", None))
         holder, line = self._run(HOLDER_BEAT, hold="8")
         self.assertEqual(line, "CLAIM True", "the helper could not take the session")
-        os.remove(video_clean.LOCK_FILE)
+        remove_when_free(video_clean.LOCK_FILE)
         self.assertFalse(video_clean.acquire_single_instance())
         self.assertEqual(holder.pid, video_clean._DENIED_PID[0],
                          "the refusal did not keep the pid that answered")
@@ -709,7 +734,7 @@ class LockTest(unittest.TestCase):
         """قفل أنتي فيرس لحظي بيخلي الملف مش مقروء: بنفتكر إنه بتاعنا ونكمل."""
         self._fast_beat()
         self.assertTrue(video_clean.acquire_single_instance())
-        os.remove(video_clean.LOCK_FILE)
+        remove_when_free(video_clean.LOCK_FILE)
         os.mkdir(video_clean.LOCK_FILE)          # القراءة بترمي استثناء
         time.sleep(0.35)
         self.assertFalse(video_clean.session_lost())
@@ -747,7 +772,7 @@ class LockTest(unittest.TestCase):
         self._fast_beat(beat=0.05)
         self.assertTrue(video_clean.acquire_single_instance())
         self.addCleanup(video_clean._release_session)
-        os.remove(video_clean.LOCK_FILE)
+        remove_when_free(video_clean.LOCK_FILE)
         deadline = time.time() + 5
         while time.time() < deadline and not os.path.exists(video_clean.LOCK_FILE):
             time.sleep(0.05)
@@ -768,12 +793,12 @@ class LockTest(unittest.TestCase):
         self.assertTrue(video_clean.acquire_single_instance())
         self.addCleanup(video_clean._release_session)
         path = video_clean.LOCK_FILE
-        os.remove(path)
+        remove_when_free(path)
         deadline = time.time() + 5
         while time.time() < deadline and not os.path.exists(path):
             time.sleep(0.05)
         self.assertTrue(os.path.exists(path), "the first deletion was not put back")
-        os.remove(path)
+        remove_when_free(path)
         time.sleep(0.5)                  # عشر نبضات
         self.assertFalse(os.path.exists(path),
                          "the second deletion was undone: the file comes back on every "
@@ -788,18 +813,18 @@ class LockTest(unittest.TestCase):
         self._fast_beat(beat=0.05)
         self.assertTrue(video_clean.acquire_single_instance())
         path = video_clean.LOCK_FILE
-        os.remove(path)
+        remove_when_free(path)
         deadline = time.time() + 5
         while time.time() < deadline and not os.path.exists(path):
             time.sleep(0.05)
         self.assertTrue(os.path.exists(path), "the first deletion was not put back")
-        os.remove(path)
+        remove_when_free(path)
         time.sleep(0.5)
         self.assertFalse(os.path.exists(path), "the second deletion came back")
         video_clean._release_session()
         self.assertTrue(video_clean.acquire_single_instance())
         self.addCleanup(video_clean._release_session)
-        os.remove(path)
+        remove_when_free(path)
         deadline = time.time() + 5
         while time.time() < deadline and not os.path.exists(path):
             time.sleep(0.05)
@@ -828,7 +853,7 @@ class LockTest(unittest.TestCase):
         video_clean._rewrite_session_file = flaky
         self.addCleanup(lambda: setattr(video_clean, "_rewrite_session_file", real))
         path = video_clean.LOCK_FILE
-        os.remove(path)
+        remove_when_free(path)
         deadline = time.time() + 5
         while time.time() < deadline and not os.path.exists(path):
             time.sleep(0.05)
@@ -847,15 +872,211 @@ class LockTest(unittest.TestCase):
         self.assertTrue(video_clean.acquire_single_instance())
         self.addCleanup(video_clean._release_session)
         path = video_clean.LOCK_FILE
-        os.remove(path)
+        remove_when_free(path)
         deadline = time.time() + 5
         while time.time() < deadline and not os.path.exists(path):
             time.sleep(0.05)
-        os.remove(path)
+        remove_when_free(path)
         time.sleep(0.5)
         said = [line for line in lines if "removed again" in line]
         self.assertEqual(1, len(said),
                          "the deletion that stayed was said %d times: %r" % (len(said), lines))
+
+    def test_the_startup_path_does_not_wait_for_a_handle_it_cannot_free(self):
+        """مسار البداية محاولة واحدة: البرنامج مايقفش عشان ملف قفل مقبضه مش بإيده.
+
+        الانتظار هناك بيتحسّ كإن البرنامج باظ، واللي بنحمي منه ملف - فمحاولة
+        واحدة، والجملة، والنبضة اللي بعدها بتحاول تاني. الانتظار المحدود بيفضل
+        للمسار اللي جوه جلسة، اللي الوقوف فيه مجاني.
+        """
+        import errno
+        folder = tempfile.mkdtemp()
+        self.addCleanup(__import__("shutil").rmtree, folder, True)
+        path = os.path.join(folder, "session.lock")
+        open(path, "w").write("x")
+        real = os.remove
+        said = []
+        real_log = video_clean.log
+        video_clean.log = lambda text: said.append(text)
+        self.addCleanup(lambda: setattr(video_clean, "log", real_log))
+        flag = video_clean._SESSION_DELETE_FAILED_SAID
+        real_flag = flag[0]
+        self.addCleanup(lambda: flag.__setitem__(0, real_flag))
+        flag[0] = False
+
+        def never_frees(target, *a, **k):
+            if os.path.abspath(str(target)) != os.path.abspath(path):
+                return real(target, *a, **k)
+            raise PermissionError(errno.EACCES, "in use", path)
+        os.remove = never_frees
+        self.addCleanup(lambda: setattr(os, "remove", real))
+        started = time.time()
+        self.assertFalse(video_clean._drop_session_file(path, wait=0))
+        waited = time.time() - started
+        self.assertLess(waited, 1.0,
+                        "the startup path waited %.2fs for a handle it cannot free" % waited)
+        self.assertEqual(1, len([l for l in said if "could not be removed" in l]),
+                         "the startup path did not say it: %r" % (said,))
+
+    def test_acquire_single_instance_does_not_wait_for_a_handle_it_cannot_free(self):
+        """المسار اللي البرنامج بيبدأ منه مايقفش عشان ملف قفل مقبضه مش بإيده.
+
+        الحالة اللي فوق بتقيس `wait=0` على الدالة نفسها، والحالة دي بتقيس المسار
+        الحقيقي: ملف جلسة باسم pid مش عايش، و`os.remove` بيرمي `PermissionError`،
+        و`acquire_single_instance` من بره بالساعة. الست نداءات اللي جوه كانت
+        بتمرّر الانتظار الافتراضي، فالبداية كانت بتقف 8.02 ثانية - وده اللي
+        الشخص بيحسّه إن البرنامج باظ، مش إن ملف قفل قديم على القرص.
+        """
+        import errno
+        import subprocess
+        import sys
+        path = video_clean.LOCK_FILE
+        child = subprocess.Popen([sys.executable, "-c", "pass"])
+        child.wait()
+        self.assertFalse(video_clean._pid_alive(child.pid),
+                         "the child is still alive, so this case would test nothing")
+        open(path, "w").write("%d 0 token\n" % child.pid)
+        real = os.remove
+        said = []
+        real_log = video_clean.log
+        video_clean.log = lambda text: said.append(text)
+        self.addCleanup(lambda: setattr(video_clean, "log", real_log))
+        flag = video_clean._SESSION_DELETE_FAILED_SAID
+        real_flag = flag[0]
+        self.addCleanup(lambda: flag.__setitem__(0, real_flag))
+        flag[0] = False
+
+        def never_frees(target, *a, **k):
+            if os.path.abspath(str(target)) == os.path.abspath(path):
+                raise PermissionError(errno.EACCES, "in use", path)
+            return real(target, *a, **k)
+        os.remove = never_frees
+        self.addCleanup(lambda: setattr(os, "remove", real))
+        started = time.time()
+        self.assertFalse(video_clean.acquire_single_instance(),
+                         "a session was taken while its stale file could not be removed")
+        waited = time.time() - started
+        self.assertLess(waited, 1.0,
+                        "startup waited %.2fs for a handle it cannot free" % waited)
+        self.assertEqual(1, len([l for l in said if "could not be removed" in l]),
+                         "startup did not say the delete failed once: %r" % (said,))
+
+    def test_a_second_session_says_the_delete_failure_again(self):
+        """العلم بيتصفّر مع الفك: الجلسة اللي بعدها بتسمع الجملة تاني.
+
+        تلاتة أعلام بيتصفّروا في `_release_session` وواحد لأ معناه إن الجملة
+        بتتقال مرة في العملية كلها، فاللي يصطدم بيها مرتين يسمعها مرة.
+        """
+        flag = video_clean._SESSION_DELETE_FAILED_SAID
+        real_flag = flag[0]
+        self.addCleanup(lambda: flag.__setitem__(0, real_flag))
+        flag[0] = True
+        video_clean._release_session()
+        self.assertFalse(flag[0], "the flag survived the release, so the next session stays silent")
+
+    def test_the_product_waits_for_the_handle_and_says_it_once(self):
+        """المنتج بيستنى المقبض، واللي بيفضل مفتوح بيتقال مرة واحدة.
+
+        `_drop_session_file` كان بيمسح في `except` عريض: على ويندوز السباق مع
+        النبضة كان بيسيب الملف مكانه في صمت. القفل اللي بيفضل بعد خروج نظيف
+        بيسيب البرنامج مقفول على الشخص، فالفشل لازم يتقال - مرة واحدة، زي جملة
+        الرجوع الفاشل اللي جنبها.
+        """
+        import errno
+        folder = tempfile.mkdtemp()
+        self.addCleanup(__import__("shutil").rmtree, folder, True)
+        path = os.path.join(folder, "session.lock")
+        real = os.remove
+        said = []
+        real_log = video_clean.log
+        video_clean.log = lambda text: said.append(text)
+        self.addCleanup(lambda: setattr(video_clean, "log", real_log))
+        flag = getattr(video_clean, "_SESSION_DELETE_FAILED_SAID", None)
+        if flag is not None:
+            real_flag = flag[0]
+            self.addCleanup(lambda: flag.__setitem__(0, real_flag))
+            flag[0] = False
+
+        # 1) المقبض بيتفك بعد محاولتين: المسح بينجح وما بيتقالش حاجة
+        open(path, "w").write("x")
+        tries = []
+        def frees_after_two(target, *a, **k):
+            if os.path.abspath(str(target)) != os.path.abspath(path):
+                return real(target, *a, **k)
+            tries.append(1)
+            if len(tries) < 3:
+                raise PermissionError(errno.EACCES, "in use", path)
+            return real(target, *a, **k)
+        os.remove = frees_after_two
+        self.addCleanup(lambda: setattr(os, "remove", real))
+        self.assertTrue(video_clean._drop_session_file(path))
+        self.assertFalse(os.path.exists(path))
+        self.assertEqual([], said, "a delete that landed still said something: %r" % (said,))
+
+        # 2) المقبض ما بيتفكش: المسح بيرجع False والجملة بتتقال مرة واحدة
+        open(path, "w").write("x")
+        def never_frees(target, *a, **k):
+            if os.path.abspath(str(target)) != os.path.abspath(path):
+                return real(target, *a, **k)
+            raise PermissionError(errno.EACCES, "in use", path)
+        os.remove = never_frees
+        old_wait = getattr(video_clean, "SESSION_DELETE_WAIT", None)
+        video_clean.SESSION_DELETE_WAIT = 0.1
+        self.addCleanup(lambda: setattr(video_clean, "SESSION_DELETE_WAIT", old_wait))
+        self.assertFalse(video_clean._drop_session_file(path))
+        video_clean._drop_session_file(path)
+        said_once = [line for line in said if "could not be removed" in line]
+        self.assertEqual(1, len(said_once),
+                         "the delete that never landed was said %d times: %r" % (len(said_once), said))
+
+    def test_a_delete_that_hits_an_open_handle_is_tried_again(self):
+        """المسح اللي بيصطدم بمقبض مفتوح بيتعاد، واللي بيفضل مفتوح بيرفع.
+
+        ويندوز بيرجع `WinError 32` لملف مفتوح، والنبضة بتفتح ملف الجلسة كل
+        نبضة. من غير إعادة المحاولة، السباق بيطلع استثناءً في الحالة بدل ما
+        يكون اختبارًا للسلوك. والطرف التاني مهم برضه: إعادة محاولة بتسكت عن
+        ملف ما اتشالش بتخلي الحالة تعدي على ملف لسه موجود.
+        """
+        import errno
+        folder = tempfile.mkdtemp()
+        self.addCleanup(__import__("shutil").rmtree, folder, True)
+        path = os.path.join(folder, "session.lock")
+        open(path, "w").write("x")
+        real = os.remove
+        attempts = []
+
+        def open_handle_then_free(target, *a, **k):
+            if os.path.abspath(str(target)) != os.path.abspath(path):
+                return real(target, *a, **k)
+            attempts.append(1)
+            if len(attempts) < 3:
+                raise PermissionError(errno.EACCES, "The process cannot access the file", path)
+            return real(target, *a, **k)
+
+        os.remove = open_handle_then_free
+        self.addCleanup(lambda: setattr(os, "remove", real))
+        remove_when_free(path)
+        self.assertFalse(os.path.exists(path), "the delete never landed")
+        self.assertEqual(3, len(attempts), "the retry did not wait for the handle: %r" % (attempts,))
+
+    def test_a_delete_that_never_lands_raises_instead_of_going_quiet(self):
+        """ملف مقبضه مفتوح للأبد: إعادة المحاولة بترفع، مش بتسكت."""
+        import errno
+        folder = tempfile.mkdtemp()
+        self.addCleanup(__import__("shutil").rmtree, folder, True)
+        path = os.path.join(folder, "session.lock")
+        open(path, "w").write("x")
+        real = os.remove
+
+        def always_open(target, *a, **k):
+            if os.path.abspath(str(target)) != os.path.abspath(path):
+                return real(target, *a, **k)
+            raise PermissionError(errno.EACCES, "The process cannot access the file", path)
+
+        os.remove = always_open
+        self.addCleanup(lambda: setattr(os, "remove", real))
+        with self.assertRaises(PermissionError):
+            remove_when_free(path, timeout=0.1)
 
     def test_a_slow_beat_does_not_put_the_file_back_after_a_clean_exit(self):
         """جسم النبضة بيتأخر (قرص بطيء) والفك بيحصل في النص: الملف ما يرجعش.
@@ -878,7 +1099,7 @@ class LockTest(unittest.TestCase):
         video_clean._rewrite_session_file = slow
         self.addCleanup(lambda: setattr(video_clean, "_rewrite_session_file", real))
         self.addCleanup(finish.set)
-        os.remove(video_clean.LOCK_FILE)
+        remove_when_free(video_clean.LOCK_FILE)
         self.assertTrue(entered.wait(10), "the beat never entered the rewrite")
         started = time.time()
         video_clean._release_session()   # الفك بيرجع والجسم لسه جوّه
@@ -937,7 +1158,7 @@ class LockTest(unittest.TestCase):
                          "the heartbeat made a file at a path it never took")
         with open(taken, "rb") as handle:
             self.assertEqual(before, handle.read())
-        os.remove(taken)
+        remove_when_free(taken)
         time.sleep(0.3)                  # نبضتين: الملف اللي اتاخد هو اللي يرجع
         self.assertTrue(os.path.exists(taken),
                         "the holder did not put back the path it took")
