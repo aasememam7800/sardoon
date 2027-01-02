@@ -7,8 +7,15 @@ from dataclasses import dataclass
 from urllib.parse import urlsplit
 
 GH_REPO = "aasememam7800/sardoon"
-FEED_URL = f"https://api.github.com/repos/{GH_REPO}/releases/latest"
+# The list endpoint, not `/releases/latest`: that one answers with the most recently
+# *created* release, not the highest version, so a hotfix for an older line published
+# after a newer version is what every user would be offered. The choice is made in
+# `pick_release` below, where a case can hold it.
+FEED_URL = f"https://api.github.com/repos/{GH_REPO}/releases?per_page=100"
 FEED_LIMIT = 1024 * 1024
+# A list of releases is bigger than one release. The per-release limit stays where it
+# is: `parse_release` still reads one release at a time, the one `pick_release` chose.
+FEED_LIST_LIMIT = 4 * 1024 * 1024
 ASSET_LIMIT = 2 * 1024**3  # GitHub's per-asset limit
 INSTALL_MUTEX = "SubFlow4_Running_9C1B4A2E"
 
@@ -97,6 +104,42 @@ def _unique_object(pairs):
     if len(data) != len(pairs):
         raise UpdateError("Duplicate field in release JSON")
     return data
+
+
+def pick_release(raw, installed):
+    """The release the feed should offer, as the JSON of that one release.
+
+    Returns "" when there is nothing to offer. Everything else is a release this
+    module can compare: drafts and prereleases are dropped here, and a tag that
+    is not a stable version is refused rather than skipped, because skipping it
+    would answer "no update" about a version nobody compared.
+
+    The bytes this returns are handed to `parse_release` unchanged, so the size,
+    digest, asset and URL checks still run on the release that was chosen.
+    """
+    installed = version_key(installed)
+    if len(raw) > FEED_LIST_LIMIT:
+        raise UpdateError("Release list too large")
+    try:
+        releases = json.loads(raw, object_pairs_hook=_unique_object)
+    except (ValueError, RecursionError) as exc:
+        raise UpdateError("Invalid release list JSON") from exc
+    if not isinstance(releases, list) or any(not isinstance(item, dict) for item in releases):
+        raise UpdateError("Missing release list")
+    best = None
+    for release in releases:
+        if any(type(release.get(flag)) is not bool for flag in ("draft", "prerelease")):
+            raise UpdateError("Missing release status")
+        if release["draft"] or release["prerelease"]:
+            continue
+        key = version_key(release.get("tag_name"))
+        if key <= installed:
+            continue
+        if best is None or key > best[0]:
+            best = (key, release)
+    if best is None:
+        return ""
+    return json.dumps(best[1])
 
 
 def parse_release(raw, installed):
