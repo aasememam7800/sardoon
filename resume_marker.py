@@ -40,8 +40,14 @@ def _same_path(path):
 # بيفشل لما إعداد جديد يتضاف للبرنامج ومايتحطش هنا أو في قايمة «مالوش علاقة
 # بالنص». الإعداد اللي بيتضاف من غير ما حد ياخد باله هو اللي بيسيب نقطة
 # استكمال تعمل على شغل تاني.
-FINGERPRINT_SETTINGS = ("language", "timing", "denoise",
-                        "clean_video", "model", "engine")
+# الإعدادات اللي بتغيّر النص اللي النقطة بتحتفظ بيه. `quality` هو اللي المنتج
+# بيحفظ اختيار الموديل تحته (video_clean.py:3202)، و`model` بيفضل للحالات اللي
+# بتنده بالأسم ده مباشرة. `model_by_language` بيغيّر الموديل لكل لغة، و
+# `skip_silence` بيغيّر فك الترميز نفسه وبعدين بيرمي سطور - الاتنين بيغيّروا
+# التفريغ، فمكانهم هنا. `engine` اتشال: مفيش حاجة في مسار التفريغ بتقراه،
+# و`translate_engine` بيختار محرك ترجمة وما بيغيّرش تفريغ.
+FINGERPRINT_SETTINGS = ("language", "timing", "denoise", "clean_video",
+                        "quality", "model", "model_by_language", "skip_silence")
 
 
 def fingerprint(source_path, output_path=None, settings=None):
