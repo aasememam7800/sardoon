@@ -240,6 +240,28 @@ def choose_measured_identity(records):
 RUN_LIST_ARGUMENT_LIMIT = 16384
 
 
+def run_list_argument_problem(raw):
+    """سبب رفض رد جه على سطر الأوامر، أو "" لو تحته السقف.
+
+    السقف اللي الكيرنل بيفرضه على أي وسيط واحد. الرد بيكبر مع الشجرة، فمرة كل
+    شوية بيوصل السقف والرفض بيجي من الـlauncher قبل أي مقارنة - والرفض ده
+    مكانه هنا، بالاسم، مش قص الوسيط عشان يعدّي.
+
+    الدالة منفصلة عن `main` عشان الحالة تقدر تقيس الحد نفسه في العملية، من غير
+    ما ترمي وسيط 20 KB على سطر أوامر ويندوز: ويندوز بيسقّف السطر عند 32,767
+    حرف، فالوسيط الكبير بيتقتل قبل ما الأداة تشتغل والحالة كانت بتقيس المنصة
+    مش الرفض.
+    """
+    size = len(raw.encode("utf-8"))
+    if size > RUN_LIST_ARGUMENT_LIMIT:
+        return ("--run-list-check carries %d bytes, over the %d a single "
+                "command-line argument can hold: pass the response with "
+                "--run-list-file instead. A shortened response is a check "
+                "reading less than it claims, so nothing is shortened here."
+                % (size, RUN_LIST_ARGUMENT_LIMIT))
+    return ""
+
+
 def run_list_problem(response):
     """سبب رفض قايمة runs ناقصة، أو "" لو اللي رجع هو اللي الرد أعلن عنه.
 
@@ -918,16 +940,9 @@ def main(argv=None):
                 raw = handle.read()
         else:
             raw = args.run_list_check
-            # السقف اللي الكيرنل بيفرضه على أي وسيط واحد. الرد بيكبر مع الشجرة،
-            # فمرة كل شوية بيوصل السقف والرفض بيجي من الـlauncher قبل أي مقارنة -
-            # والرفض ده مكانه هنا، بالاسم، مش قص الوسيط عشان يعدّي.
-            if len(raw.encode("utf-8")) > RUN_LIST_ARGUMENT_LIMIT:
-                raise SystemExit(
-                    "--run-list-check carries %d bytes, over the %d a single "
-                    "command-line argument can hold: pass the response with "
-                    "--run-list-file instead. A shortened response is a check "
-                    "reading less than it claims, so nothing is shortened here."
-                    % (len(raw.encode("utf-8")), RUN_LIST_ARGUMENT_LIMIT))
+            oversized = run_list_argument_problem(raw)
+            if oversized:
+                raise SystemExit(oversized)
         try:
             response = _json.loads(raw)
         except Exception as error:

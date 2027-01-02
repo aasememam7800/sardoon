@@ -82,14 +82,21 @@ class TheStepChecksTheListBeforeItChooses(unittest.TestCase):
         calls = []
         for line in text.splitlines():
             code = line.strip().split(" #")[0].strip()
-            if "--run-list-check" in code and not code.startswith(("echo", "#")):
+            if ("--run-list-check" in code or "--run-list-file" in code) and \
+                    not code.startswith(("echo", "#")):
                 calls.append(code)
         self.assertEqual(1, len(calls),
                          "expected one call that checks the run list, found %d: %r"
                          % (len(calls), calls))
         call = calls[0]
         self.assertIn("tools/merge_tree_gate.py", call)
-        self.assertIn("$RUNS_JSON", call, "the step does not pass the response it read")
+        # النداء بيمرّر مسار ملف مش الرد نفسه: الرد بيكبر مع الشجرة، وسطر
+        # الأوامر ما بيستحملش الحجم ده. الحالة دي كانت بتطلب `$RUNS_JSON`
+        # و`--run-list-check`، فالهيد اللي نقل النداء للملف كسرها - وده كان
+        # صح: النداء هو اللي اتغيّر، والحالة هي اللي بتقول إزاي.
+        self.assertIn("$RUNS_FILE", call, "the step does not pass the file it wrote")
+        self.assertIn("--run-list-file", call,
+                      "the step passes the response on the command line: %s" % call)
         self.assertIn("$PR_HEAD", call, "the refusal cannot name the head it asked about")
 
 
