@@ -877,8 +877,15 @@ def citation_signals(chosen, ctx):
 
     A signal, not a refusal, and it names both accounts it compared: a sentence
     that names one of them proves nothing about the other.
+
+    `chosen` arrives in two shapes: `evaluate` passes the record the layer
+    chose, which carries `dual_coverage` itself, and a caller measuring this
+    function alone passes `{"comment_id": ..., "record": record}`. Both are
+    read here, because reading only the wrapper made the only real call site
+    fall back to the record's own comment and name it as the review the record
+    rests on.
     """
-    record = chosen.get("record") or {}
+    record = chosen.get("record") or chosen
     dual = record.get("dual_coverage") or {}
     by_id = ctx.get("comments_by_id") or {}
     own = by_id.get(int(chosen.get("comment_id") or 0)) or {}

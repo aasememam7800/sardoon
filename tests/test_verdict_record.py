@@ -812,6 +812,26 @@ class EvaluateTests(unittest.TestCase):
         self.assertIn("no reviewer record at this head",
                       result["layers"]["code"]["reason"])
 
+    def test_the_readiness_record_is_still_reported_on_its_layer(self):
+        """الـreadiness ما بقتش شرط، لكنها لسه مقروءة ولسه بيتسجل اللي قرأته.
+
+        الأربع رفوض اللي اتشالوا كانوا بيمنعوا، والطبقة فضلت في النتيجة. الحالة
+        دي بتقيس إن الريكورد اللي اترفض دوره كبوابة لسه بيتقال في النتيجة:
+        الكومنت اللي اتقرأ، والريكورد اللي بيستند عليه. من غيرها الطبقة تقدر
+        ترجع `chosen: None` وكل الفحوص تفضل خضرا، فحد يقول إن الريكورد لسه
+        بيتسجل وما يكونش فيه حاجة بتقيسه.
+        """
+        result = vr.evaluate([candidate(record(), 1),
+                              candidate(record(layer="readiness", code_comment_id=1), 2)],
+                             ctx())
+        readiness = result["layers"]["readiness"]
+        chosen = readiness.get("chosen") or {}
+        self.assertEqual(2, chosen.get("comment_id"),
+                         "the readiness layer stopped reporting which record it read: %r"
+                         % (readiness,))
+        self.assertEqual(1, chosen.get("code_comment_id"),
+                         "the readiness layer stopped reporting the code record it rests on")
+
     def test_a_code_verdict_does_not_need_a_readiness_record(self):
         """الحكم بيتقرر على طبقة الكود. الطبقة التانية لسه بتتحسب وبتتقرا.
 
