@@ -8271,6 +8271,16 @@ _SESSION_HELD = [False]
 # LOCK_FILE اتغيّر بعد الحجز، النبض كان بيعمل ملف على المسار الجديد بمعلومات
 # العملية الحية من غير ما يحجز عليه أصلًا.
 _SESSION_PATH = [""]
+# الملف اللي اتشال اترجع مرة واحدة خلاص، أو حاولنا وما قدرناش. الرجوع كل نبضة
+# للأبد معناه إن مسح الملف من Explorer - نصيحة «البرنامج بايت» القياسية - ما
+# بيعملش حاجة، والمستخدم بيشوف إن حاجة حصلت وهي ما حصلتش. مرة واحدة بتعدّي
+# الحادثة، والمسح التاني بيتم على طول وبيتقال مرة واحدة في اللوج.
+_SESSION_RESTORE_DONE = [False]
+# والمسح اللي مش بيرجع بيتقال مرة واحدة، مش كل نبضة.
+_SESSION_RESTORE_SAID = [False]
+# وفشل الكتابة ليه علمه: المحاولة بتتكرر (مافيش حاجة اترجعت)، والسطر بيتقال
+# مرة واحدة عشان النبضة ما تبقاش تطبع نفس السطر للأبد.
+_SESSION_RESTORE_FAILED_SAID = [False]
 # pid النسخة اللي رفضتنا، عشان الرفع بعد الرفض يمشي عليه بدل ما يدوّر على ملف
 # إحنا شايلينه في نفس الرفض.
 _DENIED_PID = [0]
@@ -8425,10 +8435,21 @@ def _heartbeat(stop):
             # «قفل اتشال بالغلط» و«نسخة تانية خدت الجلسة». من غير الرجوع ده،
             # مسح الملف بيسيب نسخة شغالة بلا قفل ونسخة تانية بتدخل مكانها.
             if _SESSION_HELD[0] and not os.path.exists(path):
-                if _rewrite_session_file():
+                if _SESSION_RESTORE_DONE[0]:
+                    if not _SESSION_RESTORE_SAID[0]:
+                        _SESSION_RESTORE_SAID[0] = True
+                        log("Session: the session file was removed again and left removed")
+                elif _rewrite_session_file():
+                    _SESSION_RESTORE_DONE[0] = True
                     log("Session: the session file was removed - put it back")
                 else:
-                    log("Session: the session file was removed and could not be put back")
+                    # الكتابة فشلت، فمفيش حاجة اترجعت. العلم معناه «اترجّع مرة
+                    # خلاص»، ومكانه بعد نجاح الكتابة مش بعد محاولة فاشلة: أول
+                    # فشل (قرص بطيء، صلاحية، ملف مقفول) كان بيقفل الفرصة الوحيدة
+                    # في الجلسة، والملف ما كانش يرجع تاني أبدًا.
+                    if not _SESSION_RESTORE_FAILED_SAID[0]:
+                        _SESSION_RESTORE_FAILED_SAID[0] = True
+                        log("Session: the session file was removed and could not be put back")
             continue                    # مش مقروء: مش دليل، فبنكمل زي ما إحنا
         if owner != os.getpid():
             if not _SESSION_LOST[0]:
@@ -8563,6 +8584,9 @@ def _release_session():
         _drop_session_file(_SESSION_PATH[0] or LOCK_FILE)
         log("Lock: released the session")
     _SESSION_PATH[0] = ""
+    _SESSION_RESTORE_DONE[0] = False
+    _SESSION_RESTORE_SAID[0] = False
+    _SESSION_RESTORE_FAILED_SAID[0] = False
     _close_lock_socket()
 
 

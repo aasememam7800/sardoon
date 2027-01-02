@@ -115,6 +115,11 @@ class LockTest(unittest.TestCase):
         video_clean._SESSION_HELD[0] = False
         video_clean._SESSION_PATH[0] = ""
         video_clean._SESSION_LOST[0] = False
+        # على الشجرة اللي قبل الإصلاح العلمين مش موجودين؛ السطرين بيتخطّوا بدل
+        # ما الملف كله يفشل في setUp لسبب مش بتاع العيب اللي الحالات بتحرسه.
+        getattr(video_clean, "_SESSION_RESTORE_DONE", [False])[0] = False
+        getattr(video_clean, "_SESSION_RESTORE_SAID", [False])[0] = False
+        getattr(video_clean, "_SESSION_RESTORE_FAILED_SAID", [False])[0] = False
         video_clean._DENIED_PID[0] = 0
         video_clean._ANSWERED_PORT[0] = 0
         self._old_beat = (video_clean.SESSION_HEARTBEAT, video_clean.SESSION_STALE_SECONDS)
@@ -750,6 +755,107 @@ class LockTest(unittest.TestCase):
                         "the session file was deleted and the holder never put it back")
         with open(video_clean.LOCK_FILE, encoding="utf-8") as handle:
             self.assertEqual(os.getpid(), int(handle.read().split()[0]))
+
+    def test_a_second_deletion_is_not_undone(self):
+        """المسح التاني بيتم على طول: الرجوع مرة واحدة، مش كل نبضة للأبد.
+
+        مسح ملف القفل من Explorer هو نصيحة «البرنامج بايت» القياسية. لما يرجع كل
+        نبضة، المستخدم شاف إن حاجة حصلت وهي ما حصلتش، والسطر الوحيد اللي بيقول
+        كده في اللوج اللي مش بيشوفه. مرة واحدة بتعدّي الحادثة، والتانية بتفضل
+        متمسوحة.
+        """
+        self._fast_beat(beat=0.05)
+        self.assertTrue(video_clean.acquire_single_instance())
+        self.addCleanup(video_clean._release_session)
+        path = video_clean.LOCK_FILE
+        os.remove(path)
+        deadline = time.time() + 5
+        while time.time() < deadline and not os.path.exists(path):
+            time.sleep(0.05)
+        self.assertTrue(os.path.exists(path), "the first deletion was not put back")
+        os.remove(path)
+        time.sleep(0.5)                  # عشر نبضات
+        self.assertFalse(os.path.exists(path),
+                         "the second deletion was undone: the file comes back on every "
+                         "beat for the life of the process")
+
+    def test_a_new_session_puts_its_file_back_again(self):
+        """«مرة واحدة» لكل جلسة، مش لكل عملية: جلسة تانية ليها رجعتها هي كمان.
+
+        العلم اللي بيتحط وما بيتصفّرش معناه إن أول جلسة في العملية بس هي اللي
+        بترجّع ملفها؛ وده مش بيبان غير لما جلسة تانية تبدأ في نفس العملية.
+        """
+        self._fast_beat(beat=0.05)
+        self.assertTrue(video_clean.acquire_single_instance())
+        path = video_clean.LOCK_FILE
+        os.remove(path)
+        deadline = time.time() + 5
+        while time.time() < deadline and not os.path.exists(path):
+            time.sleep(0.05)
+        self.assertTrue(os.path.exists(path), "the first deletion was not put back")
+        os.remove(path)
+        time.sleep(0.5)
+        self.assertFalse(os.path.exists(path), "the second deletion came back")
+        video_clean._release_session()
+        self.assertTrue(video_clean.acquire_single_instance())
+        self.addCleanup(video_clean._release_session)
+        os.remove(path)
+        deadline = time.time() + 5
+        while time.time() < deadline and not os.path.exists(path):
+            time.sleep(0.05)
+        self.assertTrue(os.path.exists(path),
+                        "a new session did not put its own file back after a deletion")
+
+    def test_a_restore_that_failed_is_tried_again(self):
+        """كتابة فشلت مش «رجّعناه»: المحاولة اللي بعدها لسه مسموحة.
+
+        العلم معناه «اترجّع مرة خلاص». لو اتحط على الفرع اللي فشل، أول فشل
+        (ملف مقفول، قرص بطيء، صلاحية) بيقفل الفرصة الوحيدة، والملف ما بيرجعش
+        أبدًا في الجلسة - والمستخدم شاف سطر «ما قدرناش نرجّعه».
+        """
+        self._fast_beat(beat=0.05)
+        self.assertTrue(video_clean.acquire_single_instance())
+        self.addCleanup(video_clean._release_session)
+        real = video_clean._rewrite_session_file
+        calls = {"n": 0}
+
+        def flaky():
+            calls["n"] += 1
+            if calls["n"] == 1:
+                return False              # القرص رفض المرة الأولى
+            return real()
+
+        video_clean._rewrite_session_file = flaky
+        self.addCleanup(lambda: setattr(video_clean, "_rewrite_session_file", real))
+        path = video_clean.LOCK_FILE
+        os.remove(path)
+        deadline = time.time() + 5
+        while time.time() < deadline and not os.path.exists(path):
+            time.sleep(0.05)
+        self.assertTrue(os.path.exists(path),
+                        "a restore that failed once was never tried again: the one chance "
+                        "was consumed by the failure")
+        self.assertGreaterEqual(calls["n"], 2, "the rewrite was never retried")
+
+    def test_the_deletion_that_stays_is_said_once(self):
+        """المسح اللي مش بيترجع لازم يتقال: مرة واحدة، مش في صمت ولا كل نبضة."""
+        self._fast_beat(beat=0.05)
+        lines = []
+        real = video_clean.log
+        video_clean.log = lambda text: lines.append(text)
+        self.addCleanup(lambda: setattr(video_clean, "log", real))
+        self.assertTrue(video_clean.acquire_single_instance())
+        self.addCleanup(video_clean._release_session)
+        path = video_clean.LOCK_FILE
+        os.remove(path)
+        deadline = time.time() + 5
+        while time.time() < deadline and not os.path.exists(path):
+            time.sleep(0.05)
+        os.remove(path)
+        time.sleep(0.5)
+        said = [line for line in lines if "removed again" in line]
+        self.assertEqual(1, len(said),
+                         "the deletion that stayed was said %d times: %r" % (len(said), lines))
 
     def test_a_slow_beat_does_not_put_the_file_back_after_a_clean_exit(self):
         """جسم النبضة بيتأخر (قرص بطيء) والفك بيحصل في النص: الملف ما يرجعش.
