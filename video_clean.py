@@ -8545,7 +8545,7 @@ def _rewrite_session_file():
     return True
 
 
-def _drop_session_file(path=None):
+def _drop_session_file(path=None, wait=SESSION_DELETE_WAIT):
     """بيشيل ملف الجلسة، وبيستنى المقبض اللي ماسكه، وبيقفل الصمت لو فشل.
 
     على ويندوز مسح ملف فيه مقبض مفتوح بيرجع `WinError 32`، والنبضة بتكتب ملف
@@ -8555,9 +8555,13 @@ def _drop_session_file(path=None):
 
     فالمحاولة بتتكرر لحد ما المقبض يتفك، واللي بيفضل مفتوح بيتقال مرة واحدة
     بنفس الجملة اللي فشل الرجوع بيتقال بيها - مش في `diag.swallowed` لوحده.
+
+    و`wait` صفر على مسار البداية: البرنامج مايقفش ثمانية ثواني عشان ملف قفل
+    مقبضه مش بإيده. هناك محاولة واحدة، والجملة لو فشلت، والنبضة اللي بعدها
+    بتحاول تاني - الانتظار هناك بيتحسّ كإن البرنامج باظ، واللي بنحمي منه ملف.
     """
     target = path or LOCK_FILE
-    deadline = time.time() + SESSION_DELETE_WAIT
+    deadline = time.time() + wait
     while True:
         try:
             os.remove(target)
@@ -8616,6 +8620,7 @@ def _release_session():
     _SESSION_RESTORE_DONE[0] = False
     _SESSION_RESTORE_SAID[0] = False
     _SESSION_RESTORE_FAILED_SAID[0] = False
+    _SESSION_DELETE_FAILED_SAID[0] = False
     _close_lock_socket()
 
 
@@ -8767,21 +8772,21 @@ def acquire_single_instance():
                     log("Lock: session file has no pid but was touched recently - not starting")
                     return False
                 log("Lock: session file holds no pid and is old - treating it as stale")
-                _drop_session_file()
+                _drop_session_file(wait=0)
                 continue
             if pid == os.getpid():
                 log("Lock: session file is ours from an earlier try - taking it back")
-                _drop_session_file()
+                _drop_session_file(wait=0)
                 continue
             if not _pid_alive(pid):
                 log("Lock: session file names pid %d and it is gone - taking it" % pid)
-                _drop_session_file()
+                _drop_session_file(wait=0)
                 continue
             now = _process_start_marker(pid)
             if stored and now and now != stored:
                 # نفس الرقم، عملية تانية: ويندوز أعاد استخدام الـpid
                 log("Lock: pid %d now belongs to another program - taking the session" % pid)
-                _drop_session_file()
+                _drop_session_file(wait=0)
                 continue
             if not (stored and now and now == stored):
                 # مش قادرين نأكد نسخة SubFlow حية (مفيش بصمة، أو البصمة الحالية مش مقروءة).
@@ -8798,7 +8803,7 @@ def acquire_single_instance():
                     return False
                 log("Lock: session file untouched for %.0fs and nobody answers the ports "
                     "- taking it" % age)
-                _drop_session_file()
+                _drop_session_file(wait=0)
                 continue
             if _session_file_age() >= SESSION_STALE_SECONDS:
                 # العملية عايشة، بس ملفها ما اتلمسش من SESSION_STALE_SECONDS ومفيش
@@ -8809,7 +8814,7 @@ def acquire_single_instance():
                 log("Lock: pid %d is alive but its session file has not been touched for "
                     "%.0fs and nobody answers the ports - taking the wedged session"
                     % (pid, _session_file_age()))
-                _drop_session_file()
+                _drop_session_file(wait=0)
                 continue
             log("Lock: session file names pid %d and it is still alive - not starting" % pid)
             return False

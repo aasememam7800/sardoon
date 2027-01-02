@@ -882,6 +882,55 @@ class LockTest(unittest.TestCase):
         self.assertEqual(1, len(said),
                          "the deletion that stayed was said %d times: %r" % (len(said), lines))
 
+    def test_the_startup_path_does_not_wait_for_a_handle_it_cannot_free(self):
+        """مسار البداية محاولة واحدة: البرنامج مايقفش عشان ملف قفل مقبضه مش بإيده.
+
+        الانتظار هناك بيتحسّ كإن البرنامج باظ، واللي بنحمي منه ملف - فمحاولة
+        واحدة، والجملة، والنبضة اللي بعدها بتحاول تاني. الانتظار المحدود بيفضل
+        للمسار اللي جوه جلسة، اللي الوقوف فيه مجاني.
+        """
+        import errno
+        folder = tempfile.mkdtemp()
+        self.addCleanup(__import__("shutil").rmtree, folder, True)
+        path = os.path.join(folder, "session.lock")
+        open(path, "w").write("x")
+        real = os.remove
+        said = []
+        real_log = video_clean.log
+        video_clean.log = lambda text: said.append(text)
+        self.addCleanup(lambda: setattr(video_clean, "log", real_log))
+        flag = video_clean._SESSION_DELETE_FAILED_SAID
+        real_flag = flag[0]
+        self.addCleanup(lambda: flag.__setitem__(0, real_flag))
+        flag[0] = False
+
+        def never_frees(target, *a, **k):
+            if os.path.abspath(str(target)) != os.path.abspath(path):
+                return real(target, *a, **k)
+            raise PermissionError(errno.EACCES, "in use", path)
+        os.remove = never_frees
+        self.addCleanup(lambda: setattr(os, "remove", real))
+        started = time.time()
+        self.assertFalse(video_clean._drop_session_file(path, wait=0))
+        waited = time.time() - started
+        self.assertLess(waited, 1.0,
+                        "the startup path waited %.2fs for a handle it cannot free" % waited)
+        self.assertEqual(1, len([l for l in said if "could not be removed" in l]),
+                         "the startup path did not say it: %r" % (said,))
+
+    def test_a_second_session_says_the_delete_failure_again(self):
+        """العلم بيتصفّر مع الفك: الجلسة اللي بعدها بتسمع الجملة تاني.
+
+        تلاتة أعلام بيتصفّروا في `_release_session` وواحد لأ معناه إن الجملة
+        بتتقال مرة في العملية كلها، فاللي يصطدم بيها مرتين يسمعها مرة.
+        """
+        flag = video_clean._SESSION_DELETE_FAILED_SAID
+        real_flag = flag[0]
+        self.addCleanup(lambda: flag.__setitem__(0, real_flag))
+        flag[0] = True
+        video_clean._release_session()
+        self.assertFalse(flag[0], "the flag survived the release, so the next session stays silent")
+
     def test_the_product_waits_for_the_handle_and_says_it_once(self):
         """المنتج بيستنى المقبض، واللي بيفضل مفتوح بيتقال مرة واحدة.
 
