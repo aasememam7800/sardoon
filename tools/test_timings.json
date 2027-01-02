@@ -25,8 +25,8 @@
   "tests/test_a_file_that_collects_nothing_is_not_a_green_file.py",
   "tests/test_a_file_that_ran_nothing_is_named.py",
   "tests/test_a_finished_file_is_finished_in_one_vocabulary.py",
- "tests/test_a_flat_decode_reaches_the_person.py",
- "tests/test_a_gap_counts_only_when_the_words_survive.py",
+  "tests/test_a_flat_decode_reaches_the_person.py",
+  "tests/test_a_gap_counts_only_when_the_words_survive.py",
   "tests/test_a_kill_leaves_nothing_that_blocks_the_next_run.py",
   "tests/test_a_killed_file_is_not_evaluated.py",
   "tests/test_a_merge_lookup_that_lags_is_retried.py",
@@ -106,7 +106,7 @@
   "tests/test_extra_packages_are_hash_locked.py",
   "tests/test_extraction_takes_the_named_track.py",
   "tests/test_fixed_names_do_not_collide.py",
- "tests/test_flat_confidence_is_named.py",
+  "tests/test_flat_confidence_is_named.py",
   "tests/test_git_output_that_is_not_utf8_does_not_crash_the_base.py",
   "tests/test_install_manifest.py",
   "tests/test_interrupted_export_keeps_the_file.py",
@@ -190,7 +190,7 @@
   "tests/test_the_installer_stops_a_running_copy.py",
   "tests/test_the_interface_does_not_lie_about_what_is_there.py",
   "tests/test_the_interface_opens_english_whatever_the_locale.py",
- "tests/test_the_manifest_carries_each_name_once.py",
+  "tests/test_the_manifest_carries_each_name_once.py",
   "tests/test_the_manifest_is_a_claim.py",
   "tests/test_the_markup_survives_the_round_trip.py",
   "tests/test_the_merge_reads_the_records_before_it_merges.py",
@@ -279,7 +279,8 @@
   "tests/test_uninstall_list_is_the_shipped_set.py",
   "tests/test_upgrade_uses_the_shipped_release.py",
   "tests/test_vertical_carries_the_default_track.py",
-  "tests/test_vtt_text_is_text.py"
+  "tests/test_vtt_text_is_text.py",
+  "tests/test_the_second_look_when_the_detector_found_nothing.py"
  ],
  "_zero_measured": "measured 0.0 s in the run, which cannot be told apart from a file that ran nothing; weighted at the default 5 s: tests/test_bidi.py, tests/test_check_release.py, tests/test_clean_rows.py, tests/test_corrections.py, tests/test_default_engine.py, tests/test_empty_means_nothing_checked.py, tests/test_encoding_memory.py, tests/test_engine_reason.py, tests/test_engine_resilience.py, tests/test_filestate.py, tests/test_glossary.py, tests/test_glossary_tm.py, tests/test_key_sources.py, tests/test_no_speech_row.py, tests/test_no_speech_rule.py, tests/test_parity_controls.py, tests/test_qc.py, tests/test_reflow_duration.py, tests/test_release_signing_state.py, tests/test_text_translate.py, tests/test_translate_fallback.py, tests/test_translate_pair_source.py, tests/test_translate_route.py, tests/test_translation_qa.py, tests/test_verdict_record.py",
  "files": {

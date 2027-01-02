@@ -92,6 +92,7 @@ from bisect import bisect_left
 import importlib.util
 import hashlib
 import hmac
+import itertools
 import json
 import math
 import types
@@ -3265,6 +3266,9 @@ def _process_one(video, settings, job, on_status, on_progress, on_cue, work, bat
     window_langs = []
     # التفريغ المتعاد من الكاش مالوش نقطة استكمال: هو خلص أصلًا.
     saved_rows = []
+    # هل التفريغ اللي اتقرا جه من مراجعة تانية؟ العلم بيتقال للشخص في آخر
+    # الملف، مش في اللوج بس: المراجعة التانية مش قراءة نضيفة، هي بصّة تانية.
+    second_pass = False
     if cached_transcript is not None:
         # المحاولة اللي فاتت فكّت الترميز خلاص: بنكمّل من التفريغ المحفوظ بدل ما
         # نعيد أغلى خطوة في الملف كله عشان خطوة بعدها فشلت.
@@ -3375,6 +3379,25 @@ def _process_one(video, settings, job, on_status, on_progress, on_cue, work, bat
                 saved_rows = []
             segments, info = model.transcribe(asr_track, **kwargs)
             duration = getattr(info, "duration", 0) or duration
+        # كاشف ما لقاش ولا سطر على تراك فيه صوت قال حاجة عن فلتره، مش عن
+        # الملف. اتقاس على الملف الحقيقي: المسار الافتراضي رجّع صفر سطر وصفر
+        # حرف في 3.1 ثانية، ونفس الملف بنفس الموديل وفلتر الصوت مقفول رجّع
+        # 12 سطر و129 حرف في 13.0 ثانية، عربي بثقة 0.949. المراجعة التانية
+        # بتشتغل مرة واحدة، وبتتعلَّم غير مؤكدة عند الشخص.
+        level = audio_mean_level_dbfs(asr_track)
+        if level is None:
+            log("The level of the transcription track could not be measured, so an "
+                "empty result from the detector is taken as it stands")
+        segments, second_info, second_pass = retry_when_the_detector_found_nothing(
+            model, asr_track, kwargs, segments,
+            has_energy=level is not None and level > SILENT_TRACK_DBFS)
+        if second_pass:
+            log("The detector found no speech on a track at %.1f dBFS, so the file "
+                "was transcribed again with the voice filter off; the second pass is "
+                "marked uncertain" % level)
+            if second_info is not None:
+                info = second_info
+                duration = getattr(info, "duration", 0) or duration
         # المولّد بيتقرا في الحلقة سطر بسطر، مش `list()` قبله: الحفظ الدوري
         # بيلحق يشتغل قبل أي انهيار، والكاش بيتكتب بعد الحلقة - أي على تفريغ
         # خلص. القاعدة اللي كانت «الكاش الأول وبعدين النقطة» اتغيّرت لسبب:
@@ -3538,6 +3561,13 @@ def _process_one(video, settings, job, on_status, on_progress, on_cue, work, bat
                 completeness["verdict"] = "suspect"
                 completeness["tail_activity"] = True
 
+    if second_pass:
+        # اللي الشخص بيقراه: الملف اللي كان بيطلع «مالوش كلام» بقى فيه تفريغ،
+        # والتفريغ ده جه من بصّة تانية - فبيتقال، بدل ما يبان قراءة عادية.
+        completeness["second_pass"] = True
+        on_status(msg("The first pass found no speech in a file that has audio, so "
+                      "it was transcribed again without the voice filter; this "
+                      "transcript is a second pass and is marked uncertain"))
     if settings.get("skip_silence"):
         kept_rows, dropped = subtitles.drop_repetitions(rows)
         signals = qc.align_signals(rows, kept_rows, signals)
@@ -6586,6 +6616,68 @@ def short_path(path):
         return head + "\\...\\" + tail
     except Exception:
         return str(path)
+
+
+SILENT_TRACK_DBFS = -50.0
+"""مستوى الصوت اللي تحته التراك مالوش صوت خالص، مش حد بين كلام وموسيقى.
+
+اتقاس في 2 يناير 2027 بـ`ffmpeg volumedetect`، المتوسط على التراك كله: تراك
+صمت رقمي بيقرا **-91.0 dBFS**، وكل تراك فيه أي محتوى بيقرا بعيد عن كده -
+نغمة 440 هرتز **-21.1**، ضجة بمبيد 0.2 **-28.2**، و`e2e/arabic-sample.mp3`
+بعد فك الترميز لمونو 16 كيلو **-27.7**، والملف الحقيقي اللي كشف العيب ده
+**-13.0**. الأرضية دي بوّابة على «فيه صوت هنا ولا لأ»، مش مصنّف كلام/موسيقى:
+الضجة فوقها، وده هو المقصود - كاشف ما لقاش حاجة على تراك فيه طاقة ممكن يكون
+غلط، والمراجعة التانية بتتعلَّم غير مؤكدة بدل ما تتوثق.
+"""
+
+
+def audio_mean_level_dbfs(path, timeout=30):
+    """متوسط مستوى التراك بالـdBFS، أو None لما ما يتقاسش.
+
+    نفس طريقة `probe_video`: ffmpeg بيطبع القياس على الخرج الموحّد، والنص هو
+    اللي بيتقرا. الغياب بيرجع None مش صفر: صفر dBFS هو أعلى صوت ممكن، فقيمة
+    بتقول «مقدرتش أقيس» ما ينفعش تبان زي قيمة بتقول «صوت عالي».
+    """
+    try:
+        ffmpeg = tool_path("ffmpeg")
+        if not ffmpeg:
+            return None
+        result = subprocess.run([ffmpeg, "-nostdin", "-hide_banner", "-i", path,
+                                 "-af", "volumedetect", "-f", "null", "-"],
+                                stdout=subprocess.PIPE, stderr=subprocess.STDOUT,
+                                creationflags=NO_WINDOW, text=True, encoding="utf-8",
+                                errors="replace", timeout=timeout)
+        found = re.search(r"mean_volume:\s*(-?\d+(?:\.\d+)?)\s*dB",
+                          result.stdout or "")
+        return float(found.group(1)) if found else None
+    except Exception:
+        log("Could not measure the audio level:\n" + traceback.format_exc())
+        return None
+
+
+def retry_when_the_detector_found_nothing(model, track, kwargs, segments, has_energy):
+    """مراجعة تانية مرة واحدة، لما الكاشف ما لقاش حاجة والتراك مش صمت.
+
+    بيرجّع `(segments, info, second_pass)`: `info` هو اللي رجّعته المراجعة
+    التانية أو None لو ما فيش مراجعة، و`second_pass` بيقول إن اللي اتقرا جه من
+    مراجعة تانية عشان يتعلَّم غير مؤكد.
+
+    الشرطين الاتنين لازمين. الكاشف اللي لقى سطور قال حاجة، والمراجعة التانية
+    على الشغل اللي لقاه بتضاعف الوقت عشان تشكّك في نتيجة شغالة - فما بتشتغلش
+    خالص. والتراك الصامت مالهوش كلام يطلع، فمراجعة تانية عليه بتضيع وقت
+    وبتحط كلام من دماغ الموديل مكان ما مفيش كلام. واللي بيفضل هو الحالة اللي
+    الكاشف بيسيب فيها الملف فاضي وفيه صوت: ساعتها اللي فشل هو فلتر الكاشف،
+    وده اللي المراجعة التانية بتقيسه.
+    """
+    first = next(iter(segments), None)
+    if first is not None:
+        # السطر اللي اتقرا عشان نعرف، بيرجع مكانه الأول: البيك مش جزء من
+        # التفريغ، وما ينفعش يضيع سطر عشان حاجة اتقاست.
+        return itertools.chain([first], segments), None, False
+    if not has_energy:
+        return iter(()), None, False
+    again, info = model.transcribe(track, **dict(kwargs, vad_filter=False))
+    return again, info, True
 
 
 def probe_video(path):
