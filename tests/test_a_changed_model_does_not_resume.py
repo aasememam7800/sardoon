@@ -29,6 +29,7 @@ import tkstub  # noqa: E402
 tkstub.install()
 
 import video_clean  # noqa: E402
+import resume_marker  # noqa: E402
 
 
 class Word(object):
@@ -160,6 +161,23 @@ class AChangedModelDoesNotResume(unittest.TestCase):
                          "the same model decoded again after the fix: %r" % (self.calls,))
         self.assertIn("heard this line", self._srt(result))
 
+
+    def test_the_key_set_is_pinned_by_a_literal(self):
+        """مجموعة المفاتيح مثبّتة بالحرف: أي إضافة أو شيل تبقى تعديل مقصود.
+
+        الحالة اللي قبل دي بتثبت إن تغيير الموديل بيمنع الاستكمال - وده اللي
+        بيثبت إن `quality` بتفرق. لكنها ما بتقدرش تثبت إن كل مفتاح في المجموعة
+        بيفرق فعلًا: المراجع شال `model_by_language` و`skip_silence` والحالات
+        فضلت خضرا، وحطّ `engine` تاني وفضلت خضرا. التثبيت بالحرف بيمنع
+        الانجراف الصامت، **وهو ما بيثبتش** إن كل مفتاح بيغيّر التفريغ - ده
+        شغل الحالة السلوكية اللي فوق، ومسجّل في `not_tested` بتاع السجل.
+        """
+        self.assertEqual(
+            ("language", "timing", "denoise", "clean_video",
+             "quality", "model", "model_by_language", "skip_silence"),
+            resume_marker.FINGERPRINT_SETTINGS,
+            "the fingerprint key set changed: an addition or a removal has to be a "
+            "deliberate edit here, not a silent drift")
 
 if __name__ == "__main__":
     unittest.main()
