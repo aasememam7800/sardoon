@@ -23,6 +23,7 @@ tkstub.install()
 
 from PySide6 import QtCore, QtGui, QtWidgets  # noqa: E402
 
+import brand  # noqa: E402
 import i18n  # noqa: E402
 from subflow_qt import theme  # noqa: E402
 from subflow_qt import stages as stage_defs  # noqa: E402
@@ -68,7 +69,8 @@ class DemoEngine(object):
         self.lines_path = os.path.join(folder, "42_المقابلة.srt")
         self.log_file = os.path.join(folder, "run.txt")
         with open(self.log_file, "w", encoding="utf-8") as handle:
-            handle.write("SubFlow started\nffmpeg found\nfaster-whisper loaded\n")
+            handle.write("%s started\nffmpeg found\nfaster-whisper loaded\n"
+                         % brand.PRODUCT_NAME)
 
     # ---- المحرك ----
     def render(self, value):

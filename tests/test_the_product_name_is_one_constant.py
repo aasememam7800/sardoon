@@ -25,6 +25,10 @@ sys.path.insert(0, ROOT)
 import brand  # noqa: E402
 
 OLD = "Mihbar"
+# الاسم اللي البرنامج كان اسمه قبل كده. البحث عنه مش زيادة: من غير السطر ده
+# الحارس بيسأل «الاسم القديم مش مكتوب» بس، فموديول جديد بيكتب الاسم الوسيط
+# كنص بيعدي، والحارس بيقول تمام وهو مش شايفه أصلًا.
+LEGACY = "SubFlow"
 NEW = brand.PRODUCT_NAME
 NEW_AR = brand.PRODUCT_NAME
 SUFFIXES = (".py", ".iss", ".nsi", ".spec", ".bat", ".vbs", ".json")
@@ -53,7 +57,16 @@ IDENTITY = re.compile(
     r"|Sardoon\.bat"        # اسم ملف مشغّل بيتسلّم: عنوان على الجهاز
     r"|Sardoon\.vbs"        # واسم السكربت اللي الاختصار بينادي عليه
     r"|APP_DATA = "         # فولدر بيانات البرنامج: عنوان على الجهاز، واتنقل مرة واحدة
-    r"|SubFlow"             # الـAppId وفولدر البيانات والمفاتيح
+    r"|SubFlow4"            # الـmutex والـAppId والـexe بتاع نسخة Qt
+    r"|SubFlow\.exe"        # اسم الـexe القديم، والـtaskkill بينادي عليه
+    r"|SubFlow\.lnk"        # الاختصار القديم اللي بيتشال
+    r"|SubFlow\.bat"        # مشغّل النسخة القديمة
+    r"|SubFlow 4\.lnk"      # اختصار نسخة Qt
+    r"|\\SubFlow[\\\")]"  # فولدر التسطيب والبيانات ومفتاح إزالة التثبيت
+    r"|'SubFlow'"            # اسم الفولدر جوه Join-Path
+    r"|\*SubFlow\*"          # فلتر الاختصارات اللي بتشاور على النسخة القديمة
+    r"|SubFlow-\("            # اسم ملف المثبّت المنشور اللي التحديث بيدوّر عليه
+    r"|SubFlow-Updater"      # الـUser-Agent اللي بيوصل لـGitHub
     r"|aasememam7800/sardoon"
     r"|\.subflow")
 
@@ -75,7 +88,7 @@ def literals(path, text):
     if not path.endswith(".py"):
         for number, line in enumerate(text.splitlines(), 1):
             stripped = line.lstrip()
-            if stripped.startswith((";", "#", "//")):
+            if stripped.startswith((";", "#", "//", "::")) or stripped.upper().startswith("REM "):
                 continue
             yield number, line, line
         return
@@ -112,7 +125,7 @@ def census(root):
         except UnicodeDecodeError:
             continue
         for number, value, line in literals(path, text):
-            if not any(name in value for name in (OLD, NEW, NEW_AR)):
+            if not any(name in value for name in (OLD, LEGACY, NEW, NEW_AR)):
                 continue
             flat = (value + " " + line).replace("\\\\", "\\")
             if IDENTITY.search(flat):
@@ -166,6 +179,47 @@ class TheNameIsOneConstant(unittest.TestCase):
         self.assertEqual(1, len(census(scratch)),
                          "the census did not read the translation file: %r"
                          % (census(scratch),))
+
+
+    def test_the_census_sees_the_legacy_name_reintroduced_in_one_place(self):
+        # الاسم الوسيط. من غير البحث عنه، الحارس بيسأل «الاسم القديم مش مكتوب»
+        # وبيدّي تمام لموديول بيكتب الاسم الوسيط كنص.
+        import shutil
+        import tempfile
+        scratch = tempfile.mkdtemp()
+        self.addCleanup(shutil.rmtree, scratch, True)
+        io.open(os.path.join(scratch, "surface.py"), "w",
+                encoding="utf-8").write('TITLE = "%s"\n' % LEGACY)
+        self.assertEqual(1, len(census(scratch)),
+                         "the census missed the legacy name written as text: %r"
+                         % (census(scratch),))
+
+    def test_the_census_leaves_the_addresses_on_the_machine_alone(self):
+        # العكس: العنوان اللي على جهاز الشخص - فولدر التسطيب، مفتاح إزالة
+        # التثبيت - مش نص بيقراه، فمايتحسبش. الحارس الضيّق اللي بيحمر على
+        # العناوين دي كان هيتشال من الطريق بأول استثناء.
+        import shutil
+        import tempfile
+        scratch = tempfile.mkdtemp()
+        self.addCleanup(shutil.rmtree, scratch, True)
+        io.open(os.path.join(scratch, "installer.nsi"), "w", encoding="utf-8").write(
+            'InstallDir "$LOCALAPPDATA\\Programs\\SubFlow"\n'
+            'RMDir /r "$LOCALAPPDATA\\SubFlow"\n')
+        self.assertEqual([], census(scratch),
+                         "the census read an address on the machine as text: %r"
+                         % (census(scratch),))
+
+    def test_the_census_skips_a_batch_comment(self):
+        # سطر REM تعليق مش نص بيوصل لحد - نفس القاعدة اللي الملف بيعلنها.
+        import shutil
+        import tempfile
+        scratch = tempfile.mkdtemp()
+        self.addCleanup(shutil.rmtree, scratch, True)
+        io.open(os.path.join(scratch, "uninstall.bat"), "w", encoding="utf-8").write(
+            "REM the old installer used a SubFlow folder\n"
+            "echo done\n")
+        self.assertEqual([], census(scratch),
+                         "the census counted a REM comment as text: %r" % (census(scratch),))
 
 
 if __name__ == "__main__":
