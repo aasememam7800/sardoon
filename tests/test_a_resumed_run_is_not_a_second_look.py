@@ -61,12 +61,27 @@ class Detector(object):
         self.calls = []
 
     def transcribe(self, path, **kwargs):
+        """نداء بيرجّع مولّد، زي faster-whisper بالظبط.
+
+        `WhisperModel.transcribe` دالة مولّدة: الصوت بيتفكّ ترميزه عند أول
+        `next()`، مش عند النداء. الحالة القديمة كانت بترجّع قايمة، فكانت
+        بتقرا الملف عند النداء - وده اللي خلّى شيل مجلد الشريحة قبل التكرار
+        يعدّي من غير ما حد يشوفه. المولّد ده بيفتح المسار عند أول عنصر، فلو
+        الملف اتشال بدري الحالة بترمي زي المنتج.
+        """
         self.calls.append({"path": os.path.basename(path),
                            "vad": kwargs.get("vad_filter")})
         answer = self.answers.pop(0) if self.answers else []
         info = types.SimpleNamespace(duration=3.0, language="en",
                                      language_probability=0.9, duration_after_vad=1.5)
-        return list(answer), info
+
+        def decode():
+            with io.open(path, "rb") as handle:
+                handle.read(1)
+            for segment in answer:
+                yield segment
+
+        return decode(), info
 
 
 class AResumedRunIsNotASecondLook(unittest.TestCase):

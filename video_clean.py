@@ -3407,10 +3407,6 @@ def _process_one(video, settings, job, on_status, on_progress, on_cue, work, bat
         segments, second_info, second_pass = retry_when_the_detector_found_nothing(
             model, level_track, kwargs, segments,
             has_energy=level is not None and level > SILENT_TRACK_DBFS)
-        if resumed_slice is not None:
-            # الشريحة اتقريت (وممكن تكون اتفكّت تاني في المراجعة التانية)؛
-            # المجلد بيتشال هنا بدل ما يتشال مع آخر سطر من التكرار.
-            resumed_slice.release()
         if second_pass:
             log("The detector found no speech on a track at %.1f dBFS, so the file "
                 "was transcribed again with the voice filter off; the second pass is "
@@ -3473,47 +3469,54 @@ def _process_one(video, settings, job, on_status, on_progress, on_cue, work, bat
     first_decoded = last_decoded = None
     dropped_no_speech = 0
     transcribe_started = time.time()
-    for segment in segments:
-        if job["cancel"].is_set():
-            raise Cancelled()
-        row = (segment.start, segment.end, segment.text)
-        # كل صف المولّد فرّغه، قبل أي فلتر: ده مدى التفريغ اللي الحكم بيتقاس عليه
-        decoded_rows.append(row)
-        if first_decoded is None or row[0] < first_decoded[0]:
-            first_decoded = row
-        if last_decoded is None or row[1] > last_decoded[1]:
-            last_decoded = row
-        signal = qc.confidence_signal(segment)
-        reason = None
-        if qc.is_likely_non_speech(signal):
-            reason = "Whisper no-speech and weak decoding"
-        elif missing_original_voice(segment, signal):
-            reason = "ambiguous processed cue without original-track voice activity"
-        if reason:
-            dropped_no_speech += 1
-            log("No-speech guard: dropped %.2f-%.2f s (%s; no_speech_prob=%s, avg_logprob=%s)"
-                % (segment.start, segment.end, reason,
-                   signal["no_speech_prob"], signal["avg_logprob"]))
-        else:
-            # الصف بيتقبل في مكان واحد: السجل هو اللي بيحفظ، والحلقة بتقرا منه
-            saving.keep(row, signal)
-            for word in (getattr(segment, "words", None) or []):
-                word_clock.append((word.start, word.end, word.word))
-            # لغة السطر من المقطع نفسه: الترجمة بعدين بتترجم كل سطر من لغته
-            row_languages.append(str(getattr(segment, "language", "") or ""))
-            if on_cue is not None:
-                # العرض الحي مش جزء من النتيجة: فشله ما يوقفش التفريغ
-                try:
-                    on_cue(row[0], row[1], row[2])
-                except Exception:
-                    diag.swallowed()
-        if duration:
-            share = min(segment.end / duration, 1.0)
-            elapsed = max(0.001, time.time() - transcribe_started)
-            rate = segment.end / elapsed
-            left = int(max(0, (duration - segment.end) / rate)) if rate > 0 else None
-            report(14 + int(81 * share), left,
-                   msg("Finished %d%% of the audio", int(share * 100)), rate)
+    try:
+        for segment in segments:
+            if job["cancel"].is_set():
+                raise Cancelled()
+            row = (segment.start, segment.end, segment.text)
+            # كل صف المولّد فرّغه، قبل أي فلتر: ده مدى التفريغ اللي الحكم بيتقاس عليه
+            decoded_rows.append(row)
+            if first_decoded is None or row[0] < first_decoded[0]:
+                first_decoded = row
+            if last_decoded is None or row[1] > last_decoded[1]:
+                last_decoded = row
+            signal = qc.confidence_signal(segment)
+            reason = None
+            if qc.is_likely_non_speech(signal):
+                reason = "Whisper no-speech and weak decoding"
+            elif missing_original_voice(segment, signal):
+                reason = "ambiguous processed cue without original-track voice activity"
+            if reason:
+                dropped_no_speech += 1
+                log("No-speech guard: dropped %.2f-%.2f s (%s; no_speech_prob=%s, avg_logprob=%s)"
+                    % (segment.start, segment.end, reason,
+                       signal["no_speech_prob"], signal["avg_logprob"]))
+            else:
+                # الصف بيتقبل في مكان واحد: السجل هو اللي بيحفظ، والحلقة بتقرا منه
+                saving.keep(row, signal)
+                for word in (getattr(segment, "words", None) or []):
+                    word_clock.append((word.start, word.end, word.word))
+                # لغة السطر من المقطع نفسه: الترجمة بعدين بتترجم كل سطر من لغته
+                row_languages.append(str(getattr(segment, "language", "") or ""))
+                if on_cue is not None:
+                    # العرض الحي مش جزء من النتيجة: فشله ما يوقفش التفريغ
+                    try:
+                        on_cue(row[0], row[1], row[2])
+                    except Exception:
+                        diag.swallowed()
+            if duration:
+                share = min(segment.end / duration, 1.0)
+                elapsed = max(0.001, time.time() - transcribe_started)
+                rate = segment.end / elapsed
+                left = int(max(0, (duration - segment.end) / rate)) if rate > 0 else None
+                report(14 + int(81 * share), left,
+                       msg("Finished %d%% of the audio", int(share * 100)), rate)
+    finally:
+        if resumed_slice is not None:
+            # المولّد بيتقرا هنا، ومولّد faster-whisper بيفكّ ترميز الملف أول
+            # `next()` - مش عند النداء. فالشريحة لازم تعيش لحد ما التكرار
+            # يخلص (أو يرمي)، وإلا المراجعة التانية بتقرا ملف اتشال.
+            resumed_slice.release()
 
     rows = saving.rows
     # الإشارات هي قايمة السجل نفسها: سطر بسطر، من أول صف لآخره. مفيش لزق هنا،
