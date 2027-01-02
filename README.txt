@@ -620,6 +620,8 @@ Features of the previous major release
 
 Notes
 -----
+- If the program stops before its window opens, the reason is written to
+  %LOCALAPPDATA%\Sardoon\logs\startup-error.txt and the launcher shows it.
 - Automatic translation of the Egyptian colloquial is approximate. Review it
   before you publish it.
 - The models download once from inside the program, and they are not in the zip.
