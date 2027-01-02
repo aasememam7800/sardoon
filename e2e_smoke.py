@@ -36,6 +36,8 @@ import subprocess
 import sys
 import traceback
 
+import brand
+
 
 # ---------- الإعدادات اللي الفحص بيثبتها ----------
 
@@ -1283,7 +1285,7 @@ def _finish(report, payload, out_dir, args):
     text_path = os.path.join(out_dir, "e2e-report.txt")
     try:
         with open(text_path, "w", encoding="utf-8") as handle:
-            handle.write("SubFlow end-to-end\n")
+            handle.write("%s end-to-end\n" % brand.PRODUCT_NAME)
             handle.write("media: %s\n" % payload.get("media", ""))
             handle.write("media source: %s\n" % payload.get("media_source", "unknown"))
             # إعدادات الفحص: السطر ده هو اللي الـworkflow بيتأكد منه، لأن

@@ -16,6 +16,8 @@ import time
 HERE = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 sys.path.insert(0, HERE)
 
+import brand  # noqa: E402
+
 EXPECTED_BACKEND = "ffmpeg"
 PLAY_TIMEOUT = 20.0
 
@@ -37,8 +39,8 @@ def make_fixtures(folder):
     # حرق التطبيق نفسه محتاج مشروع كامل، فده حرق ffmpeg عادي - يعني التسجيل
     # بيثبت التشغيل، مش خطوة الحرق.
     subprocess.run(["ffmpeg", "-y", "-loglevel", "error", "-i", source,
-                    "-vf", "drawtext=text='SubFlow preview':fontsize=28:fontcolor=white:"
-                           "box=1:boxcolor=black@0.5:x=20:y=h-60",
+                    "-vf", "drawtext=text='%s preview':fontsize=28:fontcolor=white:"
+                           "box=1:boxcolor=black@0.5:x=20:y=h-60" % brand.PRODUCT_NAME,
                     "-c:v", "libx264", "-preset", "veryfast", "-pix_fmt", "yuv420p",
                     burned], check=True)
     return source, burned

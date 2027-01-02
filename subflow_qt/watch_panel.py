@@ -9,6 +9,7 @@ from datetime import datetime
 from PySide6 import QtCore, QtWidgets
 
 import filestate
+import brand
 import i18n
 from .folder_watch import (DEFAULT_POLL_SECONDS, POLL_INTERVALS, History, Inbox,
                            UnsafeFolder, scan_directory)
@@ -218,7 +219,7 @@ class WatchPanel(QtWidgets.QWidget):
                 pass  # The application closed while a filesystem call was outstanding.
 
         try:
-            threading.Thread(target=run, name="SubFlow folder snapshot", daemon=True).start()
+            threading.Thread(target=run, name="%s folder snapshot" % brand.PRODUCT_NAME, daemon=True).start()
         except RuntimeError as error:
             self.request = None
             self._set_scan_error("watch_scan_failed", str(error))
