@@ -192,6 +192,41 @@ def rule_lang():
         ok("5c same %-placeholders")
 
 
+def t_string_keys(tree):
+    """كل نص بيتطلب من t()/msg()/_()، بالحرف أو بالاسم اللي بيشاور عليه.
+
+    جملة مكتوبة كـثابت على مستوى الموديول وبتتنادى بالاسم - `t(SENTENCE)` -
+    مش باينة لـwalk بيبص على `ast.Constant` بس. بالشكل ده جملتين رفض وصلوا
+    للشخص بالإنجليزي والقاعدة طلعت PASS: الحاجز اللي المفروض يمسك الشكل ده
+    كان أعمى عنه. الثوابت بتتجمع من مستوى الموديول الأول، وبعدين الاسم
+    بيتحلّ عليها؛ والاسم اللي مش ثابت نصّي (باراميتر، متغيّر محلي) بيتحلّ
+    لـلا حاجة، مش لتخمين.
+    """
+    constants = {}
+    for node in tree.body:
+        if not isinstance(node, ast.Assign) or len(node.targets) != 1:
+            continue
+        target = node.targets[0]
+        if not isinstance(target, ast.Name):
+            continue
+        try:
+            value = ast.literal_eval(node.value)
+        except (ValueError, SyntaxError, TypeError):
+            continue
+        if isinstance(value, str) and value:
+            constants[target.id] = value
+    for node in ast.walk(tree):
+        if not (isinstance(node, ast.Call) and isinstance(node.func, ast.Name)
+                and node.func.id in ("t", "msg", "_") and node.args):
+            continue
+        first = node.args[0]
+        if (isinstance(first, ast.Constant) and isinstance(first.value, str)
+                and first.value):
+            yield node.lineno, first.value
+        elif isinstance(first, ast.Name) and first.id in constants:
+            yield node.lineno, constants[first.id]
+
+
 def rule_strings_used():
     """Every string the code asks for must exist in lang.json."""
     keys = set(json.loads(read("lang.json"))["ar"])
@@ -203,13 +238,9 @@ def rule_strings_used():
             tree = ast.parse(read(name))
         except Exception:
             continue
-        for node in ast.walk(tree):
-            if (isinstance(node, ast.Call) and isinstance(node.func, ast.Name)
-                    and node.func.id in ("t", "msg", "_") and node.args
-                    and isinstance(node.args[0], ast.Constant)
-                    and isinstance(node.args[0].value, str) and node.args[0].value):
-                if node.args[0].value not in keys:
-                    missing.append("%s:%d %r" % (name, node.lineno, node.args[0].value))
+        for lineno, key in t_string_keys(tree):
+            if key not in keys:
+                missing.append("%s:%d %r" % (name, lineno, key))
     if missing:
         bad("6 every t() string exists", "; ".join(missing[:5]))
     else:

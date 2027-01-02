@@ -8,6 +8,7 @@
   "tests/test_a_case_the_gates_cannot_see_is_named.py",
   "tests/test_a_check_that_cannot_run_is_not_a_pass.py",
   "tests/test_a_command_cannot_run_forever.py",
+  "tests/test_a_constant_passed_to_t_is_checked.py",
   "tests/test_a_corrupt_session_does_not_stop_the_app.py",
   "tests/test_a_crashed_gate_publishes_no_verdict.py",
   "tests/test_a_cue_does_not_hold_an_end_its_words_do_not_fill.py",
