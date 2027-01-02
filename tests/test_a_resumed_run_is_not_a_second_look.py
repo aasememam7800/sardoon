@@ -144,6 +144,14 @@ class AResumedRunIsNotASecondLook(unittest.TestCase):
                          "the failed attempt did not decode the whole track once")
         self.assertEqual([(0.0, 1.0, TEXT)], video_clean._saved_rows(video, self.settings),
                          "no checkpoint was written, so this case proves nothing")
+        # الحالة اللي بنبنيها: علامة استكمال موجودة وكاش التفريغ مش موجود. دي
+        # حالة بيوصلها المنتج فعلًا - الكاش بيتشال أو بيتفقد، والعلامة بتفضل
+        # لأنها مربوطة بالمصدر والإعدادات مش بالكاش. قبل ما `quality` يدخل
+        # البصمة كانت الحالات دي بتوصل للحلقة بتغيير `quality`، وده نفسه العيب
+        # اللي الهيد ده بيصلحه: تغيير الإعداد كان بيكمّل من شريحة موديل تاني.
+        cached = video_clean.saved_work_file(video, self.settings, "transcript.json")
+        if os.path.exists(cached):
+            os.remove(cached)
         self.detector.calls = []
 
     def _confidence(self):
@@ -169,7 +177,11 @@ class AResumedRunIsNotASecondLook(unittest.TestCase):
         self._checkpoint_at_one_second(video)
         self.detector.answers = [[Segment(0.0, 1.0, TEXT)],
                                  [Segment(1.0, 2.0, "the second look found this")]]
-        result = self._run(video, dict(self.settings, quality="medium"))
+        # نفس الإعدادات اللي كتبت العلامة: `quality` بقى جزء من البصمة
+        # (resume_marker.FINGERPRINT_SETTINGS)، فتغييره معناه إن الملف
+        # يبتدي من الأول - والمراجعة التانية هنا بتيجي من إن الكاشف رجّع
+        # صفر سطر على الشريحة، مش من تغيير الموديل.
+        result = self._run(video)
         self.assertEqual([{"path": "slice.wav", "vad": True},
                           {"path": "slice.wav", "vad": False}], self.detector.calls,
                          "the resumed second look did not run on the slice")
@@ -190,7 +202,11 @@ class AResumedRunIsNotASecondLook(unittest.TestCase):
         video = self.clip("sine=frequency=440:duration=0.3,apad=pad_dur=2.7")
         video_clean._save_checkpoint(video, self.settings, [(0.0, 1.0, TEXT)])
         self.detector.answers = [[Segment(0.0, 1.0, TEXT)]]
-        result = self._run(video, dict(self.settings, quality="medium"))
+        # نفس الإعدادات اللي كتبت العلامة: `quality` بقى جزء من البصمة
+        # (resume_marker.FINGERPRINT_SETTINGS)، فتغييره معناه إن الملف
+        # يبتدي من الأول - والمراجعة التانية هنا بتيجي من إن الكاشف رجّع
+        # صفر سطر على الشريحة، مش من تغيير الموديل.
+        result = self._run(video)
         self.assertEqual([{"path": "slice.wav", "vad": True}], self.detector.calls,
                          "a silent slice got a second look")
         self.assertNotIn("second_pass", self._confidence()["completeness"],
@@ -207,7 +223,11 @@ class AResumedRunIsNotASecondLook(unittest.TestCase):
         video = self.clip("sine=frequency=440:duration=3")
         self._checkpoint_at_one_second(video)
         self.detector.answers = [[], [Segment(1.0, 2.0, "the second look found this")]]
-        result = self._run(video, dict(self.settings, quality="medium"))
+        # نفس الإعدادات اللي كتبت العلامة: `quality` بقى جزء من البصمة
+        # (resume_marker.FINGERPRINT_SETTINGS)، فتغييره معناه إن الملف
+        # يبتدي من الأول - والمراجعة التانية هنا بتيجي من إن الكاشف رجّع
+        # صفر سطر على الشريحة، مش من تغيير الموديل.
+        result = self._run(video)
         self.assertEqual([{"path": "slice.wav", "vad": True},
                           {"path": "slice.wav", "vad": False}], self.detector.calls,
                          "the second look did not run on the slice")
